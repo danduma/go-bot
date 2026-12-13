@@ -1,3 +1,4 @@
+import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedback'
 import { BrowserCard } from './BrowserCard'
 import { browserAnchor, useBrowserCards } from '../../frontend/src/browser/useBrowserCards'
 import type { BrowserEvents } from '../../frontend/src/browser/store'
@@ -58,7 +59,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [picking, setPicking] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useTransientFeedback(id)
   const [modelRequired, setModelRequired] = useState<'setup' | 'selection'>()
   const [pending, setPending] = useState<{ id: string; session: string; text: string; files: LibraryEntry[] }>()
   useEffect(() => { setDraft(''); setAttachments([]); setNotice(''); setPending(undefined) }, [id])
@@ -288,7 +289,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   useEffect(() => { if (unavailable) onUnavailable(id) }, [id, onUnavailable, unavailable])
   const [closedQuestion, hideQuestion] = useState('')
   const [preview, setPreview] = useState<Preview>()
-  const [failed, setFailed] = useState('')
+  const [failed, setFailed] = useTransientFeedback(id)
+  useEffect(() => cache.subscribeNotices(id, setFailed), [cache, id, setFailed])
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const following = useRef(true)
   const turn = state.activeTurn

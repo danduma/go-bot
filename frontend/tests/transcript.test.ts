@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue } from '../src/chat/transcript.ts'
+import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue, turnEndNotice } from '../src/chat/transcript.ts'
 
 test('replays history and replaces the in-flight text once its durable event arrives', () => {
   let state = applySessionEvent(emptyTranscript(), {
@@ -199,7 +199,7 @@ test('completed empty replies show a neutral notice in live events and history',
     assert.equal(applySessionEvent(history, events.at(-1)!), history)
     const failed = [...events.slice(0, -1), { ...events.at(-1)!, data: { turn: 1, reason: { kind: 'error' } } }]
       .reduce(applySessionEvent, emptyTranscript())
-    assert.deepEqual(failed.messages.filter(message => message.role === 'notice').map(messageText), ['The agent could not finish its reply.'])
+    assert.deepEqual(failed.messages.filter(message => message.role === 'notice'), [])
   }
 })
 
@@ -213,7 +213,7 @@ test('a later text reply clears the empty reply notice', () => {
   assert.deepEqual(state.messages.map(messageText), ['Done'])
 })
 
-test('only model billing failures replace the generic failure notice in live events and history', () => {
+test('execution failures never become persistent transcript messages', () => {
   for (const [kind, code, expected] of [
     ['error', 'AI_BILLING_OR_QUOTA_EXHAUSTED', 'Insufficient model service balance.'],
     ['error', 'RATE_LIMIT', 'The agent could not finish its reply.'],
@@ -229,7 +229,8 @@ test('only model billing failures replace the generic failure notice in live eve
     const live = [start, end].reduce((state, event) => applyStreamEvent(state, 'session', event), emptyTranscript())
     assert.deepEqual(live, history)
     assert.equal(history.activeTurn, null)
-    assert.deepEqual(history.messages.map(messageText), [expected])
+    assert.deepEqual(history.messages.map(messageText), [])
+    assert.equal(turnEndNotice(end), expected)
   }
 })
 

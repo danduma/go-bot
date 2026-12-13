@@ -1,0 +1,61 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const {chromium,_electron} = require('playwright')
+const {startFixture} = require('./controller-fixture.cjs')
+
+async function run() {
+  const root=path.resolve(__dirname,'../..'), native=process.env.TEAM_NATIVE_DESKTOP==='1'
+  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'chat-feedback-'))
+  const fixture=await startFixture({webRoot:path.join(root,'frontend/dist')})
+  // Persisted failures remain execution facts, without becoming chat messages.
+  fixture.durable('turn/start',{turn:2})
+  fixture.durable('turn/end',{turn:2,reason:{kind:'error',error:{code:'AI_UNKNOWN'}}})
+  let app,browser,page
+  const errors=[]
+  try {
+    if(native) {
+      app=await _electron.launch({args:[path.join(root,'desktop')],env:{...process.env,GOBOT_DESKTOP_USER_DATA:profile,GOBOT_DESKTOP_CONTROLLER:fixture.origin}})
+      page=await app.firstWindow()
+      await page.evaluate(()=>localStorage.setItem('go-bot.desktop-language','en'));await page.reload()
+    } else {
+      browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
+      page=await browser.newPage({viewport:{width:1300,height:900},locale:'en-US'});await page.goto(fixture.origin)
+    }
+    page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message))
+    await page.emulateMedia({reducedMotion:'reduce'})
+    async function login(){await page.getByLabel('Account name',{exact:true}).fill('desktop-fixture');await page.getByRole('button',{name:'Open account',exact:true}).click();await page.getByText('desktop-plan.txt',{exact:true}).waitFor()}
+    await login()
+    const failure='The agent could not finish its reply.'
+    assert.equal(await page.getByText(failure,{exact:true}).count(),0,'history does not render an old error')
+    const liveFailure=turn=>{fixture.durable('turn/start',{turn});fixture.durable('turn/end',{turn,reason:{kind:'error',error:{code:'AI_UNKNOWN'}}})}
+    liveFailure(3)
+    await page.getByRole('alert').filter({hasText:failure}).waitFor()
+    assert.equal(await page.locator('.transcript').getByText(failure,{exact:true}).count(),0,'error is outside the transcript')
+    await page.waitForTimeout(1800)
+    liveFailure(4)
+    await page.waitForTimeout(1500)
+    assert.equal(await page.getByText(failure,{exact:true}).isVisible(),true,'a repeated failure receives its own timeout')
+    await page.getByText(failure,{exact:true}).waitFor({state:'hidden',timeout:3500})
+    // A failed local action is also transient, even if the turn remains active.
+    fixture.durable('turn/start',{turn:5})
+    await page.getByRole('button',{name:'Stop generating',exact:true}).click()
+    await page.getByText('Generation could not be stopped.',{exact:true}).waitFor()
+    await page.getByText('Generation could not be stopped.',{exact:true}).waitFor({state:'hidden',timeout:4500})
+    fixture.durable('turn/end',{turn:5,reason:{kind:'completed'}})
+    fixture.disconnect()
+    await page.waitForTimeout(800)
+    assert.equal(await page.getByText(failure,{exact:true}).count(),0,'reconnect does not replay notifications')
+    await page.reload();await login()
+    assert.equal(await page.getByText(failure,{exact:true}).count(),0,'reopen does not restore notifications from saved errors')
+    assert.deepEqual(errors,[])
+    console.log('PASS '+(native?'desktop':'web')+': live failures and local action errors expire after 3 seconds; repeated errors reset the timer; history/reconnect/reopen stay silent.')
+  } finally {
+    if(app){await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{})}
+    if(browser)await browser.close()
+    await fixture.close()
+    await fs.rm(profile,{recursive:true,force:true})
+  }
+}
+run().catch(error=>{console.error(error);process.exitCode=1})

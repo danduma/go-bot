@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue } from '../renderer/src/chat/transcript.ts'
+import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue, turnEndNotice } from '../renderer/src/chat/transcript.ts'
 
 test('replays history and replaces the in-flight text once its durable event arrives', () => {
   let state = applySessionEvent(emptyTranscript(), {
@@ -179,7 +179,7 @@ test('user attachments retain mixed upload order before text; assistant interlea
 })
 
 
-test('only model billing failures replace the generic failure notice in live events and history', () => {
+test('execution failures never become persistent transcript messages', () => {
   for (const [kind, code, expected] of [
     ['error', 'AI_BILLING_OR_QUOTA_EXHAUSTED', 'Insufficient model service balance.'],
     ['error', 'RATE_LIMIT', 'The agent could not finish its reply.'],
@@ -195,7 +195,8 @@ test('only model billing failures replace the generic failure notice in live eve
     const live = [start, end].reduce((state, event) => applyStreamEvent(state, 'session', event), emptyTranscript())
     assert.deepEqual(live, history)
     assert.equal(history.activeTurn, null)
-    assert.deepEqual(history.messages.map(messageText), [expected])
+    assert.deepEqual(history.messages.map(messageText), [])
+    assert.equal(turnEndNotice(end), expected)
   }
 })
 
