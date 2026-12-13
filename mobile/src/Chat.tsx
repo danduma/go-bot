@@ -1,3 +1,5 @@
+import { ChatComposer, DraftAttachments, AttachmentToolbarSheet, composerStyles } from './ChatComposer'
+import { chatThreadStyle } from './chatAppearance'
 import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedback'
 import { BrowserCard } from './BrowserCard'
 import { browserAnchor, useBrowserCards } from '../../frontend/src/browser/useBrowserCards'
@@ -8,8 +10,8 @@ import { useCompanionActivity } from '../../frontend/src/companions/useCompanion
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
-import { ActivityIndicator, Animated, AppState, Easing, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native'
-import { ArrowUp, ChevronDown, FileText, ImagePlus, Images, MessageCircleQuestion, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
+import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
+import { ArrowUp, ChevronDown, MessageCircleQuestion, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
 import { attemptMessage, groupAssistantReplies, messageText, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection } from './api'
@@ -18,13 +20,12 @@ import MaskedView from '@react-native-masked-view/masked-view'
 import { BlurTargetView, BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { FileIcon } from './FileIcon'
 import { ChatMenu } from './ChatMenu'
 import { HostFilesSheet } from './HostFilesSheet'
 import { ImageViewer } from './ImageViewer'
 import { addAttachments, pickPhotos, readLibrary, type LibraryEntry } from './library'
 import { MessageView, type Preview } from './Message'
-import { accent, Button, edge, glass, Hint, IconButton, ink, muted, Panel, s, Sheet, SheetScroll, TintIcon, useReducedMotion, userBubble, warning, wash } from './ui'
+import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, SheetScroll, useReducedMotion, userBubble, warning, wash } from './ui'
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
 import { useTranscript } from './useTranscript'
@@ -151,27 +152,16 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       </View>}
     </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
-      renderComposer={({ idle, generation, cancel, questionButton, livePermission }) => <View style={styles.composerShell}>
+      renderComposer={({ idle, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
-        {attachments.length > 0 && <View style={styles.draftRail}>
-          <Text style={s.caption}>{t('草稿')} ({attachments.length})</Text>
-          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 6 }}>
-            {attachments.map(item => <View key={item.id} style={styles.chip}>
-              {item.kind === 'image' ? <Image source={{ uri: item.uri }} style={{ width: 29, height: 29, borderRadius: 7 }} /> : <FileIcon name={item.name} size={29} />}
-              <Text style={styles.chipName} numberOfLines={1}>{item.name}</Text>
-              <IconButton label={t('移除') + ' ' + item.name} onPress={() => setAttachments(previous => previous.filter(entry => entry.id !== item.id))}><X size={15} color={muted} /></IconButton>
-            </View>)}
-          </ScrollView>
-        </View>}
+        <DraftAttachments items={attachments} remove={id => setAttachments(previous => previous.filter(entry => entry.id !== id))} />
         {id === api.mainSessionId && (cache.get(id)?.transcript.messages.length ?? 0) <= 1 && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 10 }}>
           <Pressable onPress={openModelSettings}><Text style={[s.caption, { color: accent }]}>{t('配置模型')}</Text></Pressable>
           <Pressable onPress={openPlugins}><Text style={[s.caption, { color: accent }]}>{t('查看插件')}</Text></Pressable>
         </View>}
-        <View style={styles.composer}>
-          <TextInput accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} placeholderTextColor={muted} multiline value={draft}
-            onChangeText={setDraft} editable={!sending} style={styles.input} />
-          <View style={styles.toolbar}>
-            <IconButton label={t('工具栏')} disabled={picking || sending} style={styles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
+        <ChatComposer accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} value={draft}
+          onChangeText={setDraft} editable={!sending}>
+            <IconButton label={t('工具栏')} disabled={picking || sending} style={composerStyles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
             <Pressable accessibilityRole="button" accessibilityLabel={t('选择模型')} disabled={sending} style={styles.model} onPress={() => { Keyboard.dismiss(); show('model') }}>
               <Text numberOfLines={1} style={styles.modelName}>{selectedModel?.modelId || defaultModel || t('选择模型')}</Text><ChevronDown size={14} color={accent} />
             </Pressable>
@@ -184,12 +174,11 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
               <Text numberOfLines={1} style={styles.modelName}>{t(permissionNames[livePermission ?? (permission?.id === id ? permission.mode : 'danger-full-access')])}</Text>
             </Pressable>
             <View style={{ flex: 1 }} />
-            {generation && <IconButton label={t('停止生成')} onPress={cancel} style={styles.toolButton}><Square fill={accent} size={15} color={accent} /></IconButton>}
-            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={styles.send} onPress={() => { Keyboard.dismiss(); void send(idle) }}>
+            {generation && <IconButton label={t('停止生成')} onPress={cancel} style={composerStyles.toolButton}><Square fill={accent} size={15} color={accent} /></IconButton>}
+            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={composerStyles.send} onPress={() => { Keyboard.dismiss(); void send(idle) }}>
               {sending ? <ActivityIndicator color="white" /> : <ArrowUp size={21} color="#fff" strokeWidth={2.6} />}
             </IconButton>
-          </View>
-        </View>
+        </ChatComposer>
         {!!notice && <View><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>{notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}</View>}
       </View>}
     />}
@@ -218,23 +207,10 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     </SheetScroll>}</Sheet>}
     {overlay === 'files' && <HostFilesSheet api={api} close={() => show('')} />}
     {overlay === 'model' && <ModelSheet api={api} choice={selectedModel} choose={choose} close={() => show('')} settingsOpen={openModelSettings} />}
-    {overlay === 'tools' && <Sheet title={t('工具栏')} raised={122} onClose={() => show('')}>{afterClose => <SheetScroll>
-      <Panel style={{ paddingHorizontal: 12, paddingVertical: 2, gap: 0 }}>
-        {([
-          ['相册', ImagePlus, '#f1f2f3', ink, () => afterClose(photos)],
-          ['图片', Images, '#f1f2f3', ink, () => {
-            try { if (readLibrary('image').length) afterClose(() => show('image')); else afterClose(photos) }
-            catch { setNotice('无法读取本地图片。'); show('') }
-          }],
-          ['文件', FileText, '#f1f2f3', ink, () => afterClose(() => show('file'))],
-        ] as const).map(([label, Icon, background, color, action], index) =>
-          <Pressable key={label} accessibilityRole="button" onPress={action}
-            style={[s.row, { minHeight: 52 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
-            <TintIcon background={background}><Icon color={color} size={20} strokeWidth={1.8} /></TintIcon>
-            <Text style={s.body}>{t(label)}</Text>
-          </Pressable>)}
-      </Panel>
-    </SheetScroll>}</Sheet>}
+    {overlay === 'tools' && <AttachmentToolbarSheet close={() => show('')} photos={photos} images={() => {
+      try { if (readLibrary('image').length) show('image'); else void photos() }
+      catch { setNotice('无法读取本地图片。'); show('') }
+    }} files={() => show('file')} />}
     {(overlay === 'image' || overlay === 'file') && <LibrarySheet kind={overlay} close={() => show('')} add={add}
       remove={ids => setAttachments(previous => previous.filter(item => !ids.includes(item.id)))} />}
   </>
@@ -394,23 +370,14 @@ const styles = StyleSheet.create({
   brandStatus: { height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   workingDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: ink },
   brandName: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: ink, letterSpacing: -.2 },
-  thread: { flexGrow: 1, paddingHorizontal: 18, paddingVertical: 15, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  thread: chatThreadStyle,
   welcome: { alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: 160, gap: 9 },
   welcomeTitle: { color: ink, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
   emptyChat: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 15, paddingHorizontal: 24, paddingBottom: 24 },
   emptyLogo: { width: 172, height: 152 },
   createError: { alignItems: 'center', gap: 7, maxWidth: 360 },
-  composerShell: { gap: 7, paddingHorizontal: 14, alignSelf: 'center', width: '100%', maxWidth: 760 },
-  composer: { backgroundColor: glass, borderRadius: 26, padding: 8, gap: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: '#d1d4d8', boxShadow: '0 4px 18px rgba(23,25,28,0.045)' },
-  input: { minHeight: 42, maxHeight: 124, fontSize: 16, lineHeight: 22, color: ink, paddingHorizontal: 10, paddingVertical: 8 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  toolButton: { backgroundColor: 'rgba(255,255,255,0.69)' },
   model: { flexShrink: 1, minHeight: 44, alignItems: 'center', flexDirection: 'row', maxWidth: '52%', paddingHorizontal: 12, gap: 5, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.76)' },
   modelName: { flexShrink: 1, color: accent, fontSize: 13, fontWeight: '600' },
-  send: { backgroundColor: accent },
-  draftRail: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 17, borderWidth: 1, borderColor: '#fff', backgroundColor: glass },
-  chip: { flexDirection: 'row', alignItems: 'center', maxWidth: 166, borderRadius: 13, paddingLeft: 8, gap: 5, backgroundColor: '#f1f2f3' },
-  chipName: { flexShrink: 1, color: ink, fontSize: 12 },
   pending: { backgroundColor: userBubble, borderRadius: 16, padding: 9, gap: 4, alignSelf: 'flex-end', maxWidth: '86%' },
   queue: { marginHorizontal: 20, paddingHorizontal: 10, borderRadius: 13, marginBottom: 6, backgroundColor: glass, borderWidth: 1, borderColor: edge },
   steer: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
