@@ -5,8 +5,8 @@ import { useLocale } from '../locale'
 import { claimVideoPlayback, releaseVideoPlayback, videoTime } from './video'
 import './video.css'
 
-export function ChatVideo({ userId, sessionId, path, name, description }: {
-  userId: string; sessionId?: string; path: string; name?: string; description?: string
+export function ChatVideo({ userId, sessionId, path, name, description, fileBase }: {
+  userId: string; sessionId?: string; path: string; name?: string; description?: string; fileBase?:string
 }) {
   const { t } = useLocale()
   const video = useRef<HTMLVideoElement>(null), dialog = useRef<HTMLDialogElement>(null)
@@ -22,7 +22,7 @@ export function ChatVideo({ userId, sessionId, path, name, description }: {
   const [downloading, setDownloading] = useState(false), [downloadError, setDownloadError] = useState(false)
   const pause = useCallback(() => video.current?.pause(), [])
   const filename = name || path.split('/').at(-1) || 'video.mp4'
-  const source = sessionId ? chatVideoURL(userId, sessionId, path) : ''
+  const source = sessionId ? chatVideoURL(userId, sessionId, path, fileBase) : ''
   const reveal = useCallback(() => {
     setControls(true)
     clearTimeout(timer.current)
@@ -48,7 +48,7 @@ export function ChatVideo({ userId, sessionId, path, name, description }: {
     if (!sessionId) return
     setDownloading(true); setDownloadError(false)
     try {
-      const blob = await fetchChatFile(userId, sessionId, { source: 'presented', path }, filename)
+      const blob = await fetchChatFile(userId, sessionId, { source: 'presented', path }, filename, undefined, fileBase)
       const href = URL.createObjectURL(blob), link = document.createElement('a')
       link.href = href; link.download = filename; link.click()
       setTimeout(() => URL.revokeObjectURL(href), 1000)

@@ -12,18 +12,28 @@ import (
 	"go-bot/harness/permission"
 	"go-bot/harness/session"
 	"go-bot/internal/hostruntime"
+	teamservice "go-bot/internal/team/service"
 	"go-bot/plugin"
 )
 
-// Host events multiplex the existing public chat projection. There is no
-// second journal or global sequence: recovery uses each cached Session cursor.
+// Host events multiplex personal chat projections and public Team events.
+// Recovery uses cached Session cursors or a Team public-state resync, rather
+// than introducing another journal, network connection or global sequence.
 type hostStreamEvent struct {
 	SessionID string `json:"sessionId,omitempty"`
 	Type      string `json:"type"`
 	Data      any    `json:"data"`
 }
 
-func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost) {
+func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, filters ...func(string) bool) {
+	visible := func(string) bool { return true }
+	if len(filters) > 0 && filters[0] != nil {
+		visible = filters[0]
+	}
+	streamHostEventsWithTeams(w, r, host, visible, nil)
+}
+
+func streamHostEventsWithTeams(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, visible func(string) bool, subscribeTeams func() (<-chan teamservice.Event, func()), coordinatorSources ...func() map[string]NativePresentationRuntime) {
 	cursors := map[string]*uint64{}
 	if raw := r.URL.Query().Get("cursors"); raw != "" {
 		if len(raw) > 8192 || json.Unmarshal([]byte(raw), &cursors) != nil || len(cursors) > 20 {
@@ -53,6 +63,9 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 	w.Header().Set("X-Accel-Buffering", "no")
 	controller := http.NewResponseController(w)
 	send := func(event hostStreamEvent) error {
+		if event.SessionID != "" && !visible(event.SessionID) {
+			return nil
+		}
 		data, err := json.Marshal(event)
 		if err != nil {
 			return err
@@ -67,6 +80,15 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 		var unsubscribe func()
 		pluginEvents, unsubscribe = host.PluginStreams.Subscribe()
 		defer unsubscribe()
+	}
+	var teamEvents <-chan teamservice.Event
+	if subscribeTeams != nil {
+		var unsubscribe func()
+		teamEvents, unsubscribe = subscribeTeams()
+		defer unsubscribe()
+		if send(hostStreamEvent{Type: "team.event", Data: teamservice.Event{Type: "resync"}}) != nil {
+			return
+		}
 	}
 	if send(hostStreamEvent{Type: "sessions.changed", Data: struct{}{}}) != nil {
 		return
@@ -95,6 +117,11 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 	}()
 	discover := func() (bool, bool) {
 		live, closed := host.StreamSessions()
+		for id := range live {
+			if !visible(id) {
+				delete(live, id)
+			}
+		}
 		changed := false
 		for id, runtime := range live {
 			if previous, ok := watching[id]; ok {
@@ -134,6 +161,9 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 	// A cached cold Session may have acquired a final result while disconnected.
 	// Read only the requested cached journals; do not activate or load all history.
 	for id, after := range cursors {
+		if !visible(id) {
+			continue
+		}
 		if _, ok := watching[id]; ok {
 			continue
 		}
@@ -234,6 +264,11 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 	if send(hostStreamEvent{Type: "schedule/changed", Data: struct{}{}}) != nil {
 		return
 	}
+	presentationCursors := map[string]*uint64{}
+	var coordinatorSessions func() map[string]NativePresentationRuntime
+	if len(coordinatorSources) > 0 {
+		coordinatorSessions = coordinatorSources[0]
+	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	heartbeat := time.NewTicker(15 * time.Second)
@@ -269,11 +304,21 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 			if send(hostStreamEvent{Type: "plugin.event", Data: event}) != nil {
 				return
 			}
+		case event, ok := <-teamEvents:
+			if !ok {
+				return
+			} // Reconnect and reload public state after overflow.
+			if send(hostStreamEvent{Type: "team.event", Data: event}) != nil {
+				return
+			}
 		case event := <-events:
 			if send(event) != nil {
 				return
 			}
 		case <-tick.C:
+			if pollNativePresentations(ctx, coordinatorSessions, presentationCursors, send) != nil {
+				return
+			}
 			changed, closed := discover()
 			if closed {
 				return

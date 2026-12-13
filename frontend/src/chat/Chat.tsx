@@ -1,3 +1,4 @@
+import { useTransientFeedback } from './useTransientFeedback'
 import { BrowserCard } from '../browser/BrowserCard'
 import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
 import type { BrowserEvents } from '../browser/store'
@@ -65,7 +66,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [files, setFiles] = useState<File[]>([])
   const [fileIssues, setFileIssues] = useState<ReturnType<typeof addMessageFiles>['issues']>([])
   const filePicker = useRef<HTMLInputElement>(null)
-  const [failure, setFailure] = useState('')
+  const [failure, setFailure] = useTransientFeedback(id)
   const [modelRequired, setModelRequired] = useState<'setup' | 'selection'>()
   const [historyError, setHistoryError] = useState('')
   const [connecting, setConnecting] = useState(false)
@@ -93,6 +94,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const missing = useRef(onUnavailable)
   missing.current = onUnavailable
 
+  useEffect(() => id ? cache.subscribeNotices(id, setFailure) : undefined, [cache, id, setFailure])
   useEffect(() => { setFailure('') }, [settingsVersion])
 
   useEffect(() => {

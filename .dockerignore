@@ -4,6 +4,7 @@ bin
 buildeci
 controller
 host
+go-bot
 prepare-env
 **/*.test
 **/coverage.out

@@ -1,8 +1,10 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -12,6 +14,55 @@ import (
 	"go-bot/internal/modelsettings"
 	"go-bot/providers/model/mainmodel"
 )
+
+func TestEngineSessionReservesDefaultOnceAndPreservesInvalidSelection(t *testing.T) {
+	account, _ := hostTestAccount(t)
+	models := &hostModels{account: account}
+	id, endpoint := uuid.NewString(), uuid.NewString()
+	if err := models.reserve(id); !errors.Is(err, modelsettings.ErrUnconfigured) {
+		t.Fatalf("unconfigured: %v", err)
+	}
+	err := account.ChangeModels(context.Background(), func(state *modelsettings.Snapshot) error {
+		state.Catalog.DefaultEndpointID = endpoint
+		state.Catalog.Endpoints[endpoint] = modelsettings.Endpoint{BaseURL: "https://engine.example", APIKey: "fixture-key", Models: []string{"first", "second"}}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changes atomic.Int32
+	stop := account.Subscribe(func() { changes.Add(1); models.refresh() })
+	defer stop()
+	if err := models.reserve(id); err != nil {
+		t.Fatal(err)
+	}
+	if got := account.ModelSnapshot().Sessions[id]; got.EndpointID != endpoint || got.ModelID != "first" {
+		t.Fatalf("default not bound: %+v", got)
+	}
+	for range 3 {
+		if err := models.reserve(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if changes.Load() != 1 {
+		t.Fatal("readiness probes rewrote account settings")
+	}
+	if _, err := models.route(id); err != nil {
+		t.Fatal("bound engine session cannot resolve its model", err)
+	}
+	if err := account.ChangeModels(t.Context(), func(state *modelsettings.Snapshot) error {
+		state.Catalog.Endpoints[endpoint] = modelsettings.Endpoint{BaseURL: "https://engine.example", APIKey: "fixture-key", Models: []string{"second"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := models.reserve(id); !errors.Is(err, modelsettings.ErrUnavailable) {
+		t.Fatalf("removed model silently replaced: %v", err)
+	}
+	if account.ModelSnapshot().Sessions[id].ModelID != "first" {
+		t.Fatal("existing selection overwritten")
+	}
+}
 
 func TestBackgroundRouteFollowsMainModelChangesAndUsesDefaultOnlyWhenAbsent(t *testing.T) {
 	models := hostModels{snapshot: modelsettings.Snapshot{

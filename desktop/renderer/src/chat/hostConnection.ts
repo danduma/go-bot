@@ -14,8 +14,10 @@ export class HostConnection {
   private cache: TranscriptCache
   private read: HostStreamReader
   private pluginEvent?: (data: unknown) => void
-  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void) {
+  private teamEvent?: (data: unknown) => void
+  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void, teamEvent?: (data: unknown) => void) {
     this.pluginEvent = pluginEvent
+    this.teamEvent = teamEvent
     this.cache = cache; this.read = read
   }
   start() {
@@ -43,6 +45,7 @@ export class HostConnection {
       }, (kind, data) => {
         if (!controller.signal.aborted && kind === 'host') {
           if ((data as HostEvent).type === 'plugin.event') this.pluginEvent?.((data as HostEvent).data)
+          else if (['team.event','team.presentation'].includes((data as HostEvent).type)) this.teamEvent?.((data as HostEvent).data)
           else this.cache.receive(data as HostEvent)
         }
       })

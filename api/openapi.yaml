@@ -7,6 +7,347 @@ info:
 servers:
 - url: http://127.0.0.1:8080
 paths:
+  /v1/teams:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List this account's file-backed Teams
+      responses:
+        '200':
+          description: Available Team summaries; unreadable Team directories are excluded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  teams: {type: array, items: {$ref: '#/components/schemas/TeamSummary'}}
+    post:
+      summary: Create a Team with one group; private chats are created explicitly
+      description: Client-facing HTTP only. Team calls execution engines through in-process Go interfaces.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 160}
+                instructions: {type: string, maxLength: 65536}
+                originDefinitionId: {type: string}
+                bots: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/TeamBotInput'}}
+      responses:
+        '201': {description: Team created, content: {application/json: {schema: {$ref: '#/components/schemas/TeamView'}}}}
+  /v1/teams/engines:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List registered execution engines
+      description: Protocol features describe transport and session support, not Agent tools or permissions.
+      responses:
+        '200': {description: An engines array with id, kind, name, version and protocol features}
+  /v1/teams/{team}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    get:
+      summary: Read Team members, conversations, runs and public binding identifiers
+      description: Does not expose execution handles, tool history or reasoning. Read message pages separately.
+      responses:
+        '200': {description: Current Team view, content: {application/json: {schema: {$ref: '#/components/schemas/TeamView'}}}}
+    patch:
+      summary: Update Team name, shared instructions or archive state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 160}
+                instructions: {type: string, maxLength: 65536}
+                archived: {type: boolean}
+      responses:
+        '204': {description: Saved; archive retains messages and engine sessions}
+    delete:
+      summary: Stop and delete this Team, its conversations and owned engine sessions
+      parameters:
+      - {name: deleteWorkspace, in: query, schema: {type: boolean, default: false}}
+      responses:
+        '204': {description: Deleted; definitions and account uploads are retained}
+        '503': {description: Engine cleanup failed; retry deletion, new Team inputs remain blocked}
+  /v1/teams/definitions:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read the merged built-in and user definition catalog
+      responses:
+        '200': {description: Read-only built-ins and independent user definitions, content: {application/json: {schema: {$ref: '#/components/schemas/TeamDefinitionCatalog'}}}}
+  /v1/teams/definitions/bots:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Save a reusable user Bot definition without creating an execution session
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/BotDefinition'}}}}
+      responses:
+        '200': {description: Saved definition with a generated user ID}
+  /v1/teams/definitions/teams:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Atomically save a Team definition and optional newly defined Bots
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TeamDefinitionChange'}}}}
+      responses:
+        '200': {description: Saved definition; member references must resolve}
+  /v1/teams/definitions/{kind}/{definition}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: kind, in: path, required: true, schema: {type: string, enum: [bots, teams]}}
+    - {name: definition, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Update a user definition; built-in definitions are read-only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/BotDefinition'
+              - $ref: '#/components/schemas/TeamDefinitionChange'
+      responses:
+        '200': {description: Saved; existing instances remain unchanged}
+        '403': {description: Built-in definitions are read-only}
+    delete:
+      summary: Delete a user definition without changing existing Teams
+      responses:
+        '204': {description: Deleted}
+        '409': {description: Bot definition is still referenced by a Team definition}
+  /v1/teams/{team}/bots:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    post:
+      summary: Add a Bot and its group membership; private chats are created separately
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TeamBotInput'}}}}
+      responses:
+        '201': {description: Bot created; execution session is created on first use}
+  /v1/teams/{team}/bots/{bot}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - {name: bot, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Update a Bot's name, plain identity string and engine reference
+      description: Identity applies to the next request without rebuilding the execution context. Engine changes require existing attempts to finish.
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TeamBotInput'}}}}
+      responses:
+        '204': {description: Saved}
+        '409': {description: Bot has unfinished attempts that prevent an engine change}
+  /v1/teams/{team}/conversations:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    post:
+      summary: Create an independent private chat with a Team Bot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [botId]
+              additionalProperties: false
+              properties:
+                botId: {type: string, format: uuid}
+      responses:
+        '201': {description: New private conversation; execution session opens on first message}
+  /v1/teams/{team}/conversations/{conversation}/stop:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamConversationID'
+    post:
+      summary: Cancel current group executions and pending questions
+      responses:
+        '202': {description: Stop requested; read the Team view for confirmed state}
+  /v1/teams/{team}/questions/{question}/answer:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - {name: question, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Answer a pending coordinator question addressed to the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 524288}
+      responses:
+        '204': {description: Answer saved and delivered to the coordinator}
+        '409': {description: Question already resolved}
+  /v1/teams/{team}/questions/{question}/cancel:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - {name: question, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Cancel a pending question without recording an answer
+      responses:
+        '204': {description: Question cancelled}
+  /v1/teams/{team}/conversations/{conversation}/messages:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamConversationID'
+    get:
+      summary: Read up to 100 public request and final-reply messages
+      parameters:
+      - {name: before, in: query, schema: {type: string, pattern: '^[1-9][0-9]*$'}, description: Exclusive decimal message-sequence cursor}
+      responses:
+        '200':
+          description: Ascending messages and an earlier-page before cursor, or an empty cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages: {type: array, items: {$ref: '#/components/schemas/TeamMessage'}}
+                  before: {type: string}
+    post:
+      summary: Save a user message and queue its selected responders atomically
+      description: Private chat targets its Bot. Empty group targets route to the persistent coordinator. Selected members execute independently in their own group sessions. Sending again is a new request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content]
+              properties:
+                content: {type: array, minItems: 1, maxItems: 64, items: {$ref: '#/components/schemas/TeamContent'}}
+                targets: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: {type: string, description: 'First part: JSON message object containing content blocks and targets.'}
+                images: {type: array, maxItems: 20, items: {type: string, format: binary}}
+                files: {type: array, maxItems: 8, items: {type: string, format: binary}}
+            encoding:
+              images: {contentType: 'image/png, image/jpeg, image/webp, image/gif'}
+      responses:
+        '201': {description: Stored message and newly queued run IDs}
+  /v1/teams/{team}/runs/{run}/cancel:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamRunID'
+    post:
+      summary: Request cancellation of this specific attempt
+      responses:
+        '202': {description: Cancellation requested; read the Team view for the confirmed outcome}
+  /v1/teams/{team}/runs/{run}/retry:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamRunID'
+    post:
+      summary: Explicitly start a new attempt
+      description: Replaces an ended or unconfirmed attempt. The old request may already have executed; no cross-engine call idempotency is promised.
+      responses:
+        '201': {description: New runId}
+        '409': {description: Attempt is still running}
+  /v1/teams/{team}/conversations/{conversation}/bots/{bot}/reset:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamConversationID'
+    - {name: bot, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Start a new execution-context epoch for this Bot in this conversation
+      description: Public messages and the old engine session remain stored. Supersedes unconfirmed attempts; other active attempts must finish or be cancelled first.
+      responses:
+        '204': {description: Reset; a new engine session will be created on next execution}
+        '409': {description: Conversation still has an active attempt}
+  /v1/teams/{team}/runs/{run}/interactions:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/TeamRunID'
+    get:
+      summary: Read currently pending engine-owned questions and approvals
+      responses:
+        '200': {description: An interactions array; process details are not saved in Team files}
+    post:
+      summary: Send a user answer to a pending engine interaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, answers]
+              properties:
+                id: {type: string}
+                answers: {type: object, additionalProperties: {type: array, items: {type: string}}}
+                decision: {type: string}
+      responses:
+        '204': {description: Answer accepted by the engine}
+  /v1/attachments:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Upload a user attachment to the existing Host image or file store
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, required: [file], properties: {file: {type: string, format: binary, description: Up to 50 MiB for PNG/JPEG/WebP/GIF images and 32 MiB for other files}}}
+      responses:
+        '201': {description: Input block with type and opaque resource reference; no Team asset is created}
+  /v1/attachments/{reference}:
+    parameters:
+    - {name: reference, in: path, required: true, schema: {type: string}}
+    - {name: name, in: query, schema: {type: string}}
+    - {name: X-User-ID, in: header, schema: {type: string}}
+    - {name: userId, in: query, schema: {type: string}, description: Read-only account selector; must match the header when both are supplied}
+    get:
+      summary: Read an uploaded attachment from the existing Host stores
+      responses:
+        '200': {description: Binary attachment}
+  /v1/teams/{team}/conversations/{conversation}/presentations:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/ConversationID'
+    get:
+      summary: Read native present records for the conversation through the ordinary chat projection
+      description: Read only. Does not start an Agent, expose private text, copy files or create Team messages. Includes retained coordinator sessions after reset.
+      responses:
+        '200': {description: Presentations with sessionId and projected native event}
+  /v1/teams/{team}/conversations/{conversation}/sessions/{session}/files/content:
+    parameters:
+    - $ref: '#/components/parameters/TeamID'
+    - $ref: '#/components/parameters/ConversationID'
+    - {name: session, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: path, in: query, required: true, schema: {type: string}}
+    - {name: inline, in: query, schema: {type: string, enum: ['1']}}
+    - {name: X-User-ID, in: header, schema: {type: string}}
+    - {name: userId, in: query, schema: {type: string}}
+    get:
+      summary: Read a file within this native session workspace
+      responses:
+        '200': {description: Original workspace file; same restrictions and media handling as ordinary chat}
   /v1/spaces/market:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -1226,7 +1567,7 @@ paths:
     - $ref: "#/components/parameters/AccountName"
     - $ref: "#/components/parameters/ControllerOrigin"
     get:
-      summary: Stream account session updates, task changes and transient plugin observations over one SSE connection
+      summary: Stream account sessions, Team events, task changes and plugin observations over one SSE connection
       parameters:
       - name: X-Go-Bot-Client
         in: header
@@ -1238,7 +1579,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data; connection restores pending interactions"
+          description: "event: host records containing sessionId (for session events), type and data; team.event data contains teamId and public Team changed/live/resync events. Navigation does not reconnect. Team resync reloads public state; connection restores pending interactions."
           content:
             text/event-stream:
               schema: {type: string}
@@ -2707,6 +3048,21 @@ paths:
 
 components:
   parameters:
+    TeamID:
+      name: team
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    TeamConversationID:
+      name: conversation
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    TeamRunID:
+      name: run
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     ControllerOrigin:
       in: header
       name: X-Go-Bot-Controller-Origin
@@ -2722,6 +3078,191 @@ components:
         type: string
         pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
   schemas:
+    TeamSummary:
+      type: object
+      required: [id, name, createdAt, archived]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        createdAt: {type: string, format: date-time}
+        archived: {type: boolean}
+        instructions: {type: string}
+        originDefinitionId: {type: string}
+        deleting: {type: boolean}
+        unavailable: {type: boolean, description: This Team's files require recovery; other Teams remain usable}
+    BotDefinition:
+      type: object
+      required: [name, title, identity]
+      properties:
+        id: {type: string, description: 'builtin:<slug> or user:<uuid>; omit when creating'}
+        name: {type: string, minLength: 1, maxLength: 160}
+        title: {type: string, minLength: 1, maxLength: 160}
+        identity: {type: string, minLength: 1, maxLength: 65536}
+        avatarId: {type: string, maxLength: 160}
+    TeamDefinition:
+      type: object
+      required: [name, botDefinitionIds]
+      properties:
+        id: {type: string}
+        name: {type: string, minLength: 1, maxLength: 160}
+        instructions: {type: string, maxLength: 65536}
+        botDefinitionIds: {type: array, maxItems: 32, items: {type: string}}
+    TeamDefinitionChange:
+      type: object
+      required: [team]
+      properties:
+        team: {$ref: '#/components/schemas/TeamDefinition'}
+        newBots: {type: array, items: {$ref: '#/components/schemas/BotDefinition'}}
+    TeamDefinitionCatalog:
+      type: object
+      properties:
+        bots: {type: array, items: {$ref: '#/components/schemas/BotDefinition'}}
+        teams: {type: array, items: {$ref: '#/components/schemas/TeamDefinition'}}
+    TeamBotInput:
+      type: object
+      additionalProperties: false
+      required: [name, engineRef]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 160}
+        title: {type: string, maxLength: 160}
+        avatarId: {type: string, maxLength: 160}
+        originDefinitionId: {type: string}
+        identity: {type: string, maxLength: 65536, description: User-written plain string; does not configure Agent tools or Presets}
+        engineRef: {type: string, minLength: 1}
+    TeamContent:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: {type: string, enum: [text, image, file]}
+        text: {type: string, maxLength: 524288}
+        resource: {type: object, description: Opaque input attachment reference from the existing Host attachment stores}
+    TeamMessage:
+      type: object
+      required: [id, seq, at, sender, content, targets]
+      properties:
+        id: {type: string, format: uuid}
+        seq: {type: string, pattern: '^[1-9][0-9]*$'}
+        at: {type: string, format: date-time}
+        sender:
+          type: object
+          properties:
+            kind: {type: string, enum: [user, bot, coordinator]}
+            revision: {type: string, description: Sender identity revision at publication}
+            id: {type: string}
+            name: {type: string}
+            title: {type: string, description: Historical title at publication}
+        content: {type: array, items: {$ref: '#/components/schemas/TeamContent'}}
+        targets: {type: array, items: {type: string, format: uuid}}
+        replyTo: {type: array, items: {type: string, format: uuid}}
+    TeamView:
+      type: object
+      required: [team, txSeq, bots, conversations, runs, bindings, questions]
+      properties:
+        team: {$ref: '#/components/schemas/TeamSummary'}
+        txSeq: {type: string, pattern: '^[1-9][0-9]*$'}
+        bots:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              title: {type: string}
+              avatarId: {type: string}
+              originDefinitionId: {type: string}
+              identity: {type: string}
+              engineRef: {type: string}
+              revision: {type: string}
+              active: {type: boolean}
+        conversations:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string, enum: [direct, group]}
+              name: {type: string}
+              botId: {type: string, description: Member UUID or coordinator for group execution bindings and runs}
+              botIds: {type: array, items: {type: string, format: uuid}}
+        runs:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              botId: {type: string, description: Member UUID or coordinator for group execution bindings and runs}
+              conversationId: {type: string, format: uuid}
+              status: {type: string, enum: [queued, preparing, submitting, admitted, running, blocked, waiting_input, completed, failed, cancelled, unknown]}
+              error: {type: string}
+              failure:
+                $ref: '#/components/schemas/EngineFailure'
+              failureStage: {type: string, enum: [prepare, submit, execute, inspect, result]}
+              cancelRequested: {type: boolean}
+              supersededBy: {type: string}
+              triggers: {type: array, items: {type: string, format: uuid}}
+        flow:
+          type: array
+          maxItems: 120
+          description: Recent group communication metadata only; no message bodies, private chat activity or engine handles
+          items: {$ref: '#/components/schemas/TeamFlow'}
+        questions:
+          type: array
+          description: User-facing questions only; internal correspondence is excluded
+          items: {$ref: '#/components/schemas/TeamQuestion'}
+        bindings:
+          type: array
+          description: Public identifiers only; no native session or input handles
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              botId: {type: string, description: Member UUID or coordinator for group execution bindings and runs}
+              conversationId: {type: string, format: uuid}
+              epoch: {type: string}
+              resetAllowed:
+                type: boolean
+                description: Whether this binding can start a new execution context; local queued inputs may be replanned, admitted active inputs must stop first
+    TeamFlow:
+      type: object
+      required: [id, conversationId, from, to, kind, state, at]
+      properties:
+        id: {type: string}
+        conversationId: {type: string}
+        from: {type: string, description: Actor ID; user, coordinator, or member UUID}
+        to: {type: string, description: Actor ID; user, coordinator, or member UUID}
+        kind: {type: string, enum: [input, send, ask, reply, post, handoff, status]}
+        state: {type: string}
+        questionState: {type: string, enum: [pending, answered, cancelled]}
+        at: {type: string, format: date-time}
+    TeamQuestion:
+      type: object
+      required: [id, conversationId, asker, recipient, text, state, createdAt]
+      properties:
+        publicMessageId: {type: string, format: uuid, description: Public question bubble; absent for internal questions}
+        id: {type: string, format: uuid}
+        conversationId: {type: string, format: uuid}
+        asker: {type: string}
+        recipient: {type: string}
+        text: {type: string}
+        options: {type: array, items: {type: string}}
+        state: {type: string, enum: [pending, answered, cancelled]}
+        answer: {type: string}
+        answerMessageId: {type: string}
+        reason: {type: string}
+        createdAt: {type: string, format: date-time}
+    EngineFailure:
+      type: object
+      description: Safe engine diagnostics; retryable is advice, never permission to replay an accepted input
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        retryable: {type: boolean}
+        action: {type: string, enum: [configure_engine, authenticate, review_permissions, retry, reset_context, revise_request, check_storage]}
+        rejected:
+          type: boolean
+          description: Only certifies that Submit did not accept this input; operation errors alone never settle an accepted execution
     SpaceAsset:
       type: object
       required: [id, spaceId, name, mime, bytes, sha256, status, hasThumbnail, hasPlayback, createdAt]

@@ -1,4 +1,4 @@
-import { applySessionEvent, applyStreamEvent, emptyTranscript, type Transcript } from './transcript.ts'
+import { applySessionEvent, applyStreamEvent, emptyTranscript, turnEndNotice, type Transcript } from './transcript.ts'
 import type { SessionEvent, TranscriptPage } from '../api/controller.ts'
 
 export type CachedTranscript = {
@@ -19,6 +19,7 @@ export class TranscriptCache {
   private readonly chats = new Map<string, CachedTranscript>()
   private readonly summaries = new Map<string, SessionSummary>()
   private readonly loading = new Map<string, BufferedEvent[]>()
+  private readonly noticeListeners = new Map<string, Set<(message: string) => void>>()
   private readonly listeners = new Map<string, Set<() => void>>()
   private readonly unavailable = new Set<string>()
   private streamReady = new Set<string>()
@@ -35,6 +36,12 @@ export class TranscriptCache {
     if (!listeners) this.listeners.set(key, listeners = new Set())
     listeners.add(listener)
     return () => { listeners.delete(listener); if (!listeners.size) this.listeners.delete(key) }
+  }
+  subscribeNotices(id: string, listener: (message: string) => void) {
+    let listeners = this.noticeListeners.get(id)
+    if (!listeners) this.noticeListeners.set(id, listeners = new Set())
+    listeners.add(listener)
+    return () => { listeners.delete(listener); if (!listeners.size) this.noticeListeners.delete(id) }
   }
   private notify(key: string) { this.listeners.get(key)?.forEach(listener => listener()) }
   connection(connecting: boolean) {
@@ -91,6 +98,10 @@ export class TranscriptCache {
       const event = data as SessionEvent
       const result = event.data as { status?: string; space?: { id: string } }
       const cursor = this.chats.get(id)?.cursor ?? -1
+      if (this.streamReady.has(id) && event.seq > cursor) {
+        const notice = turnEndNotice(event)
+        if (notice) this.noticeListeners.get(id)?.forEach(listener => listener(notice))
+      }
       if (event.seq > cursor && event.type === 'tool/result' && result.status === 'succeeded' && result.space?.id) this.onSpaceShown?.(result.space.id, id, event.seq, !this.streamReady.has(id), event.time)
     }
     this.loading.get(id)?.push({ type, data })

@@ -1,0 +1,11 @@
+{
+  "id": "builtin:engineering",
+  "name": "研发团队",
+  "instructions": "协作完成需求分析、开发与验证，以可运行结果和明确的验证证据交付。",
+  "botDefinitionIds": [
+    "builtin:tech-lead",
+    "builtin:backend-engineer",
+    "builtin:frontend-engineer",
+    "builtin:qa-engineer"
+  ]
+}

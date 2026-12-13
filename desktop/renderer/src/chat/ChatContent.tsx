@@ -10,16 +10,20 @@ import { HarnessAvatar } from '../HarnessAvatar'
 import { FileIcon } from '../files/FileIcon'
 import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatImage, type FileRef, type Message, type ToolBlock, type Transcript } from './transcript'
 
-type SessionAddress = { userId: string; sessionId?: string }
+type SessionAddress = { userId: string; sessionId?: string; fileBase?: string }
 
-export function MessageBubble({ message, tools, onOpenSpace, inlineAnchors, renderInline, ...address }: SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }) {
-  const { t } = useLocale()
-  if (message.role === 'notice') return <p className="chat-status">{t(messageText(message))}</p>
-  const isAssistant = message.role === 'assistant'
-  return (
-    <article className={'message ' + (isAssistant ? 'assistant-message' : 'user-message')}>
-      {isAssistant && <div className="assistant-identity"><HarnessAvatar className="reply-mark" /><span>Go Bot</span></div>}
-      <div className={isAssistant ? 'message-blocks markdown' : 'message-blocks'}>
+type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }
+export function MessageBubble(props:MessageProps) {
+ const {t}=useLocale();const {message}=props
+ if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
+ const assistant=message.role==='assistant'
+ return <article className={'message '+(assistant?'assistant-message':'user-message')}>
+ {assistant&&<div className="assistant-identity"><HarnessAvatar className="reply-mark"/><span>Go Bot</span></div>}
+ <MessageContent {...props}/></article>
+}
+export function MessageContent({message,tools,onOpenSpace,inlineAnchors,renderInline,...address}:MessageProps){
+ const {t}=useLocale();const isAssistant=message.role==='assistant'
+ return <div className={isAssistant?'message-blocks markdown':'message-blocks'}>
         {groupDisplaySections(messageBlocksForDisplay(message), tools, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
           switch (block.type) {
             case 'space':
@@ -42,9 +46,10 @@ export function MessageBubble({ message, tools, onOpenSpace, inlineAnchors, rend
               </ImageStrip>
           }
         })}{renderInline?.(section.after)}</Fragment>)}
-      </div>
-    </article>
-  )
+ </div>
+}
+export function AttachmentContent({file,kind,name,...address}:SessionAddress & {file:FileRef;kind:'image'|'file';name?:string}){
+ return kind==='image'?<ImageStrip><ImageBlock image={{id:name??'image',file,name}} {...address}/></ImageStrip>:<FileBlock name={name} file={file} {...address}/>
 }
 
 const toolLabels: Record<string, string> = {
@@ -95,7 +100,7 @@ function ToolCard({ block, progress }: { block: ToolBlock; progress?: Transcript
   </details>
 }
 
-function FileBlock({ name, description, file, userId, sessionId }: SessionAddress & { name?: string; description?: string; file: FileRef }) {
+function FileBlock({ name, description, file, userId, sessionId, fileBase }: SessionAddress & { name?: string; description?: string; file: FileRef }) {
   const { t } = useLocale()
   const filename = name || t('Attachment')
   const [busy, setBusy] = useState(false)
@@ -105,7 +110,7 @@ function FileBlock({ name, description, file, userId, sessionId }: SessionAddres
     setBusy(true)
     setError('')
     try {
-      const blob = await fetchChatFile(userId, sessionId, file, name)
+      const blob = await fetchChatFile(userId, sessionId, file, name, undefined, fileBase)
       const href = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = href
@@ -184,7 +189,7 @@ function ImageToolGroup({ blocks, images, tools, ...address }: SessionAddress & 
   </section>
 }
 
-function ImageBlock({ image, userId, sessionId }: SessionAddress & { image: ChatImage }) {
+function ImageBlock({ image, userId, sessionId, fileBase }: SessionAddress & { image: ChatImage }) {
   const { t } = useLocale()
   const { file, name, width, height } = image
   const identity = file.source === 'attachment' ? file.attachmentId : file.path
@@ -203,15 +208,15 @@ function ImageBlock({ image, userId, sessionId }: SessionAddress & { image: Chat
     let objectURL = ''
     setHref('')
     setFailed(false)
-    void fetchChatFile(userId, sessionId, file, name, abort.signal).then(blob => {
+    void fetchChatFile(userId, sessionId, file, name, abort.signal, fileBase).then(blob => {
       if (abort.signal.aborted) return
       objectURL = URL.createObjectURL(blob)
       setHref(objectURL)
     }).catch(() => { if (!abort.signal.aborted) setFailed(true) })
     return () => { abort.abort(); if (objectURL) URL.revokeObjectURL(objectURL) }
-  }, [userId, sessionId, file.source, identity, name, retry])
+  }, [userId, sessionId, file.source, identity, name, retry, fileBase])
   if (failed) return file.source === 'presented'
-    ? <FileBlock name={name} file={file} userId={userId} sessionId={sessionId} />
+    ? <FileBlock name={name} file={file} userId={userId} sessionId={sessionId} fileBase={fileBase} />
     : <button className="chat-image-retry" type="button" onClick={() => setRetry(value => value + 1)}><RotateCcw size={18} /><span>{t('Image unavailable. Retry')}</span></button>
   if (!href) return <div className="chat-image-placeholder" aria-label={t('Loading image')}><LoaderCircle size={18} className="spinner" /></div>
   return <><button type="button" className="chat-image-button" aria-label={name || t('Open image')} onClick={() => setPreview(true)}>

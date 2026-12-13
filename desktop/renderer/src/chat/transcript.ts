@@ -104,6 +104,16 @@ type Attempt = {
   texts: Record<number, string>
 }
 
+// Execution errors are transient live feedback, not transcript messages.
+export function turnEndNotice(event: SessionEvent): string {
+  if (event.type !== 'turn/end') return ''
+  const { reason } = event.data as { reason?: { kind?: string; error?: { code?: string } } }
+  if (!reason?.kind || reason.kind === 'completed') return ''
+  if (reason.kind === 'aborted' || reason.kind === 'interrupted') return 'The reply was interrupted.'
+  return reason.kind === 'error' && reason.error?.code === 'AI_BILLING_OR_QUOTA_EXHAUSTED'
+    ? 'Insufficient model service balance.' : 'The agent could not finish its reply.'
+}
+
 export type Transcript = {
   messages: Message[]
   seenThrough: number
@@ -217,19 +227,13 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
     case 'turn/start':
       return { ...state, activeTurn: (event.data as { turn: number }).turn }
     case 'turn/end': {
-      const { turn, reason } = event.data as { turn: number; reason?: { kind?: string; error?: { code?: string } } }
+      const { turn } = event.data as { turn: number }
       state = {
         ...state,
         activeTurn: state.activeTurn === turn ? null : state.activeTurn,
         draft: state.draft && state.draft.turn === turn && event.seq > state.draft.startedAfterSeq ? null : state.draft,
       }
-      if (reason?.kind && reason.kind !== 'completed') {
-        const issue = reason.kind === 'aborted' || reason.kind === 'interrupted'
-          ? 'The reply was interrupted.'
-          : reason.kind === 'error' && reason.error?.code === 'AI_BILLING_OR_QUOTA_EXHAUSTED'
-            ? 'Insufficient model service balance.' : 'The agent could not finish its reply.'
-        return appendMessage(state, 'notice', textMessage('turn-end/' + event.seq, issue, 'notice'))
-      }
+
       return state
     }
     default:

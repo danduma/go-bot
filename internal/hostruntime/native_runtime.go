@@ -419,6 +419,27 @@ func (r *NativeRuntime) SubmitMessage(ctx context.Context, message []byte) (stri
 	return id, nil
 }
 
+// DeliverMessage admits an external producer input at the next step boundary
+// and wakes an idle driver. Context persistence remains owned by NativeLoop.
+func (r *NativeRuntime) DeliverMessage(ctx context.Context, message []byte) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.live == nil || r.stopping || r.fatalErr != nil {
+		return "", errors.New("native worker is not ready")
+	}
+	select {
+	case <-r.done:
+		return "", errors.New("native worker has stopped")
+	default:
+	}
+	id, err := r.live.Agent.SteerMessage(ctx, message)
+	if err != nil {
+		return "", err
+	}
+	r.kick()
+	return id, nil
+}
+
 func (r *NativeRuntime) UpdateQueuedMessage(ctx context.Context, id string, steer bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

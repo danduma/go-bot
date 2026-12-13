@@ -9,6 +9,7 @@ import (
 
 	"go-bot/harness/session"
 	"go-bot/internal/proactive"
+	"go-bot/internal/sessionmeta"
 
 	"github.com/google/uuid"
 )
@@ -80,6 +81,13 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int) (sess
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].id < candidates[j].id })
 	page := sessionformat.SessionListPage{Sessions: make([]sessionformat.Header, 0, limit)}
 	for _, entry := range candidates {
+		meta, err := sessionmeta.Read(root, entry.id)
+		if err != nil {
+			return sessionformat.SessionListPage{}, err
+		}
+		if meta.OwnerScope != "personal" {
+			continue
+		}
 		header, ok, err := unarchivedHostSession(ctx, logs, entry)
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
@@ -104,6 +112,13 @@ func latestHostSession(ctx context.Context, root string) (sessionformat.SessionL
 	}
 	var latest sessionformat.Header
 	for _, entry := range candidates {
+		meta, err := sessionmeta.Read(root, entry.id)
+		if err != nil {
+			return sessionformat.SessionListPage{}, err
+		}
+		if meta.OwnerScope != "personal" {
+			continue
+		}
 		header, ok, err := unarchivedHostSession(ctx, logs, entry)
 		if err != nil {
 			return sessionformat.SessionListPage{}, err

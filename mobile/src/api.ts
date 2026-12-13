@@ -233,8 +233,8 @@ export class Controller {
   deleteEndedSchedules() { return this.request<{ deleted: number }>(schedulePath + '/ended', { method: 'DELETE' }) }
   runSchedule(id: string) { return this.request<Schedule>(scheduleURL(id) + '/run', { method: 'POST' }) }
 
-  fileURL(id: string, ref: FileRef, name?: string) {
-    return this.profile.server + session(id) + (ref.source === 'presented'
+  fileURL(id: string, ref: FileRef, name?: string, fileBase?:string) {
+    return this.profile.server + (fileBase ?? session(id)) + (ref.source === 'presented'
       ? '/files/content?path=' + encodeURIComponent(ref.path)
       : '/attachments/' + part(ref.attachmentId) + (name ? '?name=' + part(name) : ''))
   }

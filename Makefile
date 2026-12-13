@@ -5,6 +5,7 @@ build:
 	mkdir -p bin
 	go build -trimpath -o bin/controller ./cmd/controller
 	go build -trimpath -o bin/host ./cmd/host
+	go build -trimpath -o bin/go-bot ./cmd/go-bot
 	go build -trimpath -o bin/buildeci ./cmd/buildeci
 build-web:
 	npm --prefix frontend ci --prefer-offline
@@ -19,6 +20,7 @@ test:
 	go test ./...
 race:
 	go test -race ./harness/agent ./harness/session ./harness/schedule ./internal/hostruntime ./internal/controller ./internal/config ./internal/plugins ./internal/mcpclient ./internal/credentials ./internal/authorization
+	go test -race ./enginebridge ./internal/team/... ./internal/sessionmeta ./internal/engineadapters/nativehost ./internal/httpapi ./internal/host
 vet:
 	go vet ./...
 run:

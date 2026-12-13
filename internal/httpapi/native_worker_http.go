@@ -25,6 +25,7 @@ import (
 	"go-bot/harness/schedule"
 	"go-bot/harness/session"
 	"go-bot/internal/hostruntime"
+	teamservice "go-bot/internal/team/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -59,12 +60,17 @@ type permissionRuntime interface {
 }
 
 type NativeWorkerHTTPOptions struct {
-	HostFilesRoot     string
-	ReadSchedules     func(context.Context) (schedule.Document, error)
-	Images            attachments.Store
-	Files             attachments.FileStore
-	ImageInputEnabled bool
-	OnMessageAccepted func(string)
+	PresentationSessions func() map[string]NativePresentationRuntime
+	ExtraActivity        func() (sessionformat.ActivitySnapshot, error)
+	TeamEvents           func() (<-chan teamservice.Event, func())
+	HostFilesRoot        string
+	ReadSchedules        func(context.Context) (schedule.Document, error)
+	Images               attachments.Store
+	Files                attachments.FileStore
+	ImageInputEnabled    bool
+	OnMessageAccepted    func(string)
+	// SessionVisible limits the personal-chat API, not engine execution.
+	SessionVisible func(string) bool
 }
 
 // NewNativeWorkerHTTP serves one already-started Session Agent through its

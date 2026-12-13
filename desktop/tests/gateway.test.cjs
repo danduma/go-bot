@@ -5,6 +5,33 @@ const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { controllerURL, externalURL, gateway } = require('../electron/gateway.cjs')
 
+test('cancelling a forwarded event stream aborts the upstream request and releases its reader', async () => {
+  let upstreamSignal, cancelled = false
+  const run = gateway({ root: '/unused', getController: () => 'http://localhost:8080', fetchImpl: async (_url, options) => {
+    upstreamSignal = options.signal
+    return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(': ready\n\n')) }, cancel() { cancelled = true } }), { headers: { 'Content-Type': 'text/event-stream' } })
+  } })
+  const response = await run(new Request('gobot://desktop/v1/teams/team/events'))
+  const reader = response.body.getReader()
+  assert.equal(new TextDecoder().decode((await reader.read()).value), ': ready\n\n')
+  await reader.cancel()
+  assert.equal(upstreamSignal.aborted, true)
+  assert.equal(cancelled, true)
+})
+
+test('renderer request cancellation reaches an upstream request still opening', async () => {
+  let upstreamSignal
+  const abort = new AbortController()
+  const run = gateway({ root:'/unused', getController:()=>'http://localhost:8080',fetchImpl:async (_url,options)=>{
+    upstreamSignal = options.signal
+    return new Promise((_resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}))
+  } })
+  const pending = run(new Request('gobot://desktop/v1/teams/team/events',{signal:abort.signal}))
+  abort.abort()
+  await assert.rejects(pending,{name:'AbortError'})
+  assert.equal(upstreamSignal.aborted,true)
+})
+
 test('Controller configuration accepts an origin and rejects credentials, remote cleartext and path ambiguity', () => {
   assert.equal(controllerURL(' http://127.0.0.1:8080/ '), 'http://127.0.0.1:8080')
   assert.equal(controllerURL('https://bot.example.com/'), 'https://bot.example.com')

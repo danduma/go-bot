@@ -15,9 +15,9 @@ import { accent, edge, glass, Hint, muted, ink, s } from './messageTheme'
 const ImageMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement; androidRenderingMode?: 'software' | 'hardware' }>
 
 export type Preview = RemoteFile & { width?: number; height?: number; workspace?: WorkspaceFileSource }
-type ImagesProps = { images: ChatImage[]; api: Controller; sessionId: string; openImage: (preview: Preview) => void; compact?: boolean; pending?: number }
+type ImagesProps = { fileBase?:string; images: ChatImage[]; api: Controller; sessionId: string; openImage: (preview: Preview) => void; compact?: boolean; pending?: number }
 
-export function Images({ images, api, sessionId, openImage, compact, pending = 0 }: ImagesProps) {
+export function Images({ images, api, sessionId, openImage, compact, pending = 0, fileBase }: ImagesProps) {
   const { t } = useLocale()
   const size = compact ? 118 : 146
   const metrics = useRef({ width: 0, content: 0, offset: 0 })
@@ -38,7 +38,7 @@ export function Images({ images, api, sessionId, openImage, compact, pending = 0
       onContentSizeChange={width => { metrics.current.content = width; measure() }}
       onScroll={({ nativeEvent: { contentOffset } }) => { metrics.current.offset = contentOffset.x; measure() }}>
       {images.map(image => {
-        const preview: Preview = { uri: api.fileURL(sessionId, image.file, image.name), headers: api.headers,
+        const preview: Preview = { uri: api.fileURL(sessionId, image.file, image.name, fileBase), headers: api.headers,
           name: image.name || t('图片'), mimeType: image.mediaType, width: image.width, height: image.height,
           workspace: image.file.source === 'presented' ? { account: api.profile.account, path: image.file.path } : undefined }
         return <Thumb key={image.id} preview={preview} size={size} open={() => openImage(preview)} />

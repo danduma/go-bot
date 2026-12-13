@@ -97,6 +97,13 @@ func (m *hostModels) reserve(sessionID string) error {
 	if uuid.Validate(sessionID) != nil {
 		return errors.New("invalid session ID")
 	}
+	// Readiness probes must not rewrite settings or wake every session on each
+	// poll. Existing selections are validated, never replaced by a new default.
+	current := m.account.ModelSnapshot()
+	if choice, exists := current.Sessions[sessionID]; exists {
+		_, err := current.Catalog.Resolve(choice)
+		return err
+	}
 	return m.account.ChangeModels(context.Background(), func(state *modelsettings.Snapshot) error {
 		choice, exists := state.Sessions[sessionID]
 		if !exists {
@@ -123,4 +130,15 @@ func (m *hostModels) refresh() bool {
 
 func (m *hostModels) resolver(sessionID string) func(context.Context) (agent.TurnModel, error) {
 	return func(context.Context) (agent.TurnModel, error) { return m.route(sessionID) }
+}
+
+// forget removes selections for deleted native sessions without touching the
+// account's model catalog or other live sessions.
+func (m *hostModels) forget(ctx context.Context, ids []string) error {
+	return m.account.ChangeModels(ctx, func(state *modelsettings.Snapshot) error {
+		for _, id := range ids {
+			delete(state.Sessions, id)
+		}
+		return nil
+	})
 }

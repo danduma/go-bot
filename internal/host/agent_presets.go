@@ -37,7 +37,7 @@ func newHostPresetRegistry(extras ...func() agentpreset.Catalog) *agentpreset.Re
 	background := proactive.PresetDefinition()
 	// Preserve the background personal Agent's existing Space access.
 	background.LocalTools = append(background.LocalTools, "space")
-	for _, definition := range []agentpreset.Definition{standardPresetDefinition(), background} {
+	for _, definition := range []agentpreset.Definition{standardPresetDefinition(), background, coordinatorPresetDefinition()} {
 		if _, err := r.Register(definition); err != nil {
 			panic(err)
 		}

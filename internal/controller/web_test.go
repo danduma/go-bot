@@ -23,6 +23,9 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 	}{
 		{"/", "GET", "text/html", "no-cache", 200},
 		{"/plugins", "GET", "text/html", "no-cache", 200},
+		{"/teams", "GET", "text/html", "no-cache", 200},
+		{"/teams/6c265cac-35e2-471a-80e1-45e066a909be", "GET", "text/html", "no-cache", 200},
+		{"/teams/not-an-id", "GET", "text/plain", "", 404},
 		{"/spaces", "GET", "text/html", "no-cache", 200},
 		{"/spaces/6c265cac-35e2-471a-80e1-45e066a909be", "GET", "text/html", "no-cache", 200},
 		{"/spaces/not-an-id", "GET", "text/plain", "", 404},

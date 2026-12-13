@@ -12,11 +12,11 @@ import { useReducedMotion } from './ui'
 import { useVideoVisibility, notifyVideoViewport } from './VideoViewport'
 import { claimVideoPlayback, releaseVideoPlayback, videoTime } from '../../frontend/src/chat/video'
 
-export function ChatVideo({ api, sessionId, path, name, description }: { api: Controller; sessionId: string; path: string; name?: string; description?: string }) {
+export function ChatVideo({ api, sessionId, path, name, description, fileBase }: { api: Controller; sessionId: string; path: string; name?: string; description?: string; fileBase?:string }) {
   const { t } = useLocale(), frame = useRef<ComponentRef<typeof View>>(null), { near, visible } = useVideoVisibility(frame)
   const [fullscreen, setFullscreen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(false)
   const progress = useRef(0), filename = name || path.split('/').at(-1) || 'video.mp4'
-  const uri = api.fileURL(sessionId, { source: 'presented', path }, filename) + '&inline=1'
+  const uri = api.fileURL(sessionId, { source: 'presented', path }, filename,fileBase) + '&inline=1'
   return <View ref={frame} style={styles.delivery} onLayout={notifyVideoViewport}>
     {near || fullscreen ? <Player key={uri} uri={uri} headers={api.headers} visible={visible} progress={progress} fullscreen={fullscreen} setFullscreen={setFullscreen} />
       : <View style={styles.placeholder}><Play size={26} color="#fff" /></View>}
@@ -24,7 +24,7 @@ export function ChatVideo({ api, sessionId, path, name, description }: { api: Co
       <Pressable accessibilityRole="button" accessibilityLabel={t('Download video')} disabled={busy} style={styles.download} onPress={async () => {
         setBusy(true); setError(false)
         try {
-          const saved = await saveRemote({ uri: api.fileURL(sessionId, { source: 'presented', path }, filename), headers: api.headers, name: filename }, 'file', { account: api.profile.account, path })
+          const saved = await saveRemote({ uri: api.fileURL(sessionId, { source: 'presented', path }, filename,fileBase), headers: api.headers, name: filename }, 'file', { account: api.profile.account, path })
           await shareLibraryItem(saved)
         } catch { setError(true) } finally { setBusy(false) }
       }}>{busy ? <ActivityIndicator color={muted} size="small" /> : <Download size={18} color={muted} />}</Pressable>

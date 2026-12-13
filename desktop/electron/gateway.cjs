@@ -29,6 +29,27 @@ const requestHeaders = ['accept', 'content-type', 'x-user-id', 'x-client-time-zo
 // describe the returned stream. Let the local protocol determine its length.
 const responseHeaders = ['content-type', 'content-disposition', 'content-range', 'accept-ranges', 'x-harness-storage', 'x-harness-storage-source', 'etag', 'last-modified', 'cache-control', 'access-control-allow-origin']
 
+// Cancelling a custom-protocol response must also close its upstream HTTP
+// request. Otherwise abandoned SSE subscriptions consume the connection pool.
+function forwardedBody(response, abort, detach) {
+  if (!response.body) { detach(); return null }
+  const reader = response.body.getReader()
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) { detach(); reader.releaseLock(); controller.close() }
+        else controller.enqueue(value)
+      } catch (error) { detach(); controller.error(error) }
+    },
+    async cancel(reason) {
+      abort.abort(reason)
+      detach()
+      await reader.cancel(reason).catch(() => {})
+    },
+  })
+}
+
 function gateway({ root, getController, fetchImpl = fetch }) {
   return async request => {
     try {
@@ -46,13 +67,22 @@ function gateway({ root, getController, fetchImpl = fetch }) {
         headers.set('Origin', origin)
         headers.set('X-Go-Bot-Controller-Origin', origin)
         const method = request.method
-        const response = await fetchImpl(origin + url.pathname + url.search, {
-          method, headers, signal: request.signal, redirect: 'manual',
-          ...(!['GET', 'HEAD'].includes(method) ? { body: request.body, duplex: 'half' } : {}),
-        })
+        const abort = new AbortController()
+        const relay = () => abort.abort(request.signal.reason)
+        const detach = () => request.signal.removeEventListener('abort', relay)
+        if (request.signal.aborted) relay()
+        else request.signal.addEventListener('abort', relay, { once: true })
+        let response
+        try {
+          response = await fetchImpl(origin + url.pathname + url.search, {
+            method, headers, signal: abort.signal, redirect: 'manual',
+            ...(!['GET', 'HEAD'].includes(method) ? { body: request.body, duplex: 'half' } : {}),
+          })
+        } catch (error) { detach(); throw error }
         // Never let an API redirect navigate the renderer or leak account headers.
         if (response.status >= 300 && response.status < 400 && response.status !== 304) {
           await response.body?.cancel()
+          detach()
           return Response.json({ error: 'Controller redirected the API request. Check its address or gateway authentication.' }, { status: 502 })
         }
         const appFile = /^\/v1\/spaces\/[^/]+\/app\/[^/]+\//.test(url.pathname)
@@ -64,12 +94,12 @@ function gateway({ root, getController, fetchImpl = fetch }) {
         } else returned.set('Content-Security-Policy', CSP)
         for (const key of responseHeaders) if (response.headers.has(key)) returned.set(key, response.headers.get(key))
         // Preserve the body as a stream: buffering it would break SSE playback.
-        return new Response(response.body, { status: response.status, headers: returned })
+        return new Response(forwardedBody(response, abort, detach), { status: response.status, headers: returned })
       }
       if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
       let name = decodeURIComponent(url.pathname)
       if (name.includes('\0') || name.includes('\\')) return new Response('Forbidden', { status: 403 })
-      if (name === '/' || /^\/(?:(?:chat|spaces)\/[\da-f-]{36}|settings\/(?:models|web-search|image-generation|proactive|companion)|tasks|spaces|plugins)$/.test(name)) name = '/index.html'
+      if (name === '/' || /^\/(?:(?:chat|spaces|teams)\/[\da-f-]{36}|settings\/(?:models|web-search|image-generation|proactive|companion)|tasks|spaces|teams|plugins)$/.test(name)) name = '/index.html'
       const file = path.resolve(root, '.' + name)
       if (!file.startsWith(path.resolve(root) + path.sep)) return new Response('Forbidden', { status: 403 })
       const data = await readFile(file)

@@ -1,0 +1,11 @@
+{
+  "id": "builtin:seo",
+  "name": "SEO 增长团队",
+  "instructions": "结合搜索意图、技术质量和内容价值规划并验证自然增长。",
+  "botDefinitionIds": [
+    "builtin:seo-strategist",
+    "builtin:keyword-researcher",
+    "builtin:technical-seo",
+    "builtin:editor"
+  ]
+}
