@@ -1,3 +1,4 @@
+import { chatCardSurface } from './chatAppearance'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { BookOpen, Briefcase, ChessKnight, HeartPulse, Layers2, LayoutDashboard, Map, ShoppingCart, Wallet } from 'lucide-react-native'
@@ -27,7 +28,7 @@ export function SpaceCard({ space, onOpen }: { space: SpacePresentation; onOpen:
   </Pressable>
 }
 const styles = StyleSheet.create({
-  card: { width: 304, maxWidth: '100%', padding: 8, alignSelf: 'flex-start', borderRadius: 20, backgroundColor: '#e9ebeb', overflow: 'hidden' },
+  card: { width: 304, maxWidth: '100%', padding: 8, alignSelf: 'flex-start', ...chatCardSurface },
   preview: { width: '100%', aspectRatio: 8 / 5, overflow: 'hidden', borderRadius: 14, backgroundColor: '#f3f4f4' },
   document: { position: 'absolute', top: 0, left: 0, width: 390, height: 844, transformOrigin: 'top left' },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },

@@ -1,3 +1,4 @@
+import { chatCardSurface } from './chatAppearance'
 import { useState, useSyncExternalStore } from 'react'
 import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Globe, X, ZoomIn, ZoomOut } from 'lucide-react-native'
@@ -50,7 +51,7 @@ export function BrowserCard({ store, browserKey, onClose }: { store: SessionBrow
   </View>
 }
 const styles = StyleSheet.create({
-  card: { width: 352, maxWidth: '100%', padding: 8, alignSelf: 'flex-start', borderRadius: 20, backgroundColor: '#e9ebeb', overflow: 'hidden', marginVertical: 8 },
+  card: { width: 352, maxWidth: '100%', padding: 8, alignSelf: 'flex-start', ...chatCardSurface, marginVertical: 8 },
   preview: { width: '100%', aspectRatio: 8 / 5, overflow: 'hidden', borderRadius: 14, backgroundColor: '#f3f4f4' },
   info: { flexDirection: 'row', alignItems: 'center', minHeight: 68, gap: 12, paddingVertical: 10, paddingHorizontal: 8 },
   cardTitle: { fontSize: 15, fontWeight: '600', lineHeight: 20, color: '#272c2c' }, subtitle: { color: '#777e7b', fontSize: 13, lineHeight: 18 },
