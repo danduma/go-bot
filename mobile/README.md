@@ -34,13 +34,13 @@ Tag 使用这个提交，已有 Tag 则保留原指向。推送代码或标签�
 
 所有客户端版本保持一致，CI 从 `desktop/package.json` 的 `version` 读取主版本，
 并校验 `mobile/package.json`、`mobile/app.json` 和 `frontend/package.json` 一致。
-更新版本时也要同步三个客户端的 `package-lock.json` 根版本。当前统一为 `0.0.4`，
-Android 的 `android.versionCode` 为 `4`；以后每次 Android 升级还需递增这个整数。
+更新版本时也要同步三个客户端的 `package-lock.json` 根版本。移动构建号以
+`mobile/app.json` 为准；每次发布时分别递增 Android 的 `android.versionCode`
+和 iOS 的 `ios.buildNumber`。
 Expo Prebuild 会将 `expo.version` 同步到 iOS 展示版本和 Android `versionName`，
 将 `android.versionCode` 和 `ios.buildNumber` 写入对应工程，但不会自动递增构建号。
-当前 iOS `ios.buildNumber` 也显式设置为 `"4"`。两端构建号不要求相同；iOS 同一
-展示版本再次上传 TestFlight / App Store 时应使用新的构建号，Android 升级应增加
-`versionCode`。这些构建号与统一展示版本 `0.0.4` 分开管理。
+两端构建号不要求相同；iOS 同一展示版本再次上传 TestFlight / App Store 时应
+使用新的构建号，Android 升级应增加 `versionCode`。构建号与统一展示版本分开管理。
 项目包名分别是 `go-bot-desktop`、`go-bot-mobile`、`go-bot-web`。
 Release 标题自动生成为 `Go Bot v<版本>`，例如 `Go Bot v0.0.4`，与手动输入的 Tag 独立。
 
