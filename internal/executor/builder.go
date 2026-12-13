@@ -16,12 +16,14 @@ import (
 // Builder is installed only in the container worker binary. The Host shares one
 // filesystem skill provider with its Sessions.
 type Builder struct {
-	RuntimeMode      string
-	verifiedMode     string
-	Skills           *skills.Registry
-	WebFetcher       tools.WebFetcher
-	WebSearcher      tools.WebSearcher
-	ImageAttachments interface {
+	// SessionEnvironment provides ordinary process settings at runtime assembly.
+	SessionEnvironment func(string) []string
+	RuntimeMode        string
+	verifiedMode       string
+	Skills             *skills.Registry
+	WebFetcher         tools.WebFetcher
+	WebSearcher        tools.WebSearcher
+	ImageAttachments   interface {
 		tools.ImageAttachmentWriter
 		tools.ImageReferenceReader
 	}
@@ -72,6 +74,9 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	jobRegistry, err := jobs.New(context.Background(), jobs.DefaultMaxConcurrent, jobs.DefaultRetainBytes, nil)
 	if err != nil {
 		return assembly.Resources{}, err
+	}
+	if b.SessionEnvironment != nil {
+		environment = append(environment, b.SessionEnvironment(sessionID)...)
 	}
 	resources := assembly.Resources{
 		Files:           agentfs.ContainerView{DefaultWorkdir: cwd},

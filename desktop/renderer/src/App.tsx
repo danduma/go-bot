@@ -1,3 +1,8 @@
+import { MessageContent as TeamMessageContent, AttachmentContent as TeamAttachmentContent } from './chat/ChatContent'
+import { parseRoute, routePath, type AppRoute, type SettingsTab } from '../../../frontend/src/navigation/routes'
+import { MarkdownText as TeamMarkdown } from './chat/MarkdownText'
+import { TeamWorkspace } from '../../../frontend/src/team/TeamWorkspace'
+import { TeamEventCache } from '../../../frontend/src/team/events'
 import { BrowserEvents } from '../../../frontend/src/browser/store'
 import { BrowserSpaceMedia } from '../../../frontend/src/spaces/browserMedia'
 import { CompanionPicker } from '../../../frontend/src/companions/Companion'
@@ -10,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Proactive } from './settings/Proactive'
-import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type ProviderPage, type SessionRow } from './api/controller'
+import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { Chat } from './chat/Chat'
 import { TranscriptCache } from './chat/transcriptCache'
@@ -29,17 +34,8 @@ import { ThemeToggle } from './layout/Theme'
 import { WorkspaceHeader } from './layout/WorkspaceHeader'
 import { Tasks } from './tasks/Tasks'
 
-type SettingsPage = 'models' | ProviderPage | 'plugins' | 'proactive' | 'tasks' | 'spaces' | 'companion'
-
-function currentSettings(): SettingsPage | undefined {
-  if (window.location.pathname === '/settings/models') return 'models'
-  if (window.location.pathname === '/settings/companion') return 'companion'
-  if (window.location.pathname === '/settings/web-search') return 'web-search'
-  if (window.location.pathname === '/settings/proactive') return 'proactive'
-  if (window.location.pathname === '/settings/image-generation') return imageGenerationSettingsEnabled ? 'image-generation' : 'models'
-  if (window.location.pathname === '/plugins') return 'plugins'
-  if (window.location.pathname === '/tasks') return 'tasks'
-  if (/^\/spaces(?:\/[\da-f-]{36})?$/.test(window.location.pathname)) return 'spaces'
+function currentRoute(): AppRoute {
+  return parseRoute(window.location.pathname, imageGenerationSettingsEnabled)
 }
 
 function settingsNavigationAllowed(resume: () => void) {
@@ -47,7 +43,8 @@ function settingsNavigationAllowed(resume: () => void) {
 }
 
 function currentSession() {
-  return /^\/chat\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.exec(window.location.pathname)?.[1]
+  const route = currentRoute()
+  return route.section === 'chats' ? route.id : undefined
 }
 
 function errorDeleting(error: unknown) {
@@ -58,7 +55,7 @@ function errorDeleting(error: unknown) {
 
 export function App() {
   const [userId, setUserID] = useState<string>()
-  return <ExtensionDialogs>{userId ? <AccountChat userId={userId} onExit={() => setUserID(undefined)} /> : <AccountEntry onOpen={(id, created) => {
+  return <ExtensionDialogs>{userId ? <AccountChat key={userId} userId={userId} onExit={() => setUserID(undefined)} /> : <AccountEntry onOpen={(id, created) => {
     if (created) window.history.replaceState(null, '', '/')
     setUserID(id)
   }} />}</ExtensionDialogs>
@@ -72,10 +69,17 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
   const [, updateSummaries] = useState(0)
-  const [settingsPage, setSettingsPage] = useState(currentSettings)
- const [spaceId,setSpaceId] = useState(() => /^\/spaces\/([\da-f-]{36})$/.exec(window.location.pathname)?.[1])
+  const [route, setRoute] = useState(currentRoute)
+  const section = route.section
+  const settingsTab = route.section === 'settings' ? route.tab : undefined
+  const teamId = route.section === 'teams' ? route.id : undefined
+  const rememberedTeamId = useRef(teamId)
+  if (route.section === 'teams' && teamId !== undefined) rememberedTeamId.current = teamId || undefined
+  const rememberTeam = useCallback((id:string)=>{rememberedTeamId.current=id||undefined},[])
+  const spaceId = route.section === 'spaces' ? route.id : undefined
+
   const [selectedPlugin, setSelectedPlugin] = useState<string>()
-  const settingsOpen = settingsPage !== undefined
+  const workspaceOpen = section !== 'chats'
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [hostReady, setHostReady] = useState(false)
   const openingSpace = useRef(spaceId)
@@ -85,6 +89,8 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       openingSpace.current = undefined
     }
   }, [hostReady, spaceCache])
+
+  const [teamEvents] = useState(() => new TeamEventCache())
   const [mainSessionId, setMainSessionId] = useState('')
   const [preparingPlugins, setPreparingPlugins] = useState(false)
   const [prepareError, setPrepareError] = useState(false)
@@ -132,7 +138,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     const resize = new ResizeObserver(revealCurrent)
     resize.observe(nav)
     return () => resize.disconnect()
-  }, [settingsPage, language])
+  }, [settingsTab, language])
 
   async function exitHost() {
     setStoppingHost(true)
@@ -176,7 +182,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      readHostStream(userId, cursors, signal, opened, receive), event => browserEvents.receive(event))
+      readHostStream(userId, cursors, signal, opened, receive), event => browserEvents.receive(event), event => teamEvents.receive(event))
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
@@ -187,7 +193,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     const resume = () => { connection.stop(); connection.start() }
     window.addEventListener('desktop:resume', resume)
     return () => { window.removeEventListener('desktop:resume', resume); connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
-  }, [hostReady, userId, transcriptCache, refresh])
+  }, [hostReady, userId, transcriptCache, refresh, teamEvents])
 
   useEffect(() => {
     if (hostReady) return
@@ -215,13 +221,13 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   useEffect(() => {
     if (hostReady) void refresh()
     function pop() {
-      setSpaceId(/^\/spaces\/([\da-f-]{36})$/.exec(window.location.pathname)?.[1])
- const settings = currentSettings()
-      setSettingsPage(settings)
-      if (settings) { setDrawerOpen(false); return }
+      const next = currentRoute()
+      setRoute(next)
+      if (next.section !== 'chats') { setDrawerOpen(false); return }
       setSettingsVersion(value => value + 1)
-      setSelected(currentSession() ?? mainSessionId)
+      setSelected(next.id ?? mainSessionId)
     }
+
     window.addEventListener('popstate', pop)
     return () => {
       listRequest.current?.abort()
@@ -270,13 +276,13 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       const path = id ? '/chat/' + id : '/'
       if (window.location.pathname !== path) window.history.pushState(null, '', path)
       setSelected(id)
-      setDrawerOpen(revealChats || (!small && !settingsOpen && drawerOpen))
-      if (settingsOpen) {
-        setSettingsPage(undefined)
+      setRoute({ section: 'chats', id })
+      setDrawerOpen(revealChats || (!small && !workspaceOpen && drawerOpen))
+      if (workspaceOpen) {
         setSettingsVersion(value => value + 1)
       }
     }
-    if (!settingsOpen || settingsNavigationAllowed(complete)) complete()
+    if (!workspaceOpen || settingsNavigationAllowed(complete)) complete()
   }
 
   function unavailable(id: string) {
@@ -293,43 +299,51 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   }
 
   function showSettings() {
-    if (settingsPage === 'plugins' || settingsPage === 'tasks') { selectSettings('models'); setDrawerOpen(false); return }
-    if (settingsOpen) {
+    if (section === 'settings') { setDrawerOpen(false); return }
+    const complete = () => {
+      const next: AppRoute = { section: 'settings', tab: 'models' }
+      window.history.pushState({ returnTo: window.location.pathname }, '', routePath(next))
+      setRoute(next)
       setDrawerOpen(false)
-      return
     }
-    window.history.pushState({ returnTo: window.location.pathname }, '', '/settings/models')
-    setDrawerOpen(false)
-    setSettingsPage('models')
+    if (settingsNavigationAllowed(complete)) complete()
   }
 
   function showPlugins() {
     const complete = () => {
-      const returnTo = settingsOpen ? window.history.state?.returnTo || '/' : window.location.pathname
+      const returnTo = window.location.pathname
       window.history.pushState({ returnTo }, '', '/plugins')
-      setSettingsPage('plugins')
+      setRoute({ section: 'plugins' })
       setDrawerOpen(false)
     }
-    if (settingsPage === 'plugins') { setSelectedPlugin(undefined); setDrawerOpen(false); return }
+    if (section === 'plugins') { setSelectedPlugin(undefined); setDrawerOpen(false); return }
     if (settingsNavigationAllowed(complete)) complete()
   }
 
   function showTasks() {
     const complete = () => {
-      const returnTo = settingsOpen ? window.history.state?.returnTo || '/' : window.location.pathname
+      const returnTo = window.location.pathname
       window.history.pushState({ returnTo }, '', '/tasks')
-      setSettingsPage('tasks')
+      setRoute({ section: 'tasks' })
       setDrawerOpen(false)
     }
-    if (settingsPage !== 'tasks' && settingsNavigationAllowed(complete)) complete()
+    if (section !== 'tasks' && settingsNavigationAllowed(complete)) complete()
+  }
+
+  function showTeams(id: string | undefined = rememberedTeamId.current) {
+    const complete = () => {
+      const path = routePath({ section: 'teams', id })
+      if (window.location.pathname !== path) window.history.pushState({ returnTo: window.location.pathname }, '', path)
+      setRoute({ section: 'teams', id }); setDrawerOpen(false)
+    }
+    if (settingsNavigationAllowed(complete)) complete()
   }
 
   function showSpaces(id?: string, refresh = true) {
     const complete = () => {
-      const path = '/spaces' + (id ? '/' + id : '')
+      const path = routePath({ section: 'spaces', id })
       if (window.location.pathname !== path) window.history.pushState({ returnTo: window.location.pathname }, '', path)
-      setSpaceId(id)
-      setSettingsPage('spaces')
+      setRoute({ section: 'spaces', id })
       setDrawerOpen(false)
       if (id && refresh) void spaceCache.refresh(id).catch(() => {})
     }
@@ -337,27 +351,30 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   }
 
  function toggleChats() {
-    if (settingsOpen) choose(selected || mainSessionId, true)
+    if (workspaceOpen) choose(selected || mainSessionId, true)
     else setDrawerOpen(value => !value)
   }
 
-  function selectSettings(page: SettingsPage) {
-    if (page === settingsPage) return
+  function selectSettings(tab: SettingsTab) {
+    if (section === 'settings' && tab === settingsTab) return
     const complete = () => {
-      window.history.replaceState(window.history.state, '', page === 'plugins' ? '/plugins' : page === 'tasks' ? '/tasks' : '/settings/' + page)
-      setSettingsPage(page)
+      const next: AppRoute = { section: 'settings', tab }
+      window.history.replaceState(window.history.state, '', routePath(next))
+      setRoute(next)
     }
     if (settingsNavigationAllowed(complete)) complete()
   }
 
   function closeSettings() {
-    if (settingsPage === 'plugins' && selectedPlugin) { setSelectedPlugin(undefined); return }
+    if (section === 'plugins' && selectedPlugin) { setSelectedPlugin(undefined); return }
     const complete = () => {
       const target = typeof window.history.state?.returnTo === 'string' ? window.history.state.returnTo : '/'
       window.history.replaceState(null, '', target)
       setNeedsModel(false)
       if (needsModel) setError('')
-      setSettingsPage(undefined)
+      const next = currentRoute()
+      setRoute(next)
+      if (next.section === 'chats') setSelected(next.id ?? mainSessionId)
       setSettingsVersion(value => value + 1)
       requestAnimationFrame(() => document.getElementById('account-menu-toggle')?.focus())
     }
@@ -429,7 +446,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     transcriptCache.delete(row.sessionId)
     setRows(previous => previous.filter(item => item.sessionId !== row.sessionId))
     if (selected === row.sessionId) {
-      if (settingsOpen) {
+      if (workspaceOpen) {
         if (window.history.state?.returnTo === '/chat/' + row.sessionId) {
           window.history.replaceState({ returnTo: '/' }, '', window.location.href)
         }
@@ -440,12 +457,11 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   }
 
   const headerActions = <><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
-  const section = settingsPage === 'spaces' ? 'spaces' : settingsPage === 'tasks' ? 'tasks' : settingsPage === 'plugins' ? 'plugins' : settingsPage ? 'settings' : 'chats'
   return (
     <SpaceCacheContext.Provider value={spaceCache}>
-    <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (settingsPage === 'spaces' ? ' app-spaces' : '')}>
+    <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'spaces' ? ' app-spaces' : '')}>
       <NavigationRail userId={userId} section={section} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={showTasks} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onStop={() => void exitHost()} />
+        onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
@@ -456,32 +472,33 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         }} onMore={() => { void refresh(cursor) }} onClose={closeDrawer}
         onRetry={() => { setError(''); if (hostReady) void refresh(); else setHostAttempt(attempt => attempt + 1) }} />
       </div>
-      {settingsPage && <main className={'model-settings' + (settingsPage === 'tasks' ? ' tasks-workspace' : '')} inert={(drawerOpen && small) || filesOverlay}>
-        {settingsPage !== 'spaces' && <WorkspaceHeader title={ settingsPage === 'tasks' ? 'Tasks' : settingsPage === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {settingsPage === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : settingsPage === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={settingsPage === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+      {hostReady && <TeamWorkspace active={section === 'teams'} blocked={(drawerOpen && small) || filesOverlay} header={<WorkspaceHeader title="Teams" actions={headerActions}/>} renderPresentation={props=><TeamMessageContent {...props} tools={{}} onOpenSpace={()=>{}}/>} renderAttachment={props=><TeamAttachmentContent {...props}/>} renderMarkdown={text => <TeamMarkdown text={text} />} request={spaceRequest} watch={teamEvents.watch} t={t} initialTeamId={teamId} onSelect={showTeams} userId={userId} onRemember={rememberTeam} />}
+      {workspaceOpen && section !== 'teams' && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : '')} inert={(drawerOpen && small) || filesOverlay}>
+        {section !== 'spaces' && <WorkspaceHeader title={section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
+        {section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
-              <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(settingsPage === 'plugins' && selectedPlugin ? 'Plugin market' : 'Back to chats')}</button>
+              <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
             </div>
-            {!(settingsPage === 'plugins' && selectedPlugin) && <h1>{t(settingsPage === 'plugins' ? 'Plugin market' : 'Settings')}</h1>}
+            {!(section === 'plugins' && selectedPlugin) && <h1>{t(section === 'plugins' ? 'Plugin market' : 'Settings')}</h1>}
           </header>
-          {settingsPage !== 'plugins' && <nav ref={settingsNav} className="settings-nav" aria-label={t('Settings')}>
-            <button type="button" aria-current={settingsPage === 'models' ? 'page' : undefined}
+          {section === 'settings' && <nav ref={settingsNav} className="settings-nav" aria-label={t('Settings')}>
+            <button type="button" aria-current={settingsTab === 'models' ? 'page' : undefined}
               onClick={() => selectSettings('models')}><SlidersHorizontal size={16} /> {t('Models')}</button>
-            <button type="button" aria-current={settingsPage === 'web-search' ? 'page' : undefined}
+            <button type="button" aria-current={settingsTab === 'web-search' ? 'page' : undefined}
               onClick={() => selectSettings('web-search')}><Globe size={16} /> {t('Web search')}</button>
-            <button type="button" aria-current={settingsPage === 'proactive' ? 'page' : undefined}
+            <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
               onClick={() => selectSettings('proactive')}><Sparkles size={16} /> {t('Proactive assistance')}</button>
-            <button type="button" aria-current={settingsPage === 'companion' ? 'page' : undefined}
+            <button type="button" aria-current={settingsTab === 'companion' ? 'page' : undefined}
               onClick={() => selectSettings('companion')}><Sparkles size={16} /> {t('Companion')}</button>
-            {imageGenerationSettingsEnabled && <button type="button" aria-current={settingsPage === 'image-generation' ? 'page' : undefined}
+            {imageGenerationSettingsEnabled && <button type="button" aria-current={settingsTab === 'image-generation' ? 'page' : undefined}
               onClick={() => selectSettings('image-generation')}><Image size={16} /> {t('Image generation')}</button>}
           </nav>}
           <div className="settings-content">
-            {settingsPage === 'models' ? <Models userId={userId} /> : settingsPage === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
-              : settingsPage === 'companion' ? <CompanionPicker t={t} />
-              : settingsPage === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
-              : <ToolProviders key={settingsPage} userId={userId} page={settingsPage} />}
+            {settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
+              : settingsTab === 'companion' ? <CompanionPicker t={t} />
+              : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
+              : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}
           </div>
         </div>}
       </main>}
@@ -491,7 +508,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         <button className="text-button" onClick={showPlugins}>{t('View plugins')}</button>
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
-      {hostReady && <Chat browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={settingsOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
+      {hostReady && <Chat browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
         onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></SpaceCacheContext.Provider>

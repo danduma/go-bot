@@ -1,0 +1,10 @@
+{
+  "id": "builtin:video-repurposing",
+  "name": "视频内容团队",
+  "instructions": "基于已有素材协作策划、剪辑和完善视觉，检查最终交付。",
+  "botDefinitionIds": [
+    "builtin:video-producer",
+    "builtin:clip-editor",
+    "builtin:motion-designer"
+  ]
+}

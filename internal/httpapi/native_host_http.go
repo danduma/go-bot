@@ -24,6 +24,10 @@ import (
 // that runtime; Schedule history reads the Host task table without activating
 // a cold Session. Gateway authenticates and routes by user ID.
 func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOptions) http.Handler {
+	visible := options.SessionVisible
+	if visible == nil {
+		visible = func(string) bool { return true }
+	}
 	const publicPrefix = "/v1/sessions/"
 	type cached struct {
 		runtime *hostruntime.NativeRuntime
@@ -34,12 +38,16 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 	var historyCache coldHistoryCache
 	publicHandlers := make(map[string]cached)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") {
+			inputAttachmentsHTTP(w, r, options)
+			return
+		}
 		if r.Method == http.MethodPost && r.URL.Path == plugin.StreamRequestPath {
 			requestPluginStream(w, r, host)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/stream" {
-			streamHostEvents(w, r, host)
+			streamHostEventsWithTeams(w, r, host, visible, options.TeamEvents, options.PresentationSessions)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/files" {
@@ -114,6 +122,16 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/internal/host/activity" {
 			activity, err := host.Activity()
+			if err == nil && options.ExtraActivity != nil {
+				extra, e := options.ExtraActivity()
+				err = e
+				if !extra.Idle {
+					activity.Idle = false
+				}
+				if extra.Since.After(activity.Since) {
+					activity.Since = extra.Since
+				}
+			}
 			if err != nil {
 				http.Error(w, "Host activity unavailable", http.StatusServiceUnavailable)
 				return
@@ -256,6 +274,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		}
 		rest := strings.TrimPrefix(r.URL.Path, publicPrefix)
 		id, suffix, _ := strings.Cut(rest, "/")
+		if !visible(id) {
+			http.NotFound(w, r)
+			return
+		}
 		if host.Archived != nil && (len(id) != 36 || uuid.Validate(id) != nil) {
 			http.NotFound(w, r)
 			return

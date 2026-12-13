@@ -93,7 +93,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			return
 		}
 		isHost := r.URL.Path == "/v1/host" || strings.HasPrefix(r.URL.Path, "/v1/host/") || strings.HasPrefix(r.URL.Path, "/v1/hosts/")
-		isSession := r.URL.Path == "/v1/spaces" || strings.HasPrefix(r.URL.Path, "/v1/spaces/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
+		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/spaces" || strings.HasPrefix(r.URL.Path, "/v1/spaces/") || r.URL.Path == "/v1/teams" || strings.HasPrefix(r.URL.Path, "/v1/teams/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
 		isPlugins := r.URL.Path == plugin.SettingsPath || strings.HasPrefix(r.URL.Path, plugin.SettingsPath+"/")
 		isSettings := isPlugins || r.URL.Path == settingsPath || strings.HasPrefix(r.URL.Path, settingsPath+"/") || r.URL.Path == webSearchSettingsPath || r.URL.Path == imageSettingsPath || r.URL.Path == proactive.SettingsPath
 		if !isHost && !isSession && !isSettings && r.URL.Path != "/v1/clients" {
@@ -111,7 +111,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 
 		// Native media elements cannot set X-User-ID. Keep query routing
 		// confined to inline session-file reads; it is not an API-wide login.
-		if isInlineSessionFile(r) || isInlineSpaceFile(r) || isSpaceMarketAsset(r) {
+		if isInlineSessionFile(r) || isInlineSpaceFile(r) || isSpaceMarketAsset(r) || isInlineTeamPresentation(r) || (r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/attachments/")) {
 			queryID := r.URL.Query().Get("userId")
 			if id != "" && queryID != "" && id != queryID {
 				httpError(w, http.StatusBadRequest, "conflicting user identifiers")
@@ -361,6 +361,14 @@ func isInlineSessionFile(r *http.Request) bool {
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	return len(parts) == 5 && parts[0] == "v1" && parts[1] == "sessions" && uuid.Validate(parts[2]) == nil && parts[3] == "files" && parts[4] == "content"
+}
+
+func isInlineTeamPresentation(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	return len(parts) == 9 && parts[0] == "v1" && parts[1] == "teams" && uuid.Validate(parts[2]) == nil && parts[3] == "conversations" && uuid.Validate(parts[4]) == nil && parts[5] == "sessions" && uuid.Validate(parts[6]) == nil && parts[7] == "files" && parts[8] == "content"
 }
 
 // Account routing for media elements and portable backup downloads only.

@@ -31,7 +31,8 @@ COPY . .
 FROM source AS compile
 ARG TARGETOS=linux TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/go-bot ./cmd/go-bot
 
 FROM debian:trixie-slim AS computer
 ENV DEBIAN_FRONTEND=noninteractive
@@ -73,6 +74,7 @@ ENV GO_BOT_DEV_NODE_MODULES=/usr/share/go-bot/spaces/node_modules PATH="/usr/sha
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
     AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 COPY --from=compile /out/host /usr/local/bin/host
+COPY --from=compile /out/go-bot /usr/local/bin/go-bot
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/go-bot/
 COPY build/web-markdown/NOTICES /usr/share/doc/go-bot/web-markdown-NOTICES
 WORKDIR /root/harness

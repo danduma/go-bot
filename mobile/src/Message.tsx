@@ -12,12 +12,12 @@ import { FileTile, Images, ImageTools, type Preview } from './MessageMedia'
 export type { Preview } from './MessageMedia'
 import { accent, edge, glass, Hint, ink, muted, s, userBubble } from './messageTheme'
 
-export function MessageView({ api, id, message, results, openImage, onOpenSpace, generating = false, inlineAnchors, renderInline }: { api: Controller; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; generating?: boolean; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenSpace: (id: string) => void }) {
+export function MessageView({ api, id, message, results, openImage, onOpenSpace, generating = false, inlineAnchors, renderInline, fileBase, hideIdentity }: { api: Controller; fileBase?:string; hideIdentity?:boolean; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; generating?: boolean; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenSpace: (id: string) => void }) {
   const { t } = useLocale()
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
   return <View style={[styles.message, user && { alignItems: 'flex-end' }]}>
-    {!user && <View style={[s.row, { minHeight: 34 }]}>
+    {!user && !hideIdentity && <View style={[s.row, { minHeight: 34 }]}>
       <CompanionImage style={styles.avatar} accessibilityLabel="Go Bot" testID="assistant-companion-original" />
       {generating && <><ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{t('生成中') + '…'}</Text></>}
     </View>}
@@ -25,17 +25,17 @@ export function MessageView({ api, id, message, results, openImage, onOpenSpace,
       {groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
         if (block.type === 'space') return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} />
         if (block.type === 'text') return <View key={block.id}><MarkdownText text={block.text} /></View>
-        if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} path={block.file.path} name={block.name} description={block.description} />
+        if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} fileBase={fileBase} path={block.file.path} name={block.name} description={block.description} />
         if (block.type === 'file') {
           const delivery = block.file.source === 'presented'
             ? { account: api.profile.account, path: block.file.path }
             : undefined
-          return <FileTile key={block.id} delivery={delivery} preview={{ uri: api.fileURL(id, block.file, block.name), headers: api.headers, name: block.name || t('附件') }} />
+          return <FileTile key={block.id} delivery={delivery} preview={{ uri: api.fileURL(id, block.file, block.name,fileBase), headers: api.headers, name: block.name || t('附件') }} />
         }
         if (block.type === 'tool') return <Tools key={block.id} tools={[block]} results={results} />
         if (block.type === 'tool-group') return <Tools key={block.id} tools={block.tools} results={results} />
-        if (block.type === 'image-tools') return <ImageTools key={block.id} tools={block.tools} images={block.images} results={results} api={api} sessionId={id} openImage={openImage} />
-        return <Images key={block.id} images={block.images} api={api} sessionId={id} openImage={openImage} />
+        if (block.type === 'image-tools') return <ImageTools fileBase={fileBase} key={block.id} tools={block.tools} images={block.images} results={results} api={api} sessionId={id} openImage={openImage} />
+        return <Images fileBase={fileBase} key={block.id} images={block.images} api={api} sessionId={id} openImage={openImage} />
       })}{renderInline?.(section.after)}</Fragment>)}
     </View>
   </View>

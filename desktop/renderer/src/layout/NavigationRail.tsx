@@ -1,14 +1,14 @@
 import { CompanionImage } from '../../../../frontend/src/companions/Companion'
 import { defaultCompanion } from '../../../../frontend/src/companions/catalog'
 import { useEffect, useRef, useState } from 'react'
-import { Layers2, CalendarClock, FolderOpen, MessageCircle, Power, Puzzle, Settings2 } from 'lucide-react'
+import { Layers2, CalendarClock, FolderOpen, MessageCircle, Power, Puzzle, Settings2, Users } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useLocale } from '../locale'
 
 type Props = {
-  userId: string; section: 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings'; chatsOpen: boolean; filesOpen: boolean
+  userId: string; section: 'teams' | 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings'; chatsOpen: boolean; filesOpen: boolean
   ready: boolean; stopping: boolean; error: string
-  onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
+  onTeams: () => void; onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
   onStop: () => void
 }
 export function NavigationRail(props: Props) {
@@ -23,6 +23,7 @@ export function NavigationRail(props: Props) {
   }, [account])
   const items = [
     { id: 'chats', label: 'Chats', Icon: MessageCircle, run: props.onChats },
+    { id: 'teams', label: 'Teams', Icon: Users, run: props.onTeams },
     { id: 'spaces', label: 'Spaces', Icon: Layers2, run: props.onSpaces },
     { id: 'tasks', label: 'Tasks', Icon: CalendarClock, run: props.onTasks },
     { id: 'plugins', label: 'Plugin market', Icon: Puzzle, run: props.onPlugins },
@@ -31,7 +32,7 @@ export function NavigationRail(props: Props) {
   return <nav className="navigation-rail" aria-label={t('Main navigation')}>
     <button className="rail-brand" type="button" aria-label={t('Open chats')} title="Go Bot" onClick={props.onChats}><HarnessAvatar className="rail-logo" /></button>
     <div className="rail-links">{items.map(({ id, label, Icon, run }) => <button key={id} type="button" className="rail-button" onClick={run}
-      disabled={!props.ready && (id === 'files' || id === 'tasks' || id === 'spaces')} aria-label={t(label)} title={t(label)}
+      disabled={!props.ready && (id === 'files' || id === 'tasks' || id === 'spaces' || id === 'teams')} aria-label={t(label)} title={t(label)}
       aria-current={id !== 'files' && props.section === id ? 'page' : undefined}
       aria-expanded={id === 'chats' ? props.chatsOpen : id === 'files' ? props.filesOpen : undefined}
       aria-controls={id === 'chats' ? 'chat-sidebar' : id === 'files' ? 'host-files' : undefined}>

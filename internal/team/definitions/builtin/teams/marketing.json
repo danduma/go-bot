@@ -1,0 +1,11 @@
+{
+  "id": "builtin:marketing",
+  "name": "增长营销团队",
+  "instructions": "围绕受众和业务目标协作制定策略、内容、分发与效果分析。",
+  "botDefinitionIds": [
+    "builtin:growth-lead",
+    "builtin:writer",
+    "builtin:social",
+    "builtin:analyst"
+  ]
+}

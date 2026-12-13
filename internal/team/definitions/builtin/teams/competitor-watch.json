@@ -1,0 +1,9 @@
+{
+  "id": "builtin:competitor-watch",
+  "name": "竞品观察团队",
+  "instructions": "核实竞品变化并分析对当前业务的意义，保留来源、时间与判断依据。",
+  "botDefinitionIds": [
+    "builtin:competitive-researcher",
+    "builtin:strategy-analyst"
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"go-bot/harness/session"
+	"go-bot/internal/sessionmeta"
 )
 
 func TestHostListsOnlyActivatedTopLevelSessionsWithPages(t *testing.T) {
@@ -88,5 +89,36 @@ func TestHostListsOnlyActivatedTopLevelSessionsWithPages(t *testing.T) {
 	page, err = latestHostSession(ctx, root)
 	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != ids[1] {
 		t.Fatalf("latest session after archive = %+v, %v", page, err)
+	}
+}
+
+func TestManagedExecutionSessionsAreHiddenButRemainResumable(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	personal := "00000000-0000-4000-8000-000000000012"
+	managed := "00000000-0000-4000-8000-000000000011"
+	for i, id := range []string{personal, managed} {
+		workspace := defaultSessionWorkspace(root, id)
+		store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: func(context.Context, string) (func(), error) { return func() {}, nil }}
+		journal, err := store.Create(ctx, sessionformat.Header{Type: "session", Version: 4, ID: id, CreatedAt: int64(i + 1), CWD: workspace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal.Close()
+	}
+	meta := sessionmeta.Store{Root: sessionmeta.Directory(root)}
+	if err := meta.Write(sessionmeta.Record{SessionID: managed, OwnerScope: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := listHostSessions(ctx, root, "", 1)
+	if err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != personal || page.NextCursor != "" {
+		t.Fatalf("managed session leaked into personal list: %+v %v", page, err)
+	}
+	latest, err := latestHostSession(ctx, root)
+	if err != nil || len(latest.Sessions) != 1 || latest.Sessions[0].ID != personal {
+		t.Fatalf("managed session became latest personal chat: %+v %v", latest, err)
+	}
+	if _, err = findHostSession(ctx, root, managed); err != nil {
+		t.Fatalf("engine can no longer restore hidden session: %v", err)
 	}
 }

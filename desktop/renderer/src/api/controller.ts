@@ -224,11 +224,11 @@ export function stopTurn(userId: string, id: string, turn: number) {
   return request(sessionPath(id) + '/turns/' + turn + '/cancel', { method: 'POST' }, userId)
 }
 
-export async function fetchChatFile(userId: string, id: string, file: FileRef, name?: string, signal?: AbortSignal) {
+export async function fetchChatFile(userId: string, id: string, file: FileRef, name?: string, signal?: AbortSignal, fileBase?: string) {
   const path = file.source === 'presented'
     ? '/files/content?path=' + encodeURIComponent(file.path)
     : '/attachments/' + encodeURIComponent(file.attachmentId) + (name ? '?' + new URLSearchParams({ name }) : '')
-  const response = await requireSuccess(await fetch(sessionPath(id) + path, {
+  const response = await requireSuccess(await fetch((fileBase ?? sessionPath(id)) + path, {
     headers: { 'X-User-ID': userId }, signal,
   }))
   return response.blob()
@@ -273,6 +273,6 @@ export function renameSession(userId: string, id: string, title: string) {
 }
 
 // Streaming URL for native media elements; account routing is limited to this read endpoint.
-export function chatVideoURL(userId: string, id: string, path: string) {
-  return sessionPath(id) + '/files/content?' + new URLSearchParams({ path, userId, inline: '1' })
+export function chatVideoURL(userId: string, id: string, path: string, fileBase?: string) {
+  return (fileBase ?? sessionPath(id)) + '/files/content?' + new URLSearchParams({ path, userId, inline: '1' })
 }
