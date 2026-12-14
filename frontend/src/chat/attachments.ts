@@ -2,6 +2,14 @@ const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'
 const maxBytes = 200 * 1024 ** 2
 type AttachmentIssue = { message: string; values?: Record<string, string | number> }
 
+export function clipboardMessageFiles(data: { files: ArrayLike<File>; items: ArrayLike<{ kind: string; getAsFile(): File | null }> }) {
+  const listed = Array.from(data.files)
+  return listed.length ? listed : Array.from(data.items).flatMap(item => {
+    const file = item.kind === 'file' ? item.getAsFile() : null
+    return file ? [file] : []
+  })
+}
+
 export function isMessageImage(file: File) {
   return imageTypes.has(file.type)
 }
