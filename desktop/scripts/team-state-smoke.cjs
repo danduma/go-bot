@@ -7,6 +7,7 @@ const { spawn, execFileSync } = require('node:child_process')
 const { createInterface } = require('node:readline')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { verifyTeamClipboard } = require('./team-clipboard-check.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), temp = await fs.mkdtemp(path.join(os.tmpdir(), 'team-smoke-'))
@@ -51,6 +52,7 @@ async function run() {
     await page.getByRole('combobox',{name:'Choose team',exact:true}).selectOption(beta.team.id)
     await page.getByRole('heading',{name:'Beta team',exact:true}).waitFor()
     await require('./team-sidebar-check.cjs').verifyTeamSidebar(page)
+    await verifyTeamClipboard(page, fixture, 'group')
     const chat=await api('/v1/teams/'+beta.team.id+'/conversations',{botId:beta.bots[0].id})
     const history=Array.from({length:90},(_,i)=>({id:'history-'+i,seq:String(i+1),at:new Date(1760000000000+i*1000).toISOString(),sender:{kind:i%2?'bot':'user',id:i%2?beta.bots[0].id:'user',name:i%2?'Beta':'User',title:i%2?'Reviewer':''},content:[{type:'text',text:'History row '+i+' with enough content to check the retained scroll position.'}],targets:[]}))
     teamJSONOverrides.set('/v1/teams/'+beta.team.id+'/conversations/'+chat.id+'/messages',{messages:history,before:''})
@@ -61,6 +63,7 @@ async function run() {
     await composer.fill('Keep this private draft')
     await page.locator('.teams-workspace input[type=file]').setInputFiles({name:'draft-note.txt',mimeType:'text/plain',buffer:Buffer.from('Pending upload')})
     await page.locator('.teams-uploaded').getByText('draft-note.txt',{exact:true}).waitFor()
+    await verifyTeamClipboard(page, fixture, 'private')
     assert.equal(fixture.records.filter(row=>row.path==='/v1/attachments'&&row.method==='POST').length,0,'selecting a draft attachment does not upload it')
     await page.locator('.teams-messages').evaluate(el=>{el.scrollTop=300})
     await page.waitForTimeout(80)
@@ -74,6 +77,8 @@ async function run() {
     await page.getByRole('heading',{name:'Beta',exact:true}).waitFor()
     assert.equal(await composer.inputValue(),'Keep this private draft')
     assert.equal(await page.getByRole('button',{name:'Members',exact:true}).getAttribute('aria-expanded'),'false')
+    // Restoring a hidden workspace is remeasured by ResizeObserver.
+    await page.waitForFunction(()=>Math.round(document.querySelector('.teams-sidebar').getBoundingClientRect().width)===280)
     assert.equal(Math.round(await page.locator('.teams-sidebar').evaluate(el=>el.getBoundingClientRect().width)),280)
     await page.locator('.teams-uploaded').getByText('draft-note.txt',{exact:true}).waitFor()
     assert.equal(await page.getByRole('combobox',{name:'Choose team',exact:true}).inputValue(),beta.team.id)
@@ -100,7 +105,7 @@ async function run() {
     assert.equal(fixture.records.filter(row=>row.path==='/v1/host/stream').length,connections,'returning reuses the single account SSE')
     assert.deepEqual(errors,[])
     await page.screenshot({path:path.join(output,mode+'-retained-team.png')})
-    console.log('PASS '+mode+': retained team, private chat, draft, upload, history, scroll, sidebar width, member folding and definition filters across navigation; one SSE.')
+    console.log('PASS '+mode+': group/private clipboard images and files, ordinary text paste, retained drafts and navigation; one SSE.')
   } catch(error) { await page?.screenshot({path:path.join(output,mode+'-state-failure.png')}).catch(()=>{});throw error
   } finally {
     if (app) {

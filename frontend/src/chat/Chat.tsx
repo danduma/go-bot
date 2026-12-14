@@ -10,7 +10,7 @@ import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '..
 import { MessageBubble } from './ChatContent'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
-import { addMessageFiles, isMessageImage } from './attachments'
+import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
 import { useTextPlayback } from './useTextPlayback'
@@ -285,11 +285,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const form = (
     <form className="composer" onSubmit={event => { event.preventDefault(); void submit() }}
       onPaste={event => {
-        const listed = Array.from(event.clipboardData.files)
-        const incoming = listed.length ? listed : Array.from(event.clipboardData.items).flatMap(item => {
-          const file = item.kind === 'file' ? item.getAsFile() : null
-          return file ? [file] : []
-        })
+        const incoming = clipboardMessageFiles(event.clipboardData)
         if (!incoming.length) return
         event.preventDefault()
         addFiles(incoming)
