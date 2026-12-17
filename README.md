@@ -5,6 +5,10 @@
 </p>
 
 <p align="center">
+  <a href="https://atomgit.com/xyc999-ai/go-bot"><img alt="AtomGit G-Star" src="https://atomgit.com/xyc999-ai/go-bot/star/new_badge.svg"></a>
+</p>
+
+<p align="center">
   <img src="assets/companions/headphone-fluff/original.png" width="184" alt="Go Bot default companion with spiral headphones">
 </p>
 
