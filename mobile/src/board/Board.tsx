@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Keyboard, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { useState, type ReactElement, type ReactNode } from 'react'
+import { ActivityIndicator, FlatList, Image, Keyboard, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Briefcase, CalendarDays, Check, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react-native'
 import { mediaPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
@@ -23,9 +23,9 @@ export function BoardScreen({ api, page, active, topInset, bottomInset, ask }: P
   const { board, error, off } = state
   const [pulling, setPulling] = useState(false)
   const written = page === 'feed' || page === 'ideas'
-  return <View style={{ flex: 1, backgroundColor: '#fff' }}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: topInset + 8, paddingBottom: bottomInset + 20 }]}
-      refreshControl={<RefreshControl refreshing={pulling} progressViewOffset={topInset + 60} onRefresh={() => { setPulling(true); void state.load().finally(() => setPulling(false)) }} />}>
+  const inset = { paddingTop: topInset + 8, paddingBottom: bottomInset + 20 }
+  const refresher = <RefreshControl refreshing={pulling} progressViewOffset={topInset + 60} onRefresh={() => { setPulling(true); void state.load().finally(() => setPulling(false)) }} />
+  const top = <>
       <View style={styles.avatar}><CompanionImage state={board?.running ? 'working' : 'original'} style={{ width: 84, height: 84 }} /></View>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>{t(titles[page])}</Text>
@@ -36,9 +36,13 @@ export function BoardScreen({ api, page, active, topInset, bottomInset, ask }: P
       <Hint error>{t(error)}</Hint>
       {written && off && <View style={styles.notice}><Text style={s.body}>{t('Go Bot writes this page while proactive assistance is on.')}</Text>
         <Button primary label={t('Turn on')} onPress={() => void state.turnOn()} /></View>}
+  </>
+  return <View style={{ flex: 1, backgroundColor: '#fff' }}>
+    {page === 'library' ? <Library api={api} state={state} top={top} inset={inset} refresher={refresher} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, inset]} refreshControl={refresher}>
+      {top}
       {!board ? !error && <ActivityIndicator color={muted} /> : page === 'feed' ? <Feed state={state} ask={ask} />
-        : page === 'ideas' ? <Ideas state={state} ask={ask} /> : page === 'goals' ? <Goals state={state} ask={ask} /> : <Library api={api} state={state} />}
-    </ScrollView>
+        : page === 'ideas' ? <Ideas state={state} ask={ask} /> : <Goals state={state} ask={ask} />}
+    </ScrollView>}
   </View>
 }
 
@@ -172,17 +176,24 @@ function GoalSheet({ goal, close, save }: { goal: Goal | { category: string }; c
   </SheetScroll>}</Sheet>
 }
 
-function Library({ api, state: { board } }: { api: Controller; state: BoardState }) {
+function Library({ api, state: { board, error }, top, inset, refresher }: { api: Controller; state: BoardState; top: ReactNode; inset: { paddingTop: number; paddingBottom: number }; refresher: ReactElement<React.ComponentProps<typeof RefreshControl>> }) {
   const { t } = useLocale()
   const { width } = useWindowDimensions()
   const [preview, setPreview] = useState<Preview>()
   const size = (Math.min(width, 620) - 40 - 16) / 3
-  const picture = (id: string, name: string): Preview => ({ uri: api.profile.server + mediaPath(id), headers: api.headers, name })
+  const media = board?.media ?? []
   return <>
-    <Text accessibilityRole="header" style={styles.section}>{t('Pictures')}</Text>
-    {!board!.media.length && <Empty>{t('Nothing created yet.')}</Empty>}
-    <View style={styles.grid}>{board!.media.map((item, index) => { const image = picture(item.id, 'go-bot-' + (board!.media.length - index) + '.png'); return <Pressable key={item.id} accessibilityRole="imagebutton" accessibilityLabel={item.prompt} onPress={() => setPreview(image)}>
-      <Image source={{ uri: image.uri, headers: image.headers }} style={{ width: size, height: size, borderRadius: 14, backgroundColor: wash }} /></Pressable> })}</View>
+    <FlatList data={media} keyExtractor={item => item.id} numColumns={3} refreshControl={refresher} extraData={size}
+      contentContainerStyle={[styles.page, styles.tiles, inset]} columnWrapperStyle={styles.tiles}
+      ListHeaderComponent={<View style={styles.libraryTop}>{top}
+        {!board ? !error && <ActivityIndicator color={muted} /> : <>
+          <Text accessibilityRole="header" style={styles.section}>{t('Pictures')}</Text>
+          {!media.length && <Empty>{t('Nothing created yet.')}</Empty>}
+        </>}
+      </View>}
+      renderItem={({ item, index }) => <Pressable accessibilityRole="imagebutton" accessibilityLabel={item.prompt}
+        onPress={() => setPreview({ uri: api.profile.server + mediaPath(item.id), headers: api.headers, name: 'go-bot-' + (media.length - index) + '.png' })}>
+        <Image source={{ uri: api.profile.server + mediaPath(item.id, true), headers: api.headers }} style={{ width: size, height: size, borderRadius: 14, backgroundColor: wash }} /></Pressable>} />
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
   </>
 }
@@ -214,5 +225,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#e9ebeb' },
   chipOn: { backgroundColor: ink },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tiles: { gap: 8 },
+  libraryTop: { gap: 16, marginBottom: 8 },
 })
