@@ -278,6 +278,10 @@ func (s *Service) saveLocked(ctx context.Context, next map[string]Task, nextOrde
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Until storage recovers, the table to write is the one in unsaved.
+	if s.poisoned {
+		return ErrUnavailable
+	}
 	if len(next) != len(nextOrder) {
 		return errors.New("Schedule task order is inconsistent")
 	}
@@ -826,6 +830,9 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 					failed[task.Record.ID] = true
 				}
 				log.Printf("serveragent Schedule Session %s could not be prepared: %v", task.SessionID, err)
+				if s.poisoned {
+					return failed
+				}
 				continue
 			}
 			if s.dispatchStopped(ctx) {
@@ -865,6 +872,9 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 				}
 			}
 			log.Printf("serveragent Schedule Session %s could not be prepared: %v", task.SessionID, err)
+			if s.poisoned {
+				return failed
+			}
 			continue
 		}
 		if s.dispatchStopped(ctx) {
@@ -953,19 +963,30 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 		}
 		return failed
 	}
-	for index, item := range items {
-		task := s.tasks[item.ScheduleID]
-		advance := advances[index]
+	advanced := func(index int) Task {
+		task, advance := s.tasks[items[index].ScheduleID], advances[index]
 		if advance.NextScheduledAt == "" {
 			task.Status = "ended"
 			task.Record.ScheduledAt = advance.OccurrenceAt
 		} else {
 			task.Record.ScheduledAt = advance.NextScheduledAt
 		}
+		return task
+	}
+	for index, item := range items {
+		task := advanced(index)
 		if err := s.commitReceipt(ctx, task, sessionID, item.OccurrenceAt, messageID); err != nil {
 			failed[item.ScheduleID] = true
 			log.Printf("serveragent Schedule receipt %s was not committed: %v", item.ScheduleID, err)
 			if s.poisoned {
+				// The rest of the group was delivered in the same message.
+				for rest := index + 1; rest < len(items); rest++ {
+					id := items[rest].ScheduleID
+					failed[id] = true
+					if member, receipt, err := s.withReceipt(advanced(rest), sessionID, items[rest].OccurrenceAt, messageID); err == nil {
+						s.keepUnsaved(member, receipt)
+					}
+				}
 				return failed
 			}
 		}
@@ -990,17 +1011,51 @@ func (s *Service) deliverAndCommit(ctx context.Context, task Task, sessionID, te
 }
 
 func (s *Service) commitReceipt(ctx context.Context, task Task, sessionID, occurrenceAt, messageID string) error {
-	if messageID == "" {
-		return errors.New("Schedule delivery returned no message ID")
-	}
-	held := s.observeExecution != nil && (task.Target == nil || task.Target.Kind != "new")
-	when, err := canonicalUTC(s.now())
+	task, receipt, err := s.withReceipt(task, sessionID, occurrenceAt, messageID)
 	if err != nil {
 		return err
+	}
+	// The message is already delivered, so its receipt no longer depends on the
+	// caller that asked for it.
+	if err := s.mutateLocked(context.WithoutCancel(ctx), task.Record.ID, &task, false); err != nil {
+		if s.poisoned {
+			s.keepUnsaved(task, receipt)
+		}
+		return err
+	}
+	if s.observes(task) {
+		s.executing[task.Record.ID] = receipt
+	}
+	return nil
+}
+
+func (s *Service) observes(task Task) bool {
+	return s.observeExecution != nil && (task.Target == nil || task.Target.Kind != "new")
+}
+
+// keepUnsaved adds a delivered task to what recovery writes.
+func (s *Service) keepUnsaved(task Task, receipt Receipt) {
+	s.unsaved.tasks = maps.Clone(s.unsaved.tasks)
+	s.unsaved.tasks[task.Record.ID] = task
+	if s.observes(task) {
+		if s.unsaved.held == nil {
+			s.unsaved.held = map[string]Receipt{}
+		}
+		s.unsaved.held[task.Record.ID] = receipt
+	}
+}
+
+func (s *Service) withReceipt(task Task, sessionID, occurrenceAt, messageID string) (Task, Receipt, error) {
+	if messageID == "" {
+		return task, Receipt{}, errors.New("Schedule delivery returned no message ID")
+	}
+	when, err := canonicalUTC(s.now())
+	if err != nil {
+		return task, Receipt{}, err
 	}
 	deliveredAt, err := time.Parse("2006-01-02T15:04:05.000Z", when)
 	if err != nil {
-		return err
+		return task, Receipt{}, err
 	}
 	receipt := Receipt{ScheduledAt: occurrenceAt, DeliveredAt: when, MessageID: messageID, TargetSessionID: sessionID}
 	if task.Target != nil && task.Target.Kind == "new_once" {
@@ -1024,7 +1079,7 @@ func (s *Service) commitReceipt(ctx context.Context, task Task, sessionID, occur
 	task.LastDelivery = &receipt
 	task.UpdatedAt, err = nextRevision(task.UpdatedAt, deliveredAt)
 	if err != nil {
-		return err
+		return task, Receipt{}, err
 	}
 	history = append(history, Receipt{
 		ScheduledAt: occurrenceAt, DeliveredAt: when, MessageID: messageID, TargetSessionID: sessionID, Prompt: task.Record.Prompt,
@@ -1045,23 +1100,7 @@ func (s *Service) commitReceipt(ctx context.Context, task Task, sessionID, occur
 		task.DeliveryHistory.EarlierRecordsPruned = true
 	}
 	task.DeliveryHistory.Records = retained
-	// The message is already delivered, so its receipt no longer depends on the
-	// caller that asked for it.
-	if err := s.mutateLocked(context.WithoutCancel(ctx), task.Record.ID, &task, false); err != nil {
-		if s.poisoned {
-			delivered := maps.Clone(s.tasks)
-			delivered[task.Record.ID] = task
-			s.unsaved = taskTable{tasks: delivered, order: s.order}
-			if held {
-				s.unsaved.held = map[string]Receipt{task.Record.ID: receipt}
-			}
-		}
-		return err
-	}
-	if held {
-		s.executing[task.Record.ID] = receipt
-	}
-	return nil
+	return task, receipt, nil
 }
 
 func encodeJSON(value any) string {

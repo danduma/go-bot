@@ -271,7 +271,9 @@ func TestHostScheduleHistoryCursorSurvivesNewDeliveryAndClockRollback(t *testing
 	// The original 103 receipts must remain addressable by identity even if a
 	// new occurrence is accepted between page reads. Wall-clock order is not a
 	// valid cursor because the older receipts alternate deliveredAt values.
+	service.mu.Lock()
 	service.now = func() time.Time { return now.Add(2 * time.Hour) }
+	service.mu.Unlock()
 	if failed := service.dispatchDue(ctx, nil); len(failed) != 0 || deliveries != 1 {
 		t.Fatalf("new delivery failed=%v count=%d", failed, deliveries)
 	}

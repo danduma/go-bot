@@ -86,3 +86,91 @@ func TestSchedulesResumeWhenStorageRecovers(t *testing.T) {
 		}
 	})
 }
+
+func recoveryService(t *testing.T, store *memoryStore, deliver HostDeliver) (*Service, time.Time) {
+	t.Helper()
+	service, err := NewHostService(store, noOpHostPrepare, deliver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return start }
+	return service, start
+}
+
+func TestFailedBatchReceiptDoesNotRepeatTheGroup(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryStore{document: Document{Version: 1}}
+	deliveries := 0
+	service, start := recoveryService(t, store, func(context.Context, string, string) (string, error) {
+		deliveries++
+		store.failSave = true
+		return "batch", nil
+	})
+	if err := service.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	for _, id := range []string{"a", "b"} {
+		if _, err := service.CreateFor(ctx, "first", func(time.Time) (Record, error) { return NewEvery(id, "Review", id, 60, start) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.mu.Lock()
+	service.now = func() time.Time { return start.Add(61 * time.Second) }
+	service.mu.Unlock()
+	if failed := service.dispatchDue(ctx, nil); !failed["a"] || !failed["b"] || deliveries != 1 {
+		t.Fatalf("failed=%v deliveries=%d", failed, deliveries)
+	}
+	store.failSave = false
+	service.recoverSave(ctx)
+	if failed := service.dispatchDue(ctx, nil); len(failed) != 0 || deliveries != 1 {
+		t.Fatalf("after recovery: failed=%v deliveries=%d", failed, deliveries)
+	}
+	for _, id := range []string{"a", "b"} {
+		task, found, err := service.LookupFor("first", id)
+		if err != nil || !found || task.LastDelivery == nil || task.LastDelivery.MessageID != "batch" {
+			t.Fatalf("receipt of %s was lost: %+v %v %v", id, task, found, err)
+		}
+	}
+}
+
+func TestFailedPreparationDoesNotRepeatAnotherReminder(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryStore{document: Document{Version: 1}}
+	delivered := map[string]int{}
+	service, start := recoveryService(t, store, func(_ context.Context, session, _ string) (string, error) {
+		delivered[session]++
+		return "message", nil
+	})
+	created := 0
+	service.SetSessionCreator(func(context.Context, string) error { created++; return nil })
+	if err := service.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	if _, err := service.CreateForTarget(ctx, "owner", &Target{Kind: "new"}, func(time.Time) (Record, error) { return NewAfter("new", "New", "Check", 60, start) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateFor(ctx, "first", func(time.Time) (Record, error) { return NewAfter("a", "A", "Check", 60, start) }); err != nil {
+		t.Fatal(err)
+	}
+	service.mu.Lock()
+	service.now = func() time.Time { return start.Add(61 * time.Second) }
+	service.mu.Unlock()
+	store.failSave = true
+	service.dispatchDue(ctx, nil)
+	if len(delivered) != 0 {
+		t.Fatalf("delivered without storage: %v", delivered)
+	}
+	store.failSave = false
+	service.recoverSave(ctx)
+	for range 2 {
+		if failed := service.dispatchDue(ctx, nil); len(failed) != 0 {
+			t.Fatalf("after recovery: %v", failed)
+		}
+	}
+	if len(delivered) != 2 || delivered["first"] != 1 || created != 1 {
+		t.Fatalf("deliveries: %v, Sessions created: %d", delivered, created)
+	}
+}
