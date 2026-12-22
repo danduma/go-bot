@@ -21,6 +21,7 @@ import (
 	"go-bot/harness/agent"
 	"go-bot/harness/assembly"
 	"go-bot/harness/attachments"
+	"go-bot/harness/content"
 	"go-bot/harness/interaction"
 	"go-bot/harness/memory"
 	"go-bot/harness/schedule"
@@ -29,6 +30,7 @@ import (
 	"go-bot/harness/skills"
 	"go-bot/harness/tools"
 	"go-bot/internal/authorization"
+	"go-bot/internal/board"
 	"go-bot/internal/config"
 	"go-bot/internal/credentials"
 	"go-bot/internal/durablefs"
@@ -52,6 +54,7 @@ import (
 	mcpconfig "go-bot/mcp"
 	"go-bot/plugin"
 	imageproviders "go-bot/providers/image"
+	"go-bot/providers/image/codex"
 	"go-bot/providers/model/mainmodel"
 	webproviders "go-bot/providers/web"
 	builtin "go-bot/providers/web/builtin"
@@ -147,6 +150,19 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	const builtinImageGenerationEnabled = false
 	if builtinImageGenerationEnabled {
 		builder.ImageGenerator = imageGeneration
+	}
+	pages, err := board.Open(filepath.Join(dshHome, "storages", "board.json"))
+	if err != nil {
+		return err
+	}
+	// cmd/codex-images runs the Codex CLI that is signed in on this computer.
+	if url := os.Getenv("GO_BOT_CODEX_IMAGES_URL"); url != "" {
+		builder.ImageGenerator = codexImages{codex.New(url)}
+	}
+	builder.ImageSaved = func(ref content.ImageAttachment, prompt string) {
+		if err := pages.AddMedia(board.Media{ID: ref.ID, Prompt: prompt, Width: ref.Width, Height: ref.Height}); err != nil {
+			slog.Warn("record created picture", "error", err)
+		}
 	}
 	pluginStreams := plugin.NewStreamHub()
 	native := &hostruntime.NativeHost{PluginStreams: pluginStreams, UserID: c.Host.AccountID, Mode: "host", StartedAt: time.Now().UTC(), ReserveScheduleModel: models.reserve}
@@ -347,10 +363,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					if err != nil {
 						return nil, err
 					}
-					if text == "" {
-						return nil, nil
+					var sections []agent.RuntimeContextSection
+					if personal {
+						sections = pages.Sections()
 					}
-					return []agent.RuntimeContextSection{{Name: "session-context", Text: text, Source: "builtin:session-context"}}, nil
+					if text != "" {
+						sections = append(sections, agent.RuntimeContextSection{Name: "session-context", Text: text, Source: "builtin:session-context"})
+					}
+					return sections, nil
 				},
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
@@ -372,10 +392,20 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if background := backgroundRef.Load(); personal && background != nil {
 					background.observeTurn(events)
 				}
+				if personal {
+					if text := unpromptedReply(events); text != "" {
+						if err := pages.AddNotice(sid, text); err != nil {
+							slog.Warn("record phone notice", "error", err)
+						}
+					}
+				}
 			},
 		}
 		if native.IsMainSession(sid) || !personal {
 			runtime.TitleGenerator = nil
+		}
+		if personal {
+			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) { return pages.Tools(), nil }
 		}
 		return runtime, nil
 	}
@@ -384,6 +414,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("prepare proactive service: %w", err)
 	}
 	backgroundRef.Store(background)
+	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {
 		records, err := credentialStore.ListRecords()
 		if err != nil {
@@ -573,6 +604,12 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	spaceHTTP := spaceMarket.SpaceHandler()
 	spaceMarketHTTP := spaceMarket.Handler()
+	boardHTTP := board.Handler{Store: pages, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
+		if !background.service.RunNow() {
+			return board.ErrDisabled
+		}
+		return nil
+	}}
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -617,6 +654,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			}
 			if r.URL.Path == spacemarket.Path || strings.HasPrefix(r.URL.Path, spacemarket.Path+"/") {
 				spaceMarketHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == board.Path || strings.HasPrefix(r.URL.Path, board.Path+"/") {
+				boardHTTP.ServeHTTP(w, r)
 				return
 			}
 			if accountPlugins.servePluginAsset(w, r) {

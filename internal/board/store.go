@@ -1,0 +1,418 @@
+// Package board keeps the pages that the assistant maintains for its user:
+// goals, ideas, the feed, created pictures, its personality and phone notices.
+package board
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"go-bot/internal/durablefs"
+	"go-bot/internal/localstate"
+)
+
+const (
+	maxGoals   = 200
+	maxIdeas   = 24
+	maxPosts   = 150
+	maxMedia   = 500
+	maxNotices = 100
+)
+
+var Categories = []string{"health", "relationships", "finance", "career", "interests", "productivity", "other"}
+
+// CheckIns tells the background Agent how readily to message the user.
+var CheckIns = []string{"fewer", "normal", "more"}
+
+var ErrNotFound = errors.New("not_found")
+
+type Goal struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Category    string `json:"category"`
+	Detail      string `json:"detail,omitempty"`   // What the user wants.
+	Progress    string `json:"progress,omitempty"` // Latest state, one or two sentences.
+	Due         string `json:"due,omitempty"`      // YYYY-MM-DD
+	Done        bool   `json:"done"`
+	CreatedAt   int64  `json:"createdAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
+	CompletedAt int64  `json:"completedAt,omitempty"`
+}
+
+type Idea struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Detail    string `json:"detail"`
+	Category  string `json:"category"`
+	Emoji     string `json:"emoji,omitempty"`
+	Prompt    string `json:"prompt"` // Sent as the user's message when chosen.
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type Source struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+type Post struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Body      string   `json:"body"`
+	Topic     string   `json:"topic,omitempty"`
+	Emoji     string   `json:"emoji,omitempty"`
+	Sources   []Source `json:"sources,omitempty"`
+	Feedback  string   `json:"feedback,omitempty"` // up or down
+	CreatedAt int64    `json:"createdAt"`
+}
+
+type Media struct {
+	ID        string `json:"id"` // Attachment ID.
+	Prompt    string `json:"prompt"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type Notice struct {
+	Seq       int64  `json:"seq"`
+	SessionID string `json:"sessionId"`
+	Text      string `json:"text"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type State struct {
+	Goals       []Goal   `json:"goals"`
+	Ideas       []Idea   `json:"ideas"`
+	Feed        []Post   `json:"feed"`
+	Media       []Media  `json:"media"`
+	FeedBrief   string   `json:"feedBrief"`
+	Personality string   `json:"personality"`
+	CheckIns    string   `json:"checkIns"`
+	Notices     []Notice `json:"notices,omitempty"`
+	NoticeSeq   int64    `json:"noticeSeq"`
+}
+
+type Store struct {
+	path  string
+	mu    sync.Mutex
+	state State
+	now   func() time.Time
+}
+
+func Open(path string) (*Store, error) {
+	s := &Store{path: path, now: time.Now}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if err == nil {
+		if err := json.Unmarshal(data, &s.state); err != nil {
+			return nil, fmt.Errorf("read board: %w", err)
+		}
+	}
+	if s.state.CheckIns == "" {
+		s.state.CheckIns = "normal"
+	}
+	return s, nil
+}
+
+func (s *Store) copyLocked() State {
+	state := s.state
+	// Empty lists are arrays for clients, never null.
+	state.Goals = append([]Goal{}, state.Goals...)
+	state.Ideas = append([]Idea{}, state.Ideas...)
+	state.Feed = append([]Post{}, state.Feed...)
+	state.Media = append([]Media{}, state.Media...)
+	state.Notices = append([]Notice{}, state.Notices...)
+	return state
+}
+
+func (s *Store) Snapshot() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.copyLocked()
+}
+
+// change saves before publishing, so a failed write leaves the old state.
+func (s *Store) change(edit func(*State) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.copyLocked()
+	if err := edit(&next); err != nil {
+		return err
+	}
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err := durablefs.EnsureDirectory(filepath.Dir(s.path)); err != nil {
+		return err
+	}
+	if err := localstate.WritePrivate(s.path, data); err != nil {
+		return err
+	}
+	s.state = next
+	return nil
+}
+
+func clean(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > limit {
+		value = strings.TrimSpace(string([]rune(value)[:limit-1])) + "…"
+	}
+	return value
+}
+
+func category(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if slices.Contains(Categories, value) {
+		return value
+	}
+	return "other"
+}
+
+func validDue(value string) error {
+	if value == "" {
+		return nil
+	}
+	if _, err := time.Parse(time.DateOnly, value); err != nil {
+		return errors.New("due must be YYYY-MM-DD")
+	}
+	return nil
+}
+
+// GoalChange leaves nil fields alone.
+type GoalChange struct {
+	Title    *string `json:"title,omitempty"`
+	Category *string `json:"category,omitempty"`
+	Detail   *string `json:"detail,omitempty"`
+	Progress *string `json:"progress,omitempty"`
+	Due      *string `json:"due,omitempty"`
+	Done     *bool   `json:"done,omitempty"`
+}
+
+func (c GoalChange) apply(goal *Goal, now int64) error {
+	if c.Title != nil {
+		goal.Title = clean(*c.Title, 120)
+	}
+	if goal.Title == "" {
+		return errors.New("a goal needs a title")
+	}
+	if c.Category != nil {
+		goal.Category = category(*c.Category)
+	}
+	if c.Detail != nil {
+		goal.Detail = clean(*c.Detail, 2000)
+	}
+	if c.Progress != nil {
+		goal.Progress = clean(*c.Progress, 500)
+	}
+	if c.Due != nil {
+		if err := validDue(*c.Due); err != nil {
+			return err
+		}
+		goal.Due = *c.Due
+	}
+	if c.Done != nil && *c.Done != goal.Done {
+		goal.Done, goal.CompletedAt = *c.Done, 0
+		if goal.Done {
+			goal.CompletedAt = now
+		}
+	}
+	goal.UpdatedAt = now
+	return nil
+}
+
+func (s *Store) CreateGoal(change GoalChange) (Goal, error) {
+	now := s.now().UnixMilli()
+	goal := Goal{ID: uuid.NewString(), Category: "other", CreatedAt: now}
+	if err := change.apply(&goal, now); err != nil {
+		return Goal{}, err
+	}
+	return goal, s.change(func(state *State) error {
+		if len(state.Goals) >= maxGoals {
+			return errors.New("too many goals; remove finished ones first")
+		}
+		for _, existing := range state.Goals {
+			if !existing.Done && strings.EqualFold(existing.Title, goal.Title) {
+				return fmt.Errorf("goal %s already has this title; update it instead", existing.ID)
+			}
+		}
+		state.Goals = append([]Goal{goal}, state.Goals...)
+		return nil
+	})
+}
+
+func (s *Store) UpdateGoal(id string, change GoalChange) (Goal, error) {
+	var result Goal
+	err := s.change(func(state *State) error {
+		i := slices.IndexFunc(state.Goals, func(goal Goal) bool { return goal.ID == id })
+		if i < 0 {
+			return ErrNotFound
+		}
+		if err := change.apply(&state.Goals[i], s.now().UnixMilli()); err != nil {
+			return err
+		}
+		result = state.Goals[i]
+		return nil
+	})
+	return result, err
+}
+
+func (s *Store) RemoveGoal(id string) error {
+	return s.change(func(state *State) error {
+		before := len(state.Goals)
+		state.Goals = slices.DeleteFunc(state.Goals, func(goal Goal) bool { return goal.ID == id })
+		if len(state.Goals) == before {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// SetIdeas replaces the page: suggestions are a current selection, not a log.
+func (s *Store) SetIdeas(ideas []Idea) error {
+	if len(ideas) > maxIdeas {
+		return fmt.Errorf("at most %d ideas", maxIdeas)
+	}
+	now := s.now().UnixMilli()
+	next := make([]Idea, 0, len(ideas))
+	for _, idea := range ideas {
+		idea.Title, idea.Detail, idea.Prompt = clean(idea.Title, 140), clean(idea.Detail, 600), clean(idea.Prompt, 2000)
+		idea.Category, idea.Emoji = clean(idea.Category, 40), clean(idea.Emoji, 8)
+		if idea.Title == "" || idea.Prompt == "" {
+			return errors.New("each idea needs a title and a prompt")
+		}
+		idea.ID, idea.CreatedAt = uuid.NewString(), now
+		next = append(next, idea)
+	}
+	return s.change(func(state *State) error { state.Ideas = next; return nil })
+}
+
+func (s *Store) RemoveIdea(id string) error {
+	return s.change(func(state *State) error {
+		before := len(state.Ideas)
+		state.Ideas = slices.DeleteFunc(state.Ideas, func(idea Idea) bool { return idea.ID == id })
+		if len(state.Ideas) == before {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+func (s *Store) AddPost(post Post) (Post, error) {
+	post.Title, post.Body = clean(post.Title, 140), clean(post.Body, 3000)
+	post.Topic, post.Emoji = clean(post.Topic, 40), clean(post.Emoji, 8)
+	if post.Title == "" || post.Body == "" {
+		return Post{}, errors.New("a post needs a title and a body")
+	}
+	if len(post.Sources) > 8 {
+		return Post{}, errors.New("at most 8 sources")
+	}
+	for i, source := range post.Sources {
+		if !strings.HasPrefix(source.URL, "https://") && !strings.HasPrefix(source.URL, "http://") {
+			return Post{}, errors.New("source URLs must start with https://")
+		}
+		post.Sources[i].Title = clean(source.Title, 120)
+	}
+	post.ID, post.CreatedAt, post.Feedback = uuid.NewString(), s.now().UnixMilli(), ""
+	return post, s.change(func(state *State) error {
+		state.Feed = append([]Post{post}, state.Feed...)
+		state.Feed = state.Feed[:min(len(state.Feed), maxPosts)]
+		return nil
+	})
+}
+
+func (s *Store) RatePost(id, feedback string) error {
+	if feedback != "" && feedback != "up" && feedback != "down" {
+		return errors.New("feedback must be up, down or empty")
+	}
+	return s.change(func(state *State) error {
+		i := slices.IndexFunc(state.Feed, func(post Post) bool { return post.ID == id })
+		if i < 0 {
+			return ErrNotFound
+		}
+		state.Feed[i].Feedback = feedback
+		return nil
+	})
+}
+
+func (s *Store) RemovePost(id string) error {
+	return s.change(func(state *State) error {
+		before := len(state.Feed)
+		state.Feed = slices.DeleteFunc(state.Feed, func(post Post) bool { return post.ID == id })
+		if len(state.Feed) == before {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+type Settings struct {
+	FeedBrief   *string `json:"feedBrief,omitempty"`
+	Personality *string `json:"personality,omitempty"`
+	CheckIns    *string `json:"checkIns,omitempty"`
+}
+
+func (s *Store) Configure(settings Settings) error {
+	if settings.CheckIns != nil && !slices.Contains(CheckIns, *settings.CheckIns) {
+		return errors.New("checkIns must be fewer, normal or more")
+	}
+	return s.change(func(state *State) error {
+		if settings.FeedBrief != nil {
+			state.FeedBrief = clean(*settings.FeedBrief, 2000)
+		}
+		if settings.Personality != nil {
+			state.Personality = clean(*settings.Personality, 4000)
+		}
+		if settings.CheckIns != nil {
+			state.CheckIns = *settings.CheckIns
+		}
+		return nil
+	})
+}
+
+func (s *Store) AddMedia(media Media) error {
+	media.Prompt, media.CreatedAt = clean(media.Prompt, 1000), s.now().UnixMilli()
+	return s.change(func(state *State) error {
+		state.Media = slices.DeleteFunc(state.Media, func(item Media) bool { return item.ID == media.ID })
+		state.Media = append([]Media{media}, state.Media...)
+		state.Media = state.Media[:min(len(state.Media), maxMedia)]
+		return nil
+	})
+}
+
+func (s *Store) AddNotice(sessionID, text string) error {
+	text = clean(text, 500)
+	if text == "" {
+		return nil
+	}
+	return s.change(func(state *State) error {
+		state.NoticeSeq++
+		state.Notices = append(state.Notices, Notice{Seq: state.NoticeSeq, SessionID: sessionID, Text: text, CreatedAt: s.now().UnixMilli()})
+		state.Notices = state.Notices[max(0, len(state.Notices)-maxNotices):]
+		return nil
+	})
+}
+
+// NoticesAfter also returns the newest sequence, so that a phone can start
+// from now instead of announcing old messages.
+func (s *Store) NoticesAfter(seq int64) ([]Notice, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows := []Notice{}
+	for _, notice := range s.state.Notices {
+		if notice.Seq > seq {
+			rows = append(rows, notice)
+		}
+	}
+	return rows, s.state.NoticeSeq
+}

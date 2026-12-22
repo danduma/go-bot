@@ -18,6 +18,7 @@ import (
 	"go-bot/harness/assembly"
 	"go-bot/harness/attachments"
 	sessionformat "go-bot/harness/session"
+	"go-bot/internal/board"
 	"go-bot/internal/durablefs"
 	"go-bot/internal/hostruntime"
 	"go-bot/internal/modelsettings"
@@ -43,6 +44,7 @@ type backgroundService struct {
 	filePath          agent.NativeFilePathResolver
 	settings          atomic.Pointer[backgroundSettings]
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
+	pages             *board.Store
 }
 
 type backgroundSettings struct {
@@ -283,6 +285,9 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 	}
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
+	if b.pages != nil {
+		b.sections = append(b.sections, b.pages.BackgroundSection())
+	}
 	if b.capabilityContext != nil {
 		sections, err := b.capabilityContext()
 		if err != nil {

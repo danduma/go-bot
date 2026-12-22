@@ -78,6 +78,7 @@ type Service struct {
 	enabled       bool
 	configured    bool
 	enablePending bool // a user off→on transition, not initial Host synchronization
+	requested     bool // the user asked for a run now
 	running       bool
 	driving       bool
 	cancel        context.CancelFunc
@@ -145,7 +146,7 @@ func (s *Service) Configure(enabled bool, main string) error {
 	}
 	s.enabled = enabled
 	if !enabled {
-		s.enablePending = false
+		s.enablePending, s.requested = false, false
 		s.pendingEvents = nil
 	}
 	if !enabled && s.cancel != nil {
@@ -198,6 +199,21 @@ func (s *Service) Notify(event PluginEvent) (EventReceipt, error) {
 	s.state.LastError = ""
 	s.signal()
 	return EventReceipt{Accepted: true}, nil
+}
+
+// RunNow starts a run at the user's request. A run that is already going counts
+// as the requested one. It reports false while proactive work is off.
+func (s *Service) RunNow() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.enabled || s.state.MainSessionID == "" {
+		return false
+	}
+	if !s.running {
+		s.requested, s.state.LastError = true, ""
+		s.signal()
+	}
+	return true
 }
 
 // ModelChanged allows a previously unavailable or invalid model to resume.
@@ -337,7 +353,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 		return nil
 	}
 	s.running, s.cancel = true, cancel
-	s.enablePending = false
+	s.enablePending, s.requested = false, false
 	s.state.LastRunStartedAt, s.state.LastError = s.now().UnixMilli(), ""
 	s.state.ActiveProgress = nil
 	for _, item := range s.state.Progress {
@@ -429,7 +445,7 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	for ctx.Err() == nil {
 		s.mu.Lock()
-		state, enabled, enablePending, pendingEvent := s.snapshotLocked(), s.enabled, s.enablePending, len(s.pendingEvents) > 0
+		state, enabled, enablePending, requested, pendingEvent := s.snapshotLocked(), s.enabled, s.enablePending, s.requested, len(s.pendingEvents) > 0
 		s.mu.Unlock()
 		if !enabled || state.MainSessionID == "" {
 			select {
@@ -464,6 +480,8 @@ func (s *Service) Run(ctx context.Context) error {
 		at, reason := state.NextWake()
 		if enablePending {
 			at, reason = s.now(), EnabledWake
+		} else if requested {
+			at, reason = s.now(), RequestWake
 		} else if state.LastError == "" {
 			switch {
 			case pendingEvent:

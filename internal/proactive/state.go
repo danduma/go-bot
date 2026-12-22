@@ -18,6 +18,7 @@ const (
 	RecoverWake  WakeReason = "recovery"
 	EnabledWake  WakeReason = "enabled"
 	PluginWake   WakeReason = "plugin-event"
+	RequestWake  WakeReason = "user-request"
 )
 
 // State persists wake arrangements and delivery receipts, not a second copy of conversations.

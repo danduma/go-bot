@@ -48,6 +48,7 @@ type GenerateImage struct {
 	Attachments ImageAttachmentWriter
 	References  ImageReferenceReader
 	UserID      string
+	Saved       func(content.ImageAttachment, string) // Optional; receives the prompt.
 }
 
 type generateImageArgs struct {
@@ -123,6 +124,9 @@ func (t GenerateImage) ExecuteContent(ctx context.Context, raw json.RawMessage) 
 	ref, err := t.Attachments.SaveImage(ctx, body, mimeType, "generated-image", "")
 	if err != nil {
 		return "", nil, fmt.Errorf("image was generated but could not be saved as an attachment: %w", err)
+	}
+	if t.Saved != nil {
+		t.Saved(ref, args.Prompt)
 	}
 	text := fmt.Sprintf("Generated image attachment %s (%s, %dx%d px, %d bytes).", ref.ID, ref.MIMEType, ref.Width, ref.Height, ref.Bytes)
 	return text, []content.ContentBlock{content.ImageBlock(ref)}, nil

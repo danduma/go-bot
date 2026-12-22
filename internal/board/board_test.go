@@ -1,0 +1,140 @@
+package board
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func open(t *testing.T) (*Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "storages", "board.json")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, path
+}
+
+func run(t *testing.T, s *Store, name, arguments string) (string, error) {
+	t.Helper()
+	for _, item := range s.Tools() {
+		if item.Spec().Name == name {
+			if err := item.Validate(json.RawMessage(arguments)); err != nil {
+				return "", err
+			}
+			return item.Execute(context.Background(), json.RawMessage(arguments))
+		}
+	}
+	t.Fatalf("no tool %s", name)
+	return "", nil
+}
+
+func TestToolsWriteThePagesAndTheySurviveRestart(t *testing.T) {
+	store, path := open(t)
+	created, err := run(t, store, "goals", `{"operation":"create","title":"Kuala Lumpur stay","category":"other","due":"2026-12-29"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var goal Goal
+	_ = json.Unmarshal([]byte(created), &goal)
+	if _, err := run(t, store, "goals", `{"operation":"create","title":"kuala lumpur stay"}`); err == nil || !strings.Contains(err.Error(), goal.ID) {
+		t.Fatalf("duplicate goal: %v", err)
+	}
+	if _, err := run(t, store, "goals", `{"operation":"update","id":"`+goal.ID+`","progress":"Booked","done":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, store, "ideas", `{"operation":"replace","ideas":[{"title":"A","detail":"b","category":"Travel","prompt":"Do A"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, store, "feed", `{"operation":"post","title":"News","body":"Text","sources":[{"title":"x","url":"https://example.com"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][2]string{{"goals", `{"operation":"update","title":"x"}`}, {"goals", `{"operation":"create","title":"x","due":"tomorrow"}`}, {"ideas", `{"operation":"remove"}`}, {"feed", `{"operation":"post","title":"x","body":"y","sources":[{"title":"x","url":"javascript:alert(1)"}]}`}} {
+		if _, err := run(t, store, bad[0], bad[1]); err == nil {
+			t.Fatalf("accepted %v", bad)
+		}
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := again.Snapshot()
+	if len(state.Goals) != 1 || !state.Goals[0].Done || state.Goals[0].CompletedAt == 0 || state.Goals[0].Progress != "Booked" || len(state.Ideas) != 1 || len(state.Feed) != 1 || state.CheckIns != "normal" {
+		t.Fatalf("restored: %+v", state)
+	}
+}
+
+func TestHTTP(t *testing.T) {
+	store, _ := open(t)
+	refreshed := 0
+	enabled := false
+	handler := Handler{Store: store, Refresh: func() error {
+		if !enabled {
+			return ErrDisabled
+		}
+		refreshed++
+		return nil
+	}}
+	call := func(method, path, body string, want int) string {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(method, Path+path, strings.NewReader(body)))
+		if recorder.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, recorder.Code, recorder.Body)
+		}
+		return recorder.Body.String()
+	}
+	if body := call("GET", "", "", 200); !strings.Contains(body, `"goals":[]`) || strings.Contains(body, "null") {
+		t.Fatalf("empty pages: %s", body)
+	}
+	var goal Goal
+	_ = json.Unmarshal([]byte(call("POST", "/goals", `{"title":"Run 10k","category":"health"}`, 201)), &goal)
+	call("PATCH", "/goals/"+goal.ID, `{"done":true}`, 200)
+	call("PATCH", "/goals/missing", `{"done":true}`, 404)
+	call("POST", "/goals", `{"title":" "}`, 400)
+	call("DELETE", "/goals/"+goal.ID, "", 204)
+	post, _ := store.AddPost(Post{Title: "a", Body: "b"})
+	call("PATCH", "/feed/"+post.ID, `{"feedback":"down"}`, 204)
+	call("PATCH", "/feed/"+post.ID, `{"feedback":"meh"}`, 400)
+	call("PATCH", "/settings", `{"personality":"Dry humour","checkIns":"more"}`, 204)
+	call("PATCH", "/settings", `{"checkIns":"always"}`, 400)
+	call("POST", "/refresh", "", 409)
+	enabled = true
+	call("POST", "/refresh", "", 204)
+	if state := store.Snapshot(); refreshed != 1 || state.Feed[0].Feedback != "down" || state.CheckIns != "more" {
+		t.Fatalf("state: %+v", state)
+	}
+	if text := store.Sections()[1].Text; !strings.Contains(text, "Dry humour") {
+		t.Fatalf("personality: %s", text)
+	}
+}
+
+func TestNoticesStartFromNowAndAreNotRepeated(t *testing.T) {
+	store, _ := open(t)
+	_ = store.AddNotice("s", "old")
+	handler := Handler{Store: store}
+	get := func(query string) (result struct {
+		Notices []Notice
+		Latest  int64
+	}) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("GET", Path+"/notices"+query, nil))
+		_ = json.Unmarshal(recorder.Body.Bytes(), &result)
+		return result
+	}
+	first := get("")
+	if len(first.Notices) != 0 || first.Latest != 1 {
+		t.Fatalf("first contact: %+v", first)
+	}
+	_ = store.AddNotice("s", "new")
+	if next := get("?after=1"); len(next.Notices) != 1 || next.Notices[0].Text != "new" || next.Latest != 2 {
+		t.Fatalf("next: %+v", next)
+	}
+	if again := get("?after=2"); len(again.Notices) != 0 {
+		t.Fatalf("repeated: %+v", again)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-bot/harness/assembly"
+	"go-bot/harness/content"
 	"go-bot/harness/jobs"
 	"go-bot/harness/skills"
 	"go-bot/harness/tools"
@@ -29,6 +30,7 @@ type Builder struct {
 	}
 	ImageInputEnabled bool
 	ImageGenerator    tools.ImageGenerator
+	ImageSaved        func(content.ImageAttachment, string)
 }
 
 // NewVerifiedBuilder performs the Host-wide mount and file-semantics check
@@ -108,7 +110,7 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	}
 	if b.ImageGenerator != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.GenerateImage{
-			Generator: b.ImageGenerator, Attachments: b.ImageAttachments, References: b.ImageAttachments, UserID: userID,
+			Generator: b.ImageGenerator, Attachments: b.ImageAttachments, References: b.ImageAttachments, UserID: userID, Saved: b.ImageSaved,
 		})
 	}
 	return resources, nil
