@@ -70,6 +70,15 @@ async function run() {
     await page.screenshot({ path: path.join(out, mode + '-spaces-zh.png') })
     checks.push('Chinese interface labels preserve original Space names')
     await page.locator('.space-toolbar .language-picker select').selectOption('en')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    for (const name of ['Web search', 'Companion', 'Models']) {
+      await page.locator('.settings-nav').getByRole('button', { name, exact: true }).press('Enter')
+      await page.locator('.settings-nav [aria-current]').filter({ hasText: name }).waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), name)
+    }
+    checks.push('A settings tab keeps the keyboard focus')
+    await page.getByRole('button', { name: 'Spaces', exact: true }).click()
+    await page.locator('.space-entry').filter({ hasText: 'Chess Training' }).click()
     if (!native) {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.getByRole('button', { name: 'Back', exact: true }).click()
