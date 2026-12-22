@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import locale from '../src/i18n/languages.cjs'
 import source from '../src/i18n/en.json' with { type: 'json' }
 import { dictionaries, translate, translateMobile, type Language } from '../src/i18n/translate.ts'
@@ -82,4 +83,19 @@ test('plugin metadata and tutorials use exact translations or English fallback',
 test('the web loads the same dictionary for each language as the other clients', async () => {
   assert.equal(await loadDictionary('en'), undefined)
   for (const { id } of locale.languages) if (id !== 'en') assert.deepEqual(await loadDictionary(id), dictionaries[id], id)
+})
+
+test('every text the interface asks for is in the catalogue', () => {
+  const missing = new Set<string>()
+  for (const root of ['../src/', '../../mobile/src/']) {
+    const folder = new URL(root, import.meta.url)
+    for (const name of fs.readdirSync(folder, { recursive: true }) as string[]) {
+      if (!name.endsWith('.tsx')) continue
+      for (const [, , key] of fs.readFileSync(new URL(name, folder), 'utf8').matchAll(/\bt\((['"])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+        // Mobile still asks for some texts by their Chinese source label.
+        if (/[a-z]/i.test(key) && !/[\u3400-\u9fff]/.test(key) && !Object.hasOwn(source, key)) missing.add(key)
+      }
+    }
+  }
+  assert.deepEqual([...missing], [])
 })

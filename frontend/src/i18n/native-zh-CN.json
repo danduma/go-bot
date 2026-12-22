@@ -305,5 +305,6 @@
   "This page could not be loaded.": "无法加载此页面。",
   "Update": "更新",
   "Could not start the update. Please retry.": "无法开始更新，请重试。",
-  "Space update failed. Please retry.": "空间更新失败，请重试。"
+  "Space update failed. Please retry.": "空间更新失败，请重试。",
+  "Waiting for input": "等待输入"
 }
