@@ -38,6 +38,25 @@ async function run() {
     await page.waitForFunction(()=>document.querySelector('#message')?.value==='An unfinished thought')
     await page.locator('.draft-files').getByText('notes.txt',{exact:true}).waitFor()
     await box.fill('');await page.getByRole('button',{name:'Remove notes.txt',exact:true}).click()
+    // A message on its way stays unsendable when its chat is reopened, and leaves the box once it arrives.
+    const chat=name=>page.locator('.chat-link').filter({hasText:name}), send=page.getByRole('button',{name:'Send message',exact:true})
+    const leaveAndReturn=async()=>{await chat('Project notes').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='');await chat('Go Bot').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='Only once')}
+    let posts=0,answer
+    fixture.beforeMessage=()=>{posts++;return new Promise(resolve=>{answer=resolve})}
+    await box.fill('Only once')
+    await page.locator('.composer input[type=file]').setInputFiles({name:'once.txt',mimeType:'text/plain',buffer:Buffer.from('once')})
+    await send.click();await leaveAndReturn()
+    assert.equal(await send.isDisabled(),true,'a reopened chat waits for its message')
+    await box.press('Enter');assert.equal(posts,1)
+    answer(false)
+    await page.getByRole('alert').filter({hasText:'Delivery could not be confirmed.'}).waitFor()
+    assert.equal(await box.inputValue(),'Only once','a failed message can be sent again')
+    await send.click();await leaveAndReturn()
+    answer()
+    await page.waitForFunction(()=>document.querySelector('#message')?.value==='')
+    await page.locator('.draft-files').waitFor({state:'detached'})
+    assert.equal(posts,2)
+    fixture.beforeMessage=undefined
     const failure='The agent could not finish its reply.'
     assert.equal(await page.getByText(failure,{exact:true}).count(),0,'history does not render an old error')
     const liveFailure=turn=>{fixture.durable('turn/start',{turn});fixture.durable('turn/end',{turn,reason:{kind:'error',error:{code:'AI_UNKNOWN'}}})}

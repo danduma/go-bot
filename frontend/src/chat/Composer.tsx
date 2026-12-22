@@ -5,7 +5,7 @@ import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attach
 import { Drafts } from './drafts'
 import { useListening, voiceAvailable } from './voice'
 
-const drafts = new Drafts<{ text: string; files: File[] }>()
+export const drafts = new Drafts<{ text: string; files: File[] }>()
 
 /** What the chat puts into the message box. */
 export type ComposerHandle = { append: (text: string) => void; restore: (text: string) => void }
@@ -23,6 +23,13 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
   const [fileIssues, setFileIssues] = useState<ReturnType<typeof addMessageFiles>['issues']>([])
   const filePicker = useRef<HTMLInputElement>(null)
   useEffect(() => { drafts.keep(draftKey, input || files.length ? { text: input, files } : undefined) }, [draftKey, input, files])
+  // Also reaches a chat that was closed and opened again while its message was on the way.
+  useEffect(() => drafts.subscribe((chat, sent) => {
+    if (chat !== draftKey || sent === undefined) return
+    setInput(value => value === sent ? '' : value)
+    setFiles([])
+    setFileIssues([])
+  }), [draftKey])
   useLayoutEffect(onResize, [files.length, onResize])
   useImperativeHandle(handle, () => ({
     append: text => setInput(value => value.trim() ? value.trimEnd() + '\n\n' + text : text),
@@ -44,12 +51,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
 
   async function submit() {
     dictation.cancel()
-    if (!await deliver(input.trim(), files)) return
-    // The chat may have been closed while the message was on its way.
-    drafts.sent(draftKey, input)
-    setInput(value => value === input ? '' : value)
-    setFiles([])
-    setFileIssues([])
+    if (await deliver(input.trim(), files)) drafts.sent(draftKey, input)
   }
 
   return (

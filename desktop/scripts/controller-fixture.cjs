@@ -28,6 +28,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     events.at(-1).seq = 6
   }
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
+  let beforeMessage // Holds a message on its way; false refuses it.
   const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
   const sessions = [{ sessionId: id, title: 'Desktop design', isMain: true, createdAt: '2026-11-25T12:00:00Z' }, { sessionId: ordinaryId, title: 'Project notes', createdAt: '2026-11-25T11:00:00Z' }]
   const streams = new Set(), records = [], uploads = [], answers = []
@@ -110,6 +111,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
       return send(permission)
     }
     if (/\/messages$/.test(url.pathname)) {
+      if (await beforeMessage?.() === false) return send({ error: 'unavailable' }, 503)
       let content = ''
       if (req.headers['content-type']?.includes('multipart/form-data')) {
         const form = await new Response(body, { headers: { 'Content-Type': req.headers['content-type'] } }).formData()
@@ -162,6 +164,6 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, emit, durable, failNextSpaceData() { spaceDataFailures = 1 }, failNextSpaceView() { spaceViewFailures++ }, get failedSpaceViewCount() { return failedSpaceViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextSpaceData() { spaceDataFailures = 1 }, failNextSpaceView() { spaceViewFailures++ }, get failedSpaceViewCount() { return failedSpaceViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

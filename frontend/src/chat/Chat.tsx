@@ -2,7 +2,7 @@ import { useTransientFeedback } from './useTransientFeedback'
 import { BrowserCard } from '../browser/BrowserCard'
 import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
 import type { BrowserEvents } from '../browser/store'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocale } from '../locale'
 import { PanelLeft } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
@@ -10,7 +10,7 @@ import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '..
 import { MessageBubble } from './ChatContent'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
-import { Composer, type ComposerHandle } from './Composer'
+import { Composer, drafts, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
 import { useTextPlayback } from './useTextPlayback'
@@ -42,6 +42,8 @@ function sendError(error: unknown) {
 
 /** Text another page hands to a chat, as a draft or as a message. */
 export type Outgoing = { session: string; text: string; send: boolean }
+
+const watchDrafts = (changed: () => void) => drafts.subscribe(changed)
 
 type ChatProps = {
   outgoing?: Outgoing
@@ -78,7 +80,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [loading, setLoading] = useState(Boolean(id && !cached))
   const [modelSaving, setModelSaving] = useState(false)
   const [permissionSaving, setPermissionSaving] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const draftKey = userId + '/' + id
+  const submitting = useSyncExternalStore(watchDrafts, () => drafts.isSending(draftKey))
   const [awaitingMessage, setAwaitingMessage] = useState('')
   const [stopping, setStopping] = useState(false)
   const [before, setBefore] = useState<number | null>(() => cached?.before ?? null)
@@ -94,7 +97,6 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const scroll = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const mounted = useRef(false)
-  const submittingNow = useRef(false)
   const refresh = useRef(onTitleRefresh)
   refresh.current = onTitleRefresh
   const missing = useRef(onUnavailable)
@@ -261,9 +263,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   }, [outgoing, id, loading, hidden])
 
   async function deliver(text: string, files: File[]) {
-    if (!id || (!text && !files.length) || submittingNow.current || modelSaving || permissionSaving || loading || historyError) return false
-    submittingNow.current = true
-    setSubmitting(true)
+    if (!id || (!text && !files.length) || modelSaving || permissionSaving || loading || historyError || !drafts.startSending(draftKey)) return false
     setFailure('')
     try {
       const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
@@ -275,19 +275,16 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       }
       return true
     } catch (error) {
+      cache.notice(id, sendError(error))
       if (mounted.current) {
-        setFailure(sendError(error))
         if (error instanceof APIError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(error.message)) {
           setModelRequired(error.message === 'model_unavailable' ? 'selection' : 'setup')
         }
       }
       return false
     } finally {
-      submittingNow.current = false
-      if (mounted.current) {
-        setSubmitting(false)
-        composer.current?.focus({ preventScroll: true })
-      }
+      drafts.stopSending(draftKey)
+      if (mounted.current) composer.current?.focus({ preventScroll: true })
     }
   }
 
@@ -373,7 +370,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 ? <ApprovalPanel key={item.callId} item={item} userId={userId} sessionId={id} />
                 : <QuestionPanel key={item.callId} item={item} userId={userId} sessionId={id} />)}
             </div>}
-            <Composer handle={composerText} input={composer} draftKey={userId + '/' + id} submitting={submitting} blocked={modelSaving || permissionSaving || loading || Boolean(historyError)}
+            <Composer handle={composerText} input={composer} draftKey={draftKey} submitting={submitting} blocked={modelSaving || permissionSaving || loading || Boolean(historyError)}
               generating={activeTurn !== null} stopping={stopping} deliver={sendDraft} stop={stopReply} call={openCall} onProblem={setFailure} onResize={followEnd} />
           </div>
         </div>

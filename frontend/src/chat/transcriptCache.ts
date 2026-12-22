@@ -47,6 +47,8 @@ export class TranscriptCache {
     listeners.add(listener)
     return () => { listeners.delete(listener); if (!listeners.size) this.noticeListeners.delete(id) }
   }
+  /** Shows a message in the chat, whichever page has it open. */
+  notice(id: string, message: string) { this.noticeListeners.get(id)?.forEach(listener => listener(message)) }
   private notify(key: string) { this.listeners.get(key)?.forEach(listener => listener()) }
   connection(connecting: boolean) {
     if (connecting) this.streamReady.clear()
@@ -111,7 +113,7 @@ export class TranscriptCache {
       if (heard != null || this.streamReady.has(id)) this.heard.set(id, Math.max(heard ?? -1, event.seq))
       if (this.streamReady.has(id) && event.seq > cursor) {
         const notice = turnEndNotice(event)
-        if (notice) this.noticeListeners.get(id)?.forEach(listener => listener(notice))
+        if (notice) this.notice(id, notice)
       }
       if (event.seq > cursor && event.type === 'tool/result' && result.status === 'succeeded' && result.space?.id) this.onSpaceShown?.(result.space.id, id, event.seq, !this.streamReady.has(id), event.time)
     }
