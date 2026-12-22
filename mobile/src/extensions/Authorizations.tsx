@@ -6,7 +6,8 @@ import { authorizationLabel, authorizationURL, useAuthorization } from '../../..
 import { useLocale } from '../locale'
 import { accent, Button, edge, Field, Hint, ink, muted, Panel, s, success } from '../ui'
 import { authorizationAPI, mcpAuthorizationAPI } from './api'
-import { useLoopbackAuthorization } from '../../../frontend/src/extensions/useLoopbackAuthorization'
+import * as Clipboard from 'expo-clipboard'
+import { pasteCallbackHint, useLoopbackAuthorization } from '../../../frontend/src/extensions/useLoopbackAuthorization'
 import { loopbackReceiver } from './loopbackReceiver'
 import { useMCPAuthorization } from '../../../frontend/src/extensions/useMCPAuthorization'
 import { authorizationEntryLabels, connectionLabel, connectionTitle, mcpAuthorizationLabel, mcpAuthorizationRunning } from '../../../frontend/src/extensions/connections'
@@ -47,7 +48,10 @@ export function AuthorizationProgress({ state, model = false }: { state: ReturnT
         {attempt.status === 'running' && notice.code && <Text selectable style={a.code}>{notice.code}</Text>}
         {attempt.status === 'running' && authorizationURL(notice.url) && <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(authorizationURL(notice.url)!).catch(() => {}) }} style={a.link}><Text style={a.linkText}>{t('Continue in browser')}</Text><ExternalLink size={15} color={accent} /></Pressable>}
       </Panel>)}
-      {local.prompt && <Panel style={a.panel}><Text style={a.message}>{t('Complete authorization in your browser. Go Bot will receive the result automatically.')}</Text><Button primary label={t(local.phase === 'submitting' ? 'Submitting authorization…' : local.phase === 'waiting' ? 'Waiting for browser authorization…' : 'Continue in browser')} busy={local.phase === 'waiting' || local.phase === 'submitting'} disabled={state.busy || local.phase !== 'idle'} onPress={() => { void local.begin() }} /></Panel>}
+      {local.prompt && <Panel style={a.panel}><Text style={a.message}>{t('Complete authorization in your browser. Go Bot will receive the result automatically.')}</Text><Button primary label={t(local.phase === 'submitting' ? 'Submitting authorization…' : local.phase === 'waiting' ? 'Open the browser again' : 'Continue in browser')} busy={local.phase === 'submitting'} disabled={state.busy || local.phase === 'submitting' || local.phase === 'failed'} onPress={() => { if (local.phase === 'waiting' && local.authorizationUrl) void Linking.openURL(local.authorizationUrl).catch(() => {}); else void local.begin() }} />
+        {local.phase === 'waiting' && <View style={a.status}><ActivityIndicator color={accent} size="small" /><Text style={[s.meta, { flex: 1 }]}>{t('Waiting for browser authorization…')}</Text></View>}
+        {local.prompt.kind === 'text' && local.prompt.loopback && <Text style={s.meta}>{t(pasteCallbackHint, { address: new URL(local.prompt.loopback.redirectUri).host })}</Text>}
+        <Button label={t('Paste address')} disabled={state.busy || local.phase === 'submitting' || local.phase === 'failed'} onPress={() => { void Clipboard.getStringAsync().then(local.submit, () => local.submit('')) }} /></Panel>}
       <Hint error>{local.error ? t(local.error) : undefined}</Hint>
       {attempt.prompts.filter(prompt => prompt.id !== local.prompt?.id).map(prompt => <Question key={prompt.id} prompt={prompt} busy={state.busy} onAnswer={(answer, decline) => { void state.answer(prompt.id, answer, decline) }} />)}
       {attempt.status === 'running' && !attempt.prompts.length && <View style={a.status}><ActivityIndicator color={accent} size="small" /><Text style={[s.meta, { flex: 1 }]}>{t('Waiting for authorization to finish…')}</Text></View>}

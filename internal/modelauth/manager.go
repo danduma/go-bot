@@ -77,8 +77,12 @@ func (s *Manager) EnsureFlow(key, hostID string) error {
 	}
 	return err
 }
+
+// SignInWindow leaves time for passwords, 2FA and pasting the callback by hand.
+const SignInWindow = 15 * time.Minute
+
 func (s *Manager) authorize(session *authorization.Session, hostID string, pendingClientID *string) error {
-	ctx, cancel := context.WithTimeout(session.Context, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(session.Context, SignInWindow)
 	defer cancel()
 	old, err := s.Grant(session.Key)
 	if err != nil {

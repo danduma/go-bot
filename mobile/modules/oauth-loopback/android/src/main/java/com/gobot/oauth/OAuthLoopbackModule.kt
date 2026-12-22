@@ -30,19 +30,14 @@ class OAuthLoopbackModule : Module() {
       }
     }
     AsyncFunction("cancel") { id: String -> main.post { if (receiver?.id == id) receiver?.finish("CANCELLED") }; Unit }
-    OnActivityEntersBackground { receiver?.wentToBrowser = true }
-    OnActivityEntersForeground {
-      val current = receiver
-      // Returning without a callback means the browser was closed. Allow an
-      // already accepted callback to settle before cancelling this attempt.
-      if (current?.wentToBrowser == true) main.postDelayed({ if (receiver === current && !current.consumed.get()) current.finish("CANCELLED") }, 500)
-    }
+    // Returning to the app does not mean the login was abandoned: people switch
+    // away for passwords and 2FA codes. The receiver keeps listening until the
+    // callback, an explicit cancel or the expiry.
     OnDestroy { main.post { receiver?.finish("CANCELLED") } }
   }
   private inner class Receiver(val id: String, val config: Map<String, String>, val promise: Promise) {
     val closed = AtomicBoolean(false)
     val consumed = AtomicBoolean(false)
-    var wentToBrowser = false
     val servers = mutableListOf<ServerSocket>()
     val clients = java.util.Collections.synchronizedSet(mutableSetOf<Socket>())
     lateinit var redirect: Uri
@@ -71,7 +66,7 @@ class OAuthLoopbackModule : Module() {
             } catch (_: Exception) { if (!closed.get()) continue }
           }
         }, "GoBotOAuthReceiver").start()
-        main.postDelayed(expiry, 300000)
+        main.postDelayed(expiry, 15 * 60 * 1000L)
         val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
         val intent = tab.intent
         val browser = activity.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER), 0)

@@ -1,3 +1,4 @@
+import { pasteCallbackHint, validateLoopbackAnswer, wrongCallback } from './useLoopbackAuthorization'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ExternalLink, KeyRound, LoaderCircle, Upload, X } from 'lucide-react'
 import { authorizationAPI, mcpAuthorizationAPI, type AuthorizationEntry, type AuthorizationPrompt, type MCPServer } from '../api/extensions'
@@ -68,8 +69,12 @@ function AuthorizationQuestion({ prompt, busy, onAnswer }: { prompt: Authorizati
   const { t } = useLocale(), [answer, setAnswer] = useState(''), fields = useRef<HTMLFieldSetElement>(null)
   const fileInput = useRef<HTMLInputElement>(null), [fileBusy, setFileBusy] = useState(false), [fileError, setFileError] = useState('')
   const jsonFile = prompt.kind !== 'select' && prompt.webInput === 'json-file'
+  const loopback = prompt.kind === 'text' ? prompt.loopback : undefined, [callbackError, setCallbackError] = useState('')
   useEffect(() => { fields.current?.querySelector<HTMLElement>(jsonFile ? 'button' : 'input')?.focus() }, [])
-  return <form className="extension-auth-question model-form" onSubmit={event => { event.preventDefault(); if (jsonFile) return; onAnswer(answer); setAnswer('') }}>
+  return <form className="extension-auth-question model-form" onSubmit={event => { event.preventDefault(); if (jsonFile) return
+    if (loopback) { try { onAnswer(validateLoopbackAnswer(answer.trim(), loopback)) } catch { setCallbackError(wrongCallback); return } }
+    else onAnswer(answer)
+    setAnswer('') }}>
     {prompt.kind === 'text' && prompt.loopback && authorizationURL(prompt.loopback.authorizationUrl) && <a href={authorizationURL(prompt.loopback.authorizationUrl)} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}
     <fieldset ref={fields} disabled={busy || fileBusy}><legend>{t(jsonFile ? 'Select a JSON configuration file.' : prompt.message)}</legend>
       {jsonFile ? <div className="extension-auth-file">
@@ -85,8 +90,10 @@ function AuthorizationQuestion({ prompt, busy, onAnswer }: { prompt: Authorizati
         <button type="button" className="model-secondary" onClick={() => fileInput.current?.click()}>{fileBusy ? <LoaderCircle size={16} className="extension-auth-spinner" /> : null}{t('Choose JSON file')}</button>
         {fileError && <p role="alert" className="extension-diagnostic">{t(fileError)}</p>}
       </div> : prompt.kind === 'select' ? <div className="extension-auth-options">{prompt.options.map(option => <label key={option.id} className={answer === option.id ? 'is-selected' : undefined}><input type="radio" name={prompt.id} value={option.id} checked={answer === option.id} onChange={() => setAnswer(option.id)} /><span><strong>{t(option.label)}</strong>{option.description && <small>{t(option.description)}</small>}</span></label>)}</div>
-        : <input aria-label={t(prompt.message)} autoFocus type={prompt.kind === 'secret' ? 'password' : 'text'} value={answer} maxLength={16384} placeholder={prompt.placeholder} autoComplete="off" onChange={event => setAnswer(event.target.value)} />}
-      <div className="extension-actions">{!jsonFile && <button type="submit" className="account-submit" disabled={busy || (prompt.kind === 'select' && !answer)}>{t('Continue')}</button>}<button type="button" className="extension-text" onClick={() => onAnswer(undefined, true)}>{t('Not now')}</button></div>
+        : <input aria-label={t(prompt.message)} autoFocus type={prompt.kind === 'secret' ? 'password' : 'text'} value={answer} maxLength={16384} placeholder={prompt.placeholder} autoComplete="off" onChange={event => { setAnswer(event.target.value); setCallbackError('') }} />}
+      {loopback && <p className="model-muted">{t(pasteCallbackHint, { address: new URL(loopback.redirectUri).host })}</p>}
+      {callbackError && <p role="alert" className="extension-diagnostic">{t(callbackError)}</p>}
+      <div className="extension-actions">{!jsonFile && <button type="submit" className="account-submit" disabled={busy || ((prompt.kind === 'select' || !!loopback) && !answer.trim())}>{t('Continue')}</button>}<button type="button" className="extension-text" onClick={() => onAnswer(undefined, true)}>{t('Not now')}</button></div>
     </fieldset>
   </form>
 }

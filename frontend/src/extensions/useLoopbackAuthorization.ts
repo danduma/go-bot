@@ -16,6 +16,8 @@ export function validateLoopbackAnswer(value: string, config: Loopback) {
   if (errors.length || codes.length !== 1 || !codes[0]) throw new Error('INVALID_CALLBACK')
   return actual.href
 }
+export const wrongCallback = 'This is not the address from this sign-in. Copy the full address of the page that did not load.'
+export const pasteCallbackHint = 'If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.'
 export function loopbackError(error: unknown) {
   const code = error instanceof Error ? error.message : ''
   if (code.includes('PORT_IN_USE')) return 'The authorization port is already in use. Close the other authorization and try again.'
@@ -57,10 +59,27 @@ export function useLoopbackAuthorization(state: ReturnType<typeof useAuthorizati
       if (run === generation.current) { setPhase('idle'); current.current.reload() }
     } catch (error) {
       if (run !== generation.current) return
-      setError(loopbackError(error)); setPhase('failed')
-      // Release the CLI and its port before offering a fresh attempt.
-      await current.current.cancel()
+      setError(loopbackError(error))
+      const denied = error instanceof Error && error.message.includes('ACCESS_DENIED')
+      setPhase(denied ? 'failed' : 'idle')
+      // Only an explicit refusal ends the attempt. After a lost local receiver
+      // the same login can still finish in the browser or by pasting its callback.
+      if (denied) await current.current.cancel()
     } finally { if (run === generation.current) inFlight.current = false }
   }
-  return { prompt: receiver ? prompt : undefined, authorizationUrl, phase, error, begin }
+  // Finish the same attempt from a callback address copied out of the browser.
+  async function submit(value: string) {
+    if (!config || !prompt || current.current.busy) return false
+    let answer: string
+    try { answer = validateLoopbackAnswer(value.trim(), config) }
+    catch { setError(wrongCallback); return false }
+    generation.current++; inFlight.current = false
+    if (receiver && id) void receiver.cancel(id).catch(() => {})
+    setError(''); setPhase('submitting')
+    const accepted = await current.current.answer(prompt.id, answer)
+    setPhase('idle')
+    if (!accepted) setError(loopbackError(new Error('SUBMIT_FAILED')))
+    return !!accepted
+  }
+  return { prompt: receiver ? prompt : undefined, authorizationUrl, phase, error, begin, submit }
 }
