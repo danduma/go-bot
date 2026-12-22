@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestShellOutputKeepsTailAndSpillsCompleteStream(t *testing.T) {
@@ -54,5 +55,30 @@ func TestShellOutputOverSpillCapRetainsTailButRemovesIncompleteFile(t *testing.T
 	w = &shellOutputCollector{limit: 4, spillLimit: 7, tempDir: dir}
 	if _, err := w.Write([]byte(strings.Repeat("x", 100))); err != nil || string(w.tail) != "xxxx" || w.finish() != "" {
 		t.Fatalf("large chunk tail=%q, %v", w.tail, err)
+	}
+}
+
+func TestShellOutputRemovesSpillsAfterADay(t *testing.T) {
+	dir := t.TempDir()
+	spill := func() string {
+		w := &shellOutputCollector{limit: 4, tempDir: dir}
+		if _, err := w.Write([]byte("abcdef")); err != nil {
+			t.Fatal(err)
+		}
+		return w.finish()
+	}
+	old, recent := spill(), spill()
+	past := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	latest := spill()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("old output remains: %v", err)
+	}
+	for _, path := range []string{recent, latest} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

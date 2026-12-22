@@ -2,9 +2,26 @@ package executor
 
 import (
 	"os"
+	"path/filepath"
+	"time"
 )
 
 const maxShellSpillBytes int64 = 16 << 20
+
+const (
+	shellSpillPattern = "serveragent-shell-output-*"
+	shellSpillAge     = 24 * time.Hour
+)
+
+// removeOldSpills deletes complete outputs that the Agent had a day to read.
+func removeOldSpills(dir string) {
+	paths, _ := filepath.Glob(filepath.Join(dir, shellSpillPattern))
+	for _, path := range paths {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > shellSpillAge {
+			_ = os.Remove(path)
+		}
+	}
+}
 
 // shellOutputCollector keeps the most recent output for the model. Once the
 // stream exceeds its in-memory cap, it also tries to preserve the complete
@@ -65,7 +82,8 @@ func (w *shellOutputCollector) startSpill() {
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	file, err := os.CreateTemp(dir, "serveragent-shell-output-*")
+	removeOldSpills(dir)
+	file, err := os.CreateTemp(dir, shellSpillPattern)
 	if err != nil {
 		w.spillFailed = true
 		return
