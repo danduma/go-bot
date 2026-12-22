@@ -69,27 +69,6 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 	}
 }
 
-func TestControllerAcceptsBrowserOriginsAndPreflights(t *testing.T) {
-	handler := (&Manager{}).Handler()
-	for _, origin := range []string{"", "null", "http://localhost:5173", "https://other.example"} {
-		for _, method := range []string{http.MethodOptions, http.MethodPost, http.MethodDelete} {
-			r := httptest.NewRequest(method, "http://localhost:8080/v1/sessions", nil)
-			r.Header.Set("Origin", origin)
-			r.Header.Set("Sec-Fetch-Site", "cross-site")
-			r.Header.Set("Access-Control-Request-Headers", "authorization, x-user-id, x-test-header")
-			w := httptest.NewRecorder()
-			handler.ServeHTTP(w, r)
-			want := http.StatusBadRequest // Normal account validation still runs.
-			if method == http.MethodOptions {
-				want = http.StatusNoContent
-			}
-			if w.Code != want || w.Header().Get("Access-Control-Allow-Origin") != "*" || w.Header().Get("Access-Control-Allow-Headers") != "authorization, x-user-id, x-test-header" {
-				t.Fatal(origin, method, w.Code, w.Header(), w.Body.String())
-			}
-		}
-	}
-}
-
 func TestControllerRoutesHostFilesAndDescribesAccountStorage(t *testing.T) {
 	for _, test := range []struct{ provider, storage, kind, source string }{
 		{"docker", "container", "docker-volume", "go-bot-alice-data"},

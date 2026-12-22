@@ -61,16 +61,9 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Add("Vary", "Access-Control-Request-Headers")
-			allowHeaders := r.Header.Get("Access-Control-Request-Headers")
-			if allowHeaders == "" {
-				allowHeaders = "*"
-			}
-			w.Header().Set("Access-Control-Allow-Headers", allowHeaders)
-			if r.URL.Path == hostFilesPath {
-				w.Header().Set("Access-Control-Expose-Headers", hostStorageHeader+", "+hostStorageSourceHeader)
+			if !m.allowOrigin(w, r) {
+				httpError(w, http.StatusForbidden, "browser origin is not allowed; add it to CONTROLLER_ALLOWED_ORIGINS")
+				return
 			}
 			w.Header().Set("Cache-Control", "no-store")
 		}

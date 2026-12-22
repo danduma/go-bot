@@ -127,6 +127,10 @@ func run() error {
 	if command != "serve" && command != "doctor" {
 		return errors.New("usage: controller serve|check|doctor|host")
 	}
+	origins, err := allowedOrigins(*envFile)
+	if err != nil {
+		return err
+	}
 	driver, err := controller.Driver(c)
 	if err != nil {
 		return err
@@ -166,6 +170,7 @@ func run() error {
 	manager := controller.New(c, driver, store)
 	manager.PluginCatalogURL = *pluginCatalog
 	manager.SpaceCatalogURL = *spaceCatalog
+	manager.AllowedOrigins = origins
 	server := &http.Server{
 		Handler:           manager.HandlerWithWeb(controller.WebOptions{Files: frontend.Files()}),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,

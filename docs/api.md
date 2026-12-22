@@ -496,9 +496,12 @@ Archiving returns 204, including repeated deletion of the same archived ID.
 It hides the session after restart while retaining the log, workspace, and
 shared attachments. A busy session or a pending Schedule target returns 409.
 
-The Controller accepts browser API requests from any origin and answers CORS
-preflights, including requested headers. Account routing and endpoint validation
-still apply. The bundled Web UI uses the Controller's own origin; Vite can proxy
+The Controller answers browser API requests from its own origin, from loopback
+pages when it is opened through a loopback address, and from the origins in
+`CONTROLLER_ALLOWED_ORIGINS`. It answers their CORS preflights, including
+requested headers, and returns 403 to pages on other origins. Clients that send
+no `Origin` header are unaffected. See
+[Browser origins](configuration.md#browser-origins). The bundled Web UI uses the Controller's own origin; Vite can proxy
 `/v1` during development. See the [frontend README](../frontend/README.md).
 
 ## Proactive assistance

@@ -37,6 +37,7 @@ type Manager struct {
 	Store  AccountStore
 	Client *http.Client
 
+	AllowedOrigins   []string // Other browser origins that may use the API.
 	accountLocks     accountLocks
 	containerized    bool
 	PluginCatalogURL string
