@@ -26,8 +26,9 @@ const instruction = "Call the built-in image generation tool exactly once, then 
 
 // Only picture generation stays available. A picture prompt must not be able
 // to read files, run commands or reach connected apps on this computer.
+// code_mode_host stays on because the picture tool is called through it.
 var disabled = []string{"shell_tool", "unified_exec", "view_image", "apps", "plugins", "multi_agent", "browser_use",
-	"browser_use_external", "computer_use", "in_app_browser", "hooks", "goals", "code_mode_host", "tool_suggest"}
+	"browser_use_external", "computer_use", "in_app_browser", "hooks", "goals", "tool_suggest"}
 
 var threadID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 
