@@ -276,8 +276,11 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 			stopPresence()
 		}
 	}()
-	lock := m.accountLock(id)
-	lock.Lock()
+	// Wait only for a start or stop of this same account.
+	unlock, err := m.accountLocks.lock(r.Context(), id)
+	if err != nil {
+		return // The client left while waiting.
+	}
 	record, err := m.Store.Get(r.Context(), id)
 	if err == nil {
 		err = m.Store.CheckHostStart(r.Context(), id)
@@ -285,8 +288,7 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 	if err == nil && (record.DesiredState != running || record.HostEndpoint == "" || record.HostID == "") {
 		err = errHostUnavailable
 	}
-
-	lock.Unlock()
+	unlock()
 	if err != nil {
 		if errors.Is(err, ErrAccountNotFound) {
 			httpError(w, http.StatusNotFound, "account not found")
@@ -338,15 +340,14 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 		},
 		ErrorHandler: func(w http.ResponseWriter, request *http.Request, _ error) {
 			ctx := request.Context()
-			if ctx.Err() == nil {
-				lock.Lock()
+			if unlock, lockErr := m.accountLocks.lock(ctx, id); lockErr == nil {
 				current, err := m.Store.Get(ctx, id)
 				if err == nil && current.DesiredState == running && current.HostID == record.HostID &&
 					current.HostEndpoint == record.HostEndpoint && m.probe(ctx, current.HostEndpoint, current.HostToken) != nil {
 					current.HostEndpoint = ""
 					_ = m.Store.Save(ctx, id, current)
 				}
-				lock.Unlock()
+				unlock()
 			}
 			httpError(w, http.StatusBadGateway, "Host connection failed; the request was not replayed")
 		},

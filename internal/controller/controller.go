@@ -7,11 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"net/http"
 	"os"
 	"regexp"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +37,7 @@ type Manager struct {
 	Store  AccountStore
 	Client *http.Client
 
-	accountLocks     [64]sync.Mutex
+	accountLocks     accountLocks
 	containerized    bool
 	PluginCatalogURL string
 	SpaceCatalogURL  string
@@ -73,10 +71,6 @@ func New(c config.Config, driver runtime.Driver, store AccountStore) *Manager {
 		SpaceCatalogURL:  spaceapi.DefaultURL,
 		Client:           &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
-}
-
-func (m *Manager) accountLock(id string) *sync.Mutex {
-	return &m.accountLocks[crc32.ChecksumIEEE([]byte(id))%uint32(len(m.accountLocks))]
 }
 
 func (m *Manager) CreateAccount(ctx context.Context, id string) error {
@@ -148,9 +142,11 @@ func (m *Manager) find(ctx context.Context, id string, record Account) (runtime.
 }
 
 func (m *Manager) Ensure(ctx context.Context, id string) error {
-	lock := m.accountLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := m.accountLocks.lock(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	ctx, cancel := context.WithTimeout(ctx, m.Config.Runtime.StartTimeout)
 	defer cancel()
 	record, err := m.Store.Get(ctx, id)

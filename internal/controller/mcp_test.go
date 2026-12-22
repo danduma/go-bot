@@ -100,8 +100,10 @@ func TestRuntimeMCPProbeDoesNotWaitForAccountMutationLock(t *testing.T) {
 	defer host.Close()
 	store := &memoryStore{records: map[string]Account{"alice": {DesiredState: running, HostEndpoint: host.URL, HostToken: "probe-token"}}}
 	controller := New(config.Default(), nil, store)
-	lock := controller.accountLock("alice")
-	lock.Lock()
+	unlock, err := controller.accountLocks.lock(t.Context(), "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
 	finished := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		r := httptest.NewRequest(http.MethodPost, mcpconfig.RuntimePath+"/servers/test/probe", nil)
@@ -112,12 +114,12 @@ func TestRuntimeMCPProbeDoesNotWaitForAccountMutationLock(t *testing.T) {
 	}()
 	select {
 	case response := <-finished:
-		lock.Unlock()
+		unlock()
 		if response.Code != 200 {
 			t.Fatalf("probe=%d %s", response.Code, response.Body)
 		}
 	case <-time.After(2 * time.Second):
-		lock.Unlock()
+		unlock()
 		<-finished
 		t.Fatal("runtime probe was serialized behind the account mutation lock")
 	}

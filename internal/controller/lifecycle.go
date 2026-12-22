@@ -45,9 +45,11 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 }
 
 func (m *Manager) stopHost(ctx context.Context, id string, release bool) (result error) {
-	lock := m.accountLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := m.accountLocks.lock(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	ctx, cancel := context.WithTimeout(ctx, m.Config.Runtime.StartTimeout)
 	defer cancel()
 	defer func() {
