@@ -72,7 +72,7 @@ an explicit preparation operation, separate from startup.
 NAS uses the account-specific `/go-bot/<userId>`
 subdirectory. The mount target is the deployment-specific input.
 
-An HTTPS gateway handles TLS and forwards to the Controller's HTTP listener. Preserve the original `Host` and `X-User-ID` headers, set `X-Forwarded-Proto` to `https` for HTTPS requests, and forward SSE without buffering. Controller uses the request host and scheme to check browser origins. Tailscale Serve supplies the host and scheme automatically. Restrict access at the gateway or through your private network.
+An HTTPS gateway handles TLS and forwards to the Controller's HTTP listener. Preserve the original `Host` and `X-User-ID` headers, set `X-Forwarded-Proto` to `https` for HTTPS requests, and forward SSE without buffering. Controller compares the page's origin with the request `Host` or `X-Forwarded-Host`; see [Browser origins](#browser-origins). Tailscale Serve supplies the host and scheme automatically. Restrict access at the gateway or through your private network.
 
 Schedule uses the upstream defaults of 30 days and 200 records per task for
 delivery history, and 60 seconds between deliveries. The optional tuning YAML
@@ -156,6 +156,22 @@ still inspect cache readiness as a diagnostic.
 The template defaults to `latest`. A ready cache retains the image it was made
 from even if that tag later moves. Use a new `buildeci --operation` name for an
 intentional cache refresh; repeating the same operation resumes the old request.
+
+### Browser origins
+
+Browser pages can use `/v1` when they are served from the Controller's own
+address, or from a loopback address while the Controller is also opened through
+one. To let a web page on another address use the API, list its origin in the
+deployment profile or in the Controller's process environment, then restart
+Controller:
+
+```dotenv
+CONTROLLER_ALLOWED_ORIGINS=https://app.example.com,http://192.168.1.20:3000
+```
+
+Requests without an `Origin` header, such as those from mobile apps and command
+line tools, need no entry. Published Space files and Space uploads can be read
+from any page, because Spaces run in sandboxed frames.
 
 ### Redis account storage
 
