@@ -14,7 +14,8 @@ import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Pressable, Scr
 import { ArrowUp, ChevronDown, MessageCircleQuestion, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
 import { attemptMessage, groupAssistantReplies, messageText, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
-import { ApiError, Controller, problem, type ModelSelection } from './api'
+import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
+import { activeEffort, effortNames } from '../../frontend/src/settings/effort'
 import { LibrarySheet, ModelSheet, QuestionSheet } from './ChatSheets'
 import MaskedView from '@react-native-masked-view/masked-view'
 import { BlurTargetView, BlurView } from 'expo-blur'
@@ -41,6 +42,8 @@ type Props = {
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void
 }
 const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
+// Unsent text and attachments stay with their chat until the app closes.
+const drafts = new Map<string, { text: string; files: LibraryEntry[] }>()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
 export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace }: Props) {
@@ -48,10 +51,14 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
   const blurTarget = useRef<ComponentRef<typeof View>>(null)
-  const [draft, setDraft] = useState('')
-  const [attachments, setAttachments] = useState<LibraryEntry[]>([])
+  const draftKey = api.profile.server + '/' + api.profile.account + '/' + id
+  const [draft, setDraft] = useState(() => drafts.get(draftKey)?.text ?? '')
+  const [attachments, setAttachments] = useState<LibraryEntry[]>(() => drafts.get(draftKey)?.files ?? [])
+  const draftOwner = useRef(draftKey)
   const [selectedModel, setSelectedModel] = useState<ModelSelection | null>(null)
-  const [defaultModel, setDefaultModel] = useState('')
+  const [modelSettings, setModelSettings] = useState<ModelSettings>()
+  const defaultModel = modelSettings?.endpoints[modelSettings.defaultEndpointId]?.models[0] ?? ''
+  const effort = activeEffort(modelSettings, selectedModel ?? (defaultModel ? { endpointId: modelSettings!.defaultEndpointId, modelId: defaultModel } : undefined))
   const [permission, setPermission] = useState<{ id: string; mode: PermissionMode }>()
   const [overlay, show] = useState<Overlay>('')
   const [sending, setSending] = useState(false)
@@ -63,7 +70,18 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const [notice, setNotice] = useTransientFeedback(id)
   const [modelRequired, setModelRequired] = useState<'setup' | 'selection'>()
   const [pending, setPending] = useState<{ id: string; session: string; text: string; files: LibraryEntry[] }>()
-  useEffect(() => { setDraft(''); setAttachments([]); setNotice(''); setPending(undefined) }, [id])
+  useEffect(() => {
+    if (draftOwner.current !== draftKey) {
+      draftOwner.current = draftKey
+      setDraft(drafts.get(draftKey)?.text ?? '')
+      setAttachments(drafts.get(draftKey)?.files ?? [])
+      setNotice('')
+      setPending(undefined)
+      return
+    }
+    if (draft || attachments.length) drafts.set(draftKey, { text: draft, files: attachments })
+    else drafts.delete(draftKey)
+  }, [draftKey, draft, attachments])
   const scopedId = useRef(id)
   scopedId.current = id
 
@@ -72,7 +90,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     let stale = false
     setSelectedModel(null)
     api.modelSettings().then(settings => {
-      if (!stale) setDefaultModel(settings.endpoints[settings.defaultEndpointId]?.models[0] ?? '')
+      if (!stale) setModelSettings(settings)
     }).catch(() => {})
     api.sessionPermission(id).then(state => { if (!stale) setPermission({ id, mode: state.mode }) }).catch(() => {})
     api.sessionModel(id).then(model => { if (!stale) setSelectedModel(model.selection) }).catch(() => {})
@@ -86,8 +104,6 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   }
   function switchChat(next?: string) {
     Keyboard.dismiss()
-    setDraft('')
-    setAttachments([])
     setNotice('')
     setPending(undefined)
     if (next) selectSession(next)
@@ -135,9 +151,9 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     } finally { setSending(false) }
   }
 
-  const preparationNotice = preparation !== '' ? <View style={styles.preparation}>
-    <Text style={[s.meta, { flex: 1 }]}>{t(preparation === 'running' ? '正在准备浏览器与 Office 能力…' : '部分插件未能准备完成。')}</Text>
-    <Pressable accessibilityRole="button" onPress={preparation === 'failed' ? retryPreparation : openPlugins} style={{ paddingVertical: 8 }}><Text style={s.caption}>{t(preparation === 'failed' ? '重试' : '查看插件')}</Text></Pressable>
+  const preparationNotice = preparation === 'failed' ? <View style={styles.preparation}>
+    <Text style={[s.meta, { flex: 1 }]}>{t('部分插件未能准备完成。')}</Text>
+    <Pressable accessibilityRole="button" onPress={retryPreparation} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={s.caption}>{t('重试')}</Text></Pressable>
   </View> : null
   return <>
     <View style={{ flex: 1, paddingBottom: bottomInset, backgroundColor: '#fff' }}>
@@ -163,15 +179,14 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
           onChangeText={setDraft} editable={!sending}>
             <IconButton label={t('工具栏')} disabled={picking || sending} style={composerStyles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
             <Pressable accessibilityRole="button" accessibilityLabel={t('选择模型')} disabled={sending} style={styles.model} onPress={() => { Keyboard.dismiss(); show('model') }}>
-              <Text numberOfLines={1} style={styles.modelName}>{selectedModel?.modelId || defaultModel || t('选择模型')}</Text><ChevronDown size={14} color={accent} />
+              <Text numberOfLines={1} style={styles.modelName}>{selectedModel?.modelId || defaultModel || t('选择模型')}{effort && ' · ' + t(effortNames[effort])}</Text><ChevronDown size={14} color={accent} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('当前会话权限')} disabled={!idle || sending || !(livePermission || permission?.id === id)}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('当前会话权限')} accessibilityValue={{ text: t(permissionNames[livePermission ?? (permission?.id === id ? permission.mode : 'danger-full-access')]) }} disabled={!idle || sending || !(livePermission || permission?.id === id)}
               style={styles.model} onPress={() => {
                 if (livePermission) setPermission({ id, mode: livePermission })
                 Keyboard.dismiss(); show('permission')
               }}>
-              <Shield size={15} color={accent} />
-              <Text numberOfLines={1} style={styles.modelName}>{t(permissionNames[livePermission ?? (permission?.id === id ? permission.mode : 'danger-full-access')])}</Text>
+              <Shield size={18} color={accent} />
             </Pressable>
             <View style={{ flex: 1 }} />
             {generation && <IconButton label={t('停止生成')} onPress={cancel} style={composerStyles.toolButton}><Square fill={accent} size={15} color={accent} /></IconButton>}
@@ -269,6 +284,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   useEffect(() => cache.subscribeNotices(id, setFailed), [cache, id, setFailed])
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const following = useRef(true)
+  const [away, setAway] = useState(false)
   const turn = state.activeTurn
   const question = state.questions[0]
   const messages = useMemo(() => {
@@ -312,7 +328,9 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} scrollEventThrottle={120}
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
-        following.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 92
+        const below = contentSize.height - layoutMeasurement.height - contentOffset.y
+        following.current = below < 92
+        setAway(below > 400)
       }}
       onContentSizeChange={() => { notifyVideoViewport(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
       {lead}
@@ -335,6 +353,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       </View>}
       {connecting && <Hint>{t('正在重新连接…')}</Hint>}
     </ScrollView></VideoViewport>
+    {away && <View pointerEvents="box-none" style={styles.latest}><IconButton label={t('回到最新消息')} style={styles.latestButton}
+      onPress={() => { following.current = true; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton></View>}
     {queue.length > 0 && <View style={styles.queue}>
       {queue.map(item => <View key={item.id} style={s.row}>
         <Text numberOfLines={1} style={[s.caption, { flex: 1 }]}>{t(item.placement === 'steering' ? '引导中' : '排队中') + ' · '}{messageText(item) || t('附件')}</Text>
@@ -359,6 +379,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
 }
 
 const styles = StyleSheet.create({
+  latest: { height: 0, alignItems: 'center', zIndex: 2 },
+  latestButton: { position: 'absolute', bottom: 10, backgroundColor: '#fff', boxShadow: '0 4px 14px rgba(23,25,28,0.12)' },
   headerLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
   preparation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#f6f6f7', borderRadius: 14 },
   head: { flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 16, gap: 6 },
@@ -376,7 +398,7 @@ const styles = StyleSheet.create({
   emptyChat: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 15, paddingHorizontal: 24, paddingBottom: 24 },
   emptyLogo: { width: 172, height: 152 },
   createError: { alignItems: 'center', gap: 7, maxWidth: 360 },
-  model: { flexShrink: 1, minHeight: 44, alignItems: 'center', flexDirection: 'row', maxWidth: '52%', paddingHorizontal: 12, gap: 5, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.76)' },
+  model: { flexShrink: 1, minHeight: 44, alignItems: 'center', flexDirection: 'row', maxWidth: '62%', paddingHorizontal: 12, gap: 5, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.76)' },
   modelName: { flexShrink: 1, color: accent, fontSize: 13, fontWeight: '600' },
   pending: { backgroundColor: userBubble, borderRadius: 16, padding: 9, gap: 4, alignSelf: 'flex-end', maxWidth: '86%' },
   queue: { marginHorizontal: 20, paddingHorizontal: 10, borderRadius: 13, marginBottom: 6, backgroundColor: glass, borderWidth: 1, borderColor: edge },
