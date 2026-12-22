@@ -60,9 +60,9 @@ npm --prefix frontend run dev
 
 Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/). Vite proxies `/v1`
 to Controller on port 8080 and preserves the browser-facing Host, so local OAuth
-callbacks return through the same `/v1` proxy. Controller accepts browser API
-requests from any origin without a separate development-origin setting. The
-production UI uses the Controller's own origin.
+callbacks return through the same `/v1` proxy. Controller accepts browser
+API requests from its own origin and from loopback pages on the same computer.
+List any other origin in `CONTROLLER_ALLOWED_ORIGINS`.
 
 ```sh
 npm --prefix frontend test

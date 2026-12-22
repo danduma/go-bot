@@ -98,7 +98,7 @@ HARNESS_STORAGE=container
 
 模型端点、模型密钥、网页搜索和插件授权继续在用户页面配置、按现有机制存储，均不写进默认部署 env，也不编进公共镜像。
 
-Compose 只保留 Controller、Redis 两个服务，沿用现有 8080:8080、6379:6379、Redis 数据卷和网络行为。Controller 使用匹配的角色镜像和 serve 命令，Host 使用现有 Host 入口。
+Compose 只保留 Controller、Redis 两个服务，沿用现有 8080:8080、127.0.0.1:6379:6379、Redis 数据卷和网络行为。Controller 使用匹配的角色镜像和 serve 命令，Host 使用现有 Host 入口。
 
 ## 5. 安装、检查与 Compose 启动如何配合
 

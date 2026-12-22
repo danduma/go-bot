@@ -512,7 +512,7 @@ running, its current status. It does not start a Host. `PUT` accepts exactly
 account.json and applies it to the local proactive service. A stopped Host
 returns unavailable. `503
 settings_saved_host_apply_failed` means the preference was saved but not applied;
-the same PUT can be retried. No run-now endpoint is provided.
+the same PUT can be retried. `POST /v1/board/refresh` starts a run now.
 
 The default is off. Enabling validates the main chat's explicit model selection,
 or the account default when no selection exists, before saving the preference.
@@ -536,6 +536,22 @@ uses `background_progress` to manage future work. When it calls `send_to_main`,
 a durable `user/message` with source `agent-message` is admitted to the main
 chat's next-turn Inbox and hidden by the public projection. The main Agent's
 ordinary assistant reply then streams through the existing protocol.
+
+## Feed, ideas, goals, library and memory
+
+`/v1/board` holds the pages that the assistant keeps for the account. `GET
+/v1/board` returns goals, ideas, feed posts, created pictures, the feed brief,
+personality and check-in level, and whether background work is `running`. Goals,
+ideas and posts have their own routes for changes. `GET
+/v1/board/media/{id}?size=thumb` returns a small copy of a picture.
+
+`GET /v1/board/memory` returns `user`, `notes` and a `revision`. Send that
+revision with `PATCH /v1/board/memory` and only the texts that changed. A `409
+memory_changed` means the assistant saved something since; read the memory again.
+
+`GET /v1/board/notices?after=<seq>` lists messages that the assistant sent on its
+own. Without `after` it returns only the latest sequence. Fields and responses
+are in [OpenAPI](../api/openapi.yaml).
 
 ## Model endpoint protocols
 
