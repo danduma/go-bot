@@ -222,7 +222,7 @@ func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.St
 	}
 	// This is the existing clock composition. The periodic interval remains
 	// unchanged; Execute samples one extra standard snapshot before each run.
-	if err := b.live.Agent.EnableTimeContext("UTC", 10*time.Minute); err != nil {
+	if err := b.live.Agent.EnableTimeContext(hostZone(), 10*time.Minute); err != nil {
 		return err
 	}
 	return nil
@@ -407,4 +407,15 @@ func decodeBackgroundJSON(w http.ResponseWriter, r *http.Request, value any) err
 		return errors.New("expected one object")
 	}
 	return nil
+}
+
+// hostZone names the time zone the Host was started with, so plans and dates
+// follow the user's day.
+func hostZone() string {
+	if zone := os.Getenv("TZ"); zone != "" {
+		if _, err := time.LoadLocation(zone); err == nil {
+			return zone
+		}
+	}
+	return "UTC"
 }

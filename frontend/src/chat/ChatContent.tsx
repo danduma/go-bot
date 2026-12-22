@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { useLocale } from '../locale'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, Wrench, X } from 'lucide-react'
 import { MarkdownText } from './MarkdownText'
+import { splitReplies } from './replies'
 import { ChatVideo } from './ChatVideo'
 export { MarkdownText } from './MarkdownText'
 import { fetchChatFile } from '../api/controller'
@@ -29,7 +30,7 @@ export function MessageContent({message,tools,onOpenSpace,inlineAnchors,renderIn
             case 'space':
               return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} t={t} />
             case 'text':
-              return isAssistant ? <MarkdownText key={block.id} text={block.text} /> : <div key={block.id}>{block.text}</div>
+              return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}>{block.text}</div>
             case 'tool':
               return <ToolCard key={block.id} block={block} progress={tools[block.callId]} />
             case 'tool-group':

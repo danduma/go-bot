@@ -58,5 +58,6 @@ func unpromptedReply(events []sessionformat.Event) string {
 	if !unprompted {
 		return ""
 	}
-	return text
+	text, _, _ = strings.Cut(text, "```replies")
+	return strings.TrimSpace(text)
 }

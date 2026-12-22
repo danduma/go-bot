@@ -4,7 +4,7 @@ import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
 import type { BrowserEvents } from '../browser/store'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocale } from '../locale'
-import { ArrowUp, FileText, LoaderCircle, PanelLeft, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, FileText, LoaderCircle, Mic, PanelLeft, Phone, Plus, Square, X } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
 import { MessageBubble } from './ChatContent'
@@ -14,6 +14,9 @@ import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attach
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
 import { useTextPlayback } from './useTextPlayback'
+import { splitReplies } from './replies'
+import { VoiceCall } from './VoiceCall'
+import { useListening, voiceAvailable } from './voice'
 import { usePlaybackPreference } from './usePlaybackPreference'
 import { WorkspaceHeader } from '../layout/WorkspaceHeader'
 import { attemptMessage, emptyTranscript, groupAssistantReplies, messageText, textMessage, visibleQueue, type Message } from './transcript'
@@ -37,7 +40,12 @@ function sendError(error: unknown) {
   return 'Delivery could not be confirmed. Check the conversation before sending again.'
 }
 
+/** Text another page hands to a chat, as a draft or as a message. */
+export type Outgoing = { session: string; text: string; send: boolean }
+
 type ChatProps = {
+  outgoing?: Outgoing
+  outgoingTaken: () => void
   browserEvents: BrowserEvents
   hidden?: boolean
   userId: string
@@ -57,8 +65,8 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace }: ChatProps) {
-  const { t } = useLocale()
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace, outgoing, outgoingTaken }: ChatProps) {
+  const { t, language } = useLocale()
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
   const [pending, setPending] = useState<Message[]>([])
@@ -248,9 +256,34 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     setFileIssues(next.issues)
   }
 
+  const beforeDictation = useRef('')
+  const dictation = useListening(language, {
+    onText: text => setInput((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
+    onProblem: setFailure, onEnd: () => composer.current?.focus({ preventScroll: true }),
+  })
+  const [calling, setCalling] = useState(false)
+  const latest = replies.at(-1)
+  const quickReplies = activeTurn === null && !playback.pending && !awaitingMessage && !queue.length && latest?.role === 'assistant' ? splitReplies(messageText(latest)).replies : []
+  const spoken = transcript.messages.filter(message => message.role === 'assistant').at(-1)
+  useEffect(() => { if (transcript.questions.length) setCalling(false) }, [transcript.questions.length])
+  useEffect(() => {
+    if (!outgoing || outgoing.session !== id || loading || hidden) return
+    outgoingTaken()
+    if (outgoing.send) void deliver(outgoing.text, []).then(sent => { if (!sent && mounted.current) setInput(value => value || outgoing.text) })
+    else { setInput(value => value.trim() ? value.trimEnd() + '\n\n' + outgoing.text : outgoing.text); composer.current?.focus() }
+  }, [outgoing, id, loading, hidden])
+
   async function submit() {
+    dictation.cancel()
     const text = input.trim()
-    if (!id || (!text && !files.length) || submittingNow.current || modelSaving || permissionSaving || loading || historyError) return
+    if (await deliver(text, files)) {
+      setInput(value => value.trim() === text ? '' : value)
+      setFiles([])
+      setFileIssues([])
+    }
+  }
+  async function deliver(text: string, files: File[]) {
+    if (!id || (!text && !files.length) || submittingNow.current || modelSaving || permissionSaving || loading || historyError) return false
     submittingNow.current = true
     setSubmitting(true)
     setFailure('')
@@ -258,14 +291,12 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
       const result = await sendMessage(userId, id, text, files)
       onAccepted(id, text)
-      if (!mounted.current) return
+      if (!mounted.current) return false
       if (showImmediately) {
         setAwaitingMessage(result.messageId)
         if (!files.length) setPending(items => [...items, textMessage(result.messageId, text)])
       }
-      setInput(value => value.trim() === text ? '' : value)
-      setFiles([])
-      setFileIssues([])
+      return true
     } catch (error) {
       if (mounted.current) {
         setFailure(sendError(error))
@@ -273,6 +304,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
           setModelRequired(error.message === 'model_unavailable' ? 'selection' : 'setup')
         }
       }
+      return false
     } finally {
       submittingNow.current = false
       if (mounted.current) {
@@ -329,6 +361,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
             aria-label={t('Stop generating')} disabled={stopping} onClick={() => { void stopGenerating() }}>
             {stopping ? <LoaderCircle className="spinner" size={16} /> : <Square size={15} />}
           </button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
+            onClick={() => { if (dictation.listening) dictation.stop(); else { setFailure(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Go Bot')} title={t('Talk to Go Bot')} onClick={() => { dictation.cancel(); setCalling(true) }}><Phone size={18} /></button>}
           <button className="send-button" type="submit" aria-label={t('Send message')}
             disabled={(!input.trim() && !files.length) || submitting || modelSaving || permissionSaving || loading || Boolean(historyError)}>
             {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}
@@ -350,6 +385,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
         onSettings={() => { setModelRequired(undefined); onSettings() }} onChoose={() => {
           setModelRequired(undefined); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.model-picker-trigger')?.click())
         }} />}
+      {calling && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={Boolean(awaitingMessage) || activeTurn !== null || transcript.queue.length > 0} send={text => deliver(text, [])} close={() => setCalling(false)} />}
       {!id ? (
         <div className="chat-empty">
           <HarnessAvatar className="welcome-avatar" />
@@ -377,6 +413,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               </div>}
               {renderBrowsers(null)}
               {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? new Set(browserCards.cards.map(card => card.after).filter((key): key is string => key !== null)) : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenSpace={onOpenSpace} tools={transcript.toolResults} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
+              {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={() => void deliver(option, [])}>{option}</button>)}</div>}
               {!loading && !historyError && (waiting || generating) && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 {waiting && <HarnessAvatar className="reply-mark" />}
                 <span className="generation-copy"><span className="generation-dots" aria-hidden="true"><i /><i /><i /></span>{waiting ? t('Preparing a reply…') : t('Generating…')}</span>

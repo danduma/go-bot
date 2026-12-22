@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go-bot/harness/memory"
 )
 
 func open(t *testing.T) (*Store, string) {
@@ -136,5 +138,19 @@ func TestNoticesStartFromNowAndAreNotRepeated(t *testing.T) {
 	}
 	if again := get("?after=2"); len(again.Notices) != 0 {
 		t.Fatalf("repeated: %+v", again)
+	}
+}
+
+func TestUserEditsMemory(t *testing.T) {
+	store, _ := open(t)
+	remembered := memory.NewStore(t.TempDir())
+	if _, err := remembered.Apply("user", []memory.Operation{{Action: "add", Content: "Lives in Madrid"}, {Action: "add", Content: "Speaks Spanish"}}); err != nil {
+		t.Fatal(err)
+	}
+	handler := Handler{Store: store, Memory: remembered}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest("PATCH", Path+"/memory", strings.NewReader(`{"user":"Speaks Spanish\n\n\nTravels in Asia","notes":""}`)))
+	if user, notes, err := remembered.Texts(); recorder.Code != 204 || err != nil || user != "Speaks Spanish\n\nTravels in Asia" || notes != "" {
+		t.Fatalf("%d %q %q %v", recorder.Code, user, notes, err)
 	}
 }

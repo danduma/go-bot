@@ -16,6 +16,13 @@ type Handler struct {
 	Store   *Store
 	Refresh func() error
 	Running func() bool
+	Memory  Memory
+}
+
+// Memory is what the assistant remembers, shown to the user for editing.
+type Memory interface {
+	Texts() (user, notes string, err error)
+	ReplaceText(target, text string) error
 }
 
 var ErrDisabled = errors.New("proactive_disabled")
@@ -68,6 +75,29 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rows, latest := h.Store.NoticesAfter(after)
 		reply(w, 200, map[string]any{"notices": rows, "latest": latest})
+	case "GET memory":
+		user, notes, err := h.Memory.Texts()
+		if err != nil {
+			reply(w, 503, map[string]string{"error": "memory_unavailable"})
+			return
+		}
+		reply(w, 200, map[string]string{"user": user, "notes": notes})
+	case "PATCH memory":
+		var input struct {
+			User  *string `json:"user"`
+			Notes *string `json:"notes"`
+		}
+		if !read(&input) {
+			return
+		}
+		var err error
+		if input.User != nil {
+			err = h.Memory.ReplaceText("user", *input.User)
+		}
+		if err == nil && input.Notes != nil {
+			err = h.Memory.ReplaceText("memory", *input.Notes)
+		}
+		done(err)
 	case "PATCH settings":
 		var input Settings
 		if read(&input) {

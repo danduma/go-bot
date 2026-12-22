@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -287,4 +288,53 @@ func apply(entries []string, op Operation) ([]string, error) {
 	}
 	entries[match] = updated
 	return entries, nil
+}
+
+// Texts returns both stores for the user to read, one paragraph per entry.
+func (s *Store) Texts() (user, notes string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	userEntries, err := s.read(userFile)
+	if err != nil {
+		return "", "", err
+	}
+	noteEntries, err := s.read(agentFile)
+	return strings.Join(userEntries, "\n\n"), strings.Join(noteEntries, "\n\n"), err
+}
+
+// ReplaceText saves the user's own edit of a store, one paragraph per entry.
+func (s *Store) ReplaceText(target, text string) error {
+	entries, err := func() ([]string, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if target == "user" {
+			return s.read(userFile)
+		}
+		return s.read(agentFile)
+	}()
+	if err != nil {
+		return err
+	}
+	var next []string
+	for _, paragraph := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n") {
+		if paragraph = strings.TrimSpace(paragraph); paragraph != "" && !slices.Contains(next, paragraph) {
+			next = append(next, paragraph)
+		}
+	}
+	var ops []Operation
+	for _, entry := range entries {
+		if !slices.Contains(next, entry) {
+			ops = append(ops, Operation{Action: "remove", OldText: entry})
+		}
+	}
+	for _, entry := range next {
+		if !slices.Contains(entries, entry) {
+			ops = append(ops, Operation{Action: "add", Content: entry})
+		}
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	_, err = s.Apply(target, ops)
+	return err
 }
