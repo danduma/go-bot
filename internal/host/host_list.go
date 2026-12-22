@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -81,14 +82,7 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int) (sess
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].id < candidates[j].id })
 	page := sessionformat.SessionListPage{Sessions: make([]sessionformat.Header, 0, limit)}
 	for _, entry := range candidates {
-		meta, err := sessionmeta.Read(root, entry.id)
-		if err != nil {
-			return sessionformat.SessionListPage{}, err
-		}
-		if meta.OwnerScope != "personal" {
-			continue
-		}
-		header, ok, err := unarchivedHostSession(ctx, logs, entry)
+		header, ok, err := personalHostSession(ctx, root, logs, entry)
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
 		}
@@ -112,14 +106,7 @@ func latestHostSession(ctx context.Context, root string) (sessionformat.SessionL
 	}
 	var latest sessionformat.Header
 	for _, entry := range candidates {
-		meta, err := sessionmeta.Read(root, entry.id)
-		if err != nil {
-			return sessionformat.SessionListPage{}, err
-		}
-		if meta.OwnerScope != "personal" {
-			continue
-		}
-		header, ok, err := unarchivedHostSession(ctx, logs, entry)
+		header, ok, err := personalHostSession(ctx, root, logs, entry)
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
 		}
@@ -163,6 +150,28 @@ func hostSessionCandidates(ctx context.Context, logs, cursor string) ([]hostSess
 		}
 	}
 	return candidates, nil
+}
+
+// personalHostSession leaves out a session whose files cannot be read, so that
+// one damaged session does not hide the others.
+func personalHostSession(ctx context.Context, root, logs string, entry hostSessionCandidate) (sessionformat.Header, bool, error) {
+	meta, err := sessionmeta.Read(root, entry.id)
+	if err == nil && meta.OwnerScope != "personal" {
+		return sessionformat.Header{}, false, nil
+	}
+	var header sessionformat.Header
+	ok := false
+	if err == nil {
+		header, ok, err = unarchivedHostSession(ctx, logs, entry)
+	}
+	if ctx.Err() != nil {
+		return sessionformat.Header{}, false, ctx.Err()
+	}
+	if err != nil {
+		slog.Warn("session could not be listed", "session", entry.id, "error", err)
+		return sessionformat.Header{}, false, nil
+	}
+	return header, ok, nil
 }
 
 func unarchivedHostSession(ctx context.Context, logs string, entry hostSessionCandidate) (sessionformat.Header, bool, error) {

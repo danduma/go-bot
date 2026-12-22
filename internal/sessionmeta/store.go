@@ -5,6 +5,7 @@ package sessionmeta
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -100,7 +101,9 @@ func (s *Store) ListScope(scope string) ([]Record, error) {
 		id := e.Name()[:len(e.Name())-5]
 		r, err := s.Read(id)
 		if err != nil {
-			return nil, err
+			// Its owner is unknown, so it belongs to no listed scope.
+			slog.Warn("session ownership could not be read", "session", id, "error", err)
+			continue
 		}
 		if r.OwnerScope == scope {
 			out = append(out, r)

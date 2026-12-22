@@ -169,8 +169,8 @@ func TestPagedSourceDrainsAndRecoversInterruptedSync(t *testing.T) {
 			}
 			err = index.Sync(t.Context())
 			if interrupt {
-				if err == nil {
-					t.Fatal("partial sync reported success")
+				if err != nil {
+					t.Fatalf("one unreadable session stopped the sync: %v", err)
 				}
 				var size int64
 				if err := index.db.QueryRow("SELECT size FROM sessions WHERE id=?", older).Scan(&size); err != nil || size != -1 {
@@ -205,5 +205,35 @@ func TestPagedSourceDrainsAndRecoversInterruptedSync(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestDamagedSessionKeepsItsIndexAndTheOthers(t *testing.T) {
+	damaged := false
+	source := Source{List: func(context.Context, string, int) (sessionformat.SessionListPage, error) {
+		return sessionformat.SessionListPage{Sessions: []sessionformat.Header{{ID: older, CreatedAt: 1}, {ID: newer, CreatedAt: 2}}}, nil
+	}, Snapshot: func(_ context.Context, id string, cursor Cursor) (Snapshot, error) {
+		if id == older && damaged {
+			return Snapshot{}, errors.New("damaged journal")
+		}
+		events := []sessionformat.Event{historyEvent(0, "user/message", "user", "needle")}
+		if id == newer && !damaged {
+			events = nil
+		}
+		return Snapshot{Cursor: Cursor{Next: len(events), Size: int64(len(events))}, Events: events[min(cursor.Next, len(events)):]}, nil
+	}}
+	index, err := Open(t.Context(), filepath.Join(t.TempDir(), "index.sqlite"), "alice", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer index.Close()
+	for _, damaged = range []bool{false, true} {
+		if err := index.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sessions int
+	if err := index.db.QueryRow("SELECT count(DISTINCT session_id) FROM messages").Scan(&sessions); err != nil || sessions != 2 {
+		t.Fatalf("indexed sessions: %d %v", sessions, err)
 	}
 }

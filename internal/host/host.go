@@ -340,8 +340,12 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open Host session search index: %w", err)
 	}
 	defer history.Close()
+	// Every search synchronizes again, so a failure here only delays the index.
 	if err := history.Sync(ctx); err != nil {
-		return fmt.Errorf("sync Host session search index: %w", err)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		slog.Error("sync Host session search index", "error", err)
 	}
 	buildRuntime := func(sid, workspace, preset string) (*hostruntime.NativeRuntime, error) {
 		ownerRecord, err := sessionmeta.Read(root, sid)

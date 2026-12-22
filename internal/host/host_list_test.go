@@ -122,3 +122,45 @@ func TestManagedExecutionSessionsAreHiddenButRemainResumable(t *testing.T) {
 		t.Fatalf("engine can no longer restore hidden session: %v", err)
 	}
 }
+
+func TestDamagedSessionsDoNotHideTheOthers(t *testing.T) {
+	ctx, root := t.Context(), t.TempDir()
+	ids := []string{"00000000-0000-4000-8000-000000000021", "00000000-0000-4000-8000-000000000022", "00000000-0000-4000-8000-000000000023"}
+	for i, id := range ids {
+		workspace := defaultSessionWorkspace(root, id)
+		store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: func(context.Context, string) (func(), error) { return func() {}, nil }}
+		journal, err := store.Create(ctx, sessionformat.Header{Type: "session", Version: 4, ID: id, CreatedAt: int64(i + 1), CWD: workspace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal.Close()
+	}
+	meta := sessionmeta.Store{Root: sessionmeta.Directory(root)}
+	if err := meta.Write(sessionmeta.Record{SessionID: ids[0], OwnerScope: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessionmeta.Directory(root), ids[1]+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := listHostSessions(ctx, root, "", 100); err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != ids[2] {
+		t.Fatalf("list: %+v %v", page, err)
+	}
+	if page, err := latestHostSession(ctx, root); err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != ids[2] {
+		t.Fatalf("latest: %+v %v", page, err)
+	}
+	if records, err := meta.ListScope("team"); err != nil || len(records) != 1 || records[0].SessionID != ids[0] {
+		t.Fatalf("scope: %+v %v", records, err)
+	}
+	journals, _ := filepath.Glob(filepath.Join(sessionLogRoot(root), "*", ids[2], "*"))
+	if len(journals) == 0 {
+		t.Fatal("no journal")
+	}
+	for _, path := range journals {
+		if err := os.WriteFile(path, []byte("{broken\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if page, err := listHostSessions(ctx, root, "", 100); err != nil || len(page.Sessions) != 0 {
+		t.Fatalf("damaged header: %+v %v", page, err)
+	}
+}

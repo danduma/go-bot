@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,8 +158,13 @@ func (i *Index) sync(ctx context.Context) error {
 					}
 					break
 				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
 				if err != nil {
-					return fmt.Errorf("read session %s for indexing: %w", header.ID, err)
+					// The other sessions stay searchable, as does what was indexed here.
+					slog.Warn("session could not be indexed", "session", header.ID, "error", err)
+					break
 				}
 				if snapshot.More && (len(snapshot.Events) == 0 || !snapshot.Reset && snapshot.Next <= cursor.Next) {
 					return errors.New("session history page made no progress")
