@@ -139,6 +139,8 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
   :root { --rail-width: 0px; --sidebar-width: min(320px,86vw); --tab-bar-height: calc(56px + env(safe-area-inset-bottom)); }
   .app { grid-template-rows: minmax(0,1fr) auto; }
   .app-sidebar-open { --sidebar-space: 0px; }
+  /* Beside a bottom bar the last tooltip would widen the page. */
+  .rail-tooltip { display: none; }
   .navigation-rail { grid-column: 1 / -1; grid-row: 2; flex-direction: row; justify-content: space-around; height: var(--tab-bar-height); padding: 0 6px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); animation: none; }
   .rail-brand { display: none; }
   .rail-links, .rail-bottom { display: contents; }
