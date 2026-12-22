@@ -125,7 +125,8 @@ func Open(path string) (*Store, error) {
 			if err := os.Rename(path, kept); err != nil {
 				return nil, fmt.Errorf("set aside damaged board: %w", err)
 			}
-			s.state = State{}
+			// Phones continue from the last number they saw.
+			s.state = State{NoticeSeq: time.Now().UnixMilli()}
 		}
 	}
 	if s.state.CheckIns == "" {

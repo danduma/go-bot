@@ -229,6 +229,9 @@ func TestDamagedAndUnwritableBoards(t *testing.T) {
 	if err != nil || len(store.Snapshot().Goals) != 0 {
 		t.Fatalf("damaged board stopped the account: %v", err)
 	}
+	if store.state.NoticeSeq < 1_000_000_000_000 {
+		t.Fatalf("notice numbers restarted at %d", store.state.NoticeSeq)
+	}
 	kept, _ := filepath.Glob(path + ".damaged-*")
 	if len(kept) != 1 {
 		t.Fatalf("damaged file was not kept: %v", kept)
