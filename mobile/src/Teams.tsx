@@ -1,3 +1,4 @@
+import { askForNotifications } from './turnNotifier'
 import { MobileTeamSetup, type MobileSetupMode } from './TeamDefinitions'
 import { TeamFlowSheet } from './TeamFlow'
 import { MessageContent, MessageLayout, MessageIdentity } from './Message'
@@ -57,7 +58,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
   const messageRows = useRef(messages); messageRows.current = messages
   const current = useRef({ teamId, cid,kind:undefined as 'group'|'direct'|undefined }); current.current = { teamId, cid,kind:view?.conversations.find(row=>row.id===cid)?.kind }
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
-  const scrollPosition=useRef({top:0,pinned:true}), restoringPosition=useRef(false), activeRef=useRef(active);activeRef.current=active
+  const scrollPosition=useRef({top:0,pinned:true}), dragged=useRef(false), restoringPosition=useRef(false), activeRef=useRef(active);activeRef.current=active
   useLayoutEffect(()=>{
     if(!active)return
     const saved={...scrollPosition.current};restoringPosition.current=true
@@ -132,7 +133,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
       for (const picked of uploads) body.append(picked.kind === 'image' ? 'images' : 'files', new File(picked.uri), picked.name)
       return {method:'POST',body}
     }
-    try { const result = await api.request<{ message: Message }>(teamPath(id) + '/conversations/' + conversationId + '/messages', messageRequest()); if (current.current.teamId === id && current.current.cid === conversationId) { setMessages(old => mergeMessages(old, [result.message])); setDraft(''); setUploads([]) }; await refresh(id) } catch { setError(t('Sending could not be confirmed. Check the conversation before sending again.')) } finally { setBusy(false) }
+    try { const result = await api.request<{ message: Message }>(teamPath(id) + '/conversations/' + conversationId + '/messages', messageRequest()); if (current.current.teamId === id && current.current.cid === conversationId) { dragged.current=false; scrollPosition.current={...scrollPosition.current,pinned:true}; setMessages(old => mergeMessages(old, [result.message])); setDraft(''); setUploads([]) }; void askForNotifications(); await refresh(id) } catch { setError(t('Sending could not be confirmed. Check the conversation before sending again.')) } finally { setBusy(false) }
   }
   async function answerInteraction(run: Run, item: Interaction, answers: Record<string, string[]>) {
     await api.request(teamPath(teamId) + '/runs/' + run.id + '/interactions', write('POST', { id: item.id, answers }))
@@ -177,7 +178,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
       {conversation?.kind==='group' && <IconButton label={t('Show collaboration')} onPress={()=>{Keyboard.dismiss();setInputFocused(false);setFlowOpen(true)}}><Network size={19} color={ink}/></IconButton>}
       <IconButton label={t('Team menu')} disabled={!view} onPress={()=>{Keyboard.dismiss();setMemberMenu(undefined);setActionsOpen(!actionsOpen)}}><MoreHorizontal size={22} color={ink}/></IconButton>
     </View>
-    {!cid ? <View style={styles.empty}><ActivityIndicator/></View> : <><VideoViewport active={active && !attachmentSheet && !preview && !flowOpen && !panel && !setup}><ScrollView ref={scroll} contentContainerStyle={styles.messageList} keyboardShouldPersistTaps="handled" scrollEventThrottle={120} onScroll={event=>{notifyVideoViewport();const e=event.nativeEvent;if(activeRef.current&&!restoringPosition.current&&e.layoutMeasurement.height>0)scrollPosition.current={top:e.contentOffset.y,pinned:e.contentSize.height-e.contentOffset.y-e.layoutMeasurement.height<64}}} onContentSizeChange={()=>{notifyVideoViewport();if(activeRef.current&&scrollPosition.current.pinned)scroll.current?.scrollToEnd({animated:false})}}>
+    {!cid ? <View style={styles.empty}><ActivityIndicator/></View> : <><VideoViewport active={active && !attachmentSheet && !preview && !flowOpen && !panel && !setup}><ScrollView ref={scroll} contentContainerStyle={styles.messageList} keyboardShouldPersistTaps="handled" scrollEventThrottle={120} onScroll={event=>{notifyVideoViewport();const e=event.nativeEvent;if(activeRef.current&&!restoringPosition.current&&e.layoutMeasurement.height>0){const atEnd=e.contentSize.height-e.contentOffset.y-e.layoutMeasurement.height<64;if(atEnd)dragged.current=false;scrollPosition.current={top:e.contentOffset.y,pinned:atEnd||scrollPosition.current.pinned&&!dragged.current}}}} onScrollBeginDrag={()=>{dragged.current=true}} onLayout={()=>{if(activeRef.current&&scrollPosition.current.pinned)requestAnimationFrame(()=>scroll.current?.scrollToEnd({animated:false}))}} onContentSizeChange={()=>{notifyVideoViewport();if(activeRef.current&&scrollPosition.current.pinned)scroll.current?.scrollToEnd({animated:false})}}>
       {before && <Button label={t('Load earlier messages')} onPress={() => void readMessages(teamId, cid, before).catch(() => setError(t('Could not load messages.')))} />}
       {!messages.length && <Text style={styles.caption}>{t(conversation?.kind === 'group' ? 'Start the team conversation' : 'Chat privately with this Bot')}</Text>}
       {groupTimeline(messages, presentations, conversation?.kind === 'direct' && bot ? { kind: 'bot', id: bot.id, name: bot.name } : undefined).map(row => {

@@ -22,12 +22,21 @@ type Options = {
   text: { working: string; ready: string; waiting: string }
 }
 
+// Notifications show plain text, so drop the common Markdown marks.
+export function plainText(markdown: string) {
+  return markdown.replace(/```\w*\n?/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>)\s+/gm, '').replace(/^(\s*)[-*]\s+/gm, '$1• ')
+    .replace(/(\*\*|__|`)(.+?)\1/g, '$2').replace(/\n{2,}/g, '\n').trim()
+}
+
 const ended = ['completed', 'failed', 'cancelled']
 
 // Keeps the live connection open in the background only while something the
 // user started is still running, then reports the result once.
 export class BackgroundWork {
   private away = false
+  // Work can finish before Android has started the service that waits for it.
+  private working = false
   private chats = new Set<string>()
   private asked = new Set<string>()
   private touched = new Set<string>()
@@ -42,7 +51,7 @@ export class BackgroundWork {
   }
 
   /** Resolves when the Android service may end. */
-  finished() { return this.away ? new Promise<void>(resolve => { const previous = this.release; this.release = () => { previous?.(); resolve() } }) : Promise.resolve() }
+  finished() { return this.working ? new Promise<void>(resolve => { const previous = this.release; this.release = () => { previous?.(); resolve() } }) : Promise.resolve() }
 
   leave() {
     if (this.away) return
@@ -53,6 +62,7 @@ export class BackgroundWork {
     this.touched.clear()
     const { notifier, text } = this.options
     if (!this.chats.size && !this.teams.size || !notifier?.working('Go Bot', text.working)) { this.rest(); return }
+    this.working = true
     for (const id of this.teams.keys()) void this.checkTeam(id, true)
   }
 
@@ -87,7 +97,7 @@ export class BackgroundWork {
         if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, 'Go Bot', text.waiting) }
       } else this.asked.delete(id)
     }
-    for (const id of this.chats) if (!running.has(id)) notifier?.show('chat:' + id, 'Go Bot', chatReply(id) || text.ready)
+    for (const id of this.chats) if (!running.has(id)) notifier?.show('chat:' + id, 'Go Bot', plainText(chatReply(id)) || text.ready)
     this.chats = running
     this.settle()
   }
@@ -113,7 +123,7 @@ export class BackgroundWork {
           if (known && ['completed', 'failed'].includes(run.status) && !first) {
             const reply = run.status === 'completed' ? await this.options.teamReply(id, run.conversationId, run.botId).catch(() => '') : run.failure?.message ?? run.error ?? ''
             if (!this.away) return
-            this.options.notifier?.show(key, name, reply || this.options.text.ready)
+            this.options.notifier?.show(key, name, plainText(reply) || this.options.text.ready)
           }
         }
         if (after.size) this.teams.set(id, after)
@@ -126,5 +136,5 @@ export class BackgroundWork {
 
   private settle() { if (this.away && !this.chats.size && !this.teams.size && !this.loading.size) this.rest() }
   private rest() { this.options.connection.stop(); this.end() }
-  private end() { const release = this.release; this.release = undefined; release?.() }
+  private end() { this.working = false; const release = this.release; this.release = undefined; release?.() }
 }

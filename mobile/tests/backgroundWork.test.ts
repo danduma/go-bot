@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BackgroundWork } from '../src/backgroundWork.ts'
+import { BackgroundWork, plainText } from '../src/backgroundWork.ts'
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
@@ -91,4 +91,20 @@ test('a refused background start falls back to closing the connection', () => {
   chat('main', true)
   work.leave()
   assert.deepEqual(log, ['working', 'stop'])
+})
+
+test('notification text drops Markdown marks but keeps the words', () => {
+  assert.equal(plainText('## Done\n\n**Two** files in `src`:\n\n- one\n- [two](https://example.com)'), 'Done\nTwo files in src:\n• one\n• two')
+  assert.equal(plainText('2 * 3 * 4 = snake_case_name'), '2 * 3 * 4 = snake_case_name')
+})
+
+test('a service that starts after the work ended may stop at once', async () => {
+  const { work, chat } = setup()
+  chat('main', true)
+  work.leave()
+  chat('main', false)
+  let done = false
+  void work.finished().then(() => { done = true })
+  await flush()
+  assert.equal(done, true)
 })

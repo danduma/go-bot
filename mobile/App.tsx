@@ -29,7 +29,7 @@ import { HostConnection } from '../frontend/src/chat/hostConnection'
 import { messageText } from '../frontend/src/chat/transcript'
 import { loadMessagePage, teamPath, type TeamEvent, type TeamView } from '../frontend/src/team/types'
 import { BackgroundWork } from './src/backgroundWork'
-import { askForNotifications, trackBackgroundWork, turnNotifier } from './src/turnNotifier'
+import { trackBackgroundWork, turnNotifier } from './src/turnNotifier'
 import { accent, SheetVisibilityContext, Ambient, Button, edge, Field, Hint, ink, muted, Panel, s, useReducedMotion } from './src/ui'
 
 const profileFile = new File(Paths.document, 'controller-profile.json')
@@ -110,7 +110,7 @@ function Main() {
 
   return <View style={[styles.app, !api && { paddingTop: inset.top }]}>
     <Ambient />
-    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
         <View style={styles.brand}><CompanionImage style={styles.connectLogo} /><Text style={styles.wordmark}>Go Bot</Text></View>
         <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
@@ -223,14 +223,13 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       if (leaveGuard.current) leaveGuard.current(show)
       else show()
     }
-    const summaries = transcriptCache.subscribe('@summaries', () => { if (AppState.currentState === 'active' && transcriptCache.running().length) void askForNotifications() })
     if (AppState.currentState !== 'background') connection.start()
     openFromNotification()
     const listener = AppState.addEventListener('change', state => {
       if (state === 'background') work.leave()
       else if (state === 'active') { work.enter(); openFromNotification() }
     })
-    return () => { listener.remove(); summaries(); trackBackgroundWork(); work.dispose() }
+    return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
   }, [api, transcriptCache, teamEvents, browserEvents, t, selectTeam])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
@@ -264,9 +263,9 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   }, [tab, mePage])
   function openModelSettings() { activate('me'); setMePage('settings'); setSection('models'); setReturnToChat(true) }
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
-  const bottomInset = keyboard ? Math.max(inset.bottom, 8) : Math.max(inset.bottom, 12) + 74
+  const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 74
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{teamAction&&<TeamCreation action={teamAction} api={api} topInset={inset.top} selectedTeamId={selectedTeamId} onClose={()=>setTeamAction(undefined)} onOpenTeam={id=>{setTeamAction(undefined);selectTeam(id);setSpaceId(undefined);setSpaceMarketOpen(false);setTeamsOpen(true)}}/>}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{teamAction&&<TeamCreation action={teamAction} api={api} topInset={inset.top} selectedTeamId={selectedTeamId} onClose={()=>setTeamAction(undefined)} onOpenTeam={id=>{setTeamAction(undefined);selectTeam(id);setSpaceId(undefined);setSpaceMarketOpen(false);setTeamsOpen(true)}}/>}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
       <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} selectedTeams={teamsOpen} selectedTeam={teamsOpen ? selectedTeamId : undefined} watchTeams={teamEvents.watch} topInset={inset.top} bottomInset={inset.bottom}
         close={closeNavigation} onAddTeam={setTeamAction} onTeams={id => { selectTeam(id); setSpaceId(undefined); setSpaceMarketOpen(false); setTeamsOpen(true) }} onMarket={() => { setTeamsOpen(false); setSpaceId(undefined); setSpaceMarketOpen(true) }} onChat={id => { setTeamsOpen(false); setSpaceMarketOpen(false); setSpaceId(undefined); setSession(id) }} onSpace={id => { setTeamsOpen(false); setSpaceMarketOpen(false); setSpaceId(id); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />

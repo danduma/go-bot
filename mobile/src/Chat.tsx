@@ -30,6 +30,7 @@ import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, Sh
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
 import { useTranscript } from './useTranscript'
+import { askForNotifications } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 
 type Props = {
@@ -145,6 +146,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       if (idle) setPending({ id: next.messageId, session: id, text: content, files })
       setDraft('')
       setAttachments([])
+      void askForNotifications()
     } catch (e) {
       setNotice(problem(e, '发送失败，输入内容已保留。'))
       if (e instanceof ApiError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(e.code)) setModelRequired(e.code === 'model_unavailable' ? 'selection' : 'setup')
@@ -285,6 +287,10 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const following = useRef(true)
   const [away, setAway] = useState(false)
+  // The keyboard and loading images also move the end of the chat. Only a drag
+  // means that the reader wants to stop following it.
+  const dragged = useRef(false)
+  useEffect(() => { if (pending) { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: false }) } }, [pending])
   const turn = state.activeTurn
   const question = state.questions[0]
   const messages = useMemo(() => {
@@ -324,14 +330,17 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   }
 
   return <>
-    <VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
+    <View style={{ flex: 1 }}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} scrollEventThrottle={120}
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
         const below = contentSize.height - layoutMeasurement.height - contentOffset.y
-        following.current = below < 92
-        setAway(below > 400)
+        if (below < 92) { following.current = true; dragged.current = false }
+        else if (dragged.current) following.current = false
+        setAway(!following.current && below > 400)
       }}
+      onScrollBeginDrag={() => { dragged.current = true }}
+      onLayout={() => { if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
       onContentSizeChange={() => { notifyVideoViewport(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
       {lead}
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
@@ -353,8 +362,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       </View>}
       {connecting && <Hint>{t('正在重新连接…')}</Hint>}
     </ScrollView></VideoViewport>
-    {away && <View pointerEvents="box-none" style={styles.latest}><IconButton label={t('回到最新消息')} style={styles.latestButton}
-      onPress={() => { following.current = true; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton></View>}
+    {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
+      onPress={() => { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
     {queue.length > 0 && <View style={styles.queue}>
       {queue.map(item => <View key={item.id} style={s.row}>
         <Text numberOfLines={1} style={[s.caption, { flex: 1 }]}>{t(item.placement === 'steering' ? '引导中' : '排队中') + ' · '}{messageText(item) || t('附件')}</Text>
@@ -379,8 +388,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
 }
 
 const styles = StyleSheet.create({
-  latest: { height: 0, alignItems: 'center', zIndex: 2 },
-  latestButton: { position: 'absolute', bottom: 10, backgroundColor: '#fff', boxShadow: '0 4px 14px rgba(23,25,28,0.12)' },
+  latestButton: { position: 'absolute', bottom: 10, alignSelf: 'center', elevation: 4, backgroundColor: '#fff', boxShadow: '0 4px 14px rgba(23,25,28,0.12)' },
   headerLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
   preparation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#f6f6f7', borderRadius: 14 },
   head: { flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 16, gap: 6 },

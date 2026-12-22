@@ -126,8 +126,9 @@ export function Sheet({ title, children, onClose, drawer = false, raised = 0, he
     ? [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 390), 0] }) }]
     : [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [raised ? 24 : height * 0.87, 0] }) }]
 
+  // Edge-to-edge Android windows no longer shrink for the keyboard.
   return <Modal visible={visible && surfaceVisible !== false} transparent animationType="none" onRequestClose={requestDismiss} onDismiss={()=>{if(surfaceVisible===undefined||closing.current)finish()}} supportedOrientations={['portrait', 'landscape']}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.overlay, drawer && s.left]}>
+    <KeyboardAvoidingView behavior="padding" style={[s.overlay, drawer && s.left]}>
       <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: motion }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('收起') + ' ' + title} style={StyleSheet.absoluteFill} onPress={requestDismiss} />
       </Animated.View>
