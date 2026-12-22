@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"reflect"
 	"strings"
 	"sync"
@@ -102,7 +103,20 @@ type Service struct {
 	started            bool
 	closed             bool
 	poisoned           bool
+	unsaved            taskTable // state to write before a poisoned service resumes
+	retryEvery         time.Duration
 }
+
+type taskTable struct {
+	tasks map[string]Task
+	order []string
+	held  map[string]Receipt
+}
+
+const (
+	saveTimeout = 30 * time.Second
+	saveRetry   = 30 * time.Second
+)
 
 func NewService(store Store, deliver Deliver) (*Service, error) {
 	if store == nil || deliver == nil {
@@ -271,9 +285,16 @@ func (s *Service) saveLocked(ctx context.Context, next map[string]Task, nextOrde
 	if err := validateDocument(document); err != nil {
 		return err
 	}
-	if err := s.store.Save(ctx, document); err != nil {
+	// Once writing starts, a caller that goes away must not leave the file
+	// state unknown and every other task stopped.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+	if err := s.store.Save(writeCtx, document); err != nil {
 		s.poisoned = true
+		// The caller reports failure, so recovery writes the previous state.
+		s.unsaved = taskTable{tasks: s.tasks, order: s.order}
 		s.publishChangeLocked()
+		s.signal()
 		return err
 	}
 	s.tasks = next
@@ -283,6 +304,29 @@ func (s *Service) saveLocked(ctx context.Context, next map[string]Task, nextOrde
 		s.signal()
 	}
 	return nil
+}
+
+// recoverSave resumes the service once storage accepts writes again. A delivered
+// task is written with its receipt, so it is not delivered a second time.
+func (s *Service) recoverSave(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.poisoned || s.dispatchStopped(ctx) {
+		return
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, saveTimeout)
+	defer cancel()
+	if err := s.store.Save(writeCtx, snapshotTasks(s.unsaved.tasks, s.unsaved.order)); err != nil {
+		log.Printf("Schedule storage is still unavailable: %v", err)
+		return
+	}
+	s.tasks, s.order = s.unsaved.tasks, s.unsaved.order
+	for id, receipt := range s.unsaved.held {
+		s.executing[id] = receipt
+	}
+	s.poisoned, s.unsaved = false, taskTable{}
+	log.Printf("Schedule storage recovered")
+	s.publishChangeLocked()
 }
 
 func (s *Service) mutateLocked(ctx context.Context, id string, replacement *Task, notify bool) error {
@@ -663,8 +707,19 @@ func (s *Service) run(ctx context.Context) {
 		s.mu.Lock()
 		if s.poisoned {
 			s.mu.Unlock()
-			<-ctx.Done()
-			return
+			every := s.retryEvery
+			if every == 0 {
+				every = saveRetry
+			}
+			timer := time.NewTimer(every)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				s.recoverSave(ctx)
+			}
+			continue
 		}
 		if s.refreshExecutions(ctx) {
 			failed = map[string]bool{}
@@ -990,7 +1045,17 @@ func (s *Service) commitReceipt(ctx context.Context, task Task, sessionID, occur
 		task.DeliveryHistory.EarlierRecordsPruned = true
 	}
 	task.DeliveryHistory.Records = retained
-	if err := s.mutateLocked(ctx, task.Record.ID, &task, false); err != nil {
+	// The message is already delivered, so its receipt no longer depends on the
+	// caller that asked for it.
+	if err := s.mutateLocked(context.WithoutCancel(ctx), task.Record.ID, &task, false); err != nil {
+		if s.poisoned {
+			delivered := maps.Clone(s.tasks)
+			delivered[task.Record.ID] = task
+			s.unsaved = taskTable{tasks: delivered, order: s.order}
+			if held {
+				s.unsaved.held = map[string]Receipt{task.Record.ID: receipt}
+			}
+		}
 		return err
 	}
 	if held {
