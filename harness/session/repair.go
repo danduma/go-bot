@@ -176,7 +176,7 @@ func appendInterruptedTurnClosers(s *LiveSession) (bool, error) {
 
 func poisonRepair(s *LiveSession, err error) error {
 	s.mu.Lock()
-	s.poison = true
+	s.poisonLocked()
 	s.mu.Unlock()
 	return fmt.Errorf("Session v4 interrupted-turn repair failed: %w", err)
 }

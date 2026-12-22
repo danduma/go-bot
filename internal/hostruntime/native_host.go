@@ -108,6 +108,9 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 	if h.UserID == "" || h.Build == nil || !hostSessionID.MatchString(sessionID) {
 		return nil, errors.New("invalid native Host Session activation")
 	}
+	if err := h.awaitEviction(ctx, sessionID); err != nil {
+		return nil, err
+	}
 	h.operationMu.Lock()
 	if err := h.CheckScheduleTarget(ctx, sessionID); err != nil {
 		h.operationMu.Unlock()
@@ -126,6 +129,7 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	operation := &hostSessionOperation{done: make(chan struct{}), cancel: cancel}
+	var runtime *NativeRuntime
 	if h.operations == nil {
 		h.operations = make(map[string]*hostSessionOperation)
 	}
@@ -135,13 +139,15 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 	defer func() {
 		cancel()
 		h.finishOperation(sessionID, operation, resultErr)
+		if resultErr == nil {
+			go h.evictFailed(sessionID, runtime)
+		}
 	}()
 	releaseHistory := h.historyGate(sessionID, true)
 	defer releaseHistory()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	var runtime *NativeRuntime
 	var err error
 	if create != nil && h.BuildInWorkspace != nil {
 		runtime, err = h.BuildInWorkspace(sessionID, *create)
@@ -210,6 +216,7 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 		h.sessions = make(map[string]*NativeRuntime)
 	}
 	h.sessions[sessionID] = runtime
+	runtime.evicted = make(chan struct{})
 	h.lastActivity = time.Now().UTC()
 	h.mu.Unlock()
 	return runtime, nil
@@ -277,6 +284,8 @@ func (h *NativeHost) StreamSessions() (map[string]*NativeRuntime, bool) {
 	return result, h.closed
 }
 
+// Session omits a runtime that failed for good. Callers then take their cold
+// path, and Activate waits until the failed one has released the journal.
 func (h *NativeHost) Session(sessionID string) (*NativeRuntime, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -284,6 +293,9 @@ func (h *NativeHost) Session(sessionID string) (*NativeRuntime, bool) {
 		return nil, false
 	}
 	runtime, ok := h.sessions[sessionID]
+	if ok && runtime.evicted != nil && runtime.dead() {
+		return nil, false
+	}
 	return runtime, ok
 }
 
@@ -426,13 +438,14 @@ func (h *NativeHost) stopOwnedSession(ctx context.Context, sessionID string, clo
 	h.mu.Unlock()
 	h.operationMu.Unlock()
 	defer func() { h.finishOperation(sessionID, operation, resultErr) }()
+	failed := runtime.dead()
 	var stopErr error
 	if expected != nil {
 		stopErr = runtime.Dispose(ctx)
 	} else {
 		stopErr = runtime.Stop(ctx)
 	}
-	if stopErr != nil {
+	if stopErr != nil && !runtime.released.Load() {
 		// A timed-out stop may still be draining its turn or child Jobs. Keep
 		// the runtime visible so Host activity cannot report false idleness.
 		return stopErr
@@ -441,7 +454,10 @@ func (h *NativeHost) stopOwnedSession(ctx context.Context, sessionID string, clo
 	delete(h.sessions, sessionID)
 	h.lastActivity = time.Now().UTC()
 	h.mu.Unlock()
-	return nil
+	if failed {
+		return nil // The operation that hit the failure already reported it.
+	}
+	return stopErr
 }
 
 func (h *NativeHost) Activity() (sessionformat.ActivitySnapshot, error) {

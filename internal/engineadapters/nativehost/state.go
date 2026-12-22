@@ -53,6 +53,8 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 	if err := ctx.Err(); err != nil {
 		return enginebridge.RunState{}, err
 	}
+	// Read this first: events read after the runtime stopped are its last ones.
+	stopped := s.stopped()
 	events, err := s.runtime.DurableSessionEvents()
 	if err != nil {
 		return enginebridge.RunState{}, nativeError(err, "session_unavailable")
@@ -75,6 +77,9 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 			}
 			return state, nil
 		}
+		if stopped != nil {
+			return state, stopped
+		}
 		pending, err := s.runtime.PendingQuestions()
 		if err != nil {
 			return state, nativeError(err, "session_unavailable")
@@ -92,13 +97,8 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 		return state, nativeError(err, "storage_error")
 	}
 	if state.Execution == "queued" {
-		if err := s.runtime.TerminationError(); err != nil {
-			return state, nativeError(err, "session_unavailable")
-		}
-		select {
-		case <-s.runtime.Done():
-			return state, nativeFailure("session_unavailable")
-		default:
+		if stopped != nil {
+			return state, stopped
 		}
 		// Includes old accepted inbox items after upgrade. Missing configuration
 		// is a reversible block, not proof that this accepted input failed.
@@ -109,6 +109,20 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 		}
 	}
 	return state, nil
+}
+
+// stopped reports a runtime that will not advance any input again. The caller
+// reopens the Session, whose journal then settles the interrupted turn.
+func (s *session) stopped() error {
+	if err := s.runtime.TerminationError(); err != nil {
+		return nativeError(err, "session_unavailable")
+	}
+	select {
+	case <-s.runtime.Done():
+		return nativeFailure("session_unavailable")
+	default:
+		return nil
+	}
 }
 
 // Read only structured error codes from the turn, never its raw diagnostic.

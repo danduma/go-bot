@@ -54,13 +54,13 @@ func (r *NativeRuntime) SelectAgentPreset(ctx context.Context, id string) error 
 		return err
 	}
 	if err := r.live.Session.Flush(ctx); err != nil {
-		r.fatalErr = err
+		r.failLocked(err)
 		return err
 	}
 	// The committed selection is now authoritative. Any failure after this
 	// point stops admission; recovery must rebuild from that durable fact.
 	if err := r.live.Close(); err != nil {
-		r.fatalErr = err
+		r.failLocked(err)
 		return err
 	}
 	factory := r.Factory
@@ -68,10 +68,12 @@ func (r *NativeRuntime) SelectAgentPreset(ctx context.Context, id string) error 
 	factory.SessionReady, factory.BeforePublish = nil, nil // Creation observers do not run a second time.
 	live, err := factory.Resume(ctx, identity)
 	if err != nil {
-		r.fatalErr = err
+		r.failLocked(err)
 		return err
 	}
 	r.live = live
+	r.written.Store(live.Session)
+	go r.watchJournal(live.Session)
 	r.Identity = identity
 	r.Factory.Preset = binding
 	if r.children != nil {

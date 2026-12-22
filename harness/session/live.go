@@ -45,6 +45,7 @@ type LiveSession struct {
 	inheritedCount       uint64
 	journal              EventJournal
 	poison               bool
+	failed               chan struct{}
 	closing              bool
 	closed               bool
 	closeOnce            sync.Once
@@ -404,7 +405,7 @@ func (s *LiveSession) flushLocked(ctx context.Context) error {
 				return fmt.Errorf("flush Session v4 events: %w", err)
 			}
 			s.mu.Lock()
-			s.poison = true
+			s.poisonLocked()
 			s.mu.Unlock()
 			return fmt.Errorf("flush Session v4 events: %w: %w", err, ErrV4UncertainWrite)
 		}
@@ -413,6 +414,27 @@ func (s *LiveSession) flushLocked(ctx context.Context) error {
 	s.durable = through
 	s.mu.Unlock()
 	return nil
+}
+
+// Failed closes once this Session can no longer be written. Its owner must
+// close it and reopen the journal, which decides what was committed.
+func (s *LiveSession) Failed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failed == nil {
+		s.failed = make(chan struct{})
+		if s.poison {
+			close(s.failed)
+		}
+	}
+	return s.failed
+}
+
+func (s *LiveSession) poisonLocked() {
+	if !s.poison && s.failed != nil {
+		close(s.failed)
+	}
+	s.poison = true
 }
 
 func (s *LiveSession) Close() error {

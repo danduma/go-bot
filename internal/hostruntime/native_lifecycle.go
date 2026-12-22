@@ -3,6 +3,7 @@ package hostruntime
 import (
 	"context"
 	"errors"
+	"log"
 	"sync"
 
 	"go-bot/harness/assembly"
@@ -53,6 +54,48 @@ func (h *NativeHost) AwaitSession(ctx context.Context, id string) (*NativeRuntim
 		return runtime, nil
 	}
 	return nil, ErrHostSessionAbsent
+}
+
+// evictFailed releases a runtime whose driver ended for good, for example after
+// an uncertain journal write. Reopening the Session repairs its journal.
+func (h *NativeHost) evictFailed(id string, runtime *NativeRuntime) {
+	h.mu.Lock()
+	evicted := runtime.evicted
+	h.mu.Unlock()
+	defer close(evicted)
+	<-runtime.Done()
+	for runtime.dead() {
+		err := h.stopOwnedSession(context.Background(), id, true, runtime)
+		h.mu.Lock()
+		owned := h.sessions[id] == runtime
+		h.mu.Unlock()
+		if !owned {
+			return
+		}
+		// Another caller's bounded stop can expire while this waits for it.
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			log.Printf("could not release failed Session %s: %v", id, err)
+			return
+		}
+	}
+}
+
+func (h *NativeHost) awaitEviction(ctx context.Context, id string) error {
+	h.mu.Lock()
+	var evicted chan struct{}
+	if runtime := h.sessions[id]; runtime != nil && runtime.evicted != nil && runtime.dead() {
+		evicted = runtime.evicted
+	}
+	h.mu.Unlock()
+	if evicted == nil {
+		return nil
+	}
+	select {
+	case <-evicted:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Only the actual Session file's preparation excludes cold readers. The

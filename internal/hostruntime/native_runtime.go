@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,6 +65,10 @@ type NativeRuntime struct {
 	stopping              bool
 	lastErr               error
 	fatalErr              error
+	failed                atomic.Bool
+	written               atomic.Pointer[sessionformat.LiveSession]
+	released              atomic.Bool
+	evicted               chan struct{} // Guarded by NativeHost.mu.
 	closeOnce             sync.Once
 	closeError            error
 	activatedAt           time.Time
@@ -251,7 +256,9 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 	var runCtx context.Context
 	runCtx, r.cancel = context.WithCancel(context.Background())
 	r.startCancel = nil // Publication detaches the creation-only signal.
+	r.written.Store(live.Session)
 	go r.drive(runCtx)
+	go r.watchJournal(live.Session)
 	if live.Resource.Jobs != nil {
 		go r.watchJobs(runCtx, live.Resource.Jobs)
 	}
@@ -314,7 +321,7 @@ func (r *NativeRuntime) watchJobs(ctx context.Context, registry *jobs.Registry) 
 			return r.deliverJobCompletion(ctx, job)
 		}); err != nil {
 			r.mu.Lock()
-			r.lastErr, r.fatalErr = err, err
+			r.failLocked(err)
 			r.mu.Unlock()
 			r.Abort()
 			return
@@ -503,7 +510,7 @@ func (r *NativeRuntime) CompactNow(ctx context.Context) (bool, error) {
 	r.compactDone, r.compactCancel = nil, nil
 	close(done)
 	if errors.Is(err, sessionformat.ErrV4UncertainWrite) {
-		r.fatalErr = err
+		r.failLocked(err)
 	}
 	r.mu.Unlock()
 	r.kick()
@@ -807,7 +814,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 					r.live.Goals.Disarm()
 				}
 				if errors.Is(err, sessionformat.ErrV4UncertainWrite) {
-					r.fatalErr = err
+					r.failLocked(err)
 				}
 			}
 			fatal := r.fatalErr != nil
@@ -824,7 +831,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 				queued, queueErr := r.queueGoalContinuation(ctx)
 				if queueErr != nil {
 					r.mu.Lock()
-					r.lastErr, r.fatalErr = queueErr, queueErr
+					r.failLocked(queueErr)
 					r.mu.Unlock()
 					return
 				}
@@ -928,11 +935,7 @@ func (r *NativeRuntime) CancelTurn(ctx context.Context, turnID string) (string, 
 	defer cancel()
 	if err := r.live.Agent.CancelPending(flushCtx); err != nil {
 		if errors.Is(err, sessionformat.ErrV4UncertainWrite) {
-			r.fatalErr = err
-			r.stopping = true
-			if r.cancel != nil {
-				r.cancel()
-			}
+			r.failLocked(err)
 		}
 		return "", err
 	}
@@ -983,6 +986,49 @@ func (r *NativeRuntime) LastError() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.lastErr
+}
+
+// failLocked ends this runtime for good: its driver stops, and NativeHost
+// releases it so the next open reads the journal again.
+func (r *NativeRuntime) failLocked(err error) {
+	r.lastErr = err
+	if r.fatalErr == nil {
+		r.fatalErr = err
+	}
+	r.failed.Store(true)
+	if r.cancel != nil {
+		r.cancel()
+	}
+}
+
+// dead reports a published runtime that can no longer commit work. It takes no
+// runtime lock, so the Host may ask while a journal write is still in progress.
+func (r *NativeRuntime) dead() bool {
+	if r.failed.Load() {
+		return true
+	}
+	live := r.written.Load()
+	if live == nil {
+		return false
+	}
+	select {
+	case <-live.Failed():
+		return true
+	default:
+		return false
+	}
+}
+
+// watchJournal covers every writer of the Session, including admission and
+// tool records that run outside the turn driver.
+func (r *NativeRuntime) watchJournal(live *sessionformat.LiveSession) {
+	select {
+	case <-r.done:
+	case <-live.Failed():
+		r.mu.Lock()
+		r.failLocked(sessionformat.ErrV4UncertainWrite)
+		r.mu.Unlock()
+	}
 }
 
 func (r *NativeRuntime) TerminationError() error {
@@ -1049,8 +1095,7 @@ func (r *NativeRuntime) Stop(ctx context.Context) error {
 		live := r.live
 		r.stopping = true
 		r.mu.Unlock()
-		r.closeOnce.Do(func() { r.closeError = r.closeLive(live) })
-		return r.closeError
+		return r.finishClose(live)
 	}
 	if !r.stopping {
 		r.stopping = true
@@ -1077,8 +1122,7 @@ func (r *NativeRuntime) Stop(ctx context.Context) error {
 			return err
 		}
 	}
-	r.closeOnce.Do(func() { r.closeError = r.closeLive(live) })
-	return r.closeError
+	return r.finishClose(live)
 }
 
 // Dispose is factory-owner teardown, rather than the UI's draining Stop.
@@ -1091,7 +1135,7 @@ func (r *NativeRuntime) Dispose(ctx context.Context) error {
 	live, ready, compactDone := r.live, r.done != nil, r.compactDone
 	r.mu.Unlock()
 	var err error
-	if live != nil && ready {
+	if live != nil && ready && !r.dead() {
 		err = live.Agent.CancelPending(ctx)
 	}
 	// A manual compaction runs outside the turn driver. Its cancellation must
@@ -1230,6 +1274,17 @@ func (r *NativeRuntime) SetInitialTitle(ctx context.Context, title string) error
 	_, err := r.titles.NameIfEmpty(ctx, title)
 	return err
 }
+
+// finishClose runs once. An uncertain last write still closes the journal and
+// releases its claim, so it does not keep the Session from being reopened.
+func (r *NativeRuntime) finishClose(live *assembly.NativeLive) error {
+	r.closeOnce.Do(func() {
+		r.closeError = r.closeLive(live)
+		r.released.Store(r.closeError == nil || errors.Is(r.closeError, sessionformat.ErrV4UncertainWrite))
+	})
+	return r.closeError
+}
+
 func (r *NativeRuntime) closeLive(live *assembly.NativeLive) error {
 	if r.titles != nil {
 		r.titles.Close()

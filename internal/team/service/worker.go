@@ -124,9 +124,15 @@ func (s *Service) process(teamID string, run domain.Run) error {
 		}
 		state, inspectErr := session.Inspect(s.ctx, *current.Ref)
 		if inspectErr != nil {
+			if s.ctx.Err() != nil {
+				return s.ctx.Err()
+			}
 			if err = s.setFailure(teamID, run.ID, "unknown", "inspect", inspectErr, "engine_unavailable", "Execution state could not be read."); err != nil {
 				return err
 			}
+			// This handle can belong to a runtime that has ended. The worker
+			// opens the session again before it observes the same run.
+			return inspectErr
 		} else {
 			failure := state.Failure
 			if failure != nil {
