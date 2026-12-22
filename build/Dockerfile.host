@@ -3,9 +3,8 @@ FROM node:24.22.3-trixie-slim AS node
 # Bootstrap modern trust roots before Debian's ca-certificates package exists.
 RUN node -e 'process.stdout.write(require("tls").rootCertificates.join("\n"))' > /tmp/bootstrap-ca.crt
 
-# Resolve upstream main at build time; unchanged Git content can reuse cache.
 FROM scratch AS design-references
-ADD https://github.com/VoltAgent/awesome-design-md.git#main /awesome-design-md/
+ADD https://github.com/VoltAgent/awesome-design-md.git#990a5dcc995de6690a4af28ad65c2cad0b2eb475 /awesome-design-md/
 
 # Pure Cordis runtime dependencies; installation does not load business plugins
 # and lifecycle scripts remain disabled. The Host starts Node only as needed.
@@ -53,7 +52,7 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 ENV HOME=/root PATH="/opt/agent-venv/bin:${PATH}"
-RUN python -m pip install --cert /etc/ssl/certs/ca-certificates.crt --no-cache-dir PyYAML==6.0.3 pypdf pdfplumber reportlab PyMuPDF pypdfium2 python-pptx numpy lxml defusedxml pdf2image Pillow pytesseract \
+RUN python -m pip install --cert /etc/ssl/certs/ca-certificates.crt --no-cache-dir PyYAML==6.0.3 pypdf==7.3.1 pdfplumber==0.11.11 reportlab==5.1.3 PyMuPDF==2.2 pypdfium2==5.15.2 python-pptx==1.0.2 numpy==2.5.5 lxml==6.2.1 defusedxml==0.7.1 pdf2image==1.17.1 Pillow==13.0.0 pytesseract==0.3.13 \
     && npm --cafile=/etc/ssl/certs/ca-certificates.crt install --global --ignore-scripts --no-audit --no-fund pdf-lib@1.17.1 pdfjs-dist@4.10.38
 COPY build/fontconfig/60-office-fonts.conf /etc/fonts/conf.d/60-office-fonts.conf
 RUN mkdir -p /root/harness && fc-cache -f
