@@ -22,9 +22,11 @@ func (m *Manager) allowOrigin(w http.ResponseWriter, r *http.Request) bool {
 		allow = "*"
 	case origin == "":
 		return true
+	case sameOrigin(r, origin):
+		return true // The browser needs no CORS headers.
 	default:
 		w.Header().Add("Vary", "Origin")
-		if !sameOrigin(r, origin) && !loopbackPage(r, origin) && !slices.Contains(m.AllowedOrigins, strings.ToLower(origin)) {
+		if !loopbackPage(r, origin) && !slices.Contains(m.AllowedOrigins, strings.ToLower(origin)) {
 			return false
 		}
 		allow = origin

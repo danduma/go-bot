@@ -16,6 +16,7 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 		host, origin string
 		headers      map[string]string
 		allowed      bool
+		cors         bool // Another origin, so the browser needs CORS headers.
 	}{
 		"native or command line client": {host: "127.0.0.1:8080", allowed: true},
 		"bundled web page":              {host: "192.168.1.20:8080", origin: "http://192.168.1.20:8080", allowed: true},
@@ -23,9 +24,9 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 		"Tailscale Serve on port 443":   {host: "box.tail0000.ts.net", origin: "https://box.tail0000.ts.net", headers: map[string]string{"X-Forwarded-Proto": "https"}, allowed: true},
 		"gateway that rewrites Host":    {host: "controller:8080", origin: "https://bot.example.com", headers: map[string]string{"X-Forwarded-Host": "bot.example.com"}, allowed: true},
 		"Vite proxy":                    {host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173", allowed: true},
-		"loopback development page":     {host: "localhost:8080", origin: "http://127.0.0.1:5173", allowed: true},
+		"loopback development page":     {host: "localhost:8080", origin: "http://127.0.0.1:5173", allowed: true, cors: true},
 		"desktop gateway":               {host: "bot.example.com", origin: "https://bot.example.com", allowed: true},
-		"configured origin":             {host: "bot.example.com", origin: "https://app.example.com", allowed: true},
+		"configured origin":             {host: "bot.example.com", origin: "https://app.example.com", allowed: true, cors: true},
 		"another website":               {host: "127.0.0.1:8080", origin: "https://other.example"},
 		"another port of the same host": {host: "192.168.1.20:8080", origin: "http://192.168.1.20:3000"},
 		"opaque page":                   {host: "127.0.0.1:8080", origin: "null"},
@@ -52,7 +53,7 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 				}
 			}
 			origin := ""
-			if test.allowed {
+			if test.cors {
 				origin = test.origin
 			}
 			if w.Code != want || w.Header().Get("Access-Control-Allow-Origin") != origin {
