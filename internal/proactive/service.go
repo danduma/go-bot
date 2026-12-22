@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -431,6 +432,30 @@ func (s *Service) Run(ctx context.Context) error {
 		s.driving = false
 		s.mu.Unlock()
 	}()
+	for {
+		err := s.drive(ctx)
+		if err == nil || ctx.Err() != nil {
+			return nil
+		}
+		slog.Error("proactive state could not be saved; retrying", "error", err)
+		timer := time.NewTimer(saveRetry)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+		// As after a Host restart, recovery decides what the interrupted run needs.
+		s.mu.Lock()
+		s.state.LastError = ""
+		s.mu.Unlock()
+	}
+}
+
+const saveRetry = 30 * time.Second
+
+// drive returns an error only when state could not be saved.
+func (s *Service) drive(ctx context.Context) error {
 	if s.hooks.Recover != nil {
 		completed, err := s.hooks.Recover(ctx, s.Snapshot())
 		if err != nil {
