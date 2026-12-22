@@ -99,6 +99,11 @@ func (s *server) generate(ctx context.Context, input codex.Request) ([]byte, err
 			message = event.Item.Text
 		}
 	}
+	// Go Bot keeps its own copy, also when the request was cancelled.
+	folder := filepath.Join(s.home, "generated_images", thread)
+	if threadID.MatchString(thread) {
+		defer os.RemoveAll(folder)
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -106,8 +111,6 @@ func (s *server) generate(ctx context.Context, input codex.Request) ([]byte, err
 		slog.Warn("codex did not start", "error", runErr)
 		return nil, errors.New("Codex could not start. Check that it is signed in on the computer that runs Go Bot.")
 	}
-	folder := filepath.Join(s.home, "generated_images", thread)
-	defer os.RemoveAll(folder) // Go Bot keeps its own copy.
 	files, _ := filepath.Glob(filepath.Join(folder, "*"))
 	for _, path := range files {
 		if data, err := os.ReadFile(path); err == nil && len(data) > 0 {

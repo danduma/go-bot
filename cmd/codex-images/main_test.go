@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go-bot/harness/content"
 	"go-bot/providers/image/codex"
@@ -81,5 +83,28 @@ exit 1
 	}
 	if code, _ := call(t, refused, false, codex.Request{Prompt: "boat"}); code != 404 {
 		t.Fatalf("call without the header: %d", code)
+	}
+}
+
+func TestRemovesThePictureOfACancelledRequest(t *testing.T) {
+	s := fakeCodex(t, `echo '{"type":"thread.started","thread_id":"`+thread+`"}'
+mkdir -p "$HOME_DIR/generated_images/`+thread+`"; printf picture > "$HOME_DIR/generated_images/`+thread+`/a.png"
+exec sleep 30
+`)
+	folder := filepath.Join(s.home, "generated_images", thread)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(filepath.Join(folder, "a.png")); err == nil {
+				cancel()
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	if _, err := s.generate(ctx, codex.Request{Prompt: "a boat"}); err == nil {
+		t.Fatal("a cancelled request returned a picture")
+	}
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Fatal("the picture of a cancelled request was kept")
 	}
 }
