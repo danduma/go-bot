@@ -27,17 +27,19 @@ export function useSpaceMarket(request: SpaceRequest, language: string, active =
     return () => { generation.current++; clearInterval(timer) }
   }, [refresh, active])
   useEffect(() => cache.subscribe('@spaces', () => { if (active) void refresh() }), [cache, active, refresh])
-  async function install(id: string) {
+  useEffect(() => { if (view) void cache.installed(view.installations) }, [cache, view])
+  async function start(id: string, action: 'install' | 'update') {
     if (submitting) return
     setSubmitting(id); setError('')
     ++generation.current
     try {
-      const result = await request<MarketView>(`${marketPath}/${encodeURIComponent(id)}/install`, {
+      const result = await request<MarketView>(`${marketPath}/${encodeURIComponent(id)}/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language })
       })
+      if (action === 'update') void cache.followUpdate(id)
       if (mounted.current) { ++generation.current; setView(result) }
-    } catch { if (mounted.current) setError('Could not start installation. Please retry.') }
+    } catch { if (mounted.current) setError(action === 'update' ? 'Could not start the update. Please retry.' : 'Could not start installation. Please retry.') }
     finally { if (mounted.current) setSubmitting(undefined) }
   }
-  return { view, error, loading, submitting, refresh, install }
+  return { view, error, loading, submitting, refresh, install: (id: string) => start(id, 'install'), update: (id: string) => start(id, 'update') }
 }

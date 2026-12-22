@@ -3,7 +3,7 @@ import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSh
 import { ArrowLeft, BookOpen, CalendarCheck, ExternalLink, Gamepad2, Layers2, Map, Plus, RefreshCw, Search, Wallet } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSpaceCache } from '../../frontend/src/spaces/cacheContext'
-import { installLabel, marketMatches, marketText, packageSize, type MarketEntry } from '../../frontend/src/spaces/market'
+import { updateAvailable, installLabel, marketMatches, marketText, packageSize, type MarketEntry } from '../../frontend/src/spaces/market'
 import { useSpaceMarket } from '../../frontend/src/spaces/useSpaceMarket'
 import { useLocale } from './locale'
 import { Hint, ink, line, muted } from './ui'
@@ -30,21 +30,22 @@ export function SpaceMarket({ active, bottomInset, onExit }: { active: boolean; 
   }, [selected, onExit, active])
 
   const action = (e: MarketEntry) => {
-    const installed = !!market.view?.installations[e.id], op = market.view?.operations[e.id]
+    const installation = market.view?.installations[e.id], update = updateAvailable(e, installation), installed = !!installation && !update, op = market.view?.operations[e.id]
     const busy = market.submitting === e.id || !!op && op.state !== 'failed'
-    const label = t(busy && !op ? 'Installing…' : installLabel(installed, op))
+    const label = t(busy && !op ? 'Installing…' : installLabel(!!installation, op, update))
     const percent = op?.state === 'downloading' && op.total ? Math.min(100, Math.round(op.received * 100 / op.total)) : undefined
     return <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${marketText(e.name, language)}`}
       accessibilityState={{ disabled: installed || busy || !!market.submitting, busy }} disabled={installed || busy || !!market.submitting}
-      onPress={() => void market.install(e.id)} style={({ pressed }) => [s.action, pressed && s.pressed]}>
+      onPress={() => void (update ? market.update(e.id) : market.install(e.id))} style={({ pressed }) => [s.action, pressed && s.pressed]}>
       {installed ? <Text style={s.status}>{t('Installed')}</Text> : busy ? <View style={s.progress}>
         <ActivityIndicator size="small" color={muted} /><Text accessibilityLiveRegion="polite" style={s.progressLabel}>{percent === undefined ? label : `${percent}%`}</Text>
-      </View> : <View style={s.plus}><Plus size={22} strokeWidth={1.65} color={ink} /></View>}
+      </View> : update ? <View style={s.update}><Text numberOfLines={1} style={s.updateLabel}>{label}</Text></View> : <View style={s.plus}><Plus size={22} strokeWidth={1.65} color={ink} /></View>}
     </Pressable>
   }
   const failure = (e: MarketEntry) => {
     const op = market.view?.operations[e.id]
-    return op?.state === 'failed' && !market.view?.installations[e.id] ? <View style={s.installError}><Hint error>{t(op.error || 'Space installation failed. Please retry.')}</Hint></View> : null
+    const installation = market.view?.installations[e.id], update = updateAvailable(e, installation)
+    return op?.state === 'failed' && (!installation || update) ? <View style={s.installError}><Hint error>{t(op.error || (update ? 'Space update failed. Please retry.' : 'Space installation failed. Please retry.'))}</Hint></View> : null
   }
 
   return <View style={[s.page, { paddingTop: inset.top }]}>
@@ -97,6 +98,7 @@ const s = StyleSheet.create({
   summary: { color: muted, fontSize: 13, lineHeight: 20 }, separator: { marginLeft: 54, height: .5, backgroundColor: '#dcdfe3' },
   action: { minWidth: 44, minHeight: 44, maxWidth: 100, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   plus: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#eff0f2', alignItems: 'center', justifyContent: 'center' },
+  update: { minHeight: 32, borderRadius: 16, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: '#eff0f2' }, updateLabel: { color: ink, fontSize: 13, lineHeight: 20, fontWeight: '500' },
   status: { color: muted, fontSize: 13, lineHeight: 20 }, progress: { alignItems: 'center', gap: 3 }, progressLabel: { color: muted, fontSize: 11, lineHeight: 16 },
   pressed: { opacity: .6 }, installError: { marginLeft: 54, paddingBottom: 12 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }, detailTitle: { color: ink, fontSize: 20, lineHeight: 28, fontWeight: '500' },

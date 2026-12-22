@@ -1,9 +1,10 @@
 import type { SpaceMediaTransport } from './media.ts'
+import { marketPath, type MarketView } from './market.ts'
 import { spacePath, type SpaceRequest, type SpaceRow } from './bridge.ts'
 
 export type SpaceData = { revision?: number; value: Record<string, unknown>; updatedAt: string }
 export type SpaceView = { space: SpaceRow; html: string; data: SpaceData; state: Record<string, unknown> }
-export type StoredSpace = { view: SpaceView; shows: Record<string, number>; fetchedAt?: number }
+export type StoredSpace = { view: SpaceView; shows: Record<string, number>; fetchedAt?: number; packageId?: string }
 export type SpaceStorage = { read(id: string): Promise<StoredSpace | undefined>; write(id: string, value: StoredSpace): Promise<void>; remove(id: string): Promise<void> }
 export type CachedSpace = { view?: SpaceView; loading: boolean; error: boolean; generation: number }
 
@@ -19,6 +20,9 @@ export class SpaceCache {
   private fetchedAt = new Map<string, number>()
   private startedAt = new Map<string, number>()
   private dirty = new Set<string>()
+  // The market package each cached page was read from.
+  private packages = new Map<string, string>()
+  private replacing = new Set<string>()
   private saves = new Map<string, Promise<void>>()
   private network: SpaceRequest
   private storage: SpaceStorage
@@ -64,6 +68,7 @@ export class SpaceCache {
         if (!this.deleted.has(id) && saved?.view?.space.id === id) {
           this.shows.set(id, saved.shows ?? {})
           this.fetchedAt.set(id, saved.fetchedAt ?? 0)
+          if (saved.packageId) this.packages.set(id, saved.packageId)
           this.set(id, { view: saved.view })
         }
       }).catch(() => {})
@@ -74,7 +79,7 @@ export class SpaceCache {
   private persist(id: string) {
     const view = this.get(id).view
     if (!view || this.deleted.has(id)) return
-    const saved: StoredSpace = { view, shows: { ...this.shows.get(id) }, fetchedAt: this.fetchedAt.get(id) }
+    const saved: StoredSpace = { view, shows: { ...this.shows.get(id) }, fetchedAt: this.fetchedAt.get(id), packageId: this.packages.get(id) }
     const previous = this.saves.get(id) ?? Promise.resolve()
     const next = previous.then(() => this.storage.write(id, saved)).catch(() => {})
     this.saves.set(id, next)
@@ -128,6 +133,37 @@ export class SpaceCache {
     }
     if (this.flights.has(id) && (!replay || time !== undefined && time > (this.startedAt.get(id) ?? 0))) this.dirty.add(id)
     await this.refresh(id)
+  }
+  /** Reads each Space again whose app was replaced since its page was cached. */
+  async installed(installations: MarketView['installations']) {
+    await Promise.all(Object.values(installations).map(async ({ spaceId: id, packageId }) => {
+      if (this.replacing.has(id)) return
+      this.replacing.add(id)
+      try {
+        await this.hydrate(id)
+        if (this.packages.get(id) === packageId || this.deleted.has(id)) return
+        if (this.get(id).view || this.flights.has(id)) {
+          // A page that is already on its way may still be the old one.
+          if (this.flights.has(id)) this.dirty.add(id)
+          await this.refresh(id)
+        }
+        this.packages.set(id, packageId)
+        this.persist(id)
+      } catch { /* The next market view tries again. */ } finally { this.replacing.delete(id) }
+    }))
+  }
+  /** Waits for an update to finish, also after its market page was closed. */
+  async followUpdate(publicId: string, wait = () => new Promise<void>(resolve => setTimeout(resolve, 3000))) {
+    for (let failures = 0; failures < 20;) {
+      await wait()
+      try {
+        const view = await this.network<MarketView>(marketPath)
+        failures = 0
+        await this.installed(view.installations)
+        const operation = view.operations[publicId]
+        if (!operation || operation.state === 'failed') return
+      } catch { failures++ }
+    }
   }
   // Bridge reads use the same data as the interface, and successful writes feed
   // it back into the cache without remounting the active editor on every save.

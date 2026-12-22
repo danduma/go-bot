@@ -13,11 +13,13 @@ export const marketAssetPath = (id: string, name: string) => `${marketPath}/${en
 export function marketMatches(entry: MarketEntry, query: string, language: string) {
   return `${marketText(entry.name, language)} ${marketText(entry.summary, language)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
 }
-export function installLabel(installed: boolean, operation?: MarketOperation) {
-  if (installed) return 'Installed'
+/** The catalog has another package than the installed one. */
+export const updateAvailable = (entry: MarketEntry, installation?: SpaceInstallation) => !!installation && installation.packageId !== entry.packageId
+export function installLabel(installed: boolean, operation?: MarketOperation, update = false) {
+  if (installed && !update) return 'Installed'
   if (operation?.state === 'downloading') return 'Downloading…'
   if (operation?.state === 'installing') return 'Installing…'
   if (operation?.state === 'failed') return 'Retry'
-  return 'Install'
+  return update ? 'Update' : 'Install'
 }
 export const packageSize = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`

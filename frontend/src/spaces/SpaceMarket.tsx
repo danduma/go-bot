@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Download, ExternalLink, Layers2, LoaderCircle, RefreshCw, Search } from 'lucide-react'
 import type { SpaceRequest } from './bridge'
-import { installLabel, marketAssetPath, marketMatches, marketText, packageSize, type MarketEntry } from './market'
+import { updateAvailable, installLabel, marketAssetPath, marketMatches, marketText, packageSize, type MarketEntry } from './market'
 import { useSpaceMarket } from './useSpaceMarket'
 import './market.css'
 
@@ -10,7 +10,7 @@ export function SpaceMarket({ request, userId, language, t, onInstalled }: { req
   const heading = useRef<HTMLHeadingElement>(null), lastTrigger = useRef<HTMLButtonElement | null>(null)
   const knownInstallations = useRef(new Set<string>())
   useEffect(() => {
-    const ids = Object.keys(market.view?.installations ?? {})
+    const ids = Object.entries(market.view?.installations ?? {}).map(([id, row]) => id + '/' + row.packageId)
     const changed = ids.some(id => !knownInstallations.current.has(id))
     knownInstallations.current = new Set(ids)
     if (changed) onInstalled()
@@ -19,15 +19,15 @@ export function SpaceMarket({ request, userId, language, t, onInstalled }: { req
   const asset = (e: MarketEntry, name: string) => marketAssetPath(e.id, name) + '?userId=' + encodeURIComponent(userId)
   useEffect(() => { if (selected) heading.current?.focus(); else lastTrigger.current?.focus() }, [selected])
   const action = (e: MarketEntry) => {
-    const installed = !!market.view?.installations[e.id], op = market.view?.operations[e.id]
+    const installation = market.view?.installations[e.id], update = updateAvailable(e, installation), installed = !!installation && !update, op = market.view?.operations[e.id]
     const busy = market.submitting === e.id || !!op && op.state !== 'failed'
     const percent = op?.total ? Math.min(100, Math.round(op.received * 100 / op.total)) : undefined
     return <div className="space-market-install">
-      <button type="button" className={'space-market-button' + (installed ? ' is-installed' : '')} disabled={installed || busy || !!market.submitting} onClick={() => void market.install(e.id)}>
-        {installed ? <Check size={16} /> : busy ? <LoaderCircle size={16} className="space-market-spinner" /> : <Download size={16} />}
-        {t(busy && !op ? 'Installing…' : installLabel(installed, op))}{op?.state === 'downloading' && percent !== undefined && <span>{percent}%</span>}
+      <button type="button" className={'space-market-button' + (installed ? ' is-installed' : '')} disabled={installed || busy || !!market.submitting} onClick={() => void (update ? market.update(e.id) : market.install(e.id))}>
+        {installed ? <Check size={16} /> : busy ? <LoaderCircle size={16} className="space-market-spinner" /> : update ? <RefreshCw size={16} /> : <Download size={16} />}
+        {t(busy && !op ? 'Installing…' : installLabel(!!installation, op, update))}{op?.state === 'downloading' && percent !== undefined && <span>{percent}%</span>}
       </button>
-      {op?.state === 'failed' && !installed && <p className="space-market-error" role="alert">{t(op.error || 'Space installation failed. Please retry.')}</p>}
+      {op?.state === 'failed' && !installed && <p className="space-market-error" role="alert">{t(op.error || (update ? 'Space update failed. Please retry.' : 'Space installation failed. Please retry.'))}</p>}
     </div>
   }
   return <section className="space-market" aria-label={t('Space market')}>

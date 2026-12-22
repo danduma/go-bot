@@ -158,3 +158,33 @@ test('a confirmed 404 from another client clears old HTML; transient errors stil
   assert.equal(cache.isDeleted('one'), true)
   assert.equal(await storage.read('one'), undefined)
 })
+
+test('a replaced app is read again once, also when the update ends after the market was closed', async () => {
+  const store = memory()
+  let version = 'one', pages = 0, operating = true
+  const installations = () => ({ trip: { spaceId: 'one', catalogUrl: '', packageUrl: '', installedAt: '', packageId: version } })
+  const network: SpaceRequest = async <T>(path: string) => {
+    if (path === '/v1/spaces/market') return { catalog: [], installations: installations(), operations: operating ? { trip: { state: 'installing', received: 0, total: 0 } } : {} } as T
+    pages++; return view(version) as T
+  }
+  const cache = new SpaceCache(network, store)
+  await cache.installed(installations())
+  assert.equal(pages, 0, 'a page nobody opened is not fetched')
+  await cache.ensure('one')
+  await cache.installed(installations())
+  assert.equal(pages, 1)
+  const generation = cache.get('one').generation
+  let polls = 0
+  await cache.followUpdate('trip', async () => { if (++polls === 3) { version = 'two'; operating = false } })
+  assert.equal(polls, 3)
+  assert.equal(pages, 2)
+  assert.equal(cache.get('one').view?.space.title, 'two')
+  assert.ok(cache.get('one').generation > generation)
+  await tick(); await tick()
+  // A restart remembers which package the saved page came from.
+  const restarted = new SpaceCache(network, store)
+  await restarted.installed(installations()); assert.equal(pages, 2)
+  version = 'three'
+  await restarted.installed(installations()); assert.equal(pages, 3)
+  assert.equal(restarted.get('one').view?.space.title, 'three')
+})
