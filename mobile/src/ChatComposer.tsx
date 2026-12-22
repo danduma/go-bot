@@ -48,7 +48,7 @@ export function AttachmentToolbarSheet({ close, photos, images, files }: { close
 }
 
 export const composerStyles = StyleSheet.create({
-  shell: { gap: 7, paddingHorizontal: 14, alignSelf: 'center', width: '100%', maxWidth: 760 },
+  shell: { gap: 7, paddingHorizontal: 14, paddingBottom: 1, alignSelf: 'center', width: '100%', maxWidth: 760 },
   composer: { backgroundColor: glass, borderRadius: 26, padding: 8, gap: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: '#d1d4d8', boxShadow: '0 4px 18px rgba(23,25,28,0.045)' },
   input: { minHeight: 42, maxHeight: 124, fontSize: 16, lineHeight: 22, color: ink, paddingHorizontal: 10, paddingVertical: 8 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },

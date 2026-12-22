@@ -4,7 +4,10 @@ plugins {
 }
 group = 'com.gobot.notify'
 version = '1.0.0'
-android { namespace 'com.gobot.notify' }
+android {
+  namespace 'com.gobot.notify'
+  defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
+}
 
 dependencies {
   implementation 'com.facebook.react:react-android'

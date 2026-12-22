@@ -233,7 +233,9 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     <View pointerEvents="box-none" style={[styles.headerLayer, { height: headerHeight + 16 }]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <HeaderMask style={StyleSheet.absoluteFill} maskElement={<LinearGradient colors={['#000', 'rgba(0,0,0,0.88)', 'rgba(0,0,0,0.48)', 'rgba(0,0,0,0.12)', 'transparent']} locations={[0, .35, .65, .88, 1]} style={StyleSheet.absoluteFill} />}>
-          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint={dark ? 'dark' : 'light'} intensity={30} style={StyleSheet.absoluteFill} />
+          {/* A dark blur looks grey against the page, so the page colour fades out instead. */}
+          {dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />
+            : <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={30} style={StyleSheet.absoluteFill} />}
         </HeaderMask>
       </View>
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>

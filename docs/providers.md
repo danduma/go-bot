@@ -157,12 +157,29 @@ controller. Preserve durable v4 facts and tool-intent checkpoints.
 
 ## Image generation
 
-The default Host currently does not register `generateimage`, and Web/mobile
-hide its settings entry. Use the **Gemini API CLI** plugin for image generation;
-see [connection setup](plugin-account-setup.md#gemini-api-cli). `readimage`, image
-attachments and `present` remain active. The adapters, tool, settings code and
-saved account settings below are retained for future integration. This section
-documents those retained implementations, rather than the current UI.
+### With the Codex CLI
+
+`generateimage` can use the ChatGPT plan of a signed-in
+[Codex CLI](https://github.com/openai/codex), with no API key. Run the bridge on
+the machine where Codex is signed in, and give its address to the Host:
+
+```sh
+go build -o codex-images ./cmd/codex-images
+./codex-images                                    # listens on 127.0.0.1:8091
+GO_BOT_CODEX_IMAGES_URL=http://host.docker.internal:8091   # in the Host's environment
+```
+
+The bridge starts Codex with only its picture tool: no shell, file, browser or
+plugin access. When the variable is set, the Host registers `generateimage` and
+each picture also appears in **Library**.
+
+### With an API key
+
+Without the bridge, the default Host does not register `generateimage`, and
+Web/mobile hide its settings entry. The **Gemini API CLI** plugin is another way
+to create images; see [connection setup](plugin-account-setup.md#gemini-api-cli).
+The adapters, tool, settings code and saved account settings below are retained
+for future integration.
 
 | ID | Service | Suggested model |
 | --- | --- | --- |

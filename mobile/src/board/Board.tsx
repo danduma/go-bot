@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Image, Keyboard, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Briefcase, CalendarDays, Check, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react-native'
 import { attachmentPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { CompanionImage } from '../Companion'
 import type { Controller } from '../api'
 import { ImageViewer } from '../ImageViewer'
@@ -137,6 +138,21 @@ function Goals({ state: { board, calls, change, load }, ask }: { state: BoardSta
   </>
 }
 
+function DueDate({ value, change }: { value: string; change: (value: string) => void }) {
+  const { t, language } = useLocale()
+  if (Platform.OS !== 'android') return <Field label={t('Due date (YYYY-MM-DD)')} keyboardType="numbers-and-punctuation" value={value} onChangeText={change} maxLength={10} />
+  const date = value ? new Date(value + 'T12:00:00') : undefined
+  const two = (part: number) => String(part).padStart(2, '0')
+  return <View style={[s.row, { minHeight: 48 }]}>
+    <Pressable accessibilityRole="button" onPress={() => { Keyboard.dismiss(); DateTimePickerAndroid.open({ value: date ?? new Date(), mode: 'date', onChange: (event, next) => {
+      if (event.type === 'set' && next) change(next.getFullYear() + '-' + two(next.getMonth() + 1) + '-' + two(next.getDate()))
+    } }) }} style={({ pressed }) => [s.field, s.row, { flex: 1 }, pressed && s.pressed]}>
+      <CalendarDays size={18} color={muted} /><Text style={date ? s.body : [s.body, { color: muted }]}>{date ? t('Due {date}', { date: date.toLocaleDateString(language, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('Due {date}', { date: '…' })}</Text>
+    </Pressable>
+    {!!date && <IconButton label={t('Remove')} onPress={() => change('')}><X size={18} color={muted} /></IconButton>}
+  </View>
+}
+
 function GoalSheet({ goal, close, save }: { goal: Goal | { category: string }; close: () => void; save: (input: GoalInput) => Promise<void> }) {
   const { t } = useLocale()
   const existing = 'id' in goal ? goal : undefined
@@ -145,7 +161,7 @@ function GoalSheet({ goal, close, save }: { goal: Goal | { category: string }; c
   return <Sheet title={t(existing ? 'Edit goal' : 'Create a goal')} onClose={close}>{afterClose => <SheetScroll>
     <Field label={t('What do you want to achieve?')} autoCapitalize="sentences" autoFocus={!existing} value={title} onChangeText={setTitle} maxLength={120} />
     <Field label={t('Details')} autoCapitalize="sentences" multiline value={detail} onChangeText={setDetail} maxLength={2000} />
-    <Field label={t('Due date (YYYY-MM-DD)')} keyboardType="numbers-and-punctuation" value={due} onChangeText={setDue} maxLength={10} />
+    <DueDate value={due} change={setDue} />
     <View style={styles.chips}>{goalCategories.map(({ id, label }) => <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: category === id }} onPress={() => setCategory(id)} style={[styles.chip, category === id && styles.chipOn]}>
       <Text style={[s.caption, category === id && { color: '#fff' }]}>{t(label)}</Text></Pressable>)}</View>
     <Hint error>{t(error)}</Hint>

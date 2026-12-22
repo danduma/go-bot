@@ -287,6 +287,9 @@ discovery Skill. They remain in their plugin packages under
 user Skill directories. Disabling withdraws the Skills and retains installed CLI
 software. The model discovers Skill names/descriptions and loads instructions on demand.
 
+Go Bot creates pictures through a signed-in Codex CLI when you run its
+[image bridge](docs/providers.md#with-the-codex-cli).
+
 **Gemini API CLI** is also available in the plugin market. Install and enable it,
 then choose **Accounts and authorization → Configure API Key** and enter a key from
 [Google AI Studio](https://aistudio.google.com/apikey). The Agent can use the
