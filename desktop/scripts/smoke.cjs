@@ -133,6 +133,14 @@ async function run() {
     assert.equal(await page.locator('input[type=url], input[type=checkbox]').count(), 0)
     const defaults = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.close(); return { visible: w.isVisible(), windows: BrowserWindow.getAllWindows().length } })
     assert.deepEqual(defaults, { visible: false, windows: 1 })
+    // A request that arrives after the window is gone must not stop the app from quitting.
+    assert.equal(await app.evaluate(async ({ BrowserWindow, net }, address) => {
+      let failure = ''
+      process.once('uncaughtException', error => { failure = error.message })
+      BrowserWindow.getAllWindows()[0].destroy()
+      await Promise.race([net.fetch(address).catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))])
+      return failure
+    }, fixture.origin + '/v1/capabilities'), '')
     console.log('PASS: native Electron connection, login, HTTP/SSE, send, upload, download, tasks/plugins/settings, questions/approvals, reconnect, origin, isolation, tray lifecycle, client identity, renaming, remote plugin assets, sidebar resize and menu language')
   } catch (error) {
     if (page) { console.error(await page.locator('body').innerText().catch(() => '')); await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {}) }

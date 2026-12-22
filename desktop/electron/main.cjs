@@ -10,7 +10,7 @@ if (process.env.GOBOT_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(pr
 protocol.registerSchemesAsPrivileged([{ scheme: 'gobot', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
 
 const oauth = require('./oauth-loopback.cjs').createLoopbackReceiver({ openExternal: url => shell.openExternal(url) })
-let win, tray, config = {}, quitting = false
+let win, windowContents, tray, config = {}, quitting = false
 let identity
 let language = 'en'
 const { menuTemplate, trayTemplate } = require('./menus.cjs')
@@ -93,6 +93,9 @@ function createWindow() {
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 12 } } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, backgroundThrottling: false },
   })
+  // Requests can still arrive while the app quits, after the window object is gone.
+  windowContents = win.webContents.id
+  win.on('closed', () => { win = undefined })
   win.webContents.on('render-process-gone', () => { void oauth.cancel() })
   win.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) void oauth.cancel() })
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' } })
@@ -121,7 +124,7 @@ else {
     ses.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
     ses.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write')
     // All remote data passes through the fixed Controller gateway. Remote HTML never executes.
-    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['gobot:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === win?.webContents.id }))
+    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['gobot:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents }))
     protocol.handle('gobot', gateway({ root: path.join(__dirname, '../dist'), getController: () => controller, fetchImpl: (...args) => net.fetch(...args) }))
     setupIPC(); createWindow(); syncTray()
     updateMenus()
