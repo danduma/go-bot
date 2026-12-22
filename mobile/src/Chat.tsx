@@ -18,7 +18,6 @@ import { ApiError, Controller, problem, type ModelSelection, type ModelSettings 
 import { activeEffort, effortNames } from '../../frontend/src/settings/effort'
 import { LibrarySheet, ModelSheet, QuestionSheet } from './ChatSheets'
 import MaskedView from '@react-native-masked-view/masked-view'
-import { BlurTargetView, BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChatMenu } from './ChatMenu'
@@ -33,7 +32,6 @@ import { useTranscript } from './useTranscript'
 import { Replies } from './Replies'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
-import { dark } from './theme'
 import { splitReplies } from '../../frontend/src/chat/replies'
 import { askForNotifications } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
@@ -60,7 +58,6 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
-  const blurTarget = useRef<ComponentRef<typeof View>>(null)
   const draftKey = api.profile.server + '/' + api.profile.account + '/' + id
   const [draft, setDraft] = useState(() => drafts.get(draftKey)?.text ?? '')
   const [attachments, setAttachments] = useState<LibraryEntry[]>(() => drafts.get(draftKey)?.files ?? [])
@@ -187,7 +184,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   </View> : null
   return <>
     <View style={{ flex: 1, paddingBottom: bottomInset, backgroundColor: '#fff' }}>
-    <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
+    <View style={{ flex: 1 }}>
     {!id ? <View style={[styles.emptyChat, { paddingTop: headerHeight }]}>
       <CompanionImage accessibilityLabel="Go Bot" resizeMode="contain" style={styles.emptyLogo} />
       {resolving && !lookupError ? <ActivityIndicator color={accent} accessibilityLabel={t('正在读取会话…')} />
@@ -229,13 +226,11 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         {!!notice && <View><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>{notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}</View>}
       </View>}
     />}
-    </BlurTargetView>
+    </View>
     <View pointerEvents="box-none" style={[styles.headerLayer, { height: headerHeight + 16 }]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <HeaderMask style={StyleSheet.absoluteFill} maskElement={<LinearGradient colors={['#000', 'rgba(0,0,0,0.88)', 'rgba(0,0,0,0.48)', 'rgba(0,0,0,0.12)', 'transparent']} locations={[0, .35, .65, .88, 1]} style={StyleSheet.absoluteFill} />}>
-          {/* A dark blur looks grey against the page, so the page colour fades out instead. */}
-          {dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />
-            : <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={30} style={StyleSheet.absoluteFill} />}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />
         </HeaderMask>
       </View>
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>

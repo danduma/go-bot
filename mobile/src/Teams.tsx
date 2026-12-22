@@ -46,12 +46,6 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
   const members=view?.bots.filter(row=>row.active) ?? []
   const group=view?.conversations.find(row=>row.kind==='group')
   useEffect(() => { setActionsOpen(false); setMemberMenu(undefined); setPanel(undefined); setProfileId(''); if(view?.team.id===selection.id && group && current.current.cid!==group.id) selectConversation(group.id) }, [selection])
-  const openedSelection = useRef(selection)
-  useEffect(() => {
-    if (!selection.conversationId || view?.team.id !== selection.id || openedSelection.current === selection) return
-    openedSelection.current = selection
-    selectConversation(selection.conversationId)
-  }, [selection, view])
   const draft = draftState.text
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const pendingCaret = useRef<number | undefined>(undefined)
@@ -103,6 +97,13 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
     const group = view?.conversations.find(row => row.kind === 'group')
     if (group) setCid(group.id)
   }, [view?.team.id, teamId])
+  // Runs after the group chat is chosen, so a bot opened from the Bots page wins.
+  const openedSelection = useRef<typeof selection>(undefined)
+  useEffect(() => {
+    if (!selection.conversationId || view?.team.id !== selection.id || openedSelection.current === selection) return
+    openedSelection.current = selection
+    selectConversation(selection.conversationId)
+  }, [selection, view])
   useEffect(()=>{
     if (!active || !teamId) return
     void refresh(teamId).catch(() => setError(t('Could not load this team.')))
