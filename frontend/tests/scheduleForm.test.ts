@@ -18,6 +18,12 @@ test('creating with only content and a time supplies a title and the main destin
   assert.equal(form.when.getSeconds(), 0)
   assert.ok(form.when > now)
 })
+test('a date field can pass through any year while it is typed', () => {
+  for (const zone of ['Asia/Shanghai', 'America/New_York', 'UTC']) for (const year of ['0000', '0001', '0002', '0020', '0203', '9999', '2031'])
+    assert.doesNotThrow(() => { const date = zonedInstant(year + '-12-22T09:00', zone); if (Number.isFinite(date.getTime())) clockParts(date, zone) }, zone + ' ' + year)
+  assert.equal(clockParts(zonedInstant('0002-12-22T09:00', 'UTC'), 'UTC').date, '0002-12-22')
+  assert.ok(Number.isNaN(zonedInstant('', 'UTC').getTime()))
+})
 test('title derivation handles Unicode without splitting surrogate pairs', () => {
   assert.equal(Array.from(automaticTaskTitle('🐳'.repeat(60))).length, 40)
 })

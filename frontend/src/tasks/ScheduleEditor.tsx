@@ -13,10 +13,13 @@ const units: { unit: IntervalUnit; label: string }[] = [{ unit: 'minutes', label
 export function ScheduleEditor({ userId, task, close }: { userId: string; task: Schedule; close: () => void }) {
   const { t, language } = useLocale()
   const [form, setForm] = useState(() => initialScheduleForm(task))
+  // The date field shows what was typed, which may not be a complete date yet.
+  const [typedDate, setTypedDate] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const change = (patch: Partial<ScheduleForm>, timing = true) => {
     setForm(previous => ({ ...previous, ...patch, ...(timing && { timingChanged: true }) }))
+    if (timing) setTypedDate(undefined)
     setError('')
   }
   const local = Number.isFinite(form.when.getTime()) ? clockParts(form.when, form.zone) : { date: '', time: '' }
@@ -39,8 +42,8 @@ export function ScheduleEditor({ userId, task, close }: { userId: string; task: 
       {form.kind === 'custom' && <option value="custom">{t('Keep the current schedule')}</option>}
       {kinds.map(({ kind, label }) => <option key={kind} value={kind}>{t(label)}</option>)}
     </select></label>
-    {form.kind === 'at' && <label>{t('Date')}<input type="datetime-local" value={local.date && local.date + 'T' + local.time.slice(0, 5)} disabled={busy}
-      onChange={event => change({ when: zonedInstant(event.target.value, form.zone) })} /></label>}
+    {form.kind === 'at' && <label>{t('Date')}<input type="datetime-local" value={typedDate ?? (local.date && local.date + 'T' + local.time.slice(0, 5))} disabled={busy}
+      onChange={event => { change({ when: zonedInstant(event.target.value, form.zone) }); setTypedDate(event.target.value) }} /></label>}
     {(form.kind === 'daily' || form.kind === 'weekly') && <label>{t('Time')}<input type="time" value={local.time.slice(0, 5)} disabled={busy}
       onChange={event => change({ when: zonedInstant((local.date || clockParts(new Date(), form.zone).date) + 'T' + event.target.value, form.zone) })} /></label>}
     {form.kind === 'weekly' && <div className="task-days" role="group" aria-label={t('Weekly')}>{weekdayLabels(language).map((label, index) => <button key={index} type="button" disabled={busy} aria-pressed={form.weekdays.includes(index + 1)}

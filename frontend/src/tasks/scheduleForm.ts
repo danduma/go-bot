@@ -15,7 +15,7 @@ export const intervalSeconds = { minutes: 60, hours: 3600, days: 86400 } as cons
 export function clockParts(date: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
   const get = (type: string) => parts.find(part => part.type === type)!.value
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}:00` }
+  return { date: `${get('year').padStart(4, '0')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}:00` }
 }
 /** The instant at which clocks in the zone show this local time, for web date fields. */
 export function zonedInstant(local: string, zone: string) {
@@ -24,7 +24,7 @@ export function zonedInstant(local: string, zone: string) {
   const shown = (instant: number) => { const parts = clockParts(new Date(instant), zone); return Date.parse(parts.date + 'T' + parts.time + 'Z') }
   let instant = wall
   // The first pass uses the offset near the wrong instant; the second corrects a clock change.
-  for (let pass = 0; pass < 2; pass++) instant += wall - shown(instant)
+  for (let pass = 0; pass < 2 && Number.isFinite(instant); pass++) instant += wall - shown(instant)
   return new Date(instant)
 }
 export function initialScheduleForm(task?: Schedule, now = new Date()): ScheduleForm {
