@@ -36,6 +36,7 @@ type Endpoint struct {
 	BaseURL                     string   `json:"baseUrl"`
 	Models                      []string `json:"models"`
 	CredentialKey               string   `json:"credentialKey,omitempty"`
+	ReasoningEffort             string   `json:"reasoningEffort,omitempty"`
 }
 type Models struct {
 	OAuthHostID       string              `json:"oauthHostId,omitempty"`

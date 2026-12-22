@@ -59,6 +59,7 @@ export const chinese: Readonly<Record<string, string>> = {
   'Custom rule': '自定义规则',
   'Add an endpoint to start chatting.': '添加端点后即可开始聊天。',
   'Main chat': '主会话',
+  'Switch account': '切换账号',
   'Preparing browser and Office capabilities…': '正在准备浏览器与 Office 能力…',
   'Some plugins could not be prepared.': '部分插件未能准备完成。',
   'View plugins': '查看插件',

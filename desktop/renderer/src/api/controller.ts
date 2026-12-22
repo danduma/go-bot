@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '../../../../frontend/src/settings/effort'
 import { clientIdentityHeader, encodeClientIdentity } from '../clients/identity.ts'
 import { notifyHostEvent, controllerOrigin, desktopClientIdentity } from '../desktop/bridge.ts'
 import type { ModelProtocol } from "../settings/modelProtocol"
@@ -67,9 +68,9 @@ export async function request<T>(path: string, options?: RequestInit, userId?: s
   return response.json() as Promise<T>
 }
 
-export type ModelSelection = { endpointId: string; modelId: string }
-export type ModelEndpoint = { authType?: 'api-key' | 'oauth'; provider?: string; connectionStatus?: 'not_connected' | 'connected' | 'permission_required' | 'reauthorization_required'; accountLabel?: string; planUsageNoticeAcknowledged?: boolean; protocol?: ModelProtocol; name: string; baseUrl: string; hasApiKey: boolean; models: string[] }
-export type ModelSettings = { defaultEndpointId: string; endpoints: Record<string, ModelEndpoint> }
+export type ModelSelection = { endpointId: string; modelId: string; reasoningEffort?: ReasoningEffort }
+export type ModelEndpoint = { authType?: 'api-key' | 'oauth'; provider?: string; connectionStatus?: 'not_connected' | 'connected' | 'permission_required' | 'reauthorization_required'; accountLabel?: string; planUsageNoticeAcknowledged?: boolean; protocol?: ModelProtocol; name: string; baseUrl: string; hasApiKey: boolean; models: string[]; reasoningEffort?: ReasoningEffort }
+export type ModelSettings = { defaultReasoningEffort?: ReasoningEffort; defaultEndpointId: string; endpoints: Record<string, ModelEndpoint> }
 export type SessionModel = { selection: ModelSelection | null; status: 'ready' | 'unconfigured' | 'unavailable' }
 
 function write(method: string, body: unknown): RequestInit {

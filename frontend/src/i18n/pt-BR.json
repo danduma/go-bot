@@ -1060,5 +1060,16 @@
   "Could not switch browser tab. Try again.": "Não foi possível trocar de aba. Tente novamente.",
   "Zoom in": "Ampliar",
   "Zoom out": "Reduzir",
-  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Esta conta usa um formato antigo de configurações e não pode ser aberta nesta versão. Seus dados foram preservados."
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Esta conta usa um formato antigo de configurações e não pode ser aberta nesta versão. Seus dados foram preservados.",
+  "Effort": "Esforço",
+  "Low": "Baixo",
+  "Medium": "Médio",
+  "High": "Alto",
+  "Extra high": "Muito alto",
+  "Default effort": "Esforço padrão",
+  "Paste address": "Colar endereço",
+  "Open the browser again": "Abrir o navegador novamente",
+  "This is not the address from this sign-in. Copy the full address of the page that did not load.": "Este não é o endereço deste login. Copie o endereço completo da página que não carregou.",
+  "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "Se a última página não carregar, tudo bem. Copie o endereço completo, que começa com {address}, e cole aqui.",
+  "Switch account": "Trocar de conta"
 }

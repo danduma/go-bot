@@ -12,6 +12,13 @@ var ErrUnavailable = errors.New("model_unavailable")
 type Selection struct {
 	EndpointID string `json:"endpointId"`
 	ModelID    string `json:"modelId"`
+	// ReasoningEffort overrides the endpoint default for one chat.
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
+// ValidReasoningEffort accepts an empty value as "use the default".
+func ValidReasoningEffort(value string) bool {
+	return slices.Contains([]string{"", "low", "medium", "high", "xhigh"}, value)
 }
 
 // Protocol belongs to an endpoint, independently of its model IDs.
@@ -48,6 +55,7 @@ type Endpoint struct {
 	BaseURL                     string   `json:"baseUrl"`
 	APIKey                      string   `json:"apiKey"`
 	Models                      []string `json:"models"`
+	ReasoningEffort             string   `json:"reasoningEffort,omitempty"`
 }
 
 type Catalog struct {
@@ -61,6 +69,15 @@ func (c Catalog) Default() Selection {
 		return Selection{}
 	}
 	return Selection{EndpointID: c.DefaultEndpointID, ModelID: endpoint.Models[0]}
+}
+
+// Effort returns the chat override, then the endpoint default. An empty result
+// leaves the deployment default to the model client.
+func (c Catalog) Effort(selection Selection) string {
+	if selection.ReasoningEffort != "" {
+		return selection.ReasoningEffort
+	}
+	return c.Endpoints[selection.EndpointID].ReasoningEffort
 }
 
 func (c Catalog) Resolve(selection Selection) (Endpoint, error) {

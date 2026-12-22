@@ -2136,6 +2136,7 @@ paths:
               properties:
                 endpointId: {type: string, format: uuid}
                 modelId: {type: string}
+                reasoningEffort: {type: string, enum: [low, medium, high, xhigh], description: Overrides the endpoint default for this chat.}
       responses:
         '200': {description: Session model updated}
         '503': {description: Settings could not be saved or the running Host could not apply them}
@@ -3751,3 +3752,4 @@ components:
           uniqueItems: true
           description: Ordered model IDs. The first is the default. API-key connections require at least one; OAuth can be saved before sign-in and selection.
           items: {type: string}
+        reasoningEffort: {type: string, enum: ['', low, medium, high, xhigh], description: Default effort for chats using this endpoint. Empty uses the deployment default.}

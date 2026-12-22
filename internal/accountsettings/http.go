@@ -44,6 +44,7 @@ type publicEndpoint struct {
 	BaseURL                     string   `json:"baseUrl"`
 	HasAPIKey                   bool     `json:"hasApiKey"`
 	Models                      []string `json:"models"`
+	ReasoningEffort             string   `json:"reasoningEffort,omitempty"`
 }
 
 type modelStatus struct {
@@ -74,9 +75,16 @@ type endpointPatch struct {
 	BaseURL                     *string   `json:"baseUrl"`
 	APIKey                      *string   `json:"apiKey"`
 	Models                      *[]string `json:"models"`
+	ReasoningEffort             *string   `json:"reasoningEffort"`
 }
 
 func (p endpointPatch) apply(endpoint modelsettings.Endpoint) (modelsettings.Endpoint, error) {
+	if p.ReasoningEffort != nil {
+		if !modelsettings.ValidReasoningEffort(*p.ReasoningEffort) {
+			return endpoint, errors.New("invalid_reasoning_effort")
+		}
+		endpoint.ReasoningEffort = *p.ReasoningEffort
+	}
 	if p.AuthType != nil {
 		if endpoint.BaseURL != "" && endpoint.AuthType != *p.AuthType && !(endpoint.AuthType == "" && *p.AuthType == modelsettings.APIKeyAuth) {
 			return endpoint, errors.New("model_auth_type_immutable")

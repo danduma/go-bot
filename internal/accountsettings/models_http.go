@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"go-bot/internal/modelsettings"
+	"go-bot/thirdparty/llm"
 	"net/http"
 	"strings"
 )
@@ -14,9 +15,9 @@ func (s *Store) ModelsHTTP(w http.ResponseWriter, r *http.Request) {
 		c := s.ModelSnapshot().Catalog
 		endpoints := map[string]publicEndpoint{}
 		for id, e := range c.Endpoints {
-			endpoints[id] = publicEndpoint{Protocol: modelsettings.NormalizeProtocol(e.Protocol), Name: e.Name, BaseURL: e.BaseURL, HasAPIKey: e.APIKey != "", Models: e.Models, AuthType: e.AuthType, Provider: e.Provider, ConnectionStatus: e.ConnectionStatus, AccountLabel: e.AccountLabel, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged}
+			endpoints[id] = publicEndpoint{Protocol: modelsettings.NormalizeProtocol(e.Protocol), Name: e.Name, BaseURL: e.BaseURL, HasAPIKey: e.APIKey != "", Models: e.Models, AuthType: e.AuthType, Provider: e.Provider, ConnectionStatus: e.ConnectionStatus, AccountLabel: e.AccountLabel, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged, ReasoningEffort: e.ReasoningEffort}
 		}
-		writeJSON(w, 200, map[string]any{"defaultEndpointId": c.DefaultEndpointID, "endpoints": endpoints})
+		writeJSON(w, 200, map[string]any{"defaultEndpointId": c.DefaultEndpointID, "endpoints": endpoints, "defaultReasoningEffort": llm.DefaultReasoningEffort()})
 		return
 	}
 	var patch endpointPatch
@@ -107,6 +108,10 @@ func (s *Store) SessionModelHTTP(w http.ResponseWriter, r *http.Request, id stri
 	case http.MethodPut:
 		var choice modelsettings.Selection
 		if !modelInput(w, r, &choice) {
+			return
+		}
+		if !modelsettings.ValidReasoningEffort(choice.ReasoningEffort) {
+			httpError(w, 400, "invalid_reasoning_effort")
 			return
 		}
 		status := 503

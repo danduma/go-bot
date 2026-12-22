@@ -1060,5 +1060,16 @@
   "Could not switch browser tab. Try again.": "Could not switch browser tab. Try again.",
   "Zoom in": "Zoom in",
   "Zoom out": "Zoom out",
-  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "This account uses an older settings format and cannot be opened by this version. Its data has been preserved."
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.",
+  "Effort": "Effort",
+  "Low": "Low",
+  "Medium": "Medium",
+  "High": "High",
+  "Extra high": "Extra high",
+  "Default effort": "Default effort",
+  "Paste address": "Paste address",
+  "Open the browser again": "Open the browser again",
+  "This is not the address from this sign-in. Copy the full address of the page that did not load.": "This is not the address from this sign-in. Copy the full address of the page that did not load.",
+  "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.",
+  "Switch account": "Switch account"
 }

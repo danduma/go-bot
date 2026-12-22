@@ -1060,5 +1060,16 @@
   "Could not switch browser tab. Try again.": "No se pudo cambiar de pestaña. Inténtalo de nuevo.",
   "Zoom in": "Acercar",
   "Zoom out": "Alejar",
-  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Esta cuenta utiliza un formato de configuración antiguo y no se puede abrir con esta versión. Sus datos se han conservado."
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Esta cuenta utiliza un formato de configuración antiguo y no se puede abrir con esta versión. Sus datos se han conservado.",
+  "Effort": "Esfuerzo",
+  "Low": "Bajo",
+  "Medium": "Medio",
+  "High": "Alto",
+  "Extra high": "Muy alto",
+  "Default effort": "Esfuerzo predeterminado",
+  "Paste address": "Pegar dirección",
+  "Open the browser again": "Abrir el navegador de nuevo",
+  "This is not the address from this sign-in. Copy the full address of the page that did not load.": "Esta no es la dirección de este inicio de sesión. Copia la dirección completa de la página que no se cargó.",
+  "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "Si la última página no se carga, no pasa nada. Copia su dirección completa, que empieza por {address}, y pégala aquí.",
+  "Switch account": "Cambiar de cuenta"
 }

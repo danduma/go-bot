@@ -1,3 +1,4 @@
+import { activeEffort, effortNames, efforts } from '../settings/effort'
 import { modelProtocol, protocolNames } from '../settings/modelProtocol'
 import { useEffect, useRef, useState } from 'react'
 import { useLocale } from '../locale'
@@ -51,7 +52,7 @@ export function ModelPicker({ userId, id, settingsVersion, onSettings, onSaving,
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
 
-  async function select(selection: ModelSelection) {
+  async function select(selection: ModelSelection, keepOpen = false) {
     if (!id) return
     setBusy(true)
     onSaving(true)
@@ -60,6 +61,7 @@ export function ModelPicker({ userId, id, settingsVersion, onSettings, onSaving,
       const next = await saveSessionModel(userId, id, selection)
       setRoute(next)
       setNotice(generating ? 'This model will be used from the next turn.' : '')
+      if (keepOpen) return
       setOpen(false)
       requestAnimationFrame(() => trigger.current?.focus())
     } catch (failure) {
@@ -75,6 +77,7 @@ export function ModelPicker({ userId, id, settingsVersion, onSettings, onSaving,
   const active = id ? route?.selection : defaultId && catalog?.endpoints[defaultId]?.models[0]
     ? { endpointId: defaultId, modelId: catalog.endpoints[defaultId].models[0] } : undefined
   const activeName = active && catalog?.endpoints[active.endpointId]?.name
+  const effort = activeEffort(catalog, active)
   const choices = Object.entries(catalog?.endpoints ?? {})
   const label = route?.status === 'unavailable' ? t('Model unavailable') : activeName && active
     ? activeName + ' / ' + active.modelId : id ? t('Choose model') : t('Configure model')
@@ -97,7 +100,7 @@ export function ModelPicker({ userId, id, settingsVersion, onSettings, onSaving,
       }}>
       <Cpu size={15} aria-hidden="true" />
       <span className="model-picker-label">{activeName && active && route?.status !== 'unavailable'
-        ? <><small>{activeName}</small><strong>{active.modelId}</strong></> : label}</span>{id && choices.length > 0 && <ChevronDown size={14} />}
+        ? <><small>{activeName}</small><strong>{active.modelId}{effort && ' · ' + t(effortNames[effort])}</strong></> : label}</span>{id && choices.length > 0 && <ChevronDown size={14} />}
     </button>
     {open && catalog && <div className="model-picker-menu">
       <label>{t('Endpoint')}<select value={endpointId} onChange={event => setEndpointID(event.target.value)}>
@@ -106,10 +109,14 @@ export function ModelPicker({ userId, id, settingsVersion, onSettings, onSaving,
       <div className="model-picker-options">
         {catalog.endpoints[endpointId]?.models.map(modelId => <button type="button" key={modelId} disabled={busy}
           aria-pressed={active?.endpointId === endpointId && active.modelId === modelId}
-          onClick={() => { void select({ endpointId, modelId }) }}><span>{modelId}</span>
+          onClick={() => { void select({ endpointId, modelId, ...(active?.reasoningEffort && { reasoningEffort: active.reasoningEffort }) }) }}><span>{modelId}</span>
           {active?.endpointId === endpointId && active.modelId === modelId && <Check size={15} aria-hidden="true" />}
         </button>)}
       </div>
+      {id && active && effort && <div className="model-picker-effort" role="group" aria-label={t('Effort')}><span>{t('Effort')}</span><div>
+        {efforts.map(value => <button type="button" key={value} disabled={busy} aria-pressed={effort === value}
+          onClick={() => { void select({ ...active, reasoningEffort: value }, true) }}>{t(effortNames[value])}</button>)}
+      </div></div>}
     </div>}
     {notice && <small role="status">{t(notice)}</small>}
     {error && <small role="alert">{t(error)}</small>}

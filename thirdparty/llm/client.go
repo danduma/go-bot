@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -200,7 +201,7 @@ func (c *Client) requestBody(protocol Protocol, request Request, stream bool) (s
 		}
 		effort := strings.TrimSpace(request.ReasoningEffort)
 		if effort == "" {
-			effort = "medium"
+			effort = DefaultReasoningEffort()
 		}
 		payload["reasoning"] = map[string]any{"effort": effort}
 		if len(request.Tools) > 0 {
@@ -267,4 +268,13 @@ func decodeAPIError(status int, data []byte) error {
 		message = fmt.Sprintf("LLM API returned HTTP %d", status)
 	}
 	return &APIError{StatusCode: status, Code: payload.Error.Code, Message: message}
+}
+
+// DefaultReasoningEffort applies when neither the chat nor its endpoint selects
+// an effort. A deployment can set it with GO_BOT_REASONING_EFFORT.
+func DefaultReasoningEffort() string {
+	if effort := strings.TrimSpace(os.Getenv("GO_BOT_REASONING_EFFORT")); effort != "" {
+		return effort
+	}
+	return "medium"
 }

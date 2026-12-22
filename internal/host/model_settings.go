@@ -36,7 +36,7 @@ func (m *hostModels) route(sessionID string) (agent.TurnModel, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	choice := m.snapshot.Sessions[sessionID]
-	route := agent.ModelRoute{Provider: choice.EndpointID, Model: choice.ModelID}
+	route := agent.ModelRoute{Provider: choice.EndpointID, Model: choice.ModelID, ReasoningEffort: m.snapshot.Catalog.Effort(choice)}
 	model, err := m.selectedLocked(route)
 	if err != nil {
 		return agent.TurnModel{}, err
@@ -54,7 +54,7 @@ func (m *hostModels) backgroundRoute(mainID string) (agent.TurnModel, error) {
 	if !exists {
 		choice = m.snapshot.Catalog.Default()
 	}
-	route := agent.ModelRoute{Provider: choice.EndpointID, Model: choice.ModelID}
+	route := agent.ModelRoute{Provider: choice.EndpointID, Model: choice.ModelID, ReasoningEffort: m.snapshot.Catalog.Effort(choice)}
 	model, err := m.selectedLocked(route)
 	return agent.TurnModel{Model: model, Route: route}, err
 }

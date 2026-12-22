@@ -14,7 +14,7 @@ func (s *Store) ModelSnapshot() modelsettings.Snapshot { return s.models(s.Snaps
 func (s *Store) models(d Data) modelsettings.Snapshot {
 	c := modelsettings.Catalog{DefaultEndpointID: d.Models.DefaultEndpointID, Endpoints: map[string]modelsettings.Endpoint{}}
 	for id, e := range d.Models.Endpoints {
-		entry := modelsettings.Endpoint{Protocol: e.Protocol, Name: e.Name, BaseURL: e.BaseURL, Models: e.Models, AuthType: modelsettings.NormalizeAuthType(e.AuthType), Provider: e.Provider, CredentialKey: e.CredentialKey, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged}
+		entry := modelsettings.Endpoint{Protocol: e.Protocol, Name: e.Name, BaseURL: e.BaseURL, Models: e.Models, AuthType: modelsettings.NormalizeAuthType(e.AuthType), Provider: e.Provider, CredentialKey: e.CredentialKey, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged, ReasoningEffort: e.ReasoningEffort}
 		if e.AuthType == modelsettings.OAuthAuth {
 			record, err := s.credentials.ReadRecord(e.CredentialKey)
 			grant, parseErr := modelauth.Decode(record)
@@ -76,7 +76,7 @@ func (s *Store) ChangeModels(ctx context.Context, fn func(*modelsettings.Snapsho
 				}
 				obsolete = append(obsolete, old.CredentialKey)
 			}
-			next.Endpoints[id] = Endpoint{Protocol: e.Protocol, Name: e.Name, BaseURL: e.BaseURL, Models: e.Models, CredentialKey: key, AuthType: e.AuthType, Provider: e.Provider, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged}
+			next.Endpoints[id] = Endpoint{Protocol: e.Protocol, Name: e.Name, BaseURL: e.BaseURL, Models: e.Models, CredentialKey: key, AuthType: e.AuthType, Provider: e.Provider, PlanUsageNoticeAcknowledged: e.PlanUsageNoticeAcknowledged, ReasoningEffort: e.ReasoningEffort}
 		}
 		for id, old := range d.Models.Endpoints {
 			if _, ok := next.Endpoints[id]; !ok {

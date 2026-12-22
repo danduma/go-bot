@@ -1,3 +1,4 @@
+import { effortNames, efforts, type ReasoningEffort } from '../../../../frontend/src/settings/effort'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useLocale } from '../locale'
@@ -7,8 +8,8 @@ import { chatGPTModelSelection, chatGPTStatuses, saveChatGPT, type ModelRequest 
 import { useModelAuthorization } from './useModelAuthorization'
 import { useChatGPTModels } from '../../../../frontend/src/settings/useChatGPTModels'
 
-export function ChatGPTConnection({ userId, id, endpoint, isDefault, hasMultipleConnections, onChange, onRemove, onDefault }: {
-  userId: string; id: string; endpoint: ModelEndpoint; isDefault: boolean; hasMultipleConnections: boolean
+export function ChatGPTConnection({ userId, id, endpoint, isDefault, defaultEffort = 'medium', hasMultipleConnections, onChange, onRemove, onDefault }: {
+  userId: string; id: string; endpoint: ModelEndpoint; isDefault: boolean; defaultEffort?: ReasoningEffort; hasMultipleConnections: boolean
   onChange: () => void; onRemove: () => void; onDefault: () => void
 }) {
   const { t } = useLocale()
@@ -66,6 +67,9 @@ export function ChatGPTConnection({ userId, id, endpoint, isDefault, hasMultiple
         <option value="" disabled>{t('Choose a ChatGPT model')}</option>
         {selected && !catalog.models.some(model => model.slug === selected) && <option value={selected}>{selected}</option>}
         {catalog.models.map(model => <option key={model.slug} value={model.slug}>{model.display_name || model.slug}</option>)}
+      </select></label>
+      <label>{t('Default effort')}<select value={endpoint.reasoningEffort || defaultEffort} disabled={busy} onChange={event => { void save({ reasoningEffort: event.target.value }) }}>
+        {efforts.map(value => <option key={value} value={value}>{t(effortNames[value])}</option>)}
       </select></label>
       {catalog.loading && <p className="model-muted" role="status">{t('Loading…')}</p>}
       {catalog.error && <div className="model-load-error"><p className="account-error" role="alert">{t(catalog.error)}</p><button className="model-secondary" type="button" disabled={catalog.loading || busy} onClick={catalog.retry}>{t('Retry')}</button></div>}

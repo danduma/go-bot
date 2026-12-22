@@ -140,3 +140,24 @@ func TestHostExplicitModelSelectionUsesOnlyTheConfiguredEndpointAndProtocol(t *t
 		t.Fatal("unavailable selection reached a remote service", calls.Load())
 	}
 }
+
+func TestModelRoutesCarryChatEffortThenEndpointDefault(t *testing.T) {
+	models := hostModels{snapshot: modelsettings.Snapshot{
+		Catalog: modelsettings.Catalog{DefaultEndpointID: "main", Endpoints: map[string]modelsettings.Endpoint{
+			"main": {BaseURL: "https://main.example", APIKey: "test", Models: []string{"model"}, ReasoningEffort: "low"},
+		}},
+		Sessions: map[string]modelsettings.Selection{
+			"inherits":  {EndpointID: "main", ModelID: "model"},
+			"overrides": {EndpointID: "main", ModelID: "model", ReasoningEffort: "high"},
+		},
+	}}
+	for session, want := range map[string]string{"inherits": "low", "overrides": "high"} {
+		route, err := models.route(session)
+		if err != nil || route.Route.ReasoningEffort != want {
+			t.Fatalf("%s: got %q, want %q (%v)", session, route.Route.ReasoningEffort, want, err)
+		}
+	}
+	if route, err := models.backgroundRoute("absent"); err != nil || route.Route.ReasoningEffort != "low" {
+		t.Fatalf("background: %+v (%v)", route.Route, err)
+	}
+}

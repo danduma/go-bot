@@ -71,6 +71,10 @@
 .model-picker-options > button:hover, .model-picker-options > button[aria-checked='true'], .model-picker-options > button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .model-picker-options strong { display: block; font-size: 12px; font-weight: 550; }
 .model-picker-options small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.model-picker-effort { display: grid; gap: 7px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); }
+.model-picker-effort > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 8px; background: var(--surface); }
+.model-picker-effort button { min-height: 32px; padding: 5px 4px; border-radius: 6px; font-size: 11px; color: var(--ink); }
+.model-picker-effort button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 550; }
 .model-picker-menu > p { color: var(--muted); font-size: 11px; padding: 0 5px; }
 .permission-menu { width: min(300px,calc(100vw - 90px)); }
 .chat-empty { flex: 1; display: grid; place-items: center; min-height: 0; padding: 25px; }
@@ -188,9 +192,16 @@
   .transcript { padding: 24px 17px 18px; }.chat-input { padding: 10px 13px 15px; }
   .message-blocks { font-size: 14px; line-height: 1.8; }.user-message .message-blocks { font-size: 13px; }
   .markdown h1 { font-size: 23px; }.markdown h2 { font-size: 20px; }.markdown h3 { font-size: 17px; }
-  .model-picker-label { max-width: 130px; }.model-picker-trigger { font-size: 10px; padding: 5px 6px; gap: 4px; }
-  .model-picker-label strong { font-size: 10px; }.model-picker-trigger > svg:first-child { display: none; }
-  .permission-menu { left: auto; right: -40px; }
+  .model-picker-label { max-width: min(210px,46vw); }.model-picker-trigger { min-height: 44px; padding: 5px 10px; }
+  .model-picker-label, .model-picker-label strong { font-size: 13px; }.model-picker-trigger > svg:first-child { display: none; }
+  .permission-trigger { min-width: 44px; justify-content: center; }
+  .permission-trigger > span, .permission-trigger > svg:last-child { display: none; }
+  .permission-picker .permission-trigger > svg:first-child { display: block; }
+  .model-picker-menu { position: fixed; top: 62px; left: 12px; right: 12px; width: auto; max-height: calc(100dvh - 140px); overflow: auto; font-size: 13px; }
+  .model-picker-options > button, .model-picker-effort button, .model-picker-menu select { min-height: 44px; font-size: 13px; }
+  .model-picker-options strong { font-size: 14px; }.model-picker-options small { font-size: 12px; }
+  .composer textarea { font-size: 16px; }
+  .composer-actions button { min-width: 44px; min-height: 44px; }
   .welcome-copy .welcome-avatar { width: 112px; height: 112px; }
   .welcome-copy h1 { font-size: 28px; }.welcome-copy p { font-size: 18px; }
   .chat-image-row { --image-size:146px; --image-fade:26px; } .chat-image-row.compact-images { --image-size:118px; }.composer-hint { display: none; }

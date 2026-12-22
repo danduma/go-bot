@@ -21,4 +21,4 @@ export function modelAuthorizationAPI(send: ModelRequest): AuthorizationAPI {
  }
 }
 export const availableModels = (send: ModelRequest, id: string) => send<{ models: AvailableModel[] }>(endpoint(id) + '/available-models')
-export const saveChatGPT = (send: ModelRequest, id: string | undefined, value: { name?: string; models?: string[]; planUsageNoticeAcknowledged?: boolean }) => send<{endpointId: string}>(id ? endpoint(id) : modelSettingsPath + '/endpoints', json(id ? 'PATCH' : 'POST', { ...value, authType: 'oauth', provider: 'openai-chatgpt' }))
+export const saveChatGPT = (send: ModelRequest, id: string | undefined, value: { name?: string; models?: string[]; reasoningEffort?: string; planUsageNoticeAcknowledged?: boolean }) => send<{endpointId: string}>(id ? endpoint(id) : modelSettingsPath + '/endpoints', json(id ? 'PATCH' : 'POST', { ...value, authType: 'oauth', provider: 'openai-chatgpt' }))

@@ -1060,5 +1060,16 @@
   "Could not switch browser tab. Try again.": "Impossible de changer d’onglet. Réessayez.",
   "Zoom in": "Agrandir",
   "Zoom out": "Réduire",
-  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Ce compte utilise un ancien format de paramètres et ne peut pas être ouvert avec cette version. Ses données ont été conservées."
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "Ce compte utilise un ancien format de paramètres et ne peut pas être ouvert avec cette version. Ses données ont été conservées.",
+  "Effort": "Effort",
+  "Low": "Faible",
+  "Medium": "Moyen",
+  "High": "Élevé",
+  "Extra high": "Très élevé",
+  "Default effort": "Effort par défaut",
+  "Paste address": "Coller l’adresse",
+  "Open the browser again": "Rouvrir le navigateur",
+  "This is not the address from this sign-in. Copy the full address of the page that did not load.": "Cette adresse ne correspond pas à cette connexion. Copiez l’adresse complète de la page qui ne s’est pas chargée.",
+  "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "Si la dernière page ne se charge pas, ce n’est pas grave. Copiez son adresse complète, qui commence par {address}, et collez-la ici.",
+  "Switch account": "Changer de compte"
 }

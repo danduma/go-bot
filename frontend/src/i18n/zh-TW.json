@@ -1060,5 +1060,16 @@
   "Could not switch browser tab. Try again.": "無法切換瀏覽器分頁，請重試。",
   "Zoom in": "放大",
   "Zoom out": "縮小",
-  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "此帳號使用舊版設定格式，目前版本無法開啟。原有資料已保留。"
+  "This account uses an older settings format and cannot be opened by this version. Its data has been preserved.": "此帳號使用舊版設定格式，目前版本無法開啟。原有資料已保留。",
+  "Effort": "推理強度",
+  "Low": "低",
+  "Medium": "中",
+  "High": "高",
+  "Extra high": "極高",
+  "Default effort": "預設推理強度",
+  "Paste address": "貼上網址",
+  "Open the browser again": "重新開啟瀏覽器",
+  "This is not the address from this sign-in. Copy the full address of the page that did not load.": "這不是本次登入的網址。請複製無法載入的頁面的完整網址。",
+  "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "最後一頁無法載入也沒關係。請複製以 {address} 開頭的完整網址並貼到這裡。",
+  "Switch account": "切換帳號"
 }

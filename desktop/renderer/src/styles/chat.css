@@ -71,6 +71,10 @@
 .model-picker-options > button:hover, .model-picker-options > button[aria-checked='true'], .model-picker-options > button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .model-picker-options strong { display: block; font-size: 12px; font-weight: 550; }
 .model-picker-options small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.model-picker-effort { display: grid; gap: 7px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); }
+.model-picker-effort > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 8px; background: var(--surface); }
+.model-picker-effort button { min-height: 32px; padding: 5px 4px; border-radius: 6px; font-size: 11px; color: var(--ink); }
+.model-picker-effort button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 550; }
 .model-picker-menu > p { color: var(--muted); font-size: 11px; padding: 0 5px; }
 .permission-menu { width: min(300px,calc(100vw - 90px)); }
 .chat-empty { flex: 1; display: grid; place-items: center; min-height: 0; padding: 25px; }

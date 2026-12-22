@@ -63,7 +63,7 @@ export function Models({ userId }: { userId: string }) {
       {settings && <>
         {!Object.keys(settings.endpoints).length && <p className="model-muted">{t('Add an endpoint to start chatting.')}</p>}
         {Object.entries(settings.endpoints).map(([id, endpoint]) =>
-          endpoint.authType === 'oauth' ? <ChatGPTConnection key={id} userId={userId} id={id} endpoint={endpoint} isDefault={settings.defaultEndpointId === id} hasMultipleConnections={Object.keys(settings.endpoints).length > 1}
+          endpoint.authType === 'oauth' ? <ChatGPTConnection key={id} userId={userId} id={id} endpoint={endpoint} isDefault={settings.defaultEndpointId === id} defaultEffort={settings.defaultReasoningEffort} hasMultipleConnections={Object.keys(settings.endpoints).length > 1}
             onChange={() => { void getModelSettings(userId).then(setSettings).catch(() => setError('Could not load model settings.')) }}
             onDefault={() => { void update(() => saveDefaultEndpoint(userId, id), 'Default endpoint updated.') }}
             onRemove={() => { if (window.confirm(t('Remove this endpoint? Chats that use it will need a new model.'))) void update(() => deleteEndpoint(userId, id), 'Endpoint removed.') }} /> :
@@ -86,7 +86,7 @@ export function Models({ userId }: { userId: string }) {
             </>}
           </section>
         )}
-        <button className="model-secondary settings-add" type="button" disabled={busy} onClick={() => { void update(() => saveChatGPT((path, options) => request(path, options, userId), undefined, { name: 'ChatGPT' }), 'Endpoint added.') }}>{t('Use your ChatGPT plan')}</button>
+        {!Object.values(settings.endpoints).some(endpoint => endpoint.authType === 'oauth' && endpoint.connectionStatus !== 'connected') && <button className="model-secondary settings-add" type="button" disabled={busy} onClick={() => { void update(() => saveChatGPT((path, options) => request(path, options, userId), undefined, { name: 'ChatGPT' }), 'Endpoint added.') }}>{t('Use your ChatGPT plan')}</button>}
         {editing === '' ? <section className="model-card"><EndpointForm busy={busy} onCancel={() => setEditing(undefined)}
           onSave={value => { void update(() => saveEndpoint(userId, undefined, value), 'Endpoint added.') }} /></section> :
           <button className="model-secondary settings-add" type="button" disabled={busy} onClick={() => setEditing('')}><Plus size={17} /> {t('Add endpoint')}</button>}
