@@ -49,12 +49,11 @@ async function run() {
     await page.screenshot({path:path.join(output,'installed-app.png'),fullPage:true})
     // Reload the full client: app assets and private JSON must both survive.
     await page.reload()
-    await page.getByLabel('Account name', {exact:true}).fill('desktop-fixture')
-    await page.getByRole('button', {name:'Open account',exact:true}).click()
     const destination = page.frameLocator('.space-content > .space-view iframe').getByLabel('Destination', {exact:true})
     await destination.waitFor()
     await page.frameLocator('.space-content > .space-view iframe').getByText('Your own little space', {exact:true}).waitFor()
     assert.equal(await destination.inputValue(), 'Osaka')
+    assert.equal(await page.getByLabel('Account name', {exact:true}).count(), 0)
     if (!native) {
       for (const width of [1024,768,390,320]) {
         await page.setViewportSize({width,height:900})

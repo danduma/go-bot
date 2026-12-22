@@ -64,7 +64,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     if (!url.pathname.startsWith('/v1/')) {
       if (!webRoot) { res.writeHead(404); res.end(); return }
       let filename = url.pathname
-      if (filename === '/' || /^\/(chat|settings|tasks|spaces|teams|plugins)(\/|$)/.test(filename)) filename = '/index.html'
+      if (filename === '/' || /^\/(chat|settings|tasks|spaces|teams|plugins|feed|ideas|goals|library)(\/|$)/.test(filename)) filename = '/index.html'
       const file = path.resolve(webRoot, '.' + decodeURIComponent(filename))
       if (!file.startsWith(path.resolve(webRoot) + path.sep)) { res.writeHead(403); res.end(); return }
       try {

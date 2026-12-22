@@ -24,6 +24,8 @@ async function prepare(page, origin) {
  await page.locator('.language-picker select').selectOption('en')
  await page.locator('input[autocomplete=username]').fill('model-oauth-qa')
  await page.locator('button.account-submit').click()
+ // The narrow layout keeps Settings in the account menu.
+ if (page.viewportSize()?.width < 760) await page.getByRole('button', { name: 'Account actions', exact: true }).click()
  await page.getByRole('button', { name: 'Settings', exact: true }).click()
  await page.getByRole('button', { name: 'Models', exact: true }).click()
  await page.getByRole('heading', { name: 'Models', exact: true }).waitFor()
@@ -44,6 +46,18 @@ async function waitForModel(origin, id, model) {
  }
  throw new Error('model selection did not persist')
 }
+// Signs in through the loopback address, as the system browser does.
+async function desktopSignIn(page, origin) {
+ const dialog = page.getByRole('dialog')
+ await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).waitFor()
+ await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).click()
+ await dialog.getByText('Complete authorization in your browser. Go Bot will receive the result automatically.').waitFor()
+ let attempt; for (let i = 0; i < 30 && !(attempt = await pending(origin)); i++) await new Promise(resolve => setTimeout(resolve, 100))
+ assert.ok(attempt)
+ await new Promise((resolve, reject) => http.get(callback(attempt), res => { res.resume(); res.on('end', resolve) }).on('error', reject))
+ await dialog.getByText('Authorization is ready.', { exact: true }).waitFor()
+ await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+}
 async function run() {
  const output = path.resolve('../test-results/model-oauth'); await fs.mkdir(output, { recursive: true })
  const fixture = await startModelOAuthFixture({ host: process.env.MODEL_OAUTH_HOST, webRoot: path.resolve('../frontend/dist') }), profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-model-oauth-'))
@@ -51,16 +65,8 @@ async function run() {
  try {
   app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
   page = await app.firstWindow(); const desktopID = await prepare(page, fixture.origin)
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).waitFor()
   await app.evaluate(({ shell }) => { global.modelOAuthOpened = []; shell.openExternal = async url => { global.modelOAuthOpened.push(url) } })
-  await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).click()
-  await dialog.getByText('Complete authorization in your browser. Go Bot will receive the result automatically.').waitFor()
-  let attempt; for (let i = 0; i < 30 && !(attempt = await pending(fixture.origin)); i++) await new Promise(resolve => setTimeout(resolve, 100))
-  assert.ok(attempt)
-  await new Promise((resolve, reject) => http.get(callback(attempt), res => { res.resume(); res.on('end', resolve) }).on('error', reject))
-  await dialog.getByText('Authorization is ready.', { exact: true }).waitFor()
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await desktopSignIn(page, fixture.origin)
   await chatGPTCard(page).getByRole('combobox', { name: 'Choose a ChatGPT model', exact: true }).selectOption('qa-balanced')
   await page.getByRole('button', { name: 'Got it', exact: true }).last().click()
   await page.locator('.model-card').last().getByRole('button', { name: 'Got it', exact: true }).waitFor({ state: 'hidden' })
@@ -88,7 +94,12 @@ async function run() {
   await page.getByRole('button', { name: 'Companion', exact: true }).click()
   await page.getByRole('button', { name: 'Models', exact: true }).click()
   await page.getByText('Sign in again to reconnect.', { exact: false }).waitFor()
-  await page.getByRole('button', { name: 'Reconnect', exact: true }).waitFor()
+  // An expired plan is reconnected in place; a second plan can be added once it is.
+  assert.equal(await page.getByRole('button', { name: 'Use your ChatGPT plan', exact: true }).count(), 0)
+  await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+  await desktopSignIn(page, fixture.origin)
+  await page.getByRole('button', { name: 'Use your ChatGPT plan', exact: true }).waitFor()
+  assert.deepEqual(Object.keys((await send(fixture.origin, '/v1/settings/models')).endpoints), [desktopID])
   await app.close(); app = undefined
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   page = await browser.newPage({ viewport: { width: 390, height: 844 } }); await page.goto(fixture.origin); const webID = await prepare(page, fixture.origin)
@@ -98,7 +109,7 @@ async function run() {
    return route.continue()
   })
   await page.getByRole('dialog').getByRole('textbox').waitFor()
-  attempt = await pending(fixture.origin)
+  const attempt = await pending(fixture.origin)
   await page.getByRole('dialog').getByRole('textbox').fill(callback(attempt))
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('dialog').getByText('Authorization is ready.', { exact: true }).waitFor()

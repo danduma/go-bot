@@ -42,9 +42,8 @@ async function run() {
     assert.equal(await page.locator('.space-entry[aria-current]').innerText(), 'Chess Training')
     assert.equal(new URL(page.url()).pathname, '/spaces/' + fixture.spaces[1].id)
     await page.reload()
-    await page.getByLabel('Account name', { exact: true }).fill('marlo')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
     await page.frameLocator('iframe.space-frame').getByRole('heading', { name: 'Chess Training' }).waitFor()
+    assert.equal(await page.getByLabel('Account name', { exact: true }).count(), 0)
     checks.push('Switching spaces updates selected navigation, title, iframe and route')
     for (const [type, icon] of [['travel', 'map'], ['unknown-category', 'layers-2'], ['game', 'chess-knight']]) {
       fixture.spaces[1].type = type
@@ -57,11 +56,12 @@ async function run() {
     await page.getByLabel('Search spaces', { exact: true }).fill('no-match-983')
     await page.getByText('No matching spaces.', { exact: true }).waitFor()
     await page.getByLabel('Search spaces', { exact: true }).fill('')
-    await page.getByRole('button', { name: 'Show hidden and archived', exact: true }).click()
-    assert.equal(await page.locator('.space-entry').count(), 21)
-    checks.push('Catalog search, empty state and hidden/archive controls work')
+    await page.locator('.space-entry').nth(20).waitFor()
+    assert.deepEqual(await page.locator('.space-entry').allInnerTexts(), fixture.spaces.map(row => row.title))
+    checks.push('Catalog search and empty state work, and clearing the search lists every space')
     await page.getByRole('button', { name: 'Space actions', exact: true }).click()
     await page.getByRole('button', { name: 'Pin', exact: true }).click()
+    await page.locator('.space-entry[aria-current]').getByLabel('Pinned', { exact: true }).waitFor()
     assert.equal(fixture.spaces[1].pinned, true)
     checks.push('Space actions remain functional in the compact overflow menu')
     await page.locator('.space-toolbar .language-picker select').selectOption('zh-CN')
@@ -75,7 +75,11 @@ async function run() {
       await page.getByRole('button', { name: 'Back', exact: true }).click()
       await page.locator('.space-entry').filter({ hasText: 'Family Dashboard' }).click()
       await page.frameLocator('iframe.space-frame').getByRole('heading', { name: 'Family Dashboard' }).waitFor()
-      assert(await page.locator('body').evaluate(() => document.documentElement.scrollWidth === innerWidth))
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+      }
+      await page.setViewportSize({ width: 390, height: 844 })
       await page.screenshot({ path: path.join(out, 'web-narrow-space.png') })
       checks.push('Narrow Web switches between catalog and content without overflow')
     }
