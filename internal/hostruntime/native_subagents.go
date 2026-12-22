@@ -32,6 +32,7 @@ type nativeChildProcess struct {
 	jobDone   chan struct{}
 	jobError  error
 	running   bool
+	settling  bool
 	closing   bool
 	admitted  int
 	admitDone chan struct{}
@@ -54,6 +55,7 @@ type nativeChildManager struct {
 	children     map[string]*nativeChildProcess
 	deliveries   map[string]*nativeChildDelivery
 	creating     int
+	changed      chan struct{}
 	pending      sync.WaitGroup
 	closed       bool
 	pendingDone  chan struct{}
@@ -72,7 +74,7 @@ func (m *nativeChildManager) Activity() (active bool, since time.Time) {
 	processes := make([]*nativeChildProcess, 0, len(m.children))
 	for _, process := range m.children {
 		processes = append(processes, process)
-		if process.running || process.closing {
+		if process.running || process.settling || process.closing {
 			active = true
 		}
 	}
@@ -96,6 +98,88 @@ func (m *nativeChildManager) Activity() (active bool, since time.Time) {
 		}
 	}
 	return active, since
+}
+
+// changedLocked wakes callers that wait for a capacity slot.
+func (m *nativeChildManager) changedLocked() {
+	if m.changed != nil {
+		close(m.changed)
+	}
+	m.changed = make(chan struct{})
+}
+
+// reserveLocked takes one capacity slot and counts it in creating. An idle
+// child gives its slot up: its Session stays on disk and send_message resumes
+// it. With every slot working, wait decides between waiting and an error. The
+// manager lock is released while waiting and held again on return.
+func (m *nativeChildManager) reserveLocked(ctx context.Context, wait bool) error {
+	if m.changed == nil {
+		m.changed = make(chan struct{})
+	}
+	var evicted *nativeChildProcess
+	for {
+		if m.closed {
+			return errors.New("native child manager is stopping")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if len(m.children)+m.creating < maxNativeChildren {
+			m.creating++
+			return nil
+		}
+		if evicted == nil || m.children[evicted.live.Session.Header().ID] != evicted {
+			if evicted = m.idleLocked(); evicted != nil {
+				evicted.closing = true
+				evicted.cancel()
+			}
+		}
+		stopping := false
+		for _, process := range m.children {
+			stopping = stopping || process.closing
+		}
+		if !stopping && !wait {
+			return errors.New("native child capacity is unavailable")
+		}
+		changed := m.changed
+		var retry <-chan time.Time
+		if evicted == nil {
+			// A Job that ends without a notice frees its child silently.
+			retry = time.After(time.Second)
+		}
+		m.mu.Unlock()
+		select {
+		case <-changed:
+		case <-retry:
+		case <-ctx.Done():
+		}
+		m.mu.Lock()
+	}
+}
+
+// idleLocked picks the child that has been idle longest. Accepted messages,
+// admissions in progress, unreported results and Jobs all keep a child open.
+func (m *nativeChildManager) idleLocked() *nativeChildProcess {
+	var oldest *nativeChildProcess
+	var idleSince time.Time
+	for _, process := range m.children {
+		if process.wake == nil || process.running || process.settling || process.closing || process.admitted != 0 || len(process.wake) != 0 {
+			continue
+		}
+		activity := process.live.Session.DurableActivity()
+		if !activity.Idle {
+			continue
+		}
+		if process.live.Resource.Jobs != nil {
+			if active, _ := process.live.Resource.Jobs.Activity(); active {
+				continue
+			}
+		}
+		if oldest == nil || activity.Since.Before(idleSince) {
+			oldest, idleSince = process, activity.Since
+		}
+	}
+	return oldest
 }
 
 func (m *nativeChildManager) liveLocked(id string) (*assembly.NativeLive, *nativeChildProcess) {
@@ -127,9 +211,9 @@ func (m *nativeChildManager) SpawnChildWithPreset(ctx context.Context, parentID,
 func (m *nativeChildManager) spawnChildAt(ctx context.Context, parentID, label, prompt, cwd, preset string, fork bool) (string, error) {
 	childFactory := m.factory
 	m.mu.Lock()
-	if m.closed || len(m.children)+m.creating >= maxNativeChildren {
+	if m.closed {
 		m.mu.Unlock()
-		return "", errors.New("native child capacity is unavailable")
+		return "", errors.New("native child manager is stopping")
 	}
 	parent, _ := m.liveLocked(parentID)
 	if parent == nil {
@@ -140,12 +224,16 @@ func (m *nativeChildManager) spawnChildAt(ctx context.Context, parentID, label, 
 		m.mu.Unlock()
 		return "", errors.New("native child depth exceeds the default limit of one")
 	}
+	if err := m.reserveLocked(ctx, false); err != nil {
+		m.mu.Unlock()
+		return "", err
+	}
 	m.pending.Add(1)
-	m.creating++
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
 		m.creating--
+		m.changedLocked()
 		m.mu.Unlock()
 		m.pending.Done()
 	}()
@@ -212,23 +300,28 @@ func (m *nativeChildManager) RunWorkflowChildObserved(ctx context.Context, paren
 		label = "workflow child"
 	}
 	m.mu.Lock()
-	if m.closed || len(m.children)+m.creating >= maxNativeChildren {
+	if m.closed {
 		m.mu.Unlock()
-		return workflow.AgentResult{}, errors.New("native child capacity is unavailable")
+		return workflow.AgentResult{}, errors.New("native child manager is stopping")
 	}
 	parent, _ := m.liveLocked(parentID)
 	if parent == nil || parent.Session.Header().DelegationDepth >= 1 {
 		m.mu.Unlock()
 		return workflow.AgentResult{}, errors.New("workflow parent Agent is not eligible")
 	}
+	// A script can start more agents than there are slots. They run in turn.
+	if err := m.reserveLocked(ctx, true); err != nil {
+		m.mu.Unlock()
+		return workflow.AgentResult{}, err
+	}
 	m.pending.Add(1)
-	m.creating++
 	m.mu.Unlock()
 	creating := true
 	defer func() {
 		if creating {
 			m.mu.Lock()
 			m.creating--
+			m.changedLocked()
 			m.mu.Unlock()
 			m.pending.Done()
 		}
@@ -280,6 +373,7 @@ func (m *nativeChildManager) RunWorkflowChildObserved(ctx context.Context, paren
 		if m.children[id] == process {
 			delete(m.children, id)
 		}
+		m.changedLocked()
 		m.mu.Unlock()
 		close(process.done)
 	}()
@@ -403,6 +497,7 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 		if m.children[process.live.Session.Header().ID] == process {
 			delete(m.children, process.live.Session.Header().ID)
 		}
+		m.changedLocked()
 		m.mu.Unlock()
 	}()
 	for {
@@ -424,7 +519,8 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 			}
 			ran, answer, runErr := process.live.Agent.RunNext(turnCtx)
 			m.mu.Lock()
-			process.running = false
+			process.running, process.settling = false, ran
+			m.changedLocked()
 			m.mu.Unlock()
 			if !ran {
 				if runErr != nil {
@@ -441,6 +537,10 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 			if err := m.deliverSettlement(process, answer, runErr); err != nil {
 				return
 			}
+			m.mu.Lock()
+			process.settling = false
+			m.changedLocked()
+			m.mu.Unlock()
 		}
 	}
 }
@@ -522,17 +622,17 @@ func (m *nativeChildManager) SendChildMessage(ctx context.Context, senderID, tar
 				return "", errors.New("target is not an adjacent continuable Agent")
 			}
 			if target == nil {
-				if len(m.children)+m.creating >= maxNativeChildren {
+				if err := m.reserveLocked(ctx, false); err != nil {
 					m.mu.Unlock()
-					return "", errors.New("native child capacity is unavailable")
+					return "", err
 				}
-				m.creating++
 				m.mu.Unlock()
 				identity := m.identity
 				identity.PermissionCeiling = func() permission.Mode { return permission.ReadSession(m.root.Session).Mode }
 				resumed, err := m.factory.ResumeChild(ctx, identity, senderID, targetID)
 				m.mu.Lock()
 				m.creating--
+				m.changedLocked()
 				if err != nil {
 					m.mu.Unlock()
 					return "", err
@@ -601,6 +701,7 @@ func (m *nativeChildManager) admissionDoneLocked(process *nativeChildProcess) ch
 func (m *nativeChildManager) finishAdmission(process *nativeChildProcess) {
 	m.mu.Lock()
 	process.admitted--
+	m.changedLocked()
 	if process.admitted == 0 && process.admitDone != nil {
 		close(process.admitDone)
 		process.admitDone = nil
@@ -717,6 +818,7 @@ func (m *nativeChildManager) ListChildren(ctx context.Context, parentID string) 
 func (m *nativeChildManager) Close(ctx context.Context) error {
 	m.mu.Lock()
 	m.closed = true
+	m.changedLocked()
 	for _, process := range m.children {
 		process.closing = true
 		process.cancel()
