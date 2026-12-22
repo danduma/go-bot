@@ -36,6 +36,24 @@ async function run() {
     await form.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByRole('heading', { name: 'Weekly review', exact: true }).waitFor()
     assert.equal(task.record.kind, 'weekly'); assert.equal(task.record.time, '14:30:00'); assert.equal(task.record.timeZone, 'Asia/Shanghai')
+    // An open form stays with its task when another one becomes the first of the list.
+    await page.reload()
+    await action('Edit task').click()
+    await form.getByLabel('Task name', { exact: true }).fill('Unsaved name')
+    fixture.schedules.unshift({ ...structuredClone(task), record: { ...task.record, id: 'earlier', title: 'Earlier task', scheduledAt: '2026-11-25T01:00:00Z' } })
+    await action('Refresh tasks').click()
+    await page.locator('.task-row').filter({ hasText: 'Earlier task' }).waitFor()
+    assert.equal(await form.getByLabel('Task name', { exact: true }).inputValue(), 'Unsaved name')
+    // The date field takes a year digit by digit, with day and month in either order.
+    await form.getByRole('combobox', { name: 'When to run' }).selectOption('at')
+    const date = form.getByLabel('Date', { exact: true })
+    await date.focus()
+    await page.keyboard.type('05052031', { delay: 60 })
+    assert.match(await date.inputValue(), /^2031-05-05T/)
+    await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+    fixture.schedules.shift()
+    await action('Refresh tasks').click()
+    await page.locator('.task-row').filter({ hasText: 'Earlier task' }).waitFor({ state: 'detached' })
     // A task changed elsewhere is refused, then shown in its new state.
     await action('Edit task').click()
     task.updatedAt = '2027-01-01T00:00:00.000Z'
