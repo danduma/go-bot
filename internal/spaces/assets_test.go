@@ -363,3 +363,23 @@ func TestNonMP4VideoIsConvertedForPlayback(t *testing.T) {
 		t.Fatalf("incompatible playback not converted: %+v", ready)
 	}
 }
+
+func TestUploadedDocumentsCannotRunInTheControllerOrigin(t *testing.T) {
+	s, _ := testStore(t)
+	v, err := s.Create(t.Context(), "Uploads", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"page.html": "<html><script>1</script></html>", "drawing.svg": `<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`, "notes.txt": "plain"} {
+		a, err := s.ImportAsset(t.Context(), v.ID, name, strings.NewReader(content))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		recorder := httptest.NewRecorder()
+		s.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/v1/spaces/"+v.ID+"/assets/"+a.ID+"/content", nil))
+		policy := recorder.Header().Get("Content-Security-Policy")
+		if recorder.Code != 200 || strings.HasPrefix(policy, "sandbox;") != (name != "notes.txt") {
+			t.Fatalf("%s: %d %q %s", name, recorder.Code, policy, a.MIME)
+		}
+	}
+}

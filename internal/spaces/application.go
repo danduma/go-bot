@@ -258,6 +258,16 @@ func (s *Store) applicationRoutes(mux *http.ServeMux) {
 	// Account routing in the URL path survives relative module/model/CSS loads.
 	mux.HandleFunc("GET /v1/spaces/{id}/app/{account}/{file...}", s.serveApplicationFile)
 }
+
+// isolateDocument keeps author files that a browser can open as a page from
+// running in the Controller's origin.
+func isolateDocument(w http.ResponseWriter, kind string) {
+	switch strings.TrimSpace(strings.SplitN(kind, ";", 2)[0]) {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml":
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	}
+}
+
 func (s *Store) serveApplicationFile(w http.ResponseWriter, r *http.Request) {
 	id, name := r.PathValue("id"), r.PathValue("file")
 	_, err := s.Get(r.Context(), id)
@@ -297,10 +307,7 @@ func (s *Store) serveApplicationFile(w http.ResponseWriter, r *http.Request) {
 	// Keep directly opened documents from gaining the Controller's origin.
 	// A document policy on JS responses also becomes a Worker's execution policy
 	// and blocks its imports/WASM. Non-document resources use the app's policy.
-	switch strings.SplitN(kind, ";", 2)[0] {
-	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml":
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	}
+	isolateDocument(w, kind)
 	http.ServeContent(w, r, name, info.ModTime(), f)
 }
 
