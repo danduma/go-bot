@@ -245,6 +245,9 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 	r.activatedAt = time.Now().UTC()
 	if hasChildStorage {
 		r.children = newNativeChildManager(r.Factory, r.Identity, live, r.kick)
+		if resume {
+			reportStoppedChildren(ctx, live)
+		}
 	}
 	if live.Questions != nil {
 		live.Questions.Enable()
