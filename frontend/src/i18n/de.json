@@ -1071,5 +1071,6 @@
   "Open the browser again": "Browser erneut öffnen",
   "This is not the address from this sign-in. Copy the full address of the page that did not load.": "Diese Adresse gehört nicht zu dieser Anmeldung. Kopiere die vollständige Adresse der Seite, die nicht geladen wurde.",
   "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "Wenn die letzte Seite nicht lädt, ist das in Ordnung. Kopiere ihre vollständige Adresse, die mit {address} beginnt, und füge sie hier ein.",
-  "Switch account": "Konto wechseln"
+  "Switch account": "Konto wechseln",
+  "Reply ready": "Antwort ist da"
 }

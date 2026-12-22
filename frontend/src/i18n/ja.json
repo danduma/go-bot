@@ -1071,5 +1071,6 @@
   "Open the browser again": "ブラウザーをもう一度開く",
   "This is not the address from this sign-in. Copy the full address of the page that did not load.": "このログインのアドレスではありません。読み込めなかったページのアドレス全体をコピーしてください。",
   "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "最後のページが読み込めなくても問題ありません。{address} で始まるアドレス全体をコピーして、ここに貼り付けてください。",
-  "Switch account": "アカウントを切り替え"
+  "Switch account": "アカウントを切り替え",
+  "Reply ready": "返信が届きました"
 }

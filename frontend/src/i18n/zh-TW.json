@@ -1071,5 +1071,6 @@
   "Open the browser again": "重新開啟瀏覽器",
   "This is not the address from this sign-in. Copy the full address of the page that did not load.": "這不是本次登入的網址。請複製無法載入的頁面的完整網址。",
   "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "最後一頁無法載入也沒關係。請複製以 {address} 開頭的完整網址並貼到這裡。",
-  "Switch account": "切換帳號"
+  "Switch account": "切換帳號",
+  "Reply ready": "回覆已完成"
 }

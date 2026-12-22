@@ -26,6 +26,10 @@ import { LanguageSheet } from './src/LanguageSheet'
 import { Me, type LeaveGuard, type MePage, type Section } from './src/Me'
 import { TranscriptCache } from '../frontend/src/chat/transcriptCache'
 import { HostConnection } from '../frontend/src/chat/hostConnection'
+import { messageText } from '../frontend/src/chat/transcript'
+import { loadMessagePage, teamPath, type TeamEvent, type TeamView } from '../frontend/src/team/types'
+import { BackgroundWork } from './src/backgroundWork'
+import { askForNotifications, trackBackgroundWork, turnNotifier } from './src/turnNotifier'
 import { accent, SheetVisibilityContext, Ambient, Button, edge, Field, Hint, ink, muted, Panel, s, useReducedMotion } from './src/ui'
 
 const profileFile = new File(Paths.document, 'controller-profile.json')
@@ -195,15 +199,39 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   }, [tab, reduced, pagePosition])
 
   useEffect(() => {
-    const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      api.hostStream(cursors, signal, opened, receive), event => browserEvents.receive(event), event => teamEvents.receive(event))
-    if (AppState.currentState !== 'background') connection.start()
-    const listener = AppState.addEventListener('change', state => {
-      if (state === 'background') connection.stop()
-      else if (state === 'active') connection.start()
+    const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
+      api.hostStream(cursors, signal, opened, receive), event => browserEvents.receive(event), event => { teamEvents.receive(event); work.team(event as TeamEvent) })
+    const work: BackgroundWork = new BackgroundWork({
+      notifier: turnNotifier, chats: transcriptCache, connection,
+      text: { working: t('生成中') + '…', ready: t('Reply ready'), waiting: t('助手需要你的确认') },
+      loadTeam: id => api.request<TeamView>(teamPath(id)),
+      chatReply: id => {
+        const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')
+        return last ? messageText(last).trim().slice(0, 500) : ''
+      },
+      teamReply: async (teamId, conversationId, botId) => {
+        const page = await loadMessagePage((path, options) => api.request(path, options), teamPath(teamId) + '/conversations/' + encodeURIComponent(conversationId) + '/messages', [])
+        const last = page.messages.findLast(message => message.sender.id === botId)
+        return last?.content.map(part => part.text ?? '').join(' ').trim().slice(0, 500) ?? ''
+      },
     })
-    return () => { listener.remove(); connection.stop() }
-  }, [api, transcriptCache, teamEvents])
+    trackBackgroundWork(work)
+    function openFromNotification() {
+      const [kind, id] = turnNotifier?.takeOpened()?.split(':') ?? []
+      if (!id) return
+      const show = () => { setSection(null); setTab('chat'); setSpaceId(undefined); setSpaceMarketOpen(false); setTeamsOpen(kind === 'team'); if (kind === 'team') selectTeam(id); else setSession(id) }
+      if (leaveGuard.current) leaveGuard.current(show)
+      else show()
+    }
+    const summaries = transcriptCache.subscribe('@summaries', () => { if (AppState.currentState === 'active' && transcriptCache.running().length) void askForNotifications() })
+    if (AppState.currentState !== 'background') connection.start()
+    openFromNotification()
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'background') work.leave()
+      else if (state === 'active') { work.enter(); openFromNotification() }
+    })
+    return () => { listener.remove(); summaries(); trackBackgroundWork(); work.dispose() }
+  }, [api, transcriptCache, teamEvents, browserEvents, t, selectTeam])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {

@@ -29,6 +29,7 @@ export class TranscriptCache {
 
   get(id: string) { return this.chats.get(id) }
   summary(id: string) { return this.summaries.get(id) }
+  running() { return [...this.summaries].filter(([, summary]) => summary.generating).map(([id]) => id) }
   isUnavailable(id: string) { return this.unavailable.has(id) }
   cursors() { return Object.fromEntries([...this.chats].map(([id, entry]) => [id, entry.cursor])) }
   subscribe(key: string, listener: () => void) {

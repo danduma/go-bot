@@ -1071,5 +1071,6 @@
   "Open the browser again": "Open the browser again",
   "This is not the address from this sign-in. Copy the full address of the page that did not load.": "This is not the address from this sign-in. Copy the full address of the page that did not load.",
   "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.": "If the last page does not load, that is fine. Copy its full address, which starts with {address}, and paste it here.",
-  "Switch account": "Switch account"
+  "Switch account": "Switch account",
+  "Reply ready": "Reply ready"
 }
