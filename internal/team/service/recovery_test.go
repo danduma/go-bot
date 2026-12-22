@@ -70,3 +70,19 @@ func TestWorkerDoesNotSubmitAgainWithoutAStoredReference(t *testing.T) {
 		t.Fatalf("run = %+v, sessions = %d", run, f.created)
 	}
 }
+
+func awaitState(t *testing.T, s *Service, team, failure string, ready func(domain.State) bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		st, _, err := s.Read(team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ready(st) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal(failure)
+}

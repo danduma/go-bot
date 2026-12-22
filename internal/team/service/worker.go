@@ -225,6 +225,7 @@ func (s *Service) process(teamID string, run domain.Run) error {
 				for _, next := range orderedRuns(st, current.ConversationID, current.BotID) {
 					if next.ID != current.ID && next.Status == "queued" && next.Ref == nil && next.Ingress == nil {
 						_, _, _ = s.prepare(teamID, next.ID, true)
+						s.notifyExecutionFailure(teamID, next.ID)
 					}
 				}
 			}
