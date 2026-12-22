@@ -1,4 +1,5 @@
-import { askForNotifications } from './turnNotifier'
+import { requestDeadline } from './deadline'
+import { askForNotifications, touchTeam } from './turnNotifier'
 import { MobileTeamSetup, type MobileSetupMode } from './TeamDefinitions'
 import { TeamFlowSheet } from './TeamFlow'
 import { MessageContent, MessageLayout, MessageIdentity } from './Message'
@@ -140,7 +141,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
       for (const picked of uploads) body.append(picked.kind === 'image' ? 'images' : 'files', new File(picked.uri), picked.name)
       return {method:'POST',body}
     }
-    try { const result = await api.request<{ message: Message }>(teamPath(id) + '/conversations/' + conversationId + '/messages', messageRequest()); if (current.current.teamId === id && current.current.cid === conversationId) { dragged.current=false; scrollPosition.current={...scrollPosition.current,pinned:true}; setMessages(old => mergeMessages(old, [result.message])); setDraft(''); setUploads([]) }; void askForNotifications(); await refresh(id) } catch { setError(t('Sending could not be confirmed. Check the conversation before sending again.')) } finally { setBusy(false) }
+    try { const result = await api.request<{ message: Message }>(teamPath(id) + '/conversations/' + conversationId + '/messages', messageRequest(), requestDeadline(uploads)); touchTeam(id); if (current.current.teamId === id && current.current.cid === conversationId) { dragged.current=false; scrollPosition.current={...scrollPosition.current,pinned:true}; setMessages(old => mergeMessages(old, [result.message])); setDraft(''); setUploads([]) }; void askForNotifications(); await refresh(id) } catch { setError(t('Sending could not be confirmed. Check the conversation before sending again.')) } finally { setBusy(false) }
   }
   async function answerInteraction(run: Run, item: Interaction, answers: Record<string, string[]>) {
     await api.request(teamPath(teamId) + '/runs/' + run.id + '/interactions', write('POST', { id: item.id, answers }))

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { splitReplies } from './replies'
+export { spokenText } from './plainText'
 
 // Speech recognition is not in TypeScript's DOM library yet.
 type Recognition = {
@@ -34,9 +34,6 @@ export function useListening(language: string, listener: Listener) {
   return { listening, start, stop, cancel }
 }
 
-export function spokenText(markdown: string) {
-  return splitReplies(markdown).text.replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[*_`#>|]/g, ' ').replace(/[ \t]+/g, ' ').trim()
-}
 export function say(text: string, language: string, done: () => void) {
   speechSynthesis.cancel()
   const speech = new SpeechSynthesisUtterance(text)

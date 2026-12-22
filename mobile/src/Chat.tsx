@@ -33,7 +33,8 @@ import { Replies } from './Replies'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
 import { splitReplies } from '../../frontend/src/chat/replies'
-import { askForNotifications } from './turnNotifier'
+import { Drafts } from '../../frontend/src/chat/drafts'
+import { askForNotifications, trackSend } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 
 /** Text another page hands to a chat, as a draft or as a message. */
@@ -51,7 +52,7 @@ type Props = {
 }
 const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 // Unsent text and attachments stay with their chat until the app closes.
-const drafts = new Map<string, { text: string; files: LibraryEntry[] }>()
+const drafts = new Drafts<{ text: string; files: LibraryEntry[] }>()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
 export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken }: Props) {
@@ -68,7 +69,8 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const effort = activeEffort(modelSettings, selectedModel ?? (defaultModel ? { endpointId: modelSettings!.defaultEndpointId, modelId: defaultModel } : undefined))
   const [permission, setPermission] = useState<{ id: string; mode: PermissionMode }>()
   const [overlay, show] = useState<Overlay>('')
-  const [sending, setSending] = useState(false)
+  const [sendingTo, setSendingTo] = useState<ReadonlySet<string>>(new Set())
+  const sending = sendingTo.has(id)
   const [activity, setActivity] = useState<{ id: string; state: CompanionState }>({ id: '', state: 'daydreaming' })
   const reportActivity = useCallback((state: CompanionState) => setActivity(previous => previous.id === id && previous.state === state ? previous : { id, state }), [id])
   const [creating, setCreating] = useState(false)
@@ -86,8 +88,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       setPending(undefined)
       return
     }
-    if (draft || attachments.length) drafts.set(draftKey, { text: draft, files: attachments })
-    else drafts.delete(draftKey)
+    drafts.keep(draftKey, draft || attachments.length ? { text: draft, files: attachments } : undefined)
   }, [draftKey, draft, attachments])
   const scopedId = useRef(id)
   scopedId.current = id
@@ -137,7 +138,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   async function photos() {
     setNotice('')
     setPicking(true)
-    try { add(await pickPhotos()) }
+    try { const items = await pickPhotos(); if (scopedId.current === id) add(items) }
     catch (e) { setNotice(e instanceof Error ? e.message : '无法添加图片。') }
     finally { setPicking(false) }
   }
@@ -147,22 +148,28 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   }
   async function deliver(content: string, files: LibraryEntry[] = []) {
     if (!id || sending || (!content && !files.length)) return false
-    setSending(true)
+    setSendingTo(old => new Set(old).add(id))
     setNotice('')
+    const settle = trackSend(id)
     try {
       const next = await api.send(id, content, files)
-      if (isIdle()) setPending({ id: next.messageId, session: id, text: content, files })
+      settle(true)
+      if (scopedId.current === id && isIdle()) setPending({ id: next.messageId, session: id, text: content, files })
       void askForNotifications()
       return true
     } catch (e) {
+      settle(false)
+      if (scopedId.current !== id) return false
       setNotice(problem(e, '发送失败，输入内容已保留。'))
       if (e instanceof ApiError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(e.code)) setModelRequired(e.code === 'model_unavailable' ? 'selection' : 'setup')
       return false
-    } finally { setSending(false) }
+    } finally { setSendingTo(old => { const next = new Set(old); next.delete(id); return next }) }
   }
   async function send() {
     dictation.cancel()
-    if (await deliver(draft.trim(), attachments)) { setDraft(''); setAttachments([]) }
+    if (!await deliver(draft.trim(), attachments)) return
+    drafts.sent(draftKey, draft)
+    if (scopedId.current === id) { setDraft(''); setAttachments([]) }
   }
   const [calling, setCalling] = useState(false)
   useEffect(() => setCalling(false), [id])
@@ -171,10 +178,11 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     onText: text => setDraft((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
     onProblem: setNotice, onEnd: () => {},
   })
+  useEffect(() => dictation.cancel, [id])
   useEffect(() => {
     if (!outgoing || outgoing.session !== id) return
     outgoingTaken()
-    if (outgoing.send) void deliver(outgoing.text).then(sent => { if (!sent) setDraft(current => current || outgoing.text) })
+    if (outgoing.send) void deliver(outgoing.text).then(sent => { if (!sent && scopedId.current === id) setDraft(current => current || outgoing.text) })
     else setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + outgoing.text : outgoing.text)
   }, [outgoing, id])
 

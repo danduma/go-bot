@@ -1,3 +1,4 @@
+import { requestDeadline } from './deadline'
 import { mobileClientIdentity } from './clientIdentity'
 import { clientIdentityHeader, encodeClientIdentity, type ClientDevice } from '../../frontend/src/clients/identity'
 import type { PermissionMode, SessionPermission } from '../../frontend/src/chat/permissions'
@@ -99,8 +100,8 @@ export class Controller {
     return response
   }
 
-  async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await this.response(path, init, 20000)
+  async request<T>(path: string, init?: RequestInit, timeout = requestDeadline()): Promise<T> {
+    const response = await this.response(path, init, timeout)
     return response.status === 204 ? undefined as T : await response.json() as T
   }
 
@@ -188,7 +189,7 @@ export class Controller {
     for (const attachment of attachments) {
       body.append(attachment.kind === 'image' ? 'images' : 'files', new File(attachment.uri), attachment.name)
     }
-    return this.request<{ messageId: string }>(session(id) + '/messages', { method: 'POST', body })
+    return this.request<{ messageId: string }>(session(id) + '/messages', { method: 'POST', body }, requestDeadline(attachments))
   }
   updateQueue(id: string, messageId: string, steer: boolean) {
     return this.request(session(id) + '/queue/' + part(messageId) + (steer ? '/steer' : ''), { method: steer ? 'POST' : 'DELETE' })

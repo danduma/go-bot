@@ -1,3 +1,4 @@
+import { plainText } from '../../frontend/src/chat/plainText.ts'
 import type { SessionSummary } from '../../frontend/src/chat/transcriptCache'
 import type { TeamEvent, TeamView } from '../../frontend/src/team/types'
 
@@ -25,12 +26,8 @@ type Options = {
   text: { working: string; ready: string; waiting: string }
 }
 
-// Notifications show plain text, so drop the common Markdown marks.
-export function plainText(markdown: string) {
-  return markdown.replace(/```\w*\n?/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>)\s+/gm, '').replace(/^(\s*)[-*]\s+/gm, '$1• ')
-    .replace(/(\*\*|__|`)(.+?)\1/g, '$2').replace(/\n{2,}/g, '\n').trim()
-}
+// A turn starts soon after the server accepts its message.
+const startLimit = 60_000
 
 const ended = ['completed', 'failed', 'cancelled']
 
@@ -41,6 +38,8 @@ export class BackgroundWork {
   // Work can finish before Android has started the service that waits for it.
   private working = false
   private chats = new Set<string>()
+  // Messages on their way whose turn has not been seen to start.
+  private sent = new Map<string, { timer?: ReturnType<typeof setTimeout> }>()
   private asked = new Set<string>()
   private touched = new Set<string>()
   private teams = new Map<string, Map<string, string>>()
@@ -56,10 +55,27 @@ export class BackgroundWork {
   /** Resolves when the Android service may end. */
   finished() { return this.working ? new Promise<void>(resolve => { const previous = this.release; this.release = () => { previous?.(); resolve() } }) : Promise.resolve() }
 
+  /** Follows a message until its turn starts. Call the result when the send ends. */
+  sending(id: string) {
+    if (this.options.chats.running().includes(id)) return () => {}
+    this.forget(id)
+    const item: { timer?: ReturnType<typeof setTimeout> } = {}
+    this.sent.set(id, item)
+    // A send that failed or never started a turn has no reply to announce.
+    const drop = () => { if (this.sent.get(id) === item) { this.sent.delete(id); this.chats.delete(id); this.settle() } }
+    return (accepted: boolean) => {
+      if (this.sent.get(id) !== item) return
+      if (accepted) item.timer = setTimeout(drop, startLimit)
+      else drop()
+    }
+  }
+  touch(team: string) { if (!this.away) this.touched.add(team) }
+  private forget(id: string) { clearTimeout(this.sent.get(id)?.timer); this.sent.delete(id) }
+
   leave() {
     if (this.away) return
     this.away = true
-    this.chats = new Set(this.options.chats.running())
+    this.chats = new Set([...this.options.chats.running(), ...this.sent.keys()])
     this.asked.clear()
     this.teams = new Map([...this.touched].map(id => [id, new Map()]))
     this.touched.clear()
@@ -78,6 +94,7 @@ export class BackgroundWork {
 
   dispose() {
     this.away = false
+    for (const id of this.sent.keys()) this.forget(id)
     this.unsubscribe()
     this.end()
     this.options.connection.stop()
@@ -92,16 +109,17 @@ export class BackgroundWork {
   }
 
   private checkChats() {
-    if (!this.away) return
     const { chats, notifier, chatReply, text } = this.options
     const running = new Set(chats.running())
+    for (const id of running) this.forget(id)
+    if (!this.away) return
     for (const id of new Set([...running, ...this.chats])) {
       if (chats.summary(id)?.pending) {
         if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, 'Go Bot', text.waiting) }
       } else this.asked.delete(id)
     }
-    for (const id of this.chats) if (!running.has(id)) notifier?.show('chat:' + id, 'Go Bot', plainText(chatReply(id)) || text.ready)
-    this.chats = running
+    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, 'Go Bot', plainText(chatReply(id)) || text.ready)
+    this.chats = new Set([...running, ...[...this.chats].filter(id => this.sent.has(id))])
     this.settle()
   }
 

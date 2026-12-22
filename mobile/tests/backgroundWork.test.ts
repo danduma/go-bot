@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BackgroundWork, plainText } from '../src/backgroundWork.ts'
+import { BackgroundWork } from '../src/backgroundWork.ts'
+import { plainText } from '../../frontend/src/chat/plainText.ts'
 
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
@@ -107,4 +108,39 @@ test('a service that starts after the work ended may stop at once', async () => 
   void work.finished().then(() => { done = true })
   await flush()
   assert.equal(done, true)
+})
+
+test('a message sent just before leaving still announces its reply', async () => {
+  const { log, work, chat } = setup()
+  const settle = work.sending('main')
+  work.leave()
+  settle(true)
+  chat('other', false)
+  assert.deepEqual(log, ['working'])
+  chat('main', true)
+  chat('main', false)
+  await flush()
+  assert.deepEqual(log, ['working', 'show|chat:main|Go Bot|answer main', 'stop'])
+})
+
+test('a send that fails or never starts a turn lets the connection close quietly', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const accepted of [true, false]) {
+    const { log, work } = setup()
+    const settle = work.sending('main')
+    work.leave()
+    settle(accepted)
+    if (accepted) { assert.deepEqual(log, ['working']); context.mock.timers.tick(60_000) }
+    assert.deepEqual(log, ['working', 'stop'])
+  }
+})
+
+test('a reply that finished before leaving is not announced', () => {
+  const { log, work, chat } = setup()
+  const settle = work.sending('main')
+  chat('main', true)
+  settle(true)
+  chat('main', false)
+  work.leave()
+  assert.deepEqual(log, ['stop'])
 })
