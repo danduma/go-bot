@@ -1,9 +1,14 @@
 package board
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
+	"math/rand/v2"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -150,7 +155,7 @@ func TestUserEditsMemory(t *testing.T) {
 	handler := Handler{Store: store, Memory: remembered}
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest("PATCH", Path+"/memory", strings.NewReader(`{"user":"Speaks Spanish\n\n\nTravels in Asia","notes":""}`)))
-	if user, notes, err := remembered.Texts(); recorder.Code != 204 || err != nil || user != "Speaks Spanish\n\nTravels in Asia" || notes != "" {
+	if user, notes, _, err := remembered.Texts(); recorder.Code != 200 || err != nil || user != "Speaks Spanish\n\nTravels in Asia" || notes != "" {
 		t.Fatalf("%d %q %q %v", recorder.Code, user, notes, err)
 	}
 }
@@ -169,5 +174,103 @@ func TestPicturesAreServedOnlyFromTheLibrary(t *testing.T) {
 		if recorder.Code != want || want == 200 && recorder.Header().Get("Content-Type") != "image/png" {
 			t.Fatalf("%s: %d %s", id, recorder.Code, recorder.Header())
 		}
+	}
+}
+
+func TestMemoryEditsDoNotRemoveWhatWasLearnedMeanwhile(t *testing.T) {
+	store, _ := open(t)
+	remembered := memory.NewStore(t.TempDir())
+	if _, err := remembered.Apply("user", []memory.Operation{{Action: "add", Content: "Likes tea"}, {Action: "add", Content: "Likes tea in the morning"}}); err != nil {
+		t.Fatal(err)
+	}
+	handler := Handler{Store: store, Memory: remembered}
+	send := func(method, body string) (int, map[string]string) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(method, Path+"/memory", strings.NewReader(body)))
+		var out map[string]string
+		_ = json.Unmarshal(recorder.Body.Bytes(), &out)
+		return recorder.Code, out
+	}
+	_, opened := send("GET", "")
+	if _, err := remembered.Apply("memory", []memory.Operation{{Action: "add", Content: "Learned meanwhile"}}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := send("PATCH", `{"user":"Likes tea","notes":"","revision":"`+opened["revision"]+`"}`); code != 409 || out["error"] != "memory_changed" {
+		t.Fatalf("stale edit: %d %v", code, out)
+	}
+	_, current := send("GET", "")
+	// "Likes tea" is part of the other entry, and must still be removable.
+	code, out := send("PATCH", `{"user":"Likes tea in the morning","revision":"`+current["revision"]+`"}`)
+	if code != 200 || out["user"] != "Likes tea in the morning" || out["notes"] != "Learned meanwhile" || out["revision"] == current["revision"] {
+		t.Fatalf("edit: %d %v", code, out)
+	}
+	many := make([]string, 30)
+	for i := range many {
+		many[i] = "Fact " + strings.Repeat("x", i+1)
+	}
+	if code, _ := send("PATCH", `{"user":"`+strings.Join(many, `\n\n`)+`"}`); code != 200 {
+		t.Fatalf("large edit: %d", code)
+	}
+	if code, _ := send("PATCH", `{"user":"kept?","notes":"`+strings.Repeat("n", 2300)+`"}`); code != 400 {
+		t.Fatalf("oversized edit: %d", code)
+	}
+	if _, after := send("GET", ""); after["user"] == "kept?" {
+		t.Fatal("half of a refused edit was saved")
+	}
+}
+
+func TestDamagedAndUnwritableBoards(t *testing.T) {
+	folder := t.TempDir()
+	path := filepath.Join(folder, "board.json")
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path)
+	if err != nil || len(store.Snapshot().Goals) != 0 {
+		t.Fatalf("damaged board stopped the account: %v", err)
+	}
+	kept, _ := filepath.Glob(path + ".damaged-*")
+	if len(kept) != 1 {
+		t.Fatalf("damaged file was not kept: %v", kept)
+	}
+	blocker := filepath.Join(folder, "file")
+	_ = os.WriteFile(blocker, nil, 0o600)
+	store, err = Open(filepath.Join(folder, "later", "board.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.path = filepath.Join(blocker, "board.json")
+	recorder := httptest.NewRecorder()
+	Handler{Store: store}.ServeHTTP(recorder, httptest.NewRequest("POST", Path+"/goals", strings.NewReader(`{"title":"Goal","category":"other"}`)))
+	if recorder.Code != 503 || strings.Contains(recorder.Body.String(), folder) {
+		t.Fatalf("storage failure: %d %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestLibraryThumbnails(t *testing.T) {
+	store, _ := open(t)
+	if err := store.AddMedia(Media{ID: "sha256:big", Prompt: "p", Width: 960, Height: 480}); err != nil {
+		t.Fatal(err)
+	}
+	picture := image.NewRGBA(image.Rect(0, 0, 960, 480))
+	noise := rand.New(rand.NewPCG(1, 2))
+	for i := range picture.Pix {
+		picture.Pix[i] = byte(noise.Uint32()) | 0x80
+	}
+	var original bytes.Buffer
+	_ = png.Encode(&original, picture)
+	handler := NewHandler(Handler{Store: store, Image: func(context.Context, string) ([]byte, error) { return original.Bytes(), nil }})
+	get := func(query string) []byte {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("GET", Path+"/media/sha256%3Abig"+query, nil))
+		return recorder.Body.Bytes()
+	}
+	if !bytes.Equal(get(""), original.Bytes()) {
+		t.Fatal("the original changed")
+	}
+	small := get("?size=thumb")
+	size, _, err := image.DecodeConfig(bytes.NewReader(small))
+	if err != nil || size.Width != 480 || size.Height != 240 || len(small) >= original.Len() {
+		t.Fatalf("thumbnail: %+v %d %v", size, len(small), err)
 	}
 }

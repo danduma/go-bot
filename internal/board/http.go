@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+
+	"go-bot/harness/memory"
 )
 
 const Path = "/v1/board"
@@ -20,12 +23,15 @@ type Handler struct {
 	Running func() bool
 	Memory  Memory
 	Image   func(ctx context.Context, id string) ([]byte, error)
+	thumbs  *thumbnails
 }
+
+func NewHandler(h Handler) Handler { h.thumbs = &thumbnails{}; return h }
 
 // Memory is what the assistant remembers, shown to the user for editing.
 type Memory interface {
-	Texts() (user, notes string, err error)
-	ReplaceText(target, text string) error
+	Texts() (user, notes, revision string, err error)
+	EditTexts(revision string, user, notes *string) error
 }
 
 var ErrDisabled = errors.New("proactive_disabled")
@@ -54,9 +60,22 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, 404, map[string]string{"error": "not_found"})
 		case errors.Is(err, ErrDisabled):
 			reply(w, 409, map[string]string{"error": ErrDisabled.Error()})
+		case errors.Is(err, memory.ErrChanged):
+			reply(w, 409, map[string]string{"error": "memory_changed"})
+		case errors.Is(err, ErrStorage), errors.Is(err, memory.ErrStorage):
+			slog.Error("save board", "error", err)
+			reply(w, 503, map[string]string{"error": "storage_unavailable"})
 		default:
 			reply(w, 400, map[string]string{"error": err.Error()})
 		}
+	}
+	texts := func() {
+		user, notes, revision, err := h.Memory.Texts()
+		if err != nil {
+			reply(w, 503, map[string]string{"error": "memory_unavailable"})
+			return
+		}
+		reply(w, 200, map[string]string{"user": user, "notes": notes, "revision": revision})
 	}
 	kind, id, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, Path), "/"), "/")
 	route := r.Method + " " + kind
@@ -79,28 +98,21 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rows, latest := h.Store.NoticesAfter(after)
 		reply(w, 200, map[string]any{"notices": rows, "latest": latest})
 	case "GET memory":
-		user, notes, err := h.Memory.Texts()
-		if err != nil {
-			reply(w, 503, map[string]string{"error": "memory_unavailable"})
-			return
-		}
-		reply(w, 200, map[string]string{"user": user, "notes": notes})
+		texts()
 	case "PATCH memory":
 		var input struct {
-			User  *string `json:"user"`
-			Notes *string `json:"notes"`
+			User     *string `json:"user"`
+			Notes    *string `json:"notes"`
+			Revision string  `json:"revision"`
 		}
 		if !read(&input) {
 			return
 		}
-		var err error
-		if input.User != nil {
-			err = h.Memory.ReplaceText("user", *input.User)
+		if err := h.Memory.EditTexts(input.Revision, input.User, input.Notes); err != nil {
+			done(err)
+			return
 		}
-		if err == nil && input.Notes != nil {
-			err = h.Memory.ReplaceText("memory", *input.Notes)
-		}
-		done(err)
+		texts()
 	case "GET media/id":
 		if h.Image == nil || !slices.ContainsFunc(h.Store.Snapshot().Media, func(item Media) bool { return item.ID == id }) {
 			done(ErrNotFound)
@@ -110,6 +122,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			done(ErrNotFound)
 			return
+		}
+		if r.URL.Query().Get("size") == "thumb" {
+			data = h.thumbs.of(id, data)
 		}
 		w.Header().Set("Content-Type", http.DetectContentType(data))
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")

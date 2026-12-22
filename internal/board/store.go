@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,6 +108,9 @@ type Store struct {
 	now   func() time.Time
 }
 
+// ErrStorage reports a change that could not be written.
+var ErrStorage = errors.New("board storage is unavailable")
+
 func Open(path string) (*Store, error) {
 	s := &Store{path: path, now: time.Now}
 	data, err := os.ReadFile(path)
@@ -115,7 +119,13 @@ func Open(path string) (*Store, error) {
 	}
 	if err == nil {
 		if err := json.Unmarshal(data, &s.state); err != nil {
-			return nil, fmt.Errorf("read board: %w", err)
+			// Start with empty pages rather than stopping the account.
+			kept := path + ".damaged-" + time.Now().UTC().Format("20060102T150405Z")
+			slog.Error("board file is damaged; starting with empty pages", "error", err, "kept", kept)
+			if err := os.Rename(path, kept); err != nil {
+				return nil, fmt.Errorf("set aside damaged board: %w", err)
+			}
+			s.state = State{}
 		}
 	}
 	if s.state.CheckIns == "" {
@@ -154,10 +164,10 @@ func (s *Store) change(edit func(*State) error) error {
 		return err
 	}
 	if err := durablefs.EnsureDirectory(filepath.Dir(s.path)); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	if err := localstate.WritePrivate(s.path, data); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	s.state = next
 	return nil

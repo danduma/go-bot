@@ -2,6 +2,8 @@
 package memory
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -129,13 +131,7 @@ func (s *Store) Apply(target string, ops []Operation) (Result, error) {
 	}
 	changed := body != original
 	if changed {
-		if err := durablefs.EnsureDirectory(s.root); err != nil {
-			return Result{}, err
-		}
-		if body != "" {
-			body += "\n"
-		}
-		if err := localstate.WritePrivate(filepath.Join(s.root, file.name), []byte(body)); err != nil {
+		if err := s.write(file, body); err != nil {
 			return Result{}, err
 		}
 	}
@@ -290,51 +286,97 @@ func apply(entries []string, op Operation) ([]string, error) {
 	return entries, nil
 }
 
-// Texts returns both stores for the user to read, one paragraph per entry.
-func (s *Store) Texts() (user, notes string, err error) {
+// ErrChanged reports an edit of a text that is no longer the saved one.
+var ErrChanged = errors.New("memory changed")
+
+// Texts returns both stores for the user to read, one paragraph per entry, and
+// the revision that an edit of them names.
+func (s *Store) Texts() (user, notes, revision string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	userEntries, err := s.read(userFile)
+	userEntries, noteEntries, err := s.readBoth()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	noteEntries, err := s.read(agentFile)
-	return strings.Join(userEntries, "\n\n"), strings.Join(noteEntries, "\n\n"), err
+	return strings.Join(userEntries, "\n\n"), strings.Join(noteEntries, "\n\n"), revisionOf(userEntries, noteEntries), nil
 }
 
-// ReplaceText saves the user's own edit of a store, one paragraph per entry.
-func (s *Store) ReplaceText(target, text string) error {
-	entries, err := func() ([]string, error) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if target == "user" {
-			return s.read(userFile)
-		}
-		return s.read(agentFile)
-	}()
-	if err != nil {
-		return err
+func (s *Store) readBoth() (user, notes []string, err error) {
+	if user, err = s.read(userFile); err != nil {
+		return nil, nil, err
 	}
-	var next []string
-	for _, paragraph := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n") {
-		if paragraph = strings.TrimSpace(paragraph); paragraph != "" && !slices.Contains(next, paragraph) {
+	notes, err = s.read(agentFile)
+	return user, notes, err
+}
+
+func revisionOf(user, notes []string) string {
+	data, _ := json.Marshal([][]string{user, notes})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// EditTexts saves the user's own edit, one paragraph per entry. A nil text stays
+// as it is. Both texts are checked before either is written.
+func (s *Store) EditTexts(revision string, user, notes *string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	userEntries, noteEntries, err := s.readBoth()
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+	if revision != "" && revision != revisionOf(userEntries, noteEntries) {
+		return ErrChanged
+	}
+	type write struct {
+		file memoryFile
+		body string
+	}
+	var writes []write
+	for _, edit := range []struct {
+		file    memoryFile
+		text    *string
+		current []string
+	}{{userFile, user, userEntries}, {agentFile, notes, noteEntries}} {
+		if edit.text == nil {
+			continue
+		}
+		var next []string
+		for _, paragraph := range strings.Split(strings.ReplaceAll(*edit.text, "\r\n", "\n"), "\n\n") {
+			if paragraph = strings.TrimSpace(paragraph); paragraph == "" || slices.Contains(next, paragraph) {
+				continue
+			}
+			// An entry that is already saved stays valid.
+			if !slices.Contains(edit.current, paragraph) {
+				if err := validateEntry(paragraph); err != nil {
+					return err
+				}
+			}
 			next = append(next, paragraph)
 		}
-	}
-	var ops []Operation
-	for _, entry := range entries {
-		if !slices.Contains(next, entry) {
-			ops = append(ops, Operation{Action: "remove", OldText: entry})
+		body := strings.Join(next, separator)
+		if count := utf8.RuneCountInString(body); count > edit.file.limit {
+			return fmt.Errorf("%s would use %d of %d characters", edit.file.label, count, edit.file.limit)
+		}
+		if body != strings.Join(edit.current, separator) {
+			writes = append(writes, write{edit.file, body})
 		}
 	}
-	for _, entry := range next {
-		if !slices.Contains(entries, entry) {
-			ops = append(ops, Operation{Action: "add", Content: entry})
+	for _, item := range writes {
+		if err := s.write(item.file, item.body); err != nil {
+			return fmt.Errorf("%w: %w", ErrStorage, err)
 		}
 	}
-	if len(ops) == 0 {
-		return nil
+	return nil
+}
+
+// ErrStorage reports that memory could not be read or written.
+var ErrStorage = errors.New("memory storage is unavailable")
+
+func (s *Store) write(file memoryFile, body string) error {
+	if err := durablefs.EnsureDirectory(s.root); err != nil {
+		return err
 	}
-	_, err = s.Apply(target, ops)
-	return err
+	if body != "" {
+		body += "\n"
+	}
+	return localstate.WritePrivate(filepath.Join(s.root, file.name), []byte(body))
 }
