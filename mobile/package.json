@@ -45,5 +45,10 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "react-native-markdown-display": {
+      "markdown-it": "^15.2.0"
+    }
   }
 }

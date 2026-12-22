@@ -4,21 +4,13 @@ import Markdown, { MarkdownIt, type ASTNode } from 'react-native-markdown-displa
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy } from 'lucide-react-native'
 import { useLocale } from './locale'
+import { keepSource } from './markdownSource'
 import { accent, ink, muted } from './messageTheme'
 
 const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace'
 const border = '#e1e3e8', paper = '#f6f7f9'
 type SourceNode = ASTNode & { sourceMeta?: { markdownSource?: string }; sourceInfo?: string }
-const parser = new MarkdownIt({ typographer: true })
-// Keep the original source with the parser token before the library creates AST nodes.
-parser.core.ruler.after('block', 'copy-markdown-source', (state: { src: string; tokens: { map: [number, number] | null; type: string; meta?: Record<string, unknown> }[] }) => {
-  const lines = state.src.split('\n')
-  for (const token of state.tokens) {
-    if (token.map && ['table_open', 'fence', 'code_block'].includes(token.type)) {
-      token.meta = { ...token.meta, markdownSource: lines.slice(token.map[0], token.map[1]).join('\n').replace(/\n$/, '') }
-    }
-  }
-})
+const parser = keepSource(new MarkdownIt({ typographer: true }))
 
 function CopyButton({ raw, kind }: { raw: string; kind: 'table' | 'code' }) {
   const { t } = useLocale()
