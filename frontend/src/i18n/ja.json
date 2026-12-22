@@ -1140,5 +1140,6 @@
   "End call": "終了",
   "Voice is not available on this device.": "この端末では音声を利用できません。",
   "Allow microphone access to talk to Go Bot.": "Go Bot と話すにはマイクへのアクセスを許可してください。",
-  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "編集中に Go Bot が新しい内容を記憶し、テキストに追加しました。変更を残すにはもう一度保存してください。"
+  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "編集中に Go Bot が新しい内容を記憶し、テキストに追加しました。変更を残すにはもう一度保存してください。",
+  "This page could not be loaded.": "このページを読み込めませんでした。"
 }

@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Languages } from 'lucide-react'
-import { translate, type Language } from './messages'
+import type { Language } from './i18n/languages.cjs'
+import { loadDictionary } from './i18n/load'
+import { messageIn, type Dictionary, type Values } from './i18n/text'
 import { platform } from './platform'
 import locale from './i18n/languages.cjs'
 
@@ -21,21 +23,30 @@ function initialLanguage(): Language {
 type Locale = {
   language: Language
   setLanguage: (language: Language) => void
-  t: (message: string, values?: Record<string, string | number>) => string
+  t: (message: string, values?: Values) => string
 }
 
 const LocaleContext = createContext<Locale | undefined>(undefined)
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [language, setSelectedLanguage] = useState(initialLanguage)
+  const [wanted, setWanted] = useState(initialLanguage)
+  // The page keeps its current language until the text of the next one is here.
+  const [shown, setShown] = useState<{ language: Language; dictionary?: Dictionary } | undefined>(() => wanted === 'en' ? { language: wanted } : undefined)
 
   useEffect(() => {
-    document.documentElement.lang = language
-    platform.onLanguage?.(language)
-  }, [language])
+    let stale = false
+    loadDictionary(wanted).then(dictionary => { if (!stale) setShown(current => current?.language === wanted ? current : { language: wanted, dictionary }) },
+      () => { if (!stale) setShown(current => current ?? { language: wanted }) })
+    return () => { stale = true }
+  }, [wanted])
+  useEffect(() => {
+    if (!shown) return
+    document.documentElement.lang = shown.language
+    platform.onLanguage?.(shown.language)
+  }, [shown])
 
   function setLanguage(next: Language) {
-    setSelectedLanguage(next)
+    setWanted(next)
     try {
       localStorage.setItem(preferenceKey(), next)
     } catch {
@@ -43,11 +54,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <LocaleContext.Provider value={{
-    language,
-    setLanguage,
-    t: (message, values) => translate(language, message, values),
-  }}>{children}</LocaleContext.Provider>
+  const locale = useMemo<Locale | undefined>(() => shown && {
+    language: shown.language, setLanguage, t: (message, values) => messageIn(shown.dictionary, message, values),
+  }, [shown])
+  return locale && <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>
 }
 
 export function useLocale() {

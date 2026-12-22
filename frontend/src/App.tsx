@@ -1,9 +1,7 @@
 import { platform } from './platform'
 import { parseRoute, routePath, type AppRoute, type SettingsTab } from './navigation/routes'
-import { BoardView } from './board/Pages'
 import { boardTitles } from './board/board'
 import { boardClient } from './board/client'
-import { Personality } from './board/Personality'
 import type { BoardPage } from './board/board'
 import { TeamWorkspace } from './team/TeamWorkspace'
 import { TeamEventCache } from './team/events'
@@ -13,11 +11,9 @@ import { CompanionPicker } from './companions/Companion'
 import { SpaceCache } from './spaces/cache'
 import { browserSpaceStorage } from './spaces/browserStorage'
 import { SpaceCacheContext } from './spaces/cacheContext'
-import { Spaces } from './spaces/Spaces'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
-import { Proactive } from './settings/Proactive'
 import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount } from './savedAccount'
@@ -25,18 +21,24 @@ import { Chat, type Outgoing } from './chat/Chat'
 import { TranscriptCache } from './chat/transcriptCache'
 import { HostConnection } from './chat/hostConnection'
 import { Sidebar } from './sessions/Sidebar'
-import { Models } from './settings/Models'
-import { ToolProviders } from './settings/ToolProviders'
 import { HostFiles } from './files/HostFiles'
-import { Plugins } from './extensions/Plugins'
 import { ExtensionDialogs } from './extensions/Dialogs'
 import { ModelRequiredDialog } from './chat/ModelRequiredDialog'
 import { preparePlugins } from './api/extensions'
 import { imageGenerationSettingsEnabled } from './features'
+import { fetchPagesWhenIdle, Page, separate } from './layout/Page'
 import { NavigationRail } from './layout/NavigationRail'
 import { ThemeToggle } from './layout/Theme'
 import { WorkspaceHeader } from './layout/WorkspaceHeader'
-import { Tasks } from './tasks/Tasks'
+
+const BoardView = separate(() => import('./board/Pages').then(module => module.BoardView))
+const Personality = separate(() => import('./board/Personality').then(module => module.Personality))
+const Spaces = separate(() => import('./spaces/Spaces').then(module => module.Spaces))
+const Proactive = separate(() => import('./settings/Proactive').then(module => module.Proactive))
+const Models = separate(() => import('./settings/Models').then(module => module.Models))
+const ToolProviders = separate(() => import('./settings/ToolProviders').then(module => module.ToolProviders))
+const Plugins = separate(() => import('./extensions/Plugins').then(module => module.Plugins))
+const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
 
 function currentRoute(): AppRoute {
   return parseRoute(window.location.pathname, imageGenerationSettingsEnabled)
@@ -58,6 +60,7 @@ function errorDeleting(error: unknown) {
 }
 
 export function App() {
+  useEffect(fetchPagesWhenIdle, [])
   const [userId, setUserID] = useState(savedAccount)
   return <ExtensionDialogs>{userId ? <AccountChat key={userId} userId={userId} onExit={() => {
     saveAccount()
@@ -506,7 +509,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       {hostReady && <TeamWorkspace active={section === 'teams'} blocked={(drawerOpen && small) || filesOverlay} header={<WorkspaceHeader title="Teams" actions={headerActions}/>} request={spaceRequest} watch={teamEvents.watch} t={t} initialTeamId={teamId} onSelect={showTeams} userId={userId} onRemember={rememberTeam} />}
       {workspaceOpen && section !== 'teams' && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen && small) || filesOverlay}>
         {section !== 'spaces' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        <Page name={section + '/' + (boardPage ?? settingsTab ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
@@ -534,7 +537,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}
           </div>
-        </div>}
+        </div>}</Page>
       </main>}
       {hostReady && ((preparingPlugins && section === 'plugins') || prepareError) && <div className="preparation-banner" role="status">
         <span>{t(preparingPlugins ? 'Preparing browser and Office capabilities…' : 'Some plugins could not be prepared.')}</span>

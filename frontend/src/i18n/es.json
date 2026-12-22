@@ -1140,5 +1140,6 @@
   "End call": "Terminar",
   "Voice is not available on this device.": "La voz no está disponible en este dispositivo.",
   "Allow microphone access to talk to Go Bot.": "Permite el acceso al micrófono para hablar con Go Bot.",
-  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "Go Bot recordó más cosas mientras editabas. Ya están en el texto. Guarda de nuevo para conservar tus cambios."
+  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "Go Bot recordó más cosas mientras editabas. Ya están en el texto. Guarda de nuevo para conservar tus cambios.",
+  "This page could not be loaded.": "No se pudo cargar esta página."
 }

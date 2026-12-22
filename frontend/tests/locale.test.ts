@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import locale from '../src/i18n/languages.cjs'
 import source from '../src/i18n/en.json' with { type: 'json' }
-import { dictionaries, translate, translateMobile } from '../src/i18n/translate.ts'
+import { dictionaries, translate, translateMobile, type Language } from '../src/i18n/translate.ts'
+import { loadDictionary } from '../src/i18n/load.ts'
 import { intervalLabel, weekdayLabels } from '../src/i18n/format.ts'
 import { localize, selectTutorial } from '../src/extensions/catalog.ts'
 
@@ -60,10 +61,11 @@ test('Web, Desktop and mobile resolve shared labels, interpolate values and fall
 test('weekday and interval formatting uses the selected language', () => {
   assert.equal(weekdayLabels('ja')[0], '月')
   assert.match(weekdayLabels('de')[0], /Mo/)
-  assert.equal(intervalLabel('en', 1, 'hour'), 'Every 1 hour')
-  assert.equal(intervalLabel('en', 2, 'hour'), 'Every 2 hours')
-  assert.match(intervalLabel('es', 2, 'hour'), /Cada 2 horas/)
-  assert.match(intervalLabel('ko', 2, 'hour'), /매 2시간/)
+  const interval = (id: Language, count: number, unit: 'hour') => intervalLabel(message => translate(id, message), id, count, unit)
+  assert.equal(interval('en', 1, 'hour'), 'Every 1 hour')
+  assert.equal(interval('en', 2, 'hour'), 'Every 2 hours')
+  assert.match(interval('es', 2, 'hour'), /Cada 2 horas/)
+  assert.match(interval('ko', 2, 'hour'), /매 2시간/)
 })
 
 test('plugin metadata and tutorials use exact translations or English fallback', () => {
@@ -75,4 +77,9 @@ test('plugin metadata and tutorials use exact translations or English fallback',
   const ja = { language: 'ja', title: 'ガイド', video: 'ja.mp4' }
   assert.equal(selectTutorial([en, ja], 'ja'), ja)
   assert.equal(selectTutorial([en, ja], 'fr'), en)
+})
+
+test('the web loads the same dictionary for each language as the other clients', async () => {
+  assert.equal(await loadDictionary('en'), undefined)
+  for (const { id } of locale.languages) if (id !== 'en') assert.deepEqual(await loadDictionary(id), dictionaries[id], id)
 })

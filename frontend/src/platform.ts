@@ -1,5 +1,5 @@
 import type { LoopbackReceiver } from './extensions/useLoopbackAuthorization.ts'
-import type { Language } from './messages.ts'
+import type { Language } from './i18n/languages.cjs'
 
 /** What differs between the browser and the desktop app, which render the same interface. */
 export type Platform = {

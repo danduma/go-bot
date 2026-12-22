@@ -1,7 +1,7 @@
 import type { ClientIdentity } from '../../../../frontend/src/clients/identity'
 import { clientIdentityHeader, encodeClientIdentity } from '../../../../frontend/src/clients/identity'
 import type { LoopbackReceiver } from '../../../../frontend/src/extensions/useLoopbackAuthorization'
-import type { Language } from '../../../../frontend/src/messages'
+import type { Language } from '../../../../frontend/src/i18n/languages.cjs'
 import { setPlatform } from '../../../../frontend/src/platform'
 
 export type DesktopCommand = { type: 'new-chat' | 'resume' | 'navigate'; path?: string }

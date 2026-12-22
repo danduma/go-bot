@@ -23,7 +23,7 @@ function ruleSummary(task: Schedule, language: Language, t: (label: string) => s
   if (record.kind === 'every') {
     const seconds = record.everySeconds ?? 0
     const unit = seconds % 3600 === 0 ? ['小时', 3600] as const : seconds % 60 === 0 ? ['分钟', 60] as const : ['秒', 1] as const
-    return intervalLabel(language, seconds / unit[1], unit[0] === '小时' ? 'hour' : unit[0] === '分钟' ? 'minute' : 'second')
+    return intervalLabel(t, language, seconds / unit[1], unit[0] === '小时' ? 'hour' : unit[0] === '分钟' ? 'minute' : 'second')
   }
   if (record.kind === 'daily' || record.kind === 'weekly') {
     const days = record.weekdays?.map(day => WeekdayLabels(language)[day - 1]).join(' · ')

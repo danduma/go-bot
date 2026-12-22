@@ -301,5 +301,6 @@
   "End call": "结束通话",
   "Voice is not available on this device.": "此设备无法使用语音。",
   "Allow microphone access to talk to Go Bot.": "请允许使用麦克风以与 Go Bot 对话。",
-  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "你编辑时 Go Bot 又记住了新内容，已加入文本。再次保存以保留你的修改。"
+  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "你编辑时 Go Bot 又记住了新内容，已加入文本。再次保存以保留你的修改。",
+  "This page could not be loaded.": "无法加载此页面。"
 }

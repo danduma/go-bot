@@ -1140,5 +1140,6 @@
   "End call": "結束通話",
   "Voice is not available on this device.": "此裝置無法使用語音。",
   "Allow microphone access to talk to Go Bot.": "請允許使用麥克風以與 Go Bot 對話。",
-  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "你編輯時 Go Bot 又記住了新內容，已加入文字。再次儲存以保留你的修改。"
+  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "你編輯時 Go Bot 又記住了新內容，已加入文字。再次儲存以保留你的修改。",
+  "This page could not be loaded.": "無法載入此頁面。"
 }
