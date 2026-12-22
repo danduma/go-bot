@@ -28,6 +28,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     events.at(-1).seq = 6
   }
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
+  const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
   const sessions = [{ sessionId: id, title: 'Desktop design', isMain: true, createdAt: '2026-11-25T12:00:00Z' }, { sessionId: ordinaryId, title: 'Project notes', createdAt: '2026-11-25T11:00:00Z' }]
   const streams = new Set(), records = [], uploads = [], answers = []
   let spaceDataFailures = 0
@@ -138,7 +139,21 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     if (/\/files\/content$/.test(url.pathname)) { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('Desktop plan\n'); return }
     if (url.pathname === '/v1/host/files') { res.setHeader('X-Harness-Storage', 'docker-volume'); return send({ rootPath: '/root/harness', path: '/root/harness', files: [{ name: 'desktop-plan.txt', path: '/root/harness/desktop-plan.txt', isDir: false, size: 13 }, { name: 'workspaces', path: '/root/harness/workspaces', isDir: true, size: 0 }] }) }
     if (url.pathname === '/v1/spaces') return send([])
-    if (url.pathname === '/v1/host/schedules') return send({ tasks: [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', target: { kind: 'session', sessionId: id } }] })
+    if (url.pathname === '/v1/host/schedules') return send({ tasks: schedules })
+    if (url.pathname.startsWith('/v1/host/schedules/')) {
+      const task = schedules.find(row => url.pathname.split('/')[4] === row.record.id)
+      if (!task) return send({ error: 'schedule_not_found' }, 404)
+      if (url.pathname.endsWith('/run')) { task.lastDelivery = { scheduledAt: new Date().toISOString(), deliveredAt: new Date().toISOString(), messageId: 'run', targetSessionId: id }; return send(task) }
+      const { action, expectedUpdatedAt, patch } = JSON.parse(body)
+      if (expectedUpdatedAt !== task.updatedAt) return send({ error: 'schedule_conflict' }, 409)
+      if (action === 'delete') { schedules.splice(schedules.indexOf(task), 1); return send({}) }
+      if ('active' in patch) task.status = patch.active ? 'active' : 'paused'
+      if (patch.title) task.record.title = patch.title
+      if (patch.prompt) task.record.prompt = patch.prompt
+      if (patch.timing) Object.assign(task.record, { kind: patch.timing.kind, ...patch.timing.daily, ...patch.timing.weekly, timeZone: (patch.timing.daily ?? patch.timing.weekly)?.time_zone ?? task.record.timeZone })
+      task.updatedAt = new Date(Date.parse(task.updatedAt) + 1000).toISOString()
+      return send(task)
+    }
     if (url.pathname === '/v1/settings/plugins' || url.pathname === '/v1/host/plugins/prepare') return send(plugins)
     if (url.pathname === '/v1/host/extensions/authorization') return send([])
     if (url.pathname === '/v1/host/mcp') return send({ status: { servers: [] } })
@@ -147,6 +162,6 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, records, uploads, answers, emit, durable, failNextSpaceData() { spaceDataFailures = 1 }, failNextSpaceView() { spaceViewFailures++ }, get failedSpaceViewCount() { return failedSpaceViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, emit, durable, failNextSpaceData() { spaceDataFailures = 1 }, failNextSpaceView() { spaceViewFailures++ }, get failedSpaceViewCount() { return failedSpaceViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

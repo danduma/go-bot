@@ -1,3 +1,4 @@
+import type { Schedule, SchedulePatch } from '../tasks/schedules.ts'
 import { platform } from '../platform.ts'
 import type { ReasoningEffort } from '../settings/effort'
 import type { ModelProtocol } from "../settings/modelProtocol"
@@ -74,6 +75,19 @@ export type SessionModel = { selection: ModelSelection | null; status: 'ready' |
 
 function write(method: string, body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+const schedulePath = (id: string) => '/v1/host/schedules/' + encodeURIComponent(id)
+
+/** `seen` is the version on screen; the server refuses to change a newer one. */
+export function editSchedule(userId: string, seen: Schedule, patch: SchedulePatch) {
+  return request<Schedule>(schedulePath(seen.record.id), write('PATCH', { action: 'update', expectedUpdatedAt: seen.updatedAt ?? null, patch }), userId)
+}
+export function deleteSchedule(userId: string, seen: Schedule) {
+  return request<unknown>(schedulePath(seen.record.id), write('PATCH', { action: 'delete', expectedUpdatedAt: seen.updatedAt ?? null }), userId)
+}
+export function runSchedule(userId: string, id: string) {
+  return request<Schedule>(schedulePath(id) + '/run', { method: 'POST' }, userId)
 }
 
 export function getProactiveSettings(userId: string, signal?: AbortSignal) {

@@ -14,30 +14,8 @@ export type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, Provid
 export type Profile = { server: string; account: string }
 export type HostFile = { name: string; path: string; size: number; isDir: boolean }
 export type HostItems = { rootPath: string; path: string; files: HostFile[]; nextOffset?: number }
-export type ScheduleState = 'active' | 'paused' | 'ended'
-export type ScheduleKind = 'after' | 'at' | 'every' | 'daily' | 'weekly' | 'cron' | 'rrule'
-export type ScheduleTarget = { kind: 'session' | 'new' | 'new_once'; sessionId?: string; create?: { cwd?: string; agentPreset?: string } }
-export type ScheduleReceipt = { scheduledAt: string; deliveredAt: string; messageId: string; targetSessionId?: string; prompt?: string }
-export type Schedule = {
-  record: { id: string; title: string; prompt: string; kind: ScheduleKind; scheduledAt: string; time?: string; timeZone?: string; weekdays?: number[]; expression?: string; afterSeconds?: number; everySeconds?: number; rrule?: string }
-  status: ScheduleState
-  target?: ScheduleTarget
-  sessionId?: string
-  updatedAt?: string
-  lastDelivery?: ScheduleReceipt
-  executionActive?: boolean
-  deliveryFloorEndsAt?: string
-}
-export type ScheduleTiming =
-  | { kind: 'after'; after_seconds: number }
-  | { kind: 'at'; at: string | { date: string; time: string; time_zone: string } }
-  | { kind: 'every'; every_seconds: number }
-  | { kind: 'daily'; daily: { time: string; time_zone: string } }
-  | { kind: 'weekly'; weekly: { time: string; time_zone: string; weekdays: number[] } }
-  | { kind: 'cron'; cron: { expression: string; time_zone: string } }
-  | { kind: 'rrule'; rrule: string }
-export type SchedulePatch = { title?: string; prompt?: string; timing?: ScheduleTiming; target?: ScheduleTarget; active?: boolean }
-export type ScheduleCreate = Required<Omit<SchedulePatch, 'active'>>
+export type { Schedule, ScheduleCreate, ScheduleKind, SchedulePatch, ScheduleState, ScheduleTarget } from '../../frontend/src/tasks/schedules'
+import type { Schedule, ScheduleCreate, SchedulePatch } from '../../frontend/src/tasks/schedules'
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly detail?: string) {
     super(code)

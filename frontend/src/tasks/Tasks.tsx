@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, CalendarClock, CalendarDays, CheckCheck, Clock3, FolderOpen, MessageSquare, RefreshCw, Repeat2, Send, type LucideIcon } from 'lucide-react'
-import { request } from '../api/controller'
+import { ArrowLeft, ArrowUpRight, CalendarClock, CalendarDays, CheckCheck, Clock3, FolderOpen, MessageSquare, Pause, Pencil, Play, RefreshCw, Repeat2, Send, Trash2, type LucideIcon } from 'lucide-react'
+import { APIError, deleteSchedule, editSchedule, request, runSchedule } from '../api/controller'
 import { useLocale } from '../locale'
 import type { TranscriptCache } from '../chat/transcriptCache'
-import { scheduleGroup, scheduleRule, scheduleSession, scheduleTime, type Schedule } from './schedules'
+import { ScheduleEditor } from './ScheduleEditor'
+import { scheduleGroup, scheduleProblem, scheduleRule, scheduleSession, scheduleTime, type Schedule } from './schedules'
 
 export function Tasks({ userId, cache, onChat }: { userId: string; cache: TranscriptCache; onChat: (id: string) => void }) {
   const { t, language } = useLocale()
@@ -12,6 +13,10 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
   const [selected, select] = useState<string>()
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState<Schedule>()
+  const [changing, setChanging] = useState(false)
+  const [notice, setNotice] = useState<{ id: string; text: string; failed?: boolean }>()
+  const [clock, setClock] = useState(Date.now)
   const inFlight = useRef<AbortController | undefined>(undefined)
   const load = useCallback(async () => {
     inFlight.current?.abort()
@@ -32,6 +37,24 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
   const shown = tasks.filter(task => scheduleGroup(task) === tab).sort((a, b) => a.record.scheduledAt.localeCompare(b.record.scheduledAt))
   const task = shown.find(task => task.record.id === selected) ?? shown[0]
   const linked = task && scheduleSession(task)
+  const held = Boolean(task?.executionActive), runAgainAt = task?.deliveryFloorEndsAt ? Date.parse(task.deliveryFloorEndsAt) : 0
+  const limited = runAgainAt > clock
+  useEffect(() => {
+    if (!limited) return
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(2 ** 31 - 1, runAgainAt - Date.now() + 50))
+    return () => clearTimeout(timer)
+  }, [limited, runAgainAt, clock])
+  async function change(id: string, action: () => Promise<unknown>, done = '') {
+    setChanging(true)
+    setNotice(undefined)
+    try {
+      await action()
+      if (done) setNotice({ id, text: done })
+    } catch (cause) { setNotice({ id, text: scheduleProblem(cause instanceof APIError ? cause.message : undefined), failed: true }) }
+    await load()
+    setClock(Date.now())
+    setChanging(false)
+  }
   const status = { active: 'Active', paused: 'Paused', ended: 'Completed' }
   return <section className={'tasks-page page-enter' + (selected ? ' task-detail-open' : '')}>
     <div className="page-intro"><div><h1>{t('Tasks')}</h1><p>{t('Scheduled work, all in one place.')}</p></div><button className="icon-button" title={t('Refresh tasks')} aria-label={t('Refresh tasks')} disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spinner' : ''} /></button></div>
@@ -46,6 +69,7 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
       {task && <article className="task-detail page-enter" key={task.record.id}>
         <button type="button" className="task-back text-button" onClick={() => select(undefined)}><ArrowLeft size={16} />{t('Tasks')}</button>
         <header className="task-detail-header"><span className="task-detail-icon"><CalendarClock size={25} strokeWidth={1.5} /></span><span className={'status-badge status-' + task.status}>{t(status[task.status])}</span><h2>{task.record.title}</h2></header>
+        {editing?.record.id === task.record.id ? <ScheduleEditor userId={userId} task={editing} close={() => { setEditing(undefined); void load() }} /> : <>
         <dl className="task-facts">
           <TaskFact Icon={Clock3} label={t('Next run')} value={task.status === 'active' ? scheduleTime(task.record.scheduledAt, language, task.record.timeZone) : '—'} note={task.record.timeZone} />
           <TaskFact Icon={Repeat2} label={t('Schedule')} value={scheduleRule(task, language, t)} note={task.record.expression || task.record.rrule} />
@@ -55,7 +79,17 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
         </dl>
         <div className="task-prompt"><h3>{t('Instructions')}</h3><p>{task.record.prompt}</p></div>
         {task.executionActive && <p className="subtle-notice">{t('The last delivery is queued or running.')}</p>}
-        {linked && <button type="button" className="primary-button task-open-chat" onClick={() => onChat(linked)}>{t('Open conversation')}<ArrowUpRight size={16} /></button>}
+        {limited && !held && <p className="subtle-notice">{t('Run now available from')} {scheduleTime(task.deliveryFloorEndsAt, language, task.record.timeZone)}</p>}
+        {notice?.id === task.record.id && <p className={notice.failed ? 'feedback' : 'subtle-notice'} role={notice.failed ? 'alert' : 'status'}>{t(notice.text)}</p>}
+        <div className="task-actions">
+          <button type="button" className="primary-button" disabled={held || limited || changing} onClick={() => void change(task.record.id, () => runSchedule(userId, task.record.id), 'Instructions were delivered to the chat.')}><Send size={15} />{t('Run now')}</button>
+          {linked && <button type="button" className="model-secondary" onClick={() => onChat(linked)}>{t('Open conversation')}<ArrowUpRight size={15} /></button>}
+          {task.status !== 'ended' && <button type="button" className="model-secondary" disabled={held || changing} onClick={() => void change(task.record.id, () => editSchedule(userId, task, { active: task.status !== 'active' }))}>
+            {task.status === 'active' ? <Pause size={15} /> : <Play size={15} />}{t(task.status === 'active' ? 'Pause task' : 'Resume task')}</button>}
+          <button type="button" className="model-secondary" disabled={held || changing} onClick={() => { setNotice(undefined); setEditing(task) }}><Pencil size={15} />{t('Edit task')}</button>
+          <button type="button" className="model-secondary danger" disabled={held || changing} onClick={() => void change(task.record.id, async () => { await deleteSchedule(userId, task); select(undefined) })}><Trash2 size={15} />{t('Delete task')}</button>
+        </div>
+        </>}
       </article>}
     </div>}
   </section>

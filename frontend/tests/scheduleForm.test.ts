@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { automaticTaskTitle, clockParts, initialScheduleForm, scheduleSubmission, ScheduleFormError } from '../src/scheduleForm.ts'
-import type { Schedule, ScheduleCreate } from '../src/api.ts'
+import { automaticTaskTitle, clockParts, initialScheduleForm, scheduleSubmission, ScheduleFormError, zonedInstant } from '../src/tasks/scheduleForm.ts'
+import type { Schedule, ScheduleCreate } from '../src/tasks/schedules.ts'
 const now = new Date('2026-11-26T02:30:10Z')
 const custom: Schedule = {
   record: { id: 'custom', title: 'Monthly report', prompt: 'Review the sources', kind: 'rrule', scheduledAt: '2026-12-01T01:00:00.000Z', rrule: 'DTSTART;TZID=Asia/Shanghai:20261201T090000\nRRULE:FREQ=MONTHLY' },
@@ -77,4 +77,14 @@ test('one-time selection retains the exact instant during a repeated DST hour', 
     form.when = new Date(instant)
     assert.deepEqual((scheduleSubmission(form, undefined, 'main', before) as ScheduleCreate).timing, { kind: 'at', at: instant })
   }
+})
+test('a date field in another timezone names the right instant, also around clock changes', () => {
+  for (const [local, zone, utc] of [
+    ['2026-12-01T09:00', 'Asia/Shanghai', '2026-12-01T01:00:00.000Z'],
+    ['2026-07-01T09:00', 'America/New_York', '2026-07-01T13:00:00.000Z'],
+    ['2026-03-29T03:30', 'Europe/Madrid', '2026-03-29T01:30:00.000Z'],
+    ['2026-03-29T01:30', 'Europe/Madrid', '2026-03-29T00:30:00.000Z'],
+    ['2026-10-25T03:30', 'Europe/Madrid', '2026-10-25T02:30:00.000Z'],
+  ]) assert.equal(zonedInstant(local, zone).toISOString(), utc, local + ' ' + zone)
+  assert.ok(Number.isNaN(zonedInstant('', 'UTC').getTime()))
 })

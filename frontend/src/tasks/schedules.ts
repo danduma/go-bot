@@ -1,13 +1,38 @@
 import { weekdayLabels } from '../i18n/format.ts'
 
+export type ScheduleState = 'active' | 'paused' | 'ended'
+export type ScheduleKind = 'after' | 'at' | 'every' | 'daily' | 'weekly' | 'cron' | 'rrule'
+export type ScheduleTarget = { kind: 'session' | 'new' | 'new_once'; sessionId?: string; create?: { cwd?: string; agentPreset?: string } }
+export type ScheduleReceipt = { scheduledAt: string; deliveredAt: string; messageId: string; targetSessionId?: string; prompt?: string }
 export type Schedule = {
-  record: { id: string; title: string; prompt: string; kind: 'after' | 'at' | 'every' | 'daily' | 'weekly' | 'cron' | 'rrule'; scheduledAt: string; time?: string; timeZone?: string; weekdays?: number[]; expression?: string; everySeconds?: number; rrule?: string }
-  status: 'active' | 'paused' | 'ended'
-  target?: { kind: 'session' | 'new' | 'new_once'; sessionId?: string; create?: { cwd?: string; agentPreset?: string } }
+  record: { id: string; title: string; prompt: string; kind: ScheduleKind; scheduledAt: string; time?: string; timeZone?: string; weekdays?: number[]; expression?: string; afterSeconds?: number; everySeconds?: number; rrule?: string }
+  status: ScheduleState
+  target?: ScheduleTarget
   sessionId?: string
-  lastDelivery?: { scheduledAt: string; deliveredAt: string; targetSessionId?: string; messageId: string }
+  updatedAt?: string
+  lastDelivery?: ScheduleReceipt
   executionActive?: boolean
   deliveryFloorEndsAt?: string
+}
+export type ScheduleTiming =
+  | { kind: 'after'; after_seconds: number }
+  | { kind: 'at'; at: string | { date: string; time: string; time_zone: string } }
+  | { kind: 'every'; every_seconds: number }
+  | { kind: 'daily'; daily: { time: string; time_zone: string } }
+  | { kind: 'weekly'; weekly: { time: string; time_zone: string; weekdays: number[] } }
+  | { kind: 'cron'; cron: { expression: string; time_zone: string } }
+  | { kind: 'rrule'; rrule: string }
+export type SchedulePatch = { title?: string; prompt?: string; timing?: ScheduleTiming; target?: ScheduleTarget; active?: boolean }
+export type ScheduleCreate = Required<Omit<SchedulePatch, 'active'>>
+/** What to say when changing a schedule fails, from the server's error code. */
+export function scheduleProblem(code?: string) {
+  switch (code) {
+    case 'schedule_conflict': return 'The task changed. Reopen it before editing.'
+    case 'schedule_execution_pending': return 'The task is queued, running, or still within the minimum interval.'
+    case 'schedule_not_found': return 'This task was deleted.'
+    case 'schedule_input_invalid': return 'Check the task content and timing.'
+    default: return 'The task operation failed. Try again.'
+  }
 }
 export function scheduleGroup(task: Schedule) { return task.status === 'ended' ? 'completed' : 'upcoming' }
 export function scheduleSession(task: Schedule) {

@@ -5,7 +5,8 @@ import { CalendarDays, ChevronDown, ChevronUp, Clock3 } from 'lucide-react-nativ
 import { ApiError, Controller, type Schedule, type ScheduleCreate, type ScheduleKind, type ScheduleTarget } from './api'
 import { useLocale, type Language } from './locale'
 import { weekdayLabels, intervalLabel } from '../../frontend/src/i18n/format'
-import { automaticTaskTitle, initialScheduleForm, scheduleSubmission, ScheduleFormError, type ScheduleField, type ScheduleForm, type SimpleScheduleKind } from './scheduleForm'
+import { automaticTaskTitle, initialScheduleForm, scheduleSubmission, ScheduleFormError, type ScheduleField, type ScheduleForm, type SimpleScheduleKind } from '../../frontend/src/tasks/scheduleForm'
+import { scheduleProblem } from '../../frontend/src/tasks/schedules'
 import { Button, Field, Hint, SheetScroll, accent, edge, glass, ink, muted, s, wash } from './ui'
 
 export const timingLabels: Record<ScheduleKind, string> = {
@@ -14,17 +15,7 @@ export const timingLabels: Record<ScheduleKind, string> = {
 export const targetLabels: Record<ScheduleTarget['kind'], string> = {
   session: '已有会话', new_once: '首次新建，之后复用', new: '每次新建会话',
 }
-export function scheduleError(error: unknown) {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case 'schedule_conflict': return '任务刚有变化。请重新打开任务后再修改。'
-      case 'schedule_execution_pending': return '任务仍在排队、执行或投递间隔内。'
-      case 'schedule_not_found': return '此任务已删除。'
-      case 'schedule_input_invalid': return '请检查任务内容和执行时间。'
-    }
-  }
-  return '任务操作未完成，请重试。'
-}
+export const scheduleError = (error: unknown) => scheduleProblem(error instanceof ApiError ? error.code : undefined)
 export function WeekdayLabels(language: Language) {
   return weekdayLabels(language)
 }
@@ -84,7 +75,7 @@ export function ScheduleEditor({ api, task, onSaved, onCancel }: {
       onSaved()
     } catch (cause) {
       if (cause instanceof ScheduleFormError) { setFieldError({ field: cause.field, message: cause.message }); if (cause.field === 'title') setMore(true) }
-      else setError(cause instanceof Error && cause.message === '主会话未能准备完成。' ? cause.message : scheduleError(cause))
+      else setError(cause instanceof Error && cause.message === 'The main chat could not be prepared.' ? cause.message : scheduleError(cause))
     } finally { setBusy(false) }
   }
   return <SheetScroll>
