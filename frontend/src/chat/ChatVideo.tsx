@@ -78,7 +78,7 @@ export function ChatVideo({ userId, sessionId, path, name, description, fileBase
         onClick={event => { if (fullscreen && event.target === event.currentTarget) close() }}>
         {fullscreen && <button type="button" className="video-close video-control" aria-label={t('Close video')} onClick={close}><X size={22} /></button>}
         <div className={'chat-video-frame' + (controls || !playing || failed ? ' controls-visible' : '')}
-          style={fullscreen ? { aspectRatio: ratio, width: `min(calc(100vw - 32px), calc((100dvh - 112px) * ${ratio}))` } : undefined}
+          style={fullscreen ? { aspectRatio: ratio, width: `min(calc(100vw - 32px), calc((var(--video-viewport-height, 100dvh) - 112px) * ${ratio}))` } : undefined}
           onPointerMove={reveal} onPointerLeave={() => { if (playing && !seeking.current) setControls(false) }} onFocus={reveal}>
           <video ref={video} src={near && source ? source : undefined} preload="metadata" playsInline
             onClick={() => { if (playing) setControls(value => !value); else void toggle() }}
