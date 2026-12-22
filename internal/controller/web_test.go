@@ -12,9 +12,10 @@ import (
 
 func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 	files := fstest.MapFS{
-		"index.html":     {Data: []byte("<!doctype html><title>Go Bot</title>")},
-		"assets/main.js": {Data: []byte("const page = 'Go Bot'")},
-		"theme-init.js":  {Data: []byte("document.documentElement.dataset.theme = 'light'")},
+		"index.html":           {Data: []byte("<!doctype html><title>Go Bot</title>")},
+		"assets/main.js":       {Data: []byte("const page = 'Go Bot'")},
+		"manifest.webmanifest": {Data: []byte("{}")},
+		"theme-init.js":        {Data: []byte("document.documentElement.dataset.theme = 'light'")},
 	}
 	handler := (&Manager{}).HandlerWithWeb(WebOptions{Files: files})
 	for _, tc := range []struct {
@@ -23,6 +24,10 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 	}{
 		{"/", "GET", "text/html", "no-cache", 200},
 		{"/plugins", "GET", "text/html", "no-cache", 200},
+		{"/tasks", "GET", "text/html", "no-cache", 200},
+		{"/settings/companion", "GET", "text/html", "no-cache", 200},
+		{"/manifest.webmanifest", "GET", "application/manifest+json", "no-cache", 200},
+		{"/icon-192.png", "GET", "text/plain", "", 404},
 		{"/teams", "GET", "text/html", "no-cache", 200},
 		{"/teams/6c265cac-35e2-471a-80e1-45e066a909be", "GET", "text/html", "no-cache", 200},
 		{"/teams/not-an-id", "GET", "text/plain", "", 404},

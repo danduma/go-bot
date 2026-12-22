@@ -42,7 +42,7 @@
 .spaces-welcome p { max-width: 330px; color: var(--muted); line-height: 1.8; font-size: 12px; margin: 12px 0 23px; }
 .spaces-welcome button { font-size: 12px; }
 @media (max-width: 760px) {
-  .spaces-catalog { width: min(290px, calc(100vw - var(--rail-width))); flex: 1; }
+  .spaces-catalog { width: 100%; flex: 1; }
   .space-content { display: none; }
   .space-is-open .spaces-catalog { display: none; }
   .space-is-open .space-content { display: flex; }

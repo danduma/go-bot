@@ -1,15 +1,15 @@
 import { CompanionImage } from '../companions/Companion'
 import { defaultCompanion } from '../companions/catalog'
 import { useEffect, useRef, useState } from 'react'
-import { Layers2, CalendarClock, FolderOpen, MessageCircle, Power, Puzzle, Settings2, Users } from 'lucide-react'
+import { Layers2, CalendarClock, FolderOpen, MessageCircle, Power, Puzzle, Settings2, UserRound, Users } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
-import { useLocale } from '../locale'
+import { LanguagePicker, useLocale } from '../locale'
 
 type Props = {
   userId: string; section: 'teams' | 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings'; chatsOpen: boolean; filesOpen: boolean
   ready: boolean; stopping: boolean; error: string
   onTeams: () => void; onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
-  onStop: () => void
+  onStop: () => void; onSwitch: () => void
 }
 export function NavigationRail(props: Props) {
   const { t } = useLocale()
@@ -45,6 +45,8 @@ export function NavigationRail(props: Props) {
         {account && <div className="account-popover" role="group" aria-label={t('Account actions')}>
           <div className="rail-account-heading"><strong>{props.userId}</strong><span>{t(props.ready ? 'Personal workspace' : 'Host unavailable')}</span></div>
           <button type="button" onClick={() => { setAccount(false); props.onSettings() }}><Settings2 size={17} />{t('Settings')}</button>
+          <div className="account-language"><LanguagePicker /></div>
+          <button type="button" onClick={props.onSwitch}><UserRound size={17} />{t('Switch account')}</button>
           <button type="button" className="stop-host" disabled={!props.ready || props.stopping} onClick={props.onStop}><Power size={17} />{t(props.stopping ? 'Stopping Host…' : 'Stop Host')}</button>
           {props.error && <p className="feedback" role="alert">{t(props.error)}</p>}
         </div>}

@@ -14,11 +14,24 @@ type WebOptions struct {
 	Files fs.FS
 }
 
+// webPages are the client routes without an ID. Keep them in step with
+// frontend/src/navigation/routes.ts so that refreshing a page reopens it.
+var webPages = map[string]bool{
+	"/": true, "/teams": true, "/spaces": true, "/tasks": true, "/plugins": true,
+	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
+	"/settings/proactive": true, "/settings/companion": true,
+}
+
+// webRootFiles have stable names, so browsers must revalidate them.
+var webRootFiles = map[string]bool{
+	"/theme-init.js": true, "/manifest.webmanifest": true, "/icon-192.png": true, "/icon-512.png": true,
+}
+
 func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 	if files == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		return false
 	}
-	if strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/theme-init.js" {
+	if strings.HasPrefix(r.URL.Path, "/assets/") || webRootFiles[r.URL.Path] {
 		name := strings.TrimPrefix(r.URL.Path, "/")
 		info, err := fs.Stat(files, name)
 		if err != nil || !info.Mode().IsRegular() {
@@ -26,7 +39,10 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 			return true
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if name == "assets/licenses.txt" || name == "theme-init.js" {
+		if name == "manifest.webmanifest" {
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
+		if name == "assets/licenses.txt" || webRootFiles[r.URL.Path] {
 			w.Header().Set("Cache-Control", "no-cache")
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -34,7 +50,7 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 		http.FileServerFS(files).ServeHTTP(w, r)
 		return true
 	}
-	if r.URL.Path != "/" && r.URL.Path != "/teams" && r.URL.Path != "/spaces" && r.URL.Path != "/settings/models" && r.URL.Path != "/settings/web-search" && r.URL.Path != "/settings/image-generation" && r.URL.Path != "/settings/proactive" && r.URL.Path != "/plugins" {
+	if !webPages[r.URL.Path] {
 		id, chat := strings.CutPrefix(r.URL.Path, "/chat/")
 		if spaceID, space := strings.CutPrefix(r.URL.Path, "/spaces/"); space {
 			id, chat = spaceID, true

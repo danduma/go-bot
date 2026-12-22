@@ -10,10 +10,11 @@ import { SpaceCacheContext } from './spaces/cacheContext'
 import { Spaces } from './spaces/Spaces'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
-import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { Proactive } from './settings/Proactive'
 import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
+import { saveAccount, savedAccount } from './savedAccount'
 import { Chat } from './chat/Chat'
 import { TranscriptCache } from './chat/transcriptCache'
 import { HostConnection } from './chat/hostConnection'
@@ -51,9 +52,14 @@ function errorDeleting(error: unknown) {
 }
 
 export function App() {
-  const [userId, setUserID] = useState<string>()
-  return <ExtensionDialogs>{userId ? <AccountChat key={userId} userId={userId} onExit={() => setUserID(undefined)} /> : <AccountEntry onOpen={(id, created) => {
+  const [userId, setUserID] = useState(savedAccount)
+  return <ExtensionDialogs>{userId ? <AccountChat key={userId} userId={userId} onExit={() => {
+    saveAccount()
+    window.history.replaceState(null, '', '/')
+    setUserID(undefined)
+  }} /> : <AccountEntry onOpen={(id, created) => {
     if (created) window.history.replaceState(null, '', '/')
+    saveAccount(id)
     setUserID(id)
   }} />}</ExtensionDialogs>
 }
@@ -450,7 +456,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     <SpaceCacheContext.Provider value={spaceCache}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'spaces' ? ' app-spaces' : '')}>
       <NavigationRail userId={userId} section={section} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onStop={() => void exitHost()} />
+        onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSwitch={onExit} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
@@ -491,10 +497,11 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
           </div>
         </div>}
       </main>}
-      {hostReady && (preparingPlugins || prepareError) && <div className="preparation-banner" role="status">
+      {hostReady && ((preparingPlugins && section === 'plugins') || prepareError) && <div className="preparation-banner" role="status">
         <span>{t(preparingPlugins ? 'Preparing browser and Office capabilities…' : 'Some plugins could not be prepared.')}</span>
         {prepareError && <button className="text-button" onClick={() => void prepare()}>{t('Retry')}</button>}
-        <button className="text-button" onClick={showPlugins}>{t('View plugins')}</button>
+        {section !== 'plugins' && <button className="text-button" onClick={showPlugins}>{t('View plugins')}</button>}
+        {prepareError && <button className="icon-button" aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => setPrepareError(false)}><X size={16} /></button>}
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
       {hostReady && <Chat browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
