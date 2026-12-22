@@ -112,8 +112,8 @@ no automatic child-settled report or main-chat worthiness review. The usual SSE
 projection sends the main Agent's resulting reply, without exposing the relay
 as a user bubble. Durable message IDs let interrupted I/O retry admission once.
 
-Redis adds one `proactive` preference to the account Hash. Host stores only its
-local recovery projection under `.dsh/storages/proactive.json`; Controller has no
+The Host keeps the `proactive` preference in `account.json` and its local
+recovery projection under `.dsh/storages/proactive.json`; Controller has no
 background scheduling loop and never connects to Host SQLite. The small
 `internal/proactivesettings` wire contract keeps Agent and SQLite dependencies
 out of Controller's Alpine image. See [configuration](configuration.md#proactive-assistance)

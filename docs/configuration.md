@@ -182,22 +182,26 @@ Each account has one Redis Hash at `user:<userId>` with no expiration.
 | --- | --- | --- |
 | `desiredState` | String | `stopped` or `running` |
 | `hostId` | String | Current Host instance ID |
-| `mainSessionId` | String | Stable main chat UUID, reserved when the account is created |
-| `proactive` | JSON | `enabled` boolean; account preference only, no background history or timer queue |
 | `hostToken` | String | Internal credential used by Controller to call the Host |
 | `hostEndpoint` | String | Ready Host URL including its port |
-| `llm` | JSON | `defaultEndpointId` and `endpoints`. Each endpoint stores its name, URL, API key and ordered model list |
-| `webSearch` | JSON | Active `provider` and per-provider `entries` with API keys |
-| `imageGeneration` | JSON | Active `provider` and per-provider `entries` with API keys and model names |
-| `plugins` | JSON | Per-package user selections: catalogId, fixed version and enabled. No instance configs, sources or secrets; credentials remain in the Host |
 | `clients` | JSON | Native device groups by type/platform/name, lastSeenAt and per-SSE connection leases; Controller computes status from unexpired leases. Web history is removed on device reads or updates. |
-| `sessionModels` | JSON | Map from session ID to `{endpointId, modelId}` |
-| `modelRevision` | Integer | Version of the model catalog and session selections synchronized with the Host |
 
-Settings fields are added as they are configured. Host instance fields can
-be empty. Compose persists Redis in a named volume. Protect that volume and
-its backups as credentials. Start with an empty Redis database when switching
-from the previous development storage format.
+Host instance fields can be empty. Compose persists Redis in a named volume.
+Protect that volume and its backups as credentials, because it holds the Host
+tokens.
+
+### Host account storage
+
+The Host keeps the account's settings with its other data, in the `.dsh`
+directory of the account volume, NAS directory or instance storage:
+
+| File | Contents |
+| --- | --- |
+| `.dsh/storages/account.json` | Profile, main chat ID, model endpoints and per-session selections, web search and image providers, plugin selections, installed Spaces and the proactive preference |
+| `.dsh/.credentials.yaml` | API keys, OAuth tokens and other service secrets |
+
+Back up both files with the account's data. `controller migrate-user-settings`
+moves settings that an older version stored in Redis into these files.
 
 Controller supplies `HOST_ACCOUNT_ID`, `HOST_ID`, `HOST_API_TOKEN` and
 `HOST_DATA_MOUNTED` when it starts the Host. It synchronizes the selected search
