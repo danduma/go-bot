@@ -257,16 +257,28 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		return archiveChat(ctx, store, sid)
 	}
+	var titles titleCache
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
 			return "Go Bot"
 		}
-		window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})
-		if err != nil {
-			return ""
+		load := func() (string, error) {
+			window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})
+			var title string
+			if err == nil {
+				_ = json.Unmarshal(window.Views["title"], &title)
+			}
+			return title, err
 		}
-		var title string
-		_ = json.Unmarshal(window.Views["title"], &title)
+		if _, live := native.Session(sid); !live {
+			if store, err := resolveStore(context.Background(), sid); err == nil {
+				if path, err := store.Path(sid); err == nil {
+					title, _ := titles.read(path, load)
+					return title
+				}
+			}
+		}
+		title, _ := load()
 		return title
 	}
 	native.SaveTitle = func(sid, title string) error {
@@ -604,7 +616,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	spaceHTTP := spaceMarket.SpaceHandler()
 	spaceMarketHTTP := spaceMarket.Handler()
-	boardHTTP := board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
+	boardHTTP := (board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
 		return image.Data, err
 	}, Memory: accountMemory, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
@@ -612,7 +624,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			return board.ErrDisabled
 		}
 		return nil
-	}}
+	}})
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
