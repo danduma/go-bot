@@ -32,6 +32,8 @@ export class TextPlayback {
   private epoch = 0
   private lastAt = 0
   private credit = 0
+  // A finished message keeps its identity between frames, so its row can skip rendering.
+  private finished = new WeakMap<Message, Message>()
 
   sync(messages: Message[], enabled: boolean, epoch: number, now: number) {
     const wasPending = this.pending
@@ -113,6 +115,8 @@ export class TextPlayback {
     for (const message of this.source) {
       if (message.role !== 'assistant') { messages.push(message); continue }
       if (blocked) continue
+      const done = this.finished.get(message)
+      if (done) { messages.push(done); continue }
       const keys = textKeys(message)
       const blocks: Block[] = []
       for (let index = 0; index < message.blocks.length; index++) {
@@ -123,7 +127,10 @@ export class TextPlayback {
         if (value) blocks.push({ ...block, id: keys[index], text: value })
         if (text.shown < text.ends.length) { blocked = true; pendingTurn = message.turn; break }
       }
-      if (blocks.length) messages.push({ ...message, id: messageKey(message), blocks })
+      if (!blocks.length) continue
+      const shown = { ...message, id: messageKey(message), blocks }
+      if (!blocked) this.finished.set(message, shown)
+      messages.push(shown)
     }
     return { messages, pending: this.pending, pendingTurn }
   }

@@ -27,6 +27,17 @@ async function run() {
     await page.emulateMedia({reducedMotion:'reduce'})
     async function login(){await page.getByLabel('Account name',{exact:true}).fill('desktop-fixture');await page.getByRole('button',{name:'Open account',exact:true}).click();await page.getByText('desktop-plan.txt',{exact:true}).waitFor()}
     await login()
+    // Unsent text and files wait in their chat.
+    const box=page.getByLabel('Message',{exact:true})
+    await box.fill('An unfinished thought')
+    await page.locator('.composer input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('notes')})
+    await page.locator('.navigation-rail').getByRole('button',{name:'Chats',exact:true}).click()
+    await page.locator('.chat-link').filter({hasText:'Project notes'}).click()
+    await page.waitForFunction(()=>document.querySelector('#message')?.value==='')
+    await page.locator('.chat-link').filter({hasText:'Go Bot'}).click()
+    await page.waitForFunction(()=>document.querySelector('#message')?.value==='An unfinished thought')
+    await page.locator('.draft-files').getByText('notes.txt',{exact:true}).waitFor()
+    await box.fill('');await page.getByRole('button',{name:'Remove notes.txt',exact:true}).click()
     const failure='The agent could not finish its reply.'
     assert.equal(await page.getByText(failure,{exact:true}).count(),0,'history does not render an old error')
     const liveFailure=turn=>{fixture.durable('turn/start',{turn});fixture.durable('turn/end',{turn,reason:{kind:'error',error:{code:'AI_UNKNOWN'}}})}

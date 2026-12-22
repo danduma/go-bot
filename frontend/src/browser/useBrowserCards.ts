@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SessionBrowserState, type BrowserEvents } from './store'
 import type { Message } from '../chat/transcript'
 
@@ -26,10 +26,11 @@ export function useBrowserCards(events: BrowserEvents, active: boolean, after: s
     return stop
   }, [store, active, scope])
   useEffect(() => store.subscribe(() => setCards(previous => previous.every(card => store.get(card.key)) ? previous : previous.filter(card => store.get(card.key)))), [store])
-  const dismiss = (key: string) => {
+  const dismiss = useCallback((key: string) => {
     const last = store.get(key)?.latestOperation
     if (last) dismissed.current.set(key, last.id)
     setCards(previous => previous.filter(card => card.key !== key))
-  }
-  return { store, cards, dismiss }
+  }, [store])
+  const anchors = useMemo(() => new Set(cards.map(card => card.after).filter((key): key is string => key !== null)), [cards])
+  return { store, cards, anchors, dismiss }
 }

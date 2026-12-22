@@ -33,6 +33,7 @@ import { Replies } from './Replies'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
 import { splitReplies } from '../../frontend/src/chat/replies'
+import { useStable } from '../../frontend/src/useStable'
 import { Drafts } from '../../frontend/src/chat/drafts'
 import { askForNotifications, trackSend } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
@@ -203,10 +204,10 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       </View>}
     </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
-      renderComposer={({ idle, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
+      renderComposer={({ idle, fresh, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
         <DraftAttachments items={attachments} remove={id => setAttachments(previous => previous.filter(entry => entry.id !== id))} />
-        {id === api.mainSessionId && (cache.get(id)?.transcript.messages.length ?? 0) <= 1 && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 10 }}>
+        {id === api.mainSessionId && fresh && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 10 }}>
           <Pressable onPress={openModelSettings}><Text style={[s.caption, { color: accent }]}>{t('配置模型')}</Text></Pressable>
           <Pressable onPress={openPlugins}><Text style={[s.caption, { color: accent }]}>{t('查看插件')}</Text></Pressable>
         </View>}
@@ -312,7 +313,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
   onOpenSpace: (id: string) => void
   onActivityChange: (state: CompanionState) => void
-  renderComposer: (controls: { idle: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode; livePermission?: PermissionMode }) => React.ReactNode
+  renderComposer: (controls: { idle: boolean; fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode; livePermission?: PermissionMode }) => React.ReactNode
 }) {
   const { t } = useLocale()
   const { state, before, older, loadOlder, loading, connecting, error, unavailable, reload } = useTranscript(api, id, cache)
@@ -347,7 +348,9 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   const awaiting = pending && !state.messages.some(message => message.id === pending.id) && !state.queue.some(item => item.id === pending.id)
   const browserCards = useBrowserCards(browserEvents, active && foreground, browserAnchor(playback.messages.at(-1)), id)
   const replies = groupAssistantReplies(playback.messages)
-  const renderBrowsers = (after: string | null) => browserCards.cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browserCards.store} browserKey={card.key} onClose={() => browserCards.dismiss(card.key)} />)
+  const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
+  const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
+  const openSpace = useStable(onOpenSpace)
   const idle = turn === null && !state.queue.length
   const generating = turn !== null || playback.pending
   const displayTurn = turn ?? playback.pendingTurn
@@ -367,8 +370,17 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
     try { await work() } catch (e) { setFailed(problem(e)) }
   }
   function message(item: Message) {
-    return <MessageView inlineAnchors={item.role === 'assistant' ? new Set(browserCards.cards.map(card => card.after).filter((key): key is string => key !== null)) : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={onOpenSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={state.toolResults} openImage={setPreview} />
+    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={openSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={state.toolResults} openImage={setPreview} />
   }
+
+  // A streamed reply renders many times a second; the composer only when its own state changes.
+  const fresh = state.messages.length <= 1, livePermission = state.permission?.mode
+  const composer = useMemo(() => renderComposer({ idle, fresh, generation: turn !== null, cancel: () => { if (turn !== null) void action(() => api.stopTurn(id, turn)) },
+    livePermission,
+    questionButton: question && <Button label={t(question.approval ? '查看执行审批' : '回答助手的问题')}
+      onPress={() => { Keyboard.dismiss(); hideQuestion('') }}>
+      {question.approval ? <ShieldAlert size={19} color={accent} /> : <MessageCircleQuestion size={19} color={accent} />}
+    </Button> }), [renderComposer, idle, fresh, turn, livePermission, question, api, id, t])
 
   return <>
     <View style={{ flex: 1 }}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
@@ -414,12 +426,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       </View>)}
     </View>}
     {!!failed && <View style={{ paddingHorizontal: 20 }}><Hint error>{t(failed)}</Hint></View>}
-    {!loading && !unavailable && renderComposer({ idle, generation: turn !== null, cancel: () => { if (turn !== null) void action(() => api.stopTurn(id, turn)) },
-      livePermission: state.permission?.mode,
-      questionButton: question && <Button label={t(question.approval ? '查看执行审批' : '回答助手的问题')}
-        onPress={() => { Keyboard.dismiss(); hideQuestion('') }}>
-        {question.approval ? <ShieldAlert size={19} color={accent} /> : <MessageCircleQuestion size={19} color={accent} />}
-      </Button> })}
+    {!loading && !unavailable && composer}
     {question && active && !preview && question.callId !== closedQuestion && (question.approval
       ? <ApprovalSheet key={question.callId} item={question} close={() => hideQuestion(question.callId)}
         decide={decision => api.answer(id, question.callId, [{ id: 'approval', selected: [decision] }])} />

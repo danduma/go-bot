@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TextPlayback } from '../src/chat/textPlayback.ts'
-import { applySessionEvent, applyStreamEvent, emptyTranscript, attemptMessage, messageText, textMessage, type Message } from '../src/chat/transcript.ts'
+import { applySessionEvent, applyStreamEvent, emptyTranscript, attemptMessage, groupAssistantReplies, messageText, textMessage, type Message } from '../src/chat/transcript.ts'
 
 const assistant = (text: string, id = 'draft', step = 1): Message => ({ ...textMessage(id, text, 'assistant'), turn: 1, step })
 const texts = (player: TextPlayback) => player.view().messages.map(messageText)
@@ -173,4 +173,18 @@ test('a next-step draft can arrive before the previous step commit without losin
   player.sync([], true, 0, 10200)
   assert.deepEqual(player.view().messages, [])
   assert.equal(player.pending, false)
+})
+
+test('finished replies keep their identity while a later one streams', () => {
+  const first = assistant('First answer', 'one', 1), second = assistant('Second part', 'two', 2)
+  const next = { ...assistant('Streaming now', 'three', 1), turn: 2 }
+  const player = ready([first, second])
+  const before = groupAssistantReplies(player.view().messages)
+  player.sync([first, second, next], true, 0, 0)
+  player.advance(64)
+  const after = groupAssistantReplies(player.view().messages)
+  assert.equal(before.length, 1)
+  assert.equal(after.length, 2)
+  assert.equal(after[0], before[0])
+  assert.deepEqual(after[0].blocks.map(block => block.type === 'text' && block.text), ['First answer', 'Second part'])
 })

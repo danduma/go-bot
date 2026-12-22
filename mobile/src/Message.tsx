@@ -1,7 +1,7 @@
 import { CompanionImage } from './Companion'
 import { SpaceCard } from './SpaceCard'
 import { useLocale } from './locale'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, memo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
 import { splitReplies } from '../../frontend/src/chat/replies'
@@ -30,7 +30,7 @@ export function MessageLayout({ user, identity, bubble, children }: { user?: boo
 
 type MessageContentProps = { api: Controller; fileBase?: string; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenSpace: (id: string) => void }
 
-export function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
+export const MessageView = memo(function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
   const { t } = useLocale()
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
@@ -40,7 +40,7 @@ export function MessageView({ generating = false, ...props }: MessageContentProp
     status={generating ? t('生成中') + '…' : undefined} />}>
     <MessageContent {...props} />
   </MessageLayout>
-}
+})
 
 export function MessageContent({ api, id, message, results, openImage, onOpenSpace, inlineAnchors, renderInline, fileBase }: MessageContentProps) {
   const { t } = useLocale()

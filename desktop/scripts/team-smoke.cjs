@@ -279,6 +279,7 @@ async function run() {
     assert.deepEqual((await Promise.all(ownership.map(async name=>JSON.parse(await fs.readFile(path.join(temp,'data/.dsh/storages/session-metadata',name),'utf8')).ownerScope))).sort(),['team','team','team-direct','team-direct'].map(scope=>scope+':'+teamId).sort())
 
     // Leaving the Team page keeps both execution and the account stream alive.
+    if (!await settingsButton.isVisible()) await page.getByRole('button', { name: 'Account actions', exact: true }).click()
     await settingsButton.click()
     await page.getByRole('navigation', { name: 'Settings', exact: true }).waitFor()
     const groupId = view.conversations.find(row => row.kind === 'group').id
@@ -308,7 +309,7 @@ async function run() {
     const cancelledNotice=page.getByRole('alert').filter({hasText:'Cancelled'})
     await cancelledNotice.waitFor()
     await cancelledNotice.waitFor({state:'hidden',timeout:4500})
-    await page.reload();await login()
+    await page.reload();
     await page.getByText('fixture-cancelled-run',{exact:true}).waitFor()
     assert.equal(await page.getByRole('button',{name:'Stop collaboration',exact:true}).count(),0)
     assert.equal(await page.locator('.team-group-feedback').count(),0,'cancelled executions stay out of group feedback after reopen')
@@ -328,7 +329,7 @@ async function run() {
     assert.equal(JSON.stringify(failed).includes('private-upstream-diagnostic'), false)
     await page.screenshot({ path: path.join(output, mode + '-engine-failure.png') })
     await page.getByRole('alert').filter({hasText:'Engine authentication failed.'}).waitFor({state:'hidden',timeout:4500})
-    await page.reload();await login()
+    await page.reload();
     await page.getByRole('heading',{name:'Design team',exact:true}).waitFor()
     assert.equal(await page.locator('.team-group-feedback').count(),0,'historical failed runs never recreate notifications')
 
@@ -351,7 +352,7 @@ async function run() {
     const nativeMessages=await (await fetch(origin+'/v1/teams/'+teamId+'/conversations/'+groupId+'/messages')).json()
     assert.equal(nativeMessages.messages.some(row=>row.sender.kind==='coordinator'),false,'present is never inserted as a Team message')
     await assert.rejects(fs.stat(path.join(temp,'data/.dsh/teams',teamId,'assets')),error=>error.code==='ENOENT')
-    await page.reload();await login();await page.locator('.team-message-coordinator .chat-file').filter({hasText:'report.txt'}).waitFor()
+    await page.reload();await page.locator('.team-message-coordinator .chat-file').filter({hasText:'report.txt'}).waitFor()
     assert.equal(await page.locator('.team-message-coordinator .chat-file').filter({hasText:'report.txt'}).count(),1)
     await page.screenshot({path:path.join(output,mode+'-coordinator-present.png')})
 

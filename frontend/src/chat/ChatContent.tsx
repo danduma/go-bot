@@ -1,5 +1,5 @@
 import { SpaceCard } from '../spaces/SpaceCard'
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale } from '../locale'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, Wrench, X } from 'lucide-react'
 import { MarkdownText } from './MarkdownText'
@@ -14,14 +14,14 @@ import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatIm
 type SessionAddress = { userId: string; sessionId?: string; fileBase?: string }
 
 type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }
-export function MessageBubble(props:MessageProps) {
+export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
  const {t}=useLocale();const {message}=props
  if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
  const assistant=message.role==='assistant'
  return <article className={'message '+(assistant?'assistant-message':'user-message')}>
  {assistant&&<div className="assistant-identity"><HarnessAvatar className="reply-mark"/><span>Go Bot</span></div>}
  <MessageContent {...props}/></article>
-}
+})
 export function MessageContent({message,tools,onOpenSpace,inlineAnchors,renderInline,...address}:MessageProps){
  const {t}=useLocale();const isAssistant=message.role==='assistant'
  return <div className={isAssistant?'message-blocks markdown':'message-blocks'}>

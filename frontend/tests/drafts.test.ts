@@ -19,3 +19,10 @@ test('text written while a message was being sent stays', () => {
   drafts.keep('a', undefined)
   assert.equal(drafts.get('a'), undefined)
 })
+
+test('files that were sent do not return with text written afterwards', () => {
+  const drafts = new Drafts<{ text: string; files: string[] }>()
+  drafts.keep('a', { text: 'the next message', files: ['photo.png'] })
+  drafts.sent('a', 'the first message')
+  assert.deepEqual(drafts.get('a'), { text: 'the next message', files: [] })
+})

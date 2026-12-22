@@ -154,17 +154,25 @@ export function visibleQueue(state: Transcript, displayedMessages: Message[]) {
   return state.queue.filter(item => !displayed.has(item.id))
 }
 
+const replyGroups = new WeakMap<Message, { parts: Message[]; reply: Message }>()
+
+/** Joins the steps of one turn. Unchanged steps give back the same reply object. */
 export function groupAssistantReplies(messages: Message[]): Message[] {
-  const groups: Message[] = []
+  const groups: Message[][] = []
   for (const message of messages) {
     const previous = groups.at(-1)
-    if (message.role === 'assistant' && previous?.role === 'assistant' && message.turn === previous.turn) {
-      previous.blocks.push(...message.blocks)
-    } else {
-      groups.push(message.role === 'assistant' ? { ...message, blocks: [...message.blocks] } : message)
-    }
+    if (message.role === 'assistant' && previous?.[0].role === 'assistant' && message.turn === previous[0].turn) previous.push(message)
+    else groups.push([message])
   }
-  return groups
+  return groups.map(parts => {
+    const [first] = parts
+    if (parts.length === 1) return first
+    const known = replyGroups.get(first)
+    if (known && known.parts.length === parts.length && known.parts.every((part, index) => part === parts[index])) return known.reply
+    const reply = { ...first, blocks: parts.flatMap(part => part.blocks) }
+    replyGroups.set(first, { parts, reply })
+    return reply
+  })
 }
 
 // Split display grouping only, keeping one Assistant message and identity.

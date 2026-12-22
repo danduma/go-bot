@@ -1,0 +1,126 @@
+import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
+import { ArrowUp, FileText, LoaderCircle, Mic, Phone, Plus, Square, X } from 'lucide-react'
+import { useLocale } from '../locale'
+import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
+import { Drafts } from './drafts'
+import { useListening, voiceAvailable } from './voice'
+
+const drafts = new Drafts<{ text: string; files: File[] }>()
+
+/** What the chat puts into the message box. */
+export type ComposerHandle = { append: (text: string) => void; restore: (text: string) => void }
+
+/** The message box owns its text, so typing and streaming do not render each other. */
+export const Composer = memo(function Composer({ handle, input: box, draftKey, blocked, submitting, generating, stopping, deliver, stop, call, onProblem, onResize }: {
+  handle: Ref<ComposerHandle>; input: RefObject<HTMLTextAreaElement | null>; draftKey: string
+  blocked: boolean; submitting: boolean; generating: boolean; stopping: boolean
+  deliver: (text: string, files: File[]) => Promise<boolean>; stop: () => void; call: () => void
+  onProblem: (message: string) => void; onResize: () => void
+}) {
+  const { t, language } = useLocale()
+  const [input, setInput] = useState(() => drafts.get(draftKey)?.text ?? '')
+  const [files, setFiles] = useState<File[]>(() => drafts.get(draftKey)?.files ?? [])
+  const [fileIssues, setFileIssues] = useState<ReturnType<typeof addMessageFiles>['issues']>([])
+  const filePicker = useRef<HTMLInputElement>(null)
+  useEffect(() => { drafts.keep(draftKey, input || files.length ? { text: input, files } : undefined) }, [draftKey, input, files])
+  useLayoutEffect(onResize, [files.length, onResize])
+  useImperativeHandle(handle, () => ({
+    append: text => setInput(value => value.trim() ? value.trimEnd() + '\n\n' + text : text),
+    restore: text => setInput(value => value || text),
+  }), [])
+
+  function addFiles(incoming: File[]) {
+    if (!incoming.length || submitting) return
+    const next = addMessageFiles(files, incoming)
+    setFiles(next.files)
+    setFileIssues(next.issues)
+  }
+
+  const beforeDictation = useRef('')
+  const dictation = useListening(language, {
+    onText: text => setInput((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
+    onProblem, onEnd: () => box.current?.focus({ preventScroll: true }),
+  })
+
+  async function submit() {
+    dictation.cancel()
+    if (!await deliver(input.trim(), files)) return
+    // The chat may have been closed while the message was on its way.
+    drafts.sent(draftKey, input)
+    setInput(value => value === input ? '' : value)
+    setFiles([])
+    setFileIssues([])
+  }
+
+  return (
+    <form className="composer" onSubmit={event => { event.preventDefault(); void submit() }}
+      onPaste={event => {
+        const incoming = clipboardMessageFiles(event.clipboardData)
+        if (!incoming.length) return
+        event.preventDefault()
+        addFiles(incoming)
+      }}>
+      <input type="file" multiple hidden ref={filePicker} onChange={event => {
+        addFiles(Array.from(event.currentTarget.files ?? []))
+        event.currentTarget.value = ''
+        box.current?.focus()
+      }} />
+      {files.length > 0 && <ul className="draft-files" aria-label={t('Attachments to send')}>
+        {files.map((file, index) => <li key={file.name + ':' + file.lastModified + ':' + index}>
+          <DraftFilePreview file={file} />
+          <span className="draft-file-label"><strong title={file.name}>{file.name}</strong>
+            <small>{file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB'}</small>
+          </span>
+          <button type="button" disabled={submitting} aria-label={t('Remove {name}', { name: file.name })} onClick={() => {
+            setFiles(current => current.filter((_, i) => i !== index))
+            setFileIssues([])
+          }}><X size={15} /></button>
+        </li>)}
+      </ul>}
+      {fileIssues.length > 0 && <p role="alert" className="feedback attachment-error">{fileIssues.map(issue => t(issue.message, issue.values)).join(' ')}</p>}
+      <label className="sr-only" htmlFor="message">{t('Message')}</label>
+      <textarea id="message" ref={box} value={input} rows={2} placeholder={t('Ask anything…')}
+        onChange={event => setInput(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault()
+            void submit()
+          }
+        }}
+      />
+      <div className="composer-actions">
+        <div className="composer-tools">
+          <button type="button" className="attachment-button" aria-label={t('Add attachments')} title={t('Add attachments')}
+            disabled={submitting} onClick={() => filePicker.current?.click()}><Plus size={21} /></button>
+          <span className="composer-hint">{t('Message Go Bot')}</span>
+        </div>
+        <div className="composer-submit">
+          {generating && <button className="stop-generation" type="button" title={t('Stop generating')}
+            aria-label={t('Stop generating')} disabled={stopping} onClick={stop}>
+            {stopping ? <LoaderCircle className="spinner" size={16} /> : <Square size={15} />}
+          </button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
+            onClick={() => { if (dictation.listening) dictation.stop(); else { onProblem(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Go Bot')} title={t('Talk to Go Bot')} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
+          <button className="send-button" type="submit" aria-label={t('Send message')}
+            disabled={(!input.trim() && !files.length) || submitting || blocked}>
+            {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}
+          </button>
+        </div>
+      </div>
+    </form>
+  )
+})
+
+function DraftFilePreview({ file }: { file: File }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (!isMessageImage(file)) return
+    const url = URL.createObjectURL(file)
+    setSrc(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <span className="draft-file-preview">{isMessageImage(file) && src
+    ? <img src={src} alt="" onError={() => setSrc('')} />
+    : <FileText size={17} aria-hidden="true" />}</span>
+}
