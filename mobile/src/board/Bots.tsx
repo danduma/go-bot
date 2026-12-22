@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, Library, Plus, Users } from 'lucide-react-native'
 import { availableTeams, teamPath, type Team, type TeamView, type TeamWatch } from '../../../frontend/src/team/types'
+import { latestRun } from '../../../frontend/src/latestRun'
 import type { Controller } from '../api'
 import { CompanionImage } from '../Companion'
 import { useLocale } from '../locale'
@@ -15,13 +16,13 @@ export function BotsScreen({ api, active, watch, topInset, bottomInset, open, ad
 }) {
   const { t } = useLocale()
   const [teams, setTeams] = useState<{ team: Team; view?: TeamView }[]>(), [error, setError] = useState(''), [pulling, setPulling] = useState(false)
-  const load = useCallback(async () => {
+  const load = useMemo(() => latestRun(async () => {
     try {
       const found = availableTeams((await api.request<{ teams: Team[] }>('/v1/teams')).teams).filter(team => !team.archived && !team.deleting)
       setTeams(await Promise.all(found.map(async team => ({ team, view: await api.request<TeamView>(teamPath(team.id)).catch(() => undefined) }))))
       setError('')
     } catch { setError('Could not load teams.') }
-  }, [api])
+  }), [api])
   useEffect(() => {
     if (!active) return
     void load()
