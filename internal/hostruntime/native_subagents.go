@@ -524,6 +524,11 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 			m.mu.Unlock()
 			if !ran {
 				if runErr != nil {
+					// The accepted message stays in the child's inbox and runs
+					// when send_message resumes the child.
+					if ctx.Err() == nil {
+						_ = m.deliverSettlement(process, "", runErr)
+					}
 					return
 				}
 				break
@@ -534,8 +539,8 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 			if runErr != nil {
 				process.live.Goals.Disarm()
 			}
-			if err := m.deliverSettlement(process, answer, runErr); err != nil {
-				return
+			if err := m.deliverSettlement(process, answer, runErr); err != nil || errors.Is(runErr, sessionformat.ErrV4UncertainWrite) {
+				return // An uncertain journal must be reopened before more work.
 			}
 			m.mu.Lock()
 			process.settling = false
@@ -675,6 +680,13 @@ func (m *nativeChildManager) SendChildMessage(ctx context.Context, senderID, tar
 	}
 	id, err := target.Agent.SteerMessage(ctx, message)
 	if err != nil {
+		if targetProcess != nil && errors.Is(err, sessionformat.ErrV4UncertainWrite) {
+			// Close it so the next message reopens and repairs its journal.
+			m.mu.Lock()
+			targetProcess.closing = true
+			targetProcess.cancel()
+			m.mu.Unlock()
+		}
 		return "", err
 	}
 	if targetProcess == nil {
