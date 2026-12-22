@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"go-bot/enginebridge"
 	"go-bot/internal/team/domain"
 	"go-bot/internal/team/store/files"
 )
@@ -85,4 +86,88 @@ func awaitState(t *testing.T, s *Service, team, failure string, ready func(domai
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal(failure)
+}
+
+func TestCancelSettlesARunWithoutAnEngineReference(t *testing.T) {
+	s, _ := setupService(t)
+	st, cid, bot := directChat(t, s)
+	seed := func(id string, requested bool) {
+		t.Helper()
+		if err := s.update(st.Team.ID, func(st *domain.State) error {
+			st.Runs[id] = domain.Run{ID: id, BotID: bot, ConversationID: cid, Status: "unknown", CancelRequested: requested}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("unknown", false)
+	_, ids, err := s.Post(st.Team.ID, cid, []domain.Block{{Type: "text", Text: "Next"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Cancel(st.Team.ID, "unknown"); err != nil {
+		t.Fatal(err)
+	}
+	awaitRun(t, s, st.Team.ID, "unknown", "cancelled")
+	awaitRun(t, s, st.Team.ID, ids[0], "completed")
+	// A request stored before the submission failed settles too.
+	seed("requested", true)
+	s.wake(st.Team.ID, cid, bot)
+	awaitRun(t, s, st.Team.ID, "requested", "cancelled")
+}
+
+type slowSubmitGateway struct {
+	*fakeGateway
+	entered, release chan struct{}
+}
+
+type slowSubmitSession struct {
+	*fakeSession
+	gateway slowSubmitGateway
+}
+
+func (g slowSubmitGateway) Create(ctx context.Context, engine string, options enginebridge.SessionOptions) (enginebridge.Session, error) {
+	s, err := g.fakeGateway.Create(ctx, engine, options)
+	if err != nil {
+		return nil, err
+	}
+	return slowSubmitSession{s.(*fakeSession), g}, nil
+}
+
+func (s slowSubmitSession) Submit(ctx context.Context, input enginebridge.Input) (enginebridge.RunRef, error) {
+	close(s.gateway.entered)
+	<-s.gateway.release
+	return s.fakeSession.Submit(ctx, input)
+}
+
+func TestStopGroupCancelsASubmissionInProgress(t *testing.T) {
+	store, err := files.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := slowSubmitGateway{&fakeGateway{sessions: map[string]*fakeSession{}, gate: make(chan struct{})}, make(chan struct{}), make(chan struct{})}
+	s, err := New(context.Background(), store, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close(); store.Close() })
+	st, a, _, cid, _ := twoBots(t, s, "")
+	_, ids := postScenario(t, s, st.Team.ID, cid, "work", a)
+	<-g.entered
+	if err := s.StopGroup(st.Team.ID, cid); err != nil {
+		t.Fatal(err)
+	}
+	close(g.release)
+	awaitState(t, s, st.Team.ID, "the engine kept the stopped input", func(st domain.State) bool {
+		run := st.Runs[ids[0]]
+		if run.Ref == nil || run.Status != "cancelled" {
+			return false
+		}
+		g.mu.Lock()
+		session := g.sessions[run.Ref.Session.Handle]
+		g.mu.Unlock()
+		session.mu.Lock()
+		defer session.mu.Unlock()
+		return session.cancelCalls > 0
+	})
 }

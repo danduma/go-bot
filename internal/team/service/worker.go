@@ -59,7 +59,19 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 			}
 			r := runs[0]
 			if r.Status == "unknown" && r.Ref == nil && r.Ingress == nil {
-				break
+				if !r.CancelRequested {
+					break
+				}
+				err = s.update(teamID, func(st *domain.State) error {
+					if r := st.Runs[r.ID]; !r.Terminal() {
+						st.Runs[r.ID] = requestCancel(r)
+					}
+					return nil
+				})
+				if err != nil && !retry() {
+					return
+				}
+				continue
 			}
 			if r.Status == "submitting" && r.Ref == nil && r.Ingress == nil {
 				// Only this worker submits. The engine may hold this input, but its

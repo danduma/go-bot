@@ -586,12 +586,7 @@ func (s *Service) StopGroup(teamID, cid string) error {
 		}
 		for id, r := range st.Runs {
 			if r.ConversationID == cid && !r.Terminal() {
-				if r.Ref == nil && r.Ingress == nil {
-					r.Status = "cancelled"
-				} else {
-					r.CancelRequested = true
-				}
-				st.Runs[id] = r
+				st.Runs[id] = requestCancel(r)
 				actors[r.BotID] = true
 			}
 		}

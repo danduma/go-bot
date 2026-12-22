@@ -491,6 +491,18 @@ func (s *Service) Retry(teamID, runID string) (string, error) {
 	}
 	return next, err
 }
+
+// requestCancel settles a run that no engine can be asked about. A submission
+// in progress keeps the request until its reference or its failure is stored.
+func requestCancel(r domain.Run) domain.Run {
+	if r.Ref == nil && r.Ingress == nil && r.Status != "submitting" {
+		r.Status = "cancelled"
+	} else {
+		r.CancelRequested = true
+	}
+	return r
+}
+
 func (s *Service) Cancel(teamID, runID string) error {
 	var cid, botID string
 	err := s.update(teamID, func(st *domain.State) error {
@@ -503,12 +515,7 @@ func (s *Service) Cancel(teamID, runID string) error {
 		if r.Terminal() {
 			return nil
 		}
-		if r.Ref == nil && r.Ingress == nil && (r.Status == "queued" || r.Status == "preparing") {
-			r.Status = "cancelled"
-		} else {
-			r.CancelRequested = true
-		}
-		st.Runs[runID] = r
+		st.Runs[runID] = requestCancel(r)
 		return nil
 	})
 	if err == nil {
