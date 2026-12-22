@@ -413,3 +413,90 @@ func TestDeleteRetriesWhenOriginPersistenceFails(t *testing.T) {
 		t.Fatal("retry did not clear stale origin")
 	}
 }
+
+func TestUpdateReplacesTheApplicationAndKeepsUserData(t *testing.T) {
+	store, account := stores(t, t.TempDir())
+	pack := func(version string) []byte {
+		return zipBytes(t, map[string]string{"project/main.js": version, "app/index.html": "<h1>" + version + "</h1>"})
+	}
+	var archive []byte
+	entry := Entry{ID: "trip", Name: Text{"en": "Trip"}, Summary: Text{"en": "Your itinerary"}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/catalog.json" {
+			_ = json.NewEncoder(w).Encode([]Entry{entry})
+			return
+		}
+		_, _ = w.Write(archive)
+	}))
+	defer server.Close()
+	entry.PackageURL, entry.SourceURL, entry.AssetBase = server.URL+"/trip.zip", server.URL+"/source", server.URL+"/"
+	s := New(t.Context(), store, account, server.URL+"/catalog.json")
+	defer s.Close()
+	release := func(id string, content []byte) {
+		t.Helper()
+		archive, entry.PackageID, entry.Size = content, id, int64(len(content))
+		if err := s.Remote.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish := func(id string) View {
+		t.Helper()
+		for range 1000 {
+			if v := s.View(); v.Operations["trip"].State == "failed" || v.Operations["trip"].State == "" && v.Installations["trip"].PackageID == id {
+				return v
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatal("operation did not settle")
+		return View{}
+	}
+	release("one", pack("first"))
+	if err := s.Update("trip", "en"); err == nil {
+		t.Fatal("updated a Space that is not installed")
+	}
+	if err := s.Install("trip", "en"); err != nil {
+		t.Fatal(err)
+	}
+	installed := finish("one").Installations["trip"]
+	space, err := store.Get(t.Context(), installed.SpaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.WriteData(t.Context(), space.ID, spaces.Data{Value: json.RawMessage(`{"private":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(space.ProjectPath, "main.js")
+	if err := os.WriteFile(source, []byte("edited by the user"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantSource, wantPage string) {
+		t.Helper()
+		raw, _ := os.ReadFile(source)
+		page, err := store.Application(t.Context(), space.ID)
+		data, dataErr := store.ReadData(t.Context(), space.ID)
+		if string(raw) != wantSource || err != nil || !strings.Contains(page.HTML, wantPage) || dataErr != nil || string(data.Value) != `{"private":true}` {
+			t.Fatalf("source=%q page=%q data=%s %v %v", raw, page.HTML, data.Value, err, dataErr)
+		}
+	}
+	release("broken", zipBytes(t, map[string]string{"project/main.js": "x", "app/index.html": ""}))
+	if err := s.Update("trip", "en"); err != nil {
+		t.Fatal(err)
+	}
+	if v := finish("broken"); v.Operations["trip"].State != "failed" || v.Installations["trip"] != installed {
+		t.Fatalf("failed update: %+v", v)
+	}
+	check("edited by the user", "first")
+	release("two", pack("second"))
+	response := httptest.NewRecorder()
+	s.Handler().ServeHTTP(response, httptest.NewRequest("POST", Path+"/trip/update", strings.NewReader(`{"language":"en"}`)))
+	if response.Code != 202 {
+		t.Fatal(response.Code, response.Body)
+	}
+	if v := finish("two"); v.Installations["trip"].SpaceID != space.ID || v.Installations["trip"].PackageID != "two" {
+		t.Fatalf("update: %+v", v)
+	}
+	check("second", "second")
+	if raw, _ := os.ReadFile(filepath.Join(store.PreviousSource(space.ID), "main.js")); string(raw) != "edited by the user" {
+		t.Fatalf("the user's edits were lost: %q", raw)
+	}
+}

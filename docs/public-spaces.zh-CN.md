@@ -49,6 +49,7 @@ Host 启动读取目录，以 ETag 每五分钟刷新，保留上一次有效快
 
 - `GET /v1/spaces/market`：目录、用户安装记录、安装进度及目录错误。
 - `POST /v1/spaces/market/{公共 ID}/install`：`{language}`，返回 202；操作独立于请求生命周期。
+- `POST /v1/spaces/market/{公共 ID}/update`：`{language}`，返回 202；进度与安装相同。
 - `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 读取已声明截图的本地缓存，保留 HEAD、Range、ETag。
 
 Controller 的 `--space-catalog` 配置以 `GO_BOT_SPACE_CATALOG_URL` 传给 Host，默认指向公共
@@ -71,8 +72,10 @@ Web/桌面在 Spaces 内提供“我的空间 / 空间市场”。手机从会�
 省略或未知时使用 `layers`。
 
 未安装项显示“安装”；下载中显示进度；失败允许重试；已安装项只显示不可交互的
-“已安装”，没有打开按钮。进入应用统一使用普通 Space 列表。删除空间时同步清理安装记录，市场恢复为“安装”。暂不提供更新接口，
-不增加独立管理页、预览管理、Agent 动作或后台刷新功能。
+“已安装”，没有打开按钮。进入应用统一使用普通 Space 列表。删除空间时同步清理安装记录，市场恢复为“安装”。
+目录中的 packageId 与安装记录不同时显示“更新”。更新替换源码和已发布的应用，保留空间 ID、标题、
+JSON 和上传文件；失败时源码与应用保持原状。被替换的源码（包括本地修改）保存在 Host 的
+`.dsh/spaces/apps/<本地 ID>/previous-source/`，下次更新时覆盖。
 
 ## 删除空间
 
