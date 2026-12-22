@@ -89,6 +89,7 @@ func Open(path, projects string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	store.settleSources()
 	store.startMediaWorker()
 	return store, nil
 }

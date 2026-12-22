@@ -228,11 +228,8 @@ func (s *Service) install(ctx context.Context, e Entry, language string, update 
 		if !installed {
 			return spaces.ErrNotFound
 		}
-		v, err := s.store.Replace(ctx, origin.SpaceID, project, app)
-		if err != nil {
-			return err
-		}
-		return record(v)
+		_, err := s.store.Replace(ctx, origin.SpaceID, project, app, record)
+		return err
 	}
 	_, err = s.store.Import(ctx, e.Name.In(language), "other", project, app, record)
 	return err
