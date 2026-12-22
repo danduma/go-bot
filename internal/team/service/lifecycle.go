@@ -2,12 +2,15 @@ package service
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
 
 	"go-bot/enginebridge"
 	"go-bot/internal/team/domain"
+	"go-bot/internal/team/store/files"
 )
 
 type teamStop struct {
@@ -33,6 +36,17 @@ func (s *Service) lifecycle(teamID string) *sync.RWMutex {
 	return v.(*sync.RWMutex)
 }
 
+// resumeDelete finishes a deletion that the previous Service did not complete.
+func (s *Service) resumeDelete(teamID string) {
+	st, _, err := s.store.Read(teamID)
+	if err == nil {
+		err = s.Delete(s.ctx, teamID, st.Team.DeletingWorkspace)
+	}
+	if err != nil && !errors.Is(err, files.ErrNotFound) && s.ctx.Err() == nil {
+		slog.Warn("finish deleting a Team", "team", teamID, "error", err)
+	}
+}
+
 // Delete first withdraws admission durably, then aborts engine-owned sessions.
 // It continues when the caller leaves and ends with the Service.
 // A failed cleanup can be retried without allowing new executions in between.
@@ -43,7 +57,10 @@ func (s *Service) Delete(ctx context.Context, teamID string, deleteWorkspace boo
 	gate := s.lifecycle(teamID)
 	gate.Lock()
 	defer gate.Unlock()
-	if _, err := s.store.Update(teamID, func(st *domain.State) error { st.Team.Deleting = true; st.Team.Archived = true; return nil }); err != nil {
+	if _, err := s.store.Update(teamID, func(st *domain.State) error {
+		st.Team.Deleting, st.Team.DeletingWorkspace, st.Team.Archived = true, deleteWorkspace, true
+		return nil
+	}); err != nil {
 		return err
 	}
 	stop := s.teamStop(teamID)

@@ -98,6 +98,9 @@ func New(ctx context.Context, store *files.Store, bridge enginebridge.Gateway, o
 		return nil, err
 	}
 	for _, team := range teams {
+		if team.Deleting && !team.Unavailable {
+			s.wg.Go(func() { s.resumeDelete(team.ID) })
+		}
 		if team.Unavailable || team.Deleting {
 			continue
 		}

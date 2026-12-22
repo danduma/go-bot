@@ -68,6 +68,7 @@ type Team struct {
 	Instructions       string    `json:"instructions"`
 	OriginDefinitionID string    `json:"originDefinitionId,omitempty"`
 	Deleting           bool      `json:"deleting,omitempty"`
+	DeletingWorkspace  bool      `json:"deletingWorkspace,omitempty"`
 	ID                 string    `json:"id"`
 	Name               string    `json:"name"`
 	CreatedAt          time.Time `json:"createdAt"`

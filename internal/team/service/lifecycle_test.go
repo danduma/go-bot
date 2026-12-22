@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"go-bot/enginebridge"
 	"go-bot/internal/team/domain"
@@ -15,11 +17,14 @@ import (
 
 type deletingGateway struct {
 	*fakeGateway
-	scopes []string
-	fail   bool
+	scopeMu sync.Mutex
+	scopes  []string
+	fail    bool
 }
 
 func (g *deletingGateway) DeleteScope(_ context.Context, scope string) error {
+	g.scopeMu.Lock()
+	defer g.scopeMu.Unlock()
 	g.scopes = append(g.scopes, scope)
 	if g.fail {
 		return errors.New("cleanup unavailable")
@@ -174,5 +179,53 @@ func TestListOmitsUnreadableTeamsWithoutDeletingTheirFiles(t *testing.T) {
 	}
 	if _, err = os.Stat(filepath.Join(s.store.Root(), brokenID)); err != nil {
 		t.Fatal("listing silently deleted files", err)
+	}
+}
+
+func TestInterruptedDeletionFinishesAfterRestart(t *testing.T) {
+	root := t.TempDir()
+	store, _ := files.Open(filepath.Join(root, "teams"))
+	defer store.Close()
+	g := &deletingGateway{fakeGateway: &fakeGateway{sessions: map[string]*fakeSession{}}, fail: true}
+	open := func() *Service {
+		s, err := New(t.Context(), store, g, WithWorkspaceRoot(filepath.Join(root, "workspaces")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	workspaces := map[bool]string{}
+	ids := []string{}
+	for _, remove := range []bool{false, true} {
+		st, err := s.Create(CreateInput{Name: "Delete me"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, st.Team.ID)
+		workspaces[remove] = s.workspace(st.Team.ID)
+		if err := s.Delete(t.Context(), st.Team.ID, remove); err == nil {
+			t.Fatal("cleanup did not fail")
+		}
+	}
+	s.Close()
+	g.fail = false
+	s = open()
+	defer s.Close()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		_, _, first := s.Read(ids[0])
+		_, _, second := s.Read(ids[1])
+		if errors.Is(first, files.ErrNotFound) && errors.Is(second, files.ErrNotFound) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Teams are still being deleted: %v %v", first, second)
+		}
+	}
+	if _, err := os.Stat(workspaces[false]); err != nil {
+		t.Fatal("removed preserved workspace", err)
+	}
+	if _, err := os.Stat(workspaces[true]); !os.IsNotExist(err) {
+		t.Fatal("workspace retained", err)
 	}
 }
