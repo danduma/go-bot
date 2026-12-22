@@ -35,7 +35,8 @@ import { WorkspaceHeader } from './layout/WorkspaceHeader'
 import { Tasks } from './tasks/Tasks'
 
 function currentRoute(): AppRoute {
-  return parseRoute(window.location.pathname, imageGenerationSettingsEnabled)
+  const route = parseRoute(window.location.pathname, imageGenerationSettingsEnabled)
+  return route.section === 'board' ? { section: 'chats' } : route
 }
 
 function settingsNavigationAllowed(resume: () => void) {
@@ -460,7 +461,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   return (
     <SpaceCacheContext.Provider value={spaceCache}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'spaces' ? ' app-spaces' : '')}>
-      <NavigationRail userId={userId} section={section} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
+      <NavigationRail userId={userId} section={section === 'board' ? 'chats' : section} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
         onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
