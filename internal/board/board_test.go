@@ -154,3 +154,20 @@ func TestUserEditsMemory(t *testing.T) {
 		t.Fatalf("%d %q %q %v", recorder.Code, user, notes, err)
 	}
 }
+
+func TestPicturesAreServedOnlyFromTheLibrary(t *testing.T) {
+	store, _ := open(t)
+	if err := store.AddMedia(Media{ID: "sha256:kept", Prompt: "a boat", Width: 1, Height: 1}); err != nil {
+		t.Fatal(err)
+	}
+	handler := Handler{Store: store, Image: func(_ context.Context, id string) ([]byte, error) {
+		return []byte("\x89PNG\r\n\x1a\n" + id), nil
+	}}
+	for id, want := range map[string]int{"sha256%3Akept": 200, "sha256%3Aother": 404} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("GET", Path+"/media/"+id, nil))
+		if recorder.Code != want || want == 200 && recorder.Header().Get("Content-Type") != "image/png" {
+			t.Fatalf("%s: %d %s", id, recorder.Code, recorder.Header())
+		}
+	}
+}

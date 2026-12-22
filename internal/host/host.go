@@ -604,7 +604,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	spaceHTTP := spaceMarket.SpaceHandler()
 	spaceMarketHTTP := spaceMarket.Handler()
-	boardHTTP := board.Handler{Store: pages, Memory: accountMemory, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
+	boardHTTP := board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
+		image, err := images.LoadReferenceImage(ctx, id)
+		return image.Data, err
+	}, Memory: accountMemory, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
 		if !background.service.RunNow() {
 			return board.ErrDisabled
 		}

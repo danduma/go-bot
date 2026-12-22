@@ -4,7 +4,7 @@ import { APIError, getProactiveSettings, request, saveProactiveSettings } from '
 import { MarkdownText } from '../chat/MarkdownText'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useLocale } from '../locale'
-import { attachmentPath, boardApi, goalCategories, goalMessage, ideaSections, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
+import { mediaPath, boardApi, goalCategories, goalMessage, ideaSections, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
 
 export const boardTitles = { feed: 'Feed', ideas: 'Ideas', goals: 'Goals', library: 'Library' } as const
 const categoryIcons = { health: Heart, relationships: Users, finance: CircleDollarSign, career: Briefcase, interests: Compass, productivity: Gauge, other: Sparkles }
@@ -164,7 +164,7 @@ function GoalDialog({ goal, close, save }: { goal: Goal | { category: string }; 
 function Library({ userId, media }: { userId: string; media: Media[] }) {
   const { t } = useLocale()
   const [open, setOpen] = useState<Media>()
-  const source = (item: Media) => attachmentPath(item.id) + '?userId=' + encodeURIComponent(userId)
+  const source = (item: Media) => mediaPath(item.id) + '?userId=' + encodeURIComponent(userId)
   return <><h2>{t('Pictures')}</h2>
     {!media.length && <p className="board-empty">{t('Nothing created yet.')}</p>}
     <div className="board-pictures">{media.map(item => <button key={item.id} type="button" title={item.prompt} onClick={() => setOpen(item)}><img src={source(item)} alt={item.prompt} loading="lazy" /></button>)}</div>

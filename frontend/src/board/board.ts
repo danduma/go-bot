@@ -46,7 +46,7 @@ export function postMessage(post: Post) {
 export function goalMessage(goal: Goal) {
   return 'Let’s work on my goal “' + goal.title + '”.' + (goal.progress ? ' Last status: ' + goal.progress : '')
 }
-export const attachmentPath = (id: string) => '/v1/attachments/' + encodeURIComponent(id)
+export const mediaPath = (id: string) => '/v1/board/media/' + encodeURIComponent(id)
 
 export function validDue(value: string) {
   if (!value) return true

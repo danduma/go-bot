@@ -1,10 +1,12 @@
 package board
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -17,6 +19,7 @@ type Handler struct {
 	Refresh func() error
 	Running func() bool
 	Memory  Memory
+	Image   func(ctx context.Context, id string) ([]byte, error)
 }
 
 // Memory is what the assistant remembers, shown to the user for editing.
@@ -98,6 +101,19 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = h.Memory.ReplaceText("memory", *input.Notes)
 		}
 		done(err)
+	case "GET media/id":
+		if h.Image == nil || !slices.ContainsFunc(h.Store.Snapshot().Media, func(item Media) bool { return item.ID == id }) {
+			done(ErrNotFound)
+			return
+		}
+		data, err := h.Image(r.Context(), id)
+		if err != nil {
+			done(ErrNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", http.DetectContentType(data))
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		_, _ = w.Write(data)
 	case "PATCH settings":
 		var input Settings
 		if read(&input) {

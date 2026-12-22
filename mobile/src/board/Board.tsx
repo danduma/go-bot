@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Keyboard, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { Briefcase, CalendarDays, Check, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react-native'
-import { attachmentPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
+import { mediaPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { CompanionImage } from '../Companion'
 import type { Controller } from '../api'
@@ -177,7 +177,7 @@ function Library({ api, state: { board } }: { api: Controller; state: BoardState
   const { width } = useWindowDimensions()
   const [preview, setPreview] = useState<Preview>()
   const size = (Math.min(width, 620) - 40 - 16) / 3
-  const picture = (id: string, name: string): Preview => ({ uri: api.profile.server + attachmentPath(id), headers: api.headers, name })
+  const picture = (id: string, name: string): Preview => ({ uri: api.profile.server + mediaPath(id), headers: api.headers, name })
   return <>
     <Text accessibilityRole="header" style={styles.section}>{t('Pictures')}</Text>
     {!board!.media.length && <Empty>{t('Nothing created yet.')}</Empty>}
