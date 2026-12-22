@@ -34,7 +34,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		handler http.Handler
 	}
 	var mu sync.Mutex
-	var mutationLocks [64]sync.Mutex
+	var mutationLocks sessionLocks
 	var historyCache coldHistoryCache
 	publicHandlers := make(map[string]cached)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -283,13 +283,27 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && id != "" {
-			var bucket uint32
-			for _, b := range []byte(id) {
-				bucket = 31*bucket + uint32(b)
+			if r.Method == http.MethodPost && suffix == "messages" {
+				done, err := receiveUpload(w, r)
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeSessionJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "input_too_large"})
+					return
+				}
+				if err != nil {
+					writeSessionJSON(w, http.StatusBadRequest, map[string]string{"error": "input_upload_failed"})
+					return
+				}
+				defer done()
 			}
-			lock := &mutationLocks[bucket%uint32(len(mutationLocks))]
-			lock.Lock()
-			defer lock.Unlock()
+			_, live := host.Session(id)
+			if !live || !runtimeOrders(r.Method, suffix) {
+				unlock, ok := mutationLocks.lock(r.Context(), id)
+				if !ok {
+					return
+				}
+				defer unlock()
+			}
 		}
 		if r.Method == http.MethodDelete && suffix == "" && rest == id && uuid.Validate(id) == nil {
 			err := host.ArchiveSessionWithActivity(r.Context(), id, r.URL.Query().Get("stopActivity") == "true")
