@@ -398,6 +398,19 @@ func (h *NativeHost) StopRuntime(ctx context.Context, runtime *NativeRuntime) er
 	return h.stopOwnedSession(ctx, runtime.Identity.SessionID, false, runtime)
 }
 
+// DisposeSession aborts this Session's turn, children and Jobs instead of
+// draining them. It is for an owner that is deleting the Session.
+func (h *NativeHost) DisposeSession(ctx context.Context, sessionID string) error {
+	h.mu.Lock()
+	runtime := h.sessions[sessionID]
+	h.mu.Unlock()
+	if runtime == nil {
+		return h.StopSession(ctx, sessionID)
+	}
+	runtime.Abort() // Also ends a drain that another caller already started.
+	return h.stopOwnedSession(ctx, sessionID, false, runtime)
+}
+
 func (h *NativeHost) stopOwnedSession(ctx context.Context, sessionID string, closing bool, expected *NativeRuntime) (resultErr error) {
 	h.operationMu.Lock()
 	h.mu.Lock()

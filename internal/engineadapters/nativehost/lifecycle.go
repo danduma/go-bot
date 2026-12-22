@@ -32,7 +32,7 @@ func (e *Engine) DeleteScope(ctx context.Context, scope string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := e.Host.StopSession(ctx, r.SessionID); err != nil && !errors.Is(err, hostruntime.ErrHostSessionAbsent) {
+		if err := e.Host.DisposeSession(ctx, r.SessionID); err != nil && !errors.Is(err, hostruntime.ErrHostSessionAbsent) {
 			return nativeError(err, "session_unavailable")
 		}
 		owned[r.SessionID] = true

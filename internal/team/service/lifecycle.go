@@ -33,9 +33,13 @@ func (s *Service) lifecycle(teamID string) *sync.RWMutex {
 	return v.(*sync.RWMutex)
 }
 
-// Delete first withdraws admission durably, then drains engine-owned sessions.
+// Delete first withdraws admission durably, then aborts engine-owned sessions.
+// It continues when the caller leaves and ends with the Service.
 // A failed cleanup can be retried without allowing new executions in between.
 func (s *Service) Delete(ctx context.Context, teamID string, deleteWorkspace bool) error {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
 	gate := s.lifecycle(teamID)
 	gate.Lock()
 	defer gate.Unlock()

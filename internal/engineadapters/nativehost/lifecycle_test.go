@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"go-bot/enginebridge"
 	"go-bot/harness/session"
@@ -68,5 +69,34 @@ func TestDeleteScopeRemovesOnlyOwnedSessionsAndKeepsWorkspace(t *testing.T) {
 	}
 	if err = e.DeleteScope(t.Context(), "personal"); enginebridge.Code(err) != "invalid_input" {
 		t.Fatal("allowed personal purge", err)
+	}
+}
+
+func TestDeleteScopeAbortsARunningTurn(t *testing.T) {
+	root := t.TempDir()
+	model := &streamingProbe{started: make(chan struct{}), release: make(chan struct{})}
+	e := testEngine(t, root, model)
+	e.JournalRoot = filepath.Join(root, ".dsh", "sessions")
+	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "application:one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Submit(t.Context(), textInput("never finishes")); err != nil {
+		t.Fatal(err)
+	}
+	<-model.started
+	if _, err := s.Submit(t.Context(), textInput("queued behind it")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := e.DeleteScope(ctx, "application:one"); err != nil {
+		t.Fatal(err)
+	}
+	if sessions, _ := e.Host.StreamSessions(); len(sessions) != 0 {
+		t.Fatal("deleted session kept running")
+	}
+	if records, _ := e.Metadata.ListScope("application:one"); len(records) != 0 {
+		t.Fatal("ownership retained")
 	}
 }

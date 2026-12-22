@@ -74,6 +74,42 @@ func TestDeleteWithdrawsAdmissionAndKeepsWorkspaceUnlessRequested(t *testing.T) 
 		t.Fatal("workspace retained", err)
 	}
 }
+func TestDeleteContinuesWhenItsRequestEnds(t *testing.T) {
+	store, _ := files.Open(t.TempDir())
+	defer store.Close()
+	g := &leavingGateway{deletingGateway: &deletingGateway{fakeGateway: &fakeGateway{sessions: map[string]*fakeSession{}}}}
+	s, err := New(t.Context(), store, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	st, err := s.Create(CreateInput{Name: "Delete me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	g.leave = cancel // The browser closes while sessions are being removed.
+	if err := s.Delete(ctx, st.Team.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Read(st.Team.ID); !errors.Is(err, files.ErrNotFound) {
+		t.Fatal("Team was left marked as deleting", err)
+	}
+}
+
+type leavingGateway struct {
+	*deletingGateway
+	leave context.CancelFunc
+}
+
+func (g *leavingGateway) DeleteScope(ctx context.Context, scope string) error {
+	g.leave()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return g.deletingGateway.DeleteScope(ctx, scope)
+}
+
 func TestTitleAndTeamInstructionsAreInstanceContext(t *testing.T) {
 	s, g := setupService(t)
 	st, err := s.Create(CreateInput{Name: "Team", Instructions: "Shared goal.", Bots: []BotInput{{Name: "Lin", Title: "Backend", Identity: "OWN_IDENTITY_ONCE", EngineRef: "fake"}, {Name: "Pixel", Title: "Frontend", Identity: "Peer role.", EngineRef: "fake"}}})
