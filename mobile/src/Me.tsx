@@ -8,7 +8,7 @@ import { changeProtocolURL, modelProtocol, modelRequestURL, protocolNames, proto
 import { languages, useLocale } from './locale'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, Animated, Easing } from 'react-native'
-import { ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MonitorSmartphone, Pencil, Power, Puzzle, Search, Server, Settings2, Sparkles } from 'lucide-react-native'
+import { ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MonitorSmartphone, Moon, Pencil, Power, Puzzle, Search, Server, Settings2, Sparkles, UserRoundPen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { Tasks } from './Tasks'
@@ -18,9 +18,12 @@ import { Proactive } from './Proactive'
 import { Controller, problem, type ModelSettings, type ProviderPage, type ProviderSettings } from './api'
 import { getAvatar, pickAvatar } from './library'
 import { LanguageSheet } from './LanguageSheet'
+import { Choices, Personality } from './board/Personality'
+import { chooseTheme, themeChoice } from './theme'
 import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, muted, Panel, s, Sheet, SheetScroll, useReducedMotion, wash, type PageChrome } from './ui'
 
 const providerLabels = { 'web-search': '网页搜索', 'image-generation': '图片生成' }
+const themes = { system: 'System', light: 'Light', dark: 'Dark' } as const
 export type Section = 'models' | ProviderPage | 'proactive'
 
 export type MePage = 'tasks' | 'settings' | 'plugins' | 'devices'
@@ -113,6 +116,7 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
   const [languageOpen, setLanguageOpen] = useState(false)
   const [companionOpen, setCompanionOpen] = useState(false)
   const [serverOpen, setServerOpen] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false), [personalityOpen, setPersonalityOpen] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [modelDirty, setModelDirty] = useState(false)
   const [error, setError] = useState('')
@@ -130,15 +134,18 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
           ['models', '模型', Layers2],
           ['web-search', '网页搜索', Search],
           ['proactive', 'Proactive assistance', Sparkles],
+          ['personality', 'Personality and memory', UserRoundPen],
           ['image-generation', '图片生成', Drawing],
           ['companion', 'Companion', Sparkles],
+          ['appearance', 'Appearance', Moon],
           ['language', '语言', Languages],
         ] as const).filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
-          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setCompanionOpen(true) : open(id)}
+          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setCompanionOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : open(id)}
           style={[s.row, { minHeight: 60, gap: 14 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
           <Icon size={20} color={muted} strokeWidth={1.7} />
           <Text style={[s.body, { flex: 1 }]}>{t(label)}</Text>
           {id === 'language' && <Text style={s.caption}>{languages.find(item => item.id === language)?.name}</Text>}
+          {id === 'appearance' && <Text style={s.caption}>{t(themes[themeChoice])}</Text>}
           <ChevronRight size={15} color={muted} />
         </Pressable>)}
       </Panel>
@@ -165,6 +172,8 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
       <Hint error>{t(error)}</Hint>
     </SheetScroll>
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
+    {appearanceOpen && <Sheet title={t('Appearance')} onClose={() => setAppearanceOpen(false)}>{afterClose => <SheetScroll><Choices label={t('Appearance')} options={themes} value={themeChoice} onChange={next => afterClose(() => { if (next !== themeChoice) chooseTheme(next) })} /></SheetScroll>}</Sheet>}
+    {personalityOpen && <Sheet title={t('Personality and memory')} onClose={() => setPersonalityOpen(false)}>{afterClose => <Personality api={api} close={() => afterClose(() => {})} />}</Sheet>}
     {companionOpen && <Sheet title={t('Companion')} onClose={() => setCompanionOpen(false)}><SheetScroll><CompanionPicker /></SheetScroll></Sheet>}
     {serverOpen && <Sheet title={t('服务器地址')} onClose={() => setServerOpen(false)} raised={62}><SheetScroll>
       <Panel><Text selectable style={s.body}>{api.profile.server}</Text></Panel>

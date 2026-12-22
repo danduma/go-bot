@@ -4,6 +4,7 @@ import { useLocale } from './locale'
 import { Fragment, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
+import { splitReplies } from '../../frontend/src/chat/replies'
 import { ChatVideo } from './ChatVideo'
 import { ChevronDown, CircleCheck, CircleX, Layers2 } from 'lucide-react-native'
 import { groupDisplaySections, messageBlocksForDisplay, type Message as Item, type ToolBlock, type Transcript } from '../../frontend/src/chat/transcript'
@@ -45,7 +46,7 @@ export function MessageContent({ api, id, message, results, openImage, onOpenSpa
   const { t } = useLocale()
   return <>{groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
         if (block.type === 'space') return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} />
-        if (block.type === 'text') return <View key={block.id}><MarkdownText text={block.text} /></View>
+        if (block.type === 'text') return <View key={block.id}><MarkdownText text={message.role === 'assistant' ? splitReplies(block.text).text : block.text} /></View>
         if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} fileBase={fileBase} path={block.file.path} name={block.name} description={block.description} />
         if (block.type === 'file') {
           const delivery = block.file.source === 'presented'

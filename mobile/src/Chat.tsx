@@ -11,7 +11,7 @@ import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
 import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
-import { ArrowUp, ChevronDown, MessageCircleQuestion, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
+import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
 import { attemptMessage, groupAssistantReplies, messageText, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
@@ -30,10 +30,19 @@ import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, Sh
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
 import { useTranscript } from './useTranscript'
+import { Replies } from './Replies'
+import { VoiceCall } from './VoiceCall'
+import { useListening } from './voice'
+import { dark } from './theme'
+import { splitReplies } from '../../frontend/src/chat/replies'
 import { askForNotifications } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 
+/** Text another page hands to a chat, as a draft or as a message. */
+export type Outgoing = { session: string; text: string; send: boolean }
+
 type Props = {
+  outgoing?: Outgoing; outgoingTaken: () => void
   browserEvents: BrowserEvents
   api: Controller; cache: TranscriptCache; id: string; active: boolean
   preparation: 'running' | 'failed' | ''; retryPreparation: () => void
@@ -47,8 +56,8 @@ const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElem
 const drafts = new Map<string, { text: string; files: LibraryEntry[] }>()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace }: Props) {
-  const { t } = useLocale()
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken }: Props) {
+  const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
   const blurTarget = useRef<ComponentRef<typeof View>>(null)
@@ -135,23 +144,42 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     catch (e) { setNotice(e instanceof Error ? e.message : '无法添加图片。') }
     finally { setPicking(false) }
   }
-  async function send(idle: boolean) {
-    const content = draft.trim()
-    const files = attachments
-    if (!id || sending || (!content && !files.length)) return
+  function isIdle() {
+    const transcript = cache.get(id)?.transcript
+    return !transcript || transcript.activeTurn === null && !transcript.queue.length
+  }
+  async function deliver(content: string, files: LibraryEntry[] = []) {
+    if (!id || sending || (!content && !files.length)) return false
     setSending(true)
     setNotice('')
     try {
       const next = await api.send(id, content, files)
-      if (idle) setPending({ id: next.messageId, session: id, text: content, files })
-      setDraft('')
-      setAttachments([])
+      if (isIdle()) setPending({ id: next.messageId, session: id, text: content, files })
       void askForNotifications()
+      return true
     } catch (e) {
       setNotice(problem(e, '发送失败，输入内容已保留。'))
       if (e instanceof ApiError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(e.code)) setModelRequired(e.code === 'model_unavailable' ? 'selection' : 'setup')
+      return false
     } finally { setSending(false) }
   }
+  async function send() {
+    dictation.cancel()
+    if (await deliver(draft.trim(), attachments)) { setDraft(''); setAttachments([]) }
+  }
+  const [calling, setCalling] = useState(false)
+  useEffect(() => setCalling(false), [id])
+  const beforeDictation = useRef('')
+  const dictation = useListening(language, {
+    onText: text => setDraft((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
+    onProblem: setNotice, onEnd: () => {},
+  })
+  useEffect(() => {
+    if (!outgoing || outgoing.session !== id) return
+    outgoingTaken()
+    if (outgoing.send) void deliver(outgoing.text).then(sent => { if (!sent) setDraft(current => current || outgoing.text) })
+    else setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + outgoing.text : outgoing.text)
+  }, [outgoing, id])
 
   const preparationNotice = preparation === 'failed' ? <View style={styles.preparation}>
     <Text style={[s.meta, { flex: 1 }]}>{t('部分插件未能准备完成。')}</Text>
@@ -168,7 +196,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable}
+    </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ idle, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -192,7 +220,9 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
             </Pressable>
             <View style={{ flex: 1 }} />
             {generation && <IconButton label={t('停止生成')} onPress={cancel} style={composerStyles.toolButton}><Square fill={accent} size={15} color={accent} /></IconButton>}
-            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={composerStyles.send} onPress={() => { Keyboard.dismiss(); void send(idle) }}>
+            <IconButton label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} accessibilityState={{ selected: dictation.listening }} disabled={sending} style={[composerStyles.toolButton, dictation.listening && { backgroundColor: userBubble }]}
+              onPress={() => { if (dictation.listening) dictation.stop(); else { setNotice(''); beforeDictation.current = draft.trim(); void dictation.start() } }}><Mic size={21} color={ink} /></IconButton>
+            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={composerStyles.send} onPress={() => { Keyboard.dismiss(); void send() }}>
               {sending ? <ActivityIndicator color="white" /> : <ArrowUp size={21} color="#fff" strokeWidth={2.6} />}
             </IconButton>
         </ChatComposer>
@@ -203,13 +233,14 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     <View pointerEvents="box-none" style={[styles.headerLayer, { height: headerHeight + 16 }]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <HeaderMask style={StyleSheet.absoluteFill} maskElement={<LinearGradient colors={['#000', 'rgba(0,0,0,0.88)', 'rgba(0,0,0,0.48)', 'rgba(0,0,0,0.12)', 'transparent']} locations={[0, .35, .65, .88, 1]} style={StyleSheet.absoluteFill} />}>
-          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={30} style={StyleSheet.absoluteFill} />
+          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint={dark ? 'dark' : 'light'} intensity={30} style={StyleSheet.absoluteFill} />
         </HeaderMask>
       </View>
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>
         {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId ? activity.id === id ? activity.state : 'daydreaming' : 'original'} /></View>}
         <View style={{ width: 44, height: 44 }} />
         <View pointerEvents="none" style={{ flex: 1 }} />
+        {!!id && <IconButton label={t('Talk to Go Bot')} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
         <ChatMenu onFiles={() => show('files')} onPlugins={openPlugins} />
       </View>
     </View>
@@ -270,7 +301,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: CompanionStat
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[] }
-function Conversation({ browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace }: {
+function Conversation({ browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace, say, calling, endCall }: {
+  say: (text: string) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
   onOpenSpace: (id: string) => void
@@ -320,6 +352,10 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   useEffect(() => { onActivityChange(companionState) }, [companionState, onActivityChange])
   const title = waiting ? t('正在等待回复…') : t('生成中') + '…'
   const queue = visibleQueue(state, state.messages)
+  const latest = replies.at(-1)
+  const quickReplies = idle && !generating && !awaiting && !question && latest?.role === 'assistant' ? splitReplies(messageText(latest)).replies : []
+  const spoken = state.messages.findLast(item => item.role === 'assistant')
+  useEffect(() => { if (question && calling) endCall() }, [question, calling])
 
   async function action(work: () => Promise<unknown>) {
     setFailed('')
@@ -360,6 +396,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
         <CompanionImage style={{ width: 36, height: 36 }} />
         <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{title}</Text>
       </View>}
+      {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text)} />}
       {connecting && <Hint>{t('正在重新连接…')}</Hint>}
     </ScrollView></VideoViewport>
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
@@ -384,6 +421,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       : <QuestionSheet key={question.callId} pending={question} close={() => hideQuestion(question.callId)}
         submit={answers => api.answer(id, question.callId, answers)} cancel={() => api.cancelQuestion(id, question.callId)} />)}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
+    {calling && active && !question && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={say} close={endCall} />}
   </>
 }
 

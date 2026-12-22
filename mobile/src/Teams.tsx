@@ -23,7 +23,7 @@ import { useLocale } from './locale'
 import { changeMentionText, emptyMentionDraft, insertMention, mentionOptions, mentionQuery, mentionTargets, type MentionDraft, type MentionOption } from '../../frontend/src/team/mentions'
 import { type Bot, type Engine, type Interaction, type Message, type Run, type Team, type TeamEvent, type TeamWatch, type TeamView, type TeamQuestion, loadMessagePage, mergeMessages, runLabels, teamPath, terminal, write } from '../../frontend/src/team/types'
 
-export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, bottomInset, topInset, onExit }: { selection:{id:string}; onSelectTeam:(id:string)=>void; api: Controller; watch: TeamWatch; active: boolean; bottomInset: number; topInset: number; onExit: () => void }) {
+export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, bottomInset, topInset, onExit }: { selection:{id:string;conversationId?:string}; onSelectTeam:(id:string)=>void; api: Controller; watch: TeamWatch; active: boolean; bottomInset: number; topInset: number; onExit: () => void }) {
   const { t } = useLocale(), viewport = useWindowDimensions()
   const teamId=selection.id
   const request=useCallback(<T,>(path:string,options?:RequestInit)=>api.request<T>(path,options),[api])
@@ -46,6 +46,12 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
   const members=view?.bots.filter(row=>row.active) ?? []
   const group=view?.conversations.find(row=>row.kind==='group')
   useEffect(() => { setActionsOpen(false); setMemberMenu(undefined); setPanel(undefined); setProfileId(''); if(view?.team.id===selection.id && group && current.current.cid!==group.id) selectConversation(group.id) }, [selection])
+  const openedSelection = useRef(selection)
+  useEffect(() => {
+    if (!selection.conversationId || view?.team.id !== selection.id || openedSelection.current === selection) return
+    openedSelection.current = selection
+    selectConversation(selection.conversationId)
+  }, [selection, view])
   const draft = draftState.text
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const pendingCaret = useRef<number | undefined>(undefined)
@@ -271,7 +277,7 @@ function MenuItem({label,icon,onPress,disabled=false}:{label:string;icon:React.R
   return <Pressable accessibilityRole="menuitem" accessibilityLabel={label} disabled={disabled} style={({pressed})=>[styles.actionItem,pressed&&{backgroundColor:'#f0f0f3'},disabled&&{opacity:.45}]} onPress={onPress}>{icon}<Text style={styles.actionText}>{label}</Text></Pressable>
 }
 
-function BotAvatar({avatarId,size=34,plain=false}:{avatarId?:string;size?:number;plain?:boolean}={}) {
+export function BotAvatar({avatarId,size=34,plain=false}:{avatarId?:string;size?:number;plain?:boolean}={}) {
   return <View style={[plain ? undefined : styles.avatar,{width:size,height:size}]} accessible={false}><CompanionImage character={companionId(avatarId)} style={{ width: '100%', height: '100%' }} /></View>
 }
 

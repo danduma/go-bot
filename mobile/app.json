@@ -3,7 +3,7 @@
     "name": "Go Bot",
     "slug": "go-bot-mobile",
     "version": "0.0.13",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "experiments": {
       "tsconfigPaths": false
     },
@@ -51,7 +51,7 @@
         {
           "photosPermission": "Import photos to your Go Bot image library.",
           "cameraPermission": "Take a photo to update your Go Bot avatar.",
-          "microphonePermission": false
+          "microphonePermission": "Talk to Go Bot instead of typing."
         }
       ],
       [
@@ -65,11 +65,31 @@
           "granularPermissions": []
         }
       ],
-      ["expo-localization", {
-        "supportedLocales": ["en", "zh-CN", "zh-TW", "es", "ja", "pt-BR", "fr", "de", "ko"]
-      }],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "zh-CN",
+            "zh-TW",
+            "es",
+            "ja",
+            "pt-BR",
+            "fr",
+            "de",
+            "ko"
+          ]
+        }
+      ],
       "expo-video",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Talk to Go Bot instead of typing.",
+          "speechRecognitionPermission": "Turn what you say into messages for Go Bot."
+        }
+      ]
     ],
     "icon": "./assets/app-icon.png"
   }

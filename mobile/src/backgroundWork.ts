@@ -6,6 +6,9 @@ export type TurnNotifier = {
   show(key: string, title: string, text: string): void
   clear(): void
   takeOpened(): string | null
+  watch?(server: string, account: string): void
+  noticed?(seq: number): void
+  stopWatching?(): void
 }
 type Chats = {
   running(): string[]

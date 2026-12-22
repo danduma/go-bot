@@ -22,6 +22,10 @@ class TurnNotifierModule : Module() {
     }
     Function("show") { key: String, title: String, text: String -> Notifications.reply(context, key, title, text) }
     Function("clear") { Notifications.clearReplies(context) }
+    // Messages Go Bot sends on its own are looked up while the app is closed.
+    Function("watch") { server: String, account: String -> NoticeWorker.watch(context, server, account) }
+    Function("noticed") { seq: Double -> NoticeWorker.remember(context, seq.toLong()) }
+    Function("stopWatching") { NoticeWorker.stop(context) }
     // The conversation whose notification opened the app, reported once.
     Function("takeOpened") {
       val intent = appContext.currentActivity?.intent

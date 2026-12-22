@@ -1,0 +1,73 @@
+package com.gobot.notify
+
+import android.app.ActivityManager
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+// Announces messages that Go Bot sent on its own while the app was closed.
+// Android runs it about every 15 minutes, less often when the phone is idle.
+class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
+  override fun doWork(): Result {
+    val saved = preferences(applicationContext)
+    val server = saved.getString("server", null) ?: return Result.success()
+    val account = saved.getString("account", null) ?: return Result.success()
+    val seen = saved.getLong("seen", -1)
+    return try {
+      val connection = URL(server + "/v1/board/notices" + if (seen >= 0) "?after=$seen" else "").openConnection() as HttpURLConnection
+      connection.connectTimeout = 10_000
+      connection.readTimeout = 10_000
+      connection.instanceFollowRedirects = false
+      connection.setRequestProperty("X-User-ID", account)
+      val body = try {
+        if (connection.responseCode != 200) return Result.success()
+        JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+      } finally { connection.disconnect() }
+      val process = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
+      val open = process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+      if (!open && saved.getLong("seen", -1) == seen) {
+        val notices = body.getJSONArray("notices")
+        for (index in 0 until notices.length()) {
+          val notice = notices.getJSONObject(index)
+          Notifications.reply(applicationContext, "chat:" + notice.getString("sessionId"), "Go Bot", plain(notice.getString("text")))
+        }
+      }
+      remember(applicationContext, body.getLong("latest"))
+      Result.success()
+    } catch (_: Exception) { Result.success() } // The next run tries again from the same place.
+  }
+
+  companion object {
+    private const val NAME = "go-bot-notices"
+    private fun preferences(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    fun plain(text: String) = text.replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("(\\*\\*|__|`)"), "")
+      .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s+"), "").replace(Regex("\\n{2,}"), "\n").trim()
+
+    fun remember(context: Context, seq: Long) { preferences(context).edit().putLong("seen", seq).apply() }
+
+    fun watch(context: Context, server: String, account: String) {
+      val saved = preferences(context)
+      val edit = saved.edit()
+      if (saved.getString("server", null) != server || saved.getString("account", null) != account) edit.remove("seen")
+      edit.putString("server", server).putString("account", account).apply()
+      val work = PeriodicWorkRequestBuilder<NoticeWorker>(15, TimeUnit.MINUTES)
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+      WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, work)
+    }
+
+    fun stop(context: Context) {
+      WorkManager.getInstance(context).cancelUniqueWork(NAME)
+      preferences(context).edit().clear().apply()
+    }
+  }
+}

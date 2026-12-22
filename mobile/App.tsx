@@ -13,9 +13,14 @@ import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, P
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Languages, Link2, MessageCircle, UserRound } from 'lucide-react-native'
+import { Bot, Goal as GoalIcon, Languages, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
-import { Chat } from './src/Chat'
+import { Chat, type Outgoing } from './src/Chat'
+import { BoardScreen } from './src/board/Board'
+import { BotsScreen } from './src/board/Bots'
+import { boardApi, type BoardPage } from '../frontend/src/board/board'
+import { splitReplies } from '../frontend/src/chat/replies'
+import { dark } from './src/theme'
 import { SpaceMarket } from './src/SpaceMarket'
 import { Spaces } from './src/Spaces'
 import { WorkspaceSidebar } from './src/WorkspaceSidebar'
@@ -48,11 +53,16 @@ function connectionError(error: unknown) {
   return /[\u4e00-\u9fff]/.test(message) ? message : '无法连接。请确认地址、账号和网络，并检查 Controller 是否已启动。'
 }
 
-const tabs = [{ id: 'chat', label: '聊天', Icon: MessageCircle }, { id: 'me', label: '我的', Icon: UserRound }] as const
-type Tab = typeof tabs[number]['id']
+const tabs = [
+  { id: 'chat', label: '聊天', Icon: MessageCircle }, { id: 'feed', label: 'Feed', Icon: Newspaper }, { id: 'ideas', label: 'Ideas', Icon: Lightbulb },
+  { id: 'goals', label: 'Goals', Icon: GoalIcon }, { id: 'bots', label: 'Bots', Icon: Bot },
+] as const
+type Tab = 'chat' | 'me'
+type BoardTab = BoardPage | 'bots'
+type Pane = { space?: string; market?: boolean; team?: string; conversation?: string; board?: BoardTab }
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar style="dark" /><LocaleProvider><CompanionProvider><Main /></CompanionProvider></LocaleProvider></SafeAreaProvider>
+  return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><CompanionProvider><Main /></CompanionProvider></LocaleProvider></SafeAreaProvider>
 }
 
 function Main() {
@@ -110,7 +120,7 @@ function Main() {
 
   return <View style={[styles.app, !api && { paddingTop: inset.top }]}>
     <Ambient />
-    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
+    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); turnNotifier?.stopWatching?.(); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
         <View style={styles.brand}><CompanionImage style={styles.connectLogo} /><Text style={styles.wordmark}>Go Bot</Text></View>
         <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
@@ -154,9 +164,16 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const [spaceMarketOpen, setSpaceMarketOpen] = useState(false)
   const [teamsOpen, setTeamsOpen] = useState(false)
   const [teamAction,setTeamAction]=useState<'create'|'definitions'>()
-  const [teamSelection,setTeamSelection]=useState({id:''})
+  const [teamSelection,setTeamSelection]=useState<{id:string;conversationId?:string}>({id:''})
+  const [board, setBoard] = useState<BoardTab>()
+  const [outgoing, setOutgoing] = useState<Outgoing>()
   const selectedTeamId=teamSelection.id
   const selectTeam=useCallback((id:string)=>{setTeamSelection({id});if(!id)setTeamsOpen(false)},[])
+  // The chat pane shows one page at a time; with nothing chosen it is the chat.
+  const showPane = useCallback((pane: Pane = {}) => {
+    setSpaceId(pane.space); setSpaceMarketOpen(!!pane.market); setBoard(pane.board); setTeamsOpen(!!pane.team)
+    if (pane.team) setTeamSelection({ id: pane.team, conversationId: pane.conversation })
+  }, [])
   const [teamsVisited,setTeamsVisited]=useState(false)
   useEffect(()=>{if(teamsOpen)setTeamsVisited(true)},[teamsOpen])
   const [teamEvents] = useState(() => new TeamEventCache())
@@ -185,8 +202,17 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const [lookupError, setLookupError] = useState(false)
   const [lookupAttempt, setLookupAttempt] = useState(0)
   const pagePosition = useRef(new Animated.Value(0)).current
-  const barWidth = Math.min(width - 80, 148)
-  const itemWidth = (barWidth - 12) / 2
+  const barWidth = Math.min(width - 32, 400)
+  const itemWidth = (barWidth - 12) / tabs.length
+  const selected = tab === 'me' || spaceId || spaceMarketOpen ? undefined : teamsOpen ? 'bots' : board ?? 'chat'
+  const selectedIndex = tabs.findIndex(item => item.id === selected)
+  const pillPosition = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    if (selectedIndex < 0) return
+    const animation = Animated.timing(pillPosition, { toValue: selectedIndex, duration: reduced ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: true })
+    animation.start()
+    return () => animation.stop()
+  }, [selectedIndex, reduced, pillPosition])
   useEffect(() => {
     const animation = Animated.timing(pagePosition, {
       toValue: tab === 'me' ? 1 : 0,
@@ -207,7 +233,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       loadTeam: id => api.request<TeamView>(teamPath(id)),
       chatReply: id => {
         const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')
-        return last ? messageText(last).trim().slice(0, 500) : ''
+        return last ? splitReplies(messageText(last)).text.trim().slice(0, 500) : ''
       },
       teamReply: async (teamId, conversationId, botId) => {
         const page = await loadMessagePage((path, options) => api.request(path, options), teamPath(teamId) + '/conversations/' + encodeURIComponent(conversationId) + '/messages', [])
@@ -216,21 +242,25 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       },
     })
     trackBackgroundWork(work)
+    // Only messages that arrive after this point need an Android notification.
+    const caughtUp = () => { void boardApi((path, options) => api.request(path, options)).latestNotice().then(({ latest }) => turnNotifier?.noticed?.(latest)).catch(() => {}) }
+    turnNotifier?.watch?.(api.profile.server, api.profile.account)
+    caughtUp()
     function openFromNotification() {
       const [kind, id] = turnNotifier?.takeOpened()?.split(':') ?? []
       if (!id) return
-      const show = () => { setSection(null); setTab('chat'); setSpaceId(undefined); setSpaceMarketOpen(false); setTeamsOpen(kind === 'team'); if (kind === 'team') selectTeam(id); else setSession(id) }
+      const show = () => { setSection(null); setTab('chat'); showPane(kind === 'team' ? { team: id } : {}); if (kind !== 'team') setSession(id) }
       if (leaveGuard.current) leaveGuard.current(show)
       else show()
     }
     if (AppState.currentState !== 'background') connection.start()
     openFromNotification()
     const listener = AppState.addEventListener('change', state => {
-      if (state === 'background') work.leave()
-      else if (state === 'active') { work.enter(); openFromNotification() }
+      if (state === 'background') { work.leave(); caughtUp() }
+      else if (state === 'active') { work.enter(); caughtUp(); openFromNotification() }
     })
     return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
-  }, [api, transcriptCache, teamEvents, browserEvents, t, selectTeam])
+  }, [api, transcriptCache, teamEvents, browserEvents, t, showPane])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {
@@ -261,14 +291,32 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { activate('chat'); return true })
     return () => listener.remove()
   }, [tab, mePage])
+  useEffect(() => {
+    if (tab !== 'chat' || !board || navigationVisible) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => { showPane(); return true })
+    return () => listener.remove()
+  }, [tab, board, navigationVisible, showPane])
+  function choosePage(id: typeof tabs[number]['id']) {
+    const change = () => showPane(id === 'chat' ? {} : { board: id })
+    setReturnToChat(false)
+    if (tab === 'chat') { Keyboard.dismiss(); change(); return }
+    if (leaveGuard.current) leaveGuard.current(() => { setSection(null); setTab('chat'); change() })
+    else { setSection(null); setTab('chat'); change() }
+  }
+  function ask(text: string, send = false) {
+    setSession(api.mainSessionId)
+    setOutgoing({ session: api.mainSessionId, text, send })
+    showPane()
+  }
   function openModelSettings() { activate('me'); setMePage('settings'); setSection('models'); setReturnToChat(true) }
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
-  const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 74
+  const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 76
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{teamAction&&<TeamCreation action={teamAction} api={api} topInset={inset.top} selectedTeamId={selectedTeamId} onClose={()=>setTeamAction(undefined)} onOpenTeam={id=>{setTeamAction(undefined);selectTeam(id);setSpaceId(undefined);setSpaceMarketOpen(false);setTeamsOpen(true)}}/>}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{teamAction&&<TeamCreation action={teamAction} api={api} topInset={inset.top} selectedTeamId={selectedTeamId} onClose={()=>setTeamAction(undefined)} onOpenTeam={id=>{setTeamAction(undefined);showPane({team:id})}}/>}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
       <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} selectedTeams={teamsOpen} selectedTeam={teamsOpen ? selectedTeamId : undefined} watchTeams={teamEvents.watch} topInset={inset.top} bottomInset={inset.bottom}
-        close={closeNavigation} onAddTeam={setTeamAction} onTeams={id => { selectTeam(id); setSpaceId(undefined); setSpaceMarketOpen(false); setTeamsOpen(true) }} onMarket={() => { setTeamsOpen(false); setSpaceId(undefined); setSpaceMarketOpen(true) }} onChat={id => { setTeamsOpen(false); setSpaceMarketOpen(false); setSpaceId(undefined); setSession(id) }} onSpace={id => { setTeamsOpen(false); setSpaceMarketOpen(false); setSpaceId(id); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
+        close={closeNavigation} onAddTeam={setTeamAction} onTeams={team => showPane({ team })} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
+        onChat={id => { showPane(); setSession(id) }} onSpace={id => { showPane({ space: id }); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
     </Animated.View>
     <Animated.View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0,
       shadowColor: '#000', shadowOpacity: navigationVisible ? .09 : 0, shadowRadius: 24, shadowOffset: { width: -8, height: 0 }, elevation: navigationVisible ? 12 : 0,
@@ -276,24 +324,27 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen || teamsOpen ? 'none' : 'flex' }}><Chat browserEvents={browserEvents} onOpenSpace={setSpaceId} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !teamsOpen && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen || teamsOpen || board ? 'none' : 'flex' }}><Chat browserEvents={browserEvents} onOpenSpace={setSpaceId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !teamsOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
-        {(teamsOpen||teamsVisited)&&<View style={{flex:1,display:teamsOpen?'flex':'none'}} pointerEvents={teamsOpen?'auto':'none'} accessibilityElementsHidden={!teamsOpen} importantForAccessibility={teamsOpen?'auto':'no-hide-descendants'}><SheetVisibilityContext.Provider value={teamsOpen&&tab==='chat'&&!navigationVisible}><Teams selection={teamSelection} onSelectTeam={selectTeam} api={api} watch={teamEvents.watch} topInset={inset.top} active={teamsOpen && tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setTeamsOpen(false)} /></SheetVisibilityContext.Provider></View>}
+        {(teamsOpen||teamsVisited)&&<View style={{flex:1,display:teamsOpen?'flex':'none'}} pointerEvents={teamsOpen?'auto':'none'} accessibilityElementsHidden={!teamsOpen} importantForAccessibility={teamsOpen?'auto':'no-hide-descendants'}><SheetVisibilityContext.Provider value={teamsOpen&&tab==='chat'&&!navigationVisible}><Teams selection={teamSelection} onSelectTeam={selectTeam} api={api} watch={teamEvents.watch} topInset={inset.top} active={teamsOpen && tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => showPane({ board: 'bots' })} /></SheetVisibilityContext.Provider></View>}
+        {board === 'bots' && <BotsScreen api={api} active={tab === 'chat' && !navigationVisible} watch={teamEvents.watch} topInset={inset.top} bottomInset={bottomInset} add={setTeamAction} open={(team, conversation) => showPane({ team, conversation })} />}
+        {board && board !== 'bots' && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
         {spaceMarketOpen && <SpaceMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setSpaceMarketOpen(false)} />}
         {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={compactSpace ? Math.max(inset.bottom, 8) : bottomInset}
           onExit={() => setSpaceId(undefined)} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} exitAccount={exitAccount} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
-        openChat={id => { setTeamsOpen(false); setSpaceMarketOpen(false); setSpaceId(undefined); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
+        openChat={id => { showPane(); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
     {!keyboard && !compactSpace && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
-      <Animated.View pointerEvents="none" style={[styles.pill, { width: 44, left: 6 + (itemWidth - 44) / 2, transform: [{ translateX: Animated.multiply(pagePosition, itemWidth) }] }]} />
-      {tabs.map(({ id, label, Icon }) => <Pressable accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{ selected: tab === id }} key={id}
-        onPress={() => { if (id === 'me') setReturnToChat(false); activate(id) }} style={({ pressed }) => [styles.tab, pressed && s.pressed]}>
-        <Icon size={24} color={ink} strokeWidth={2} />
+      {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.pill, { width: itemWidth, transform: [{ translateX: Animated.multiply(pillPosition, itemWidth) }] }]} />}
+      {tabs.map(({ id, label, Icon }) => <Pressable accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{ selected: selected === id }} key={id}
+        onPress={() => choosePage(id)} style={({ pressed }) => [styles.tab, pressed && s.pressed]}>
+        <Icon size={21} color={selected === id ? ink : muted} strokeWidth={1.9} />
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.tabLabel, selected === id && { color: ink }]}>{t(label)}</Text>
       </Pressable>)}
     </View>}
     {navigationVisible && <View style={StyleSheet.absoluteFill}>
@@ -318,8 +369,9 @@ const styles = StyleSheet.create({
   brand: { alignItems: 'center', gap: 6 },
   connectLogo: { width: 104, height: 104 },
   wordmark: { color: ink, fontSize: 24, fontWeight: '600', letterSpacing: -0.5 },
-  navDock: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 32, padding: 6,
+  navDock: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 32, padding: 5,
     boxShadow: '0 4px 22px rgba(23,25,28,0.07)', borderWidth: StyleSheet.hairlineWidth, borderColor: '#eceef0' },
-  tab: { flex: 1, height: 46, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  pill: { position: 'absolute', left: 6, top: 7, bottom: 7, borderRadius: 23, backgroundColor: '#f0f1f2' },
+  tab: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabLabel: { color: muted, fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  pill: { position: 'absolute', left: 5, top: 5, bottom: 5, borderRadius: 23, backgroundColor: '#f0f1f2' },
 })

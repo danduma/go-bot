@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { BookOpen, Briefcase, ChevronRight, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Store, Wallet, Users, Library } from 'lucide-react-native'
+import { BookOpen, Briefcase, ChevronRight, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Store, Wallet, Users, Library, Images, Settings2 } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { SpaceRow } from '../../frontend/src/spaces/bridge'
@@ -16,9 +16,10 @@ type Props = {
   api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedSpace?: string; selectedMarket: boolean; selectedTeams: boolean; selectedTeam?:string; watchTeams:TeamWatch
   topInset: number; bottomInset: number
   close: (action?: () => void) => void
+  onLibrary: () => void; onSettings: () => void
   onChat: (id: string) => void; onSpace: (id: string) => void; onModelSettings: () => void; onMarket: () => void; onTeams: (id:string) => void; onAddTeam:(action:'create'|'definitions')=>void
 }
-export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, selectedMarket, selectedTeams, selectedTeam, watchTeams, topInset, bottomInset, close, onChat, onSpace, onModelSettings, onMarket, onTeams, onAddTeam }: Props) {
+export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, selectedMarket, selectedTeams, selectedTeam, watchTeams, topInset, bottomInset, close, onChat, onSpace, onModelSettings, onMarket, onTeams, onAddTeam, onLibrary, onSettings }: Props) {
   const spaceCache = useSpaceCache()
   const [teamMenuTop,setTeamMenuTop]=useState<number>()
   useEffect(()=>{if(!active)setTeamMenuTop(undefined)},[active])
@@ -145,7 +146,11 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
   }
   return <>
     <View testID="workspace-sidebar-sections" style={[styles.content, {paddingTop:topInset+14}]}>
-      <Text accessibilityRole="header" numberOfLines={1} style={styles.account}>{api.profile.account}</Text>
+      <View style={styles.accountRow}>
+        <Text accessibilityRole="header" numberOfLines={1} style={styles.account}>{api.profile.account}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Library')} onPress={() => close(onLibrary)} style={({ pressed }) => [styles.corner, pressed && styles.pressed]}><Images size={22} color="#343434" strokeWidth={1.7} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('设置')} onPress={() => close(onSettings)} style={({ pressed }) => [styles.corner, pressed && styles.pressed]}><Settings2 size={22} color="#343434" strokeWidth={1.7} /></Pressable>
+      </View>
       <View style={styles.sectionHead}>
         <Text style={styles.caption}>{t('会话')}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={t('新会话')} disabled={creating} onPress={() => void createChat()} hitSlop={8} style={({ pressed }) => [styles.add, pressed && styles.pressed]}><Plus size={19} color="#4b4b4b" strokeWidth={1.7} /></Pressable>
@@ -219,7 +224,7 @@ const styles = StyleSheet.create({
   marketButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 15, borderRadius: 17, borderWidth: 1, borderColor: '#e8e8eb', backgroundColor: '#f5f5f6' },
   marketSelected: { backgroundColor: '#e9e9ed', borderColor: '#dcdce1' },
   marketLabel: { flex: 1, color: '#222', fontSize: 16, lineHeight: 23, fontWeight: '500', letterSpacing: -.2 },
-  content: { flex:1, paddingHorizontal: 18, minHeight:0 }, account: { fontSize: 24, lineHeight: 31, fontWeight: '600', color: '#171717', letterSpacing: -.5, marginBottom: 16 },
+  content: { flex:1, paddingHorizontal: 18, minHeight:0 }, accountRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginRight: -10 }, corner: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, account: { flex: 1, fontSize: 24, lineHeight: 31, fontWeight: '600', color: '#171717', letterSpacing: -.5 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 20, marginBottom: 4 },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', color: '#a3a3a3', textTransform: 'uppercase' }, add: { width: 28, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   row: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: 23, marginHorizontal: -9 },
