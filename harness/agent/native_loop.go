@@ -430,6 +430,9 @@ func (a *NativeLoop) appendInboxMessage(ctx context.Context, target string, mess
 	if json.Unmarshal(message, &identity) != nil || identity.ID == "" {
 		return "", errors.New("native user message requires an ID")
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	inbox := a.session.Inbox()
 	start := len(inbox.NextTurn)
 	if target == "next-step" {
@@ -438,7 +441,15 @@ func (a *NativeLoop) appendInboxMessage(ctx context.Context, target string, mess
 	if _, err := a.append("agent/inbox/spliced", map[string]any{"target": target, "start": start, "inserted": []json.RawMessage{message}}, nil, nil); err != nil {
 		return "", err
 	}
-	if err := a.session.Flush(ctx); err != nil {
+	// From here the message is either stored or withdrawn. A caller that leaves
+	// must not see a failure for a message that still runs.
+	flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := a.session.Flush(flushCtx); err != nil {
+		if !errors.Is(err, sessionformat.ErrV4UncertainWrite) {
+			_, undo := a.append("agent/inbox/spliced", map[string]any{"target": target, "start": start, "removedCount": 1, "inserted": []any{}, "outcome": "canceled"}, nil, nil)
+			err = errors.Join(err, undo)
+		}
 		return "", err
 	}
 	return identity.ID, nil

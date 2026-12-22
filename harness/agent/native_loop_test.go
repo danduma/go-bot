@@ -1686,3 +1686,35 @@ func TestNativeLoopAdmitsNextTurnWhileCurrentModelIsRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFailedMessageIsNotRunLater(t *testing.T) {
+	ctx := context.Background()
+	journal := &nativeOneShotRollbackJournal{nativeTestJournal: &nativeTestJournal{}}
+	live, err := sessionformat.NewLiveSession(sessionformat.Header{Type: "session", Version: 4, ID: "failed-message", CreatedAt: 1}, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &nativeAnswerModel{}
+	loop, err := NewNativeLoop(live, model, "provider", "model", "prompt", nil, 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal.failNext = true
+	if _, err := loop.AcceptText(ctx, "refused"); !errors.Is(err, sessionformat.ErrV4WriteRolledBack) {
+		t.Fatalf("rolled back message: %v", err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := loop.AcceptText(gone, "abandoned"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled message: %v", err)
+	}
+	if ran, _, err := loop.RunNext(ctx); ran || err != nil || model.calls != 0 {
+		t.Fatalf("a refused message ran: ran=%v calls=%d err=%v", ran, model.calls, err)
+	}
+	if _, err := loop.AcceptText(ctx, "again"); err != nil {
+		t.Fatal(err)
+	}
+	if ran, _, err := loop.RunNext(ctx); !ran || err != nil || model.calls != 1 {
+		t.Fatalf("resend: ran=%v calls=%d err=%v", ran, model.calls, err)
+	}
+}
