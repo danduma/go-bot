@@ -176,3 +176,96 @@ func TestOptionalEmptyMessageFieldsDoNotBlockLaterTransactions(t *testing.T) {
 		t.Fatal("valid append was blocked:", err)
 	}
 }
+
+// breakWrites makes the next write of this Team fail after its journal opened.
+func breakWrites(t *testing.T, store *Store, id string) {
+	t.Helper()
+	e, err := store.get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	readOnly, err := os.Open(e.file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = e.file.Close()
+	e.file = readOnly
+}
+
+func TestFailedWriteReplaysTheJournalOnNextAccess(t *testing.T) {
+	store, state := fixture(t)
+	defer store.Close()
+	id := state.Team.ID
+	rename := func(name string) error {
+		_, err := store.Update(id, func(st *domain.State) error { st.Team.Name = name; return nil })
+		return err
+	}
+	if err := rename("kept"); err != nil {
+		t.Fatal(err)
+	}
+	breakWrites(t, store, id)
+	if err := rename("lost"); err == nil {
+		t.Fatal("failed write was reported as committed")
+	}
+	// The failed write left part of a record, and rotation left an empty segment.
+	journal := filepath.Join(store.Root(), id, "journal")
+	f, err := os.OpenFile(filepath.Join(journal, "0000000000000001.jsonl"), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(`{"payload":`)
+	f.Close()
+	got, seq, err := store.Read(id)
+	if err != nil || got.Team.Name != "kept" || seq != 2 {
+		t.Fatalf("recovered Team = %q at %d, %v", got.Team.Name, seq, err)
+	}
+	other, _ := Open(store.Root())
+	defer other.Close()
+	if _, _, err := other.Read(id); err == nil {
+		t.Fatal("recovery gave up the writer lock")
+	}
+	breakWrites(t, store, id)
+	if err := rename("lost"); err == nil {
+		t.Fatal("failed write was reported as committed")
+	}
+	if err := os.WriteFile(filepath.Join(journal, "0000000000000002.jsonl"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := rename("written"); err != nil {
+		t.Fatal(err)
+	}
+	if teams, err := store.List(); err != nil || len(teams) != 1 || teams[0].Name != "written" || teams[0].Unavailable {
+		t.Fatalf("teams = %+v, %v", teams, err)
+	}
+}
+
+func TestFailedRecoveryIsTriedAgain(t *testing.T) {
+	store, state := fixture(t)
+	id := state.Team.ID
+	if _, _, err := store.Read(id); err != nil {
+		t.Fatal(err)
+	}
+	breakWrites(t, store, id)
+	rename := func(st *domain.State) error { st.Team.Name = "written"; return nil }
+	if _, err := store.Update(id, rename); err == nil {
+		t.Fatal("failed write was reported as committed")
+	}
+	manifest := filepath.Join(store.Root(), id, "manifest.json")
+	if err := os.Rename(manifest, manifest+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Read(id); err == nil {
+		t.Fatal("read an unverified Team")
+	}
+	if err := os.Rename(manifest+".away", manifest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(id, rename); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

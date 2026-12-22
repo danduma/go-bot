@@ -192,8 +192,8 @@ func (s *Store) Read(id string) (domain.State, domain.Sequence, error) {
 	if e.closed {
 		return domain.State{}, 0, ErrClosed
 	}
-	if e.poison != nil {
-		return domain.State{}, 0, e.poison
+	if err = e.recover(id); err != nil {
+		return domain.State{}, 0, err
 	}
 	copy, err := e.state.Clone()
 	return copy, e.seq, err
@@ -215,8 +215,8 @@ func (s *Store) Update(id string, change func(*domain.State) error) (Commit, err
 	if e.closed {
 		return Commit{}, ErrClosed
 	}
-	if e.poison != nil {
-		return Commit{}, e.poison
+	if err = e.recover(id); err != nil {
+		return Commit{}, err
 	}
 	next, err := e.state.Clone()
 	if err != nil {
@@ -245,6 +245,7 @@ func (s *Store) Update(id string, change func(*domain.State) error) (Commit, err
 	}
 	info, err := e.file.Stat()
 	if err != nil {
+		e.poison = err
 		return Commit{}, err
 	}
 	if info.Size() > 0 && info.Size()+int64(len(line)) > segmentBytes {
@@ -257,7 +258,7 @@ func (s *Store) Update(id string, change func(*domain.State) error) (Commit, err
 		err = e.file.Sync()
 	}
 	if err != nil {
-		e.poison = fmt.Errorf("Team write outcome uncertain; reopen store before further writes: %w", err)
+		e.poison = fmt.Errorf("Team write outcome uncertain: %w", err)
 		return Commit{}, e.poison
 	}
 	// Persisted public rows are not a writable part of the callback. Keep that
@@ -313,7 +314,12 @@ func (s *Store) Close() error {
 	for _, e := range s.entries {
 		e.mu.Lock()
 		e.closed = true
-		errs = append(errs, e.file.Close(), e.lock.Close())
+		if e.poison == nil {
+			errs = append(errs, e.file.Close())
+		} else {
+			_ = e.file.Close() // A failed recovery may have closed it already.
+		}
+		errs = append(errs, e.lock.Close())
 		e.mu.Unlock()
 	}
 	return errors.Join(errs...)
@@ -350,13 +356,42 @@ func openEntry(dir, id string) (_ *entry, err error) {
 		lock.Close()
 		return nil, fmt.Errorf("Team already has a writer: %w", err)
 	}
-	e := &entry{dir: dir, lock: lock}
+	e, err := replayEntry(dir, id)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	e.lock = lock
+	return e, nil
+}
+
+// recover settles a failed write before anything else uses this Team. Only the
+// journal knows whether that write was committed, so it is replayed under the
+// lock this entry still holds. A failed replay is tried again on next access.
+func (e *entry) recover(id string) error {
+	if e.poison == nil {
+		return nil
+	}
+	_ = e.file.Close()
+	fresh, err := replayEntry(e.dir, id)
+	if err != nil {
+		return errors.Join(e.poison, err)
+	}
+	// The replay can include a record whose own fsync failed.
+	if err = errors.Join(fresh.file.Sync(), syncDir(filepath.Join(e.dir, "journal"))); err != nil {
+		_ = fresh.file.Close()
+		return errors.Join(e.poison, err)
+	}
+	e.state, e.seq, e.segment, e.file, e.poison = fresh.state, fresh.seq, fresh.segment, fresh.file, nil
+	return nil
+}
+
+// replayEntry reads one Team journal. The caller holds the Team lock.
+func replayEntry(dir, id string) (_ *entry, err error) {
+	e := &entry{dir: dir}
 	defer func() {
-		if err != nil {
-			lock.Close()
-			if e.file != nil {
-				e.file.Close()
-			}
+		if err != nil && e.file != nil {
+			e.file.Close()
 		}
 	}()
 	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.json"))

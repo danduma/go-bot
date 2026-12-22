@@ -642,7 +642,15 @@ func (s *Service) wake(teamID, cid, botID string) {
 		ch = make(chan struct{}, 1)
 		s.workers[key] = ch
 		s.wg.Add(1)
-		go func() { defer s.wg.Done(); s.worker(teamID, cid, botID, ch) }()
+		go func() {
+			defer s.wg.Done()
+			s.worker(teamID, cid, botID, ch)
+			s.mu.Lock()
+			if s.workers[key] == ch {
+				delete(s.workers, key)
+			}
+			s.mu.Unlock()
+		}()
 	}
 	select {
 	case ch <- struct{}{}:

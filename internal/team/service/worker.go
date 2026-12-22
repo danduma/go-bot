@@ -13,9 +13,27 @@ import (
 )
 
 func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
+	stop := s.teamStop(teamID).done
+	delay := time.Second
+	// Storage can recover, so its failures delay the work instead of ending it.
+	retry := func() bool {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		delay = min(2*delay, 30*time.Second)
+		select {
+		case <-stop:
+			return false
+		case <-s.ctx.Done():
+			return false
+		case <-wake:
+			return true
+		case <-timer.C:
+			return true
+		}
+	}
 	for {
 		select {
-		case <-s.teamStop(teamID).done:
+		case <-stop:
 			return
 		case <-s.ctx.Done():
 			return
@@ -23,8 +41,14 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 		}
 		for s.ctx.Err() == nil {
 			st, _, err := s.store.Read(teamID)
-			if err != nil || st.Team.Deleting {
+			if errors.Is(err, files.ErrNotFound) || errors.Is(err, files.ErrClosed) || err == nil && st.Team.Deleting {
 				return
+			}
+			if err != nil {
+				if !retry() {
+					return
+				}
+				continue
 			}
 			if st.Team.Archived {
 				break
@@ -37,20 +61,31 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 			if r.Status == "unknown" && r.Ref == nil && r.Ingress == nil {
 				break
 			}
+			if r.Status == "submitting" && r.Ref == nil && r.Ingress == nil {
+				// Only this worker submits. The engine may hold this input, but its
+				// reference was not stored, so it must not be submitted again.
+				if s.setFailure(teamID, r.ID, "unknown", "submit", nil, "submission_unconfirmed", "The input submission could not be confirmed.") != nil && !retry() {
+					return
+				}
+				continue
+			}
 			if err = s.process(teamID, r); err != nil {
 				if s.ctx.Err() != nil {
 					return
 				}
 				latest, _, readErr := s.store.Read(teamID)
-				if readErr != nil {
-					break
-				}
 				current := latest.Runs[r.ID]
-				if current.Terminal() {
+				if readErr == nil && current.Terminal() {
 					continue
 				}
-				if current.Ref == nil && current.Ingress == nil {
-					break
+				if readErr != nil || current.Ref == nil && current.Ingress == nil {
+					if current.Status == "unknown" {
+						break
+					}
+					if !retry() {
+						return
+					}
+					continue
 				}
 				// process recorded the operation's specific diagnostic. Preserve it
 				// while observing the original run; never resubmit on a read failure.
@@ -62,6 +97,8 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 					return
 				case <-time.After(time.Second):
 				}
+			} else {
+				delay = time.Second
 			}
 		}
 	}
@@ -382,7 +419,7 @@ func (s *Service) prepare(teamID, runID string, boundary ...bool) (enginebridge.
 		_ = s.setFailure(teamID, runID, status, "submit", failure, "submission_unconfirmed", "The input submission could not be confirmed.")
 		return nil, run, err
 	}
-	err = s.update(teamID, func(st *domain.State) error {
+	admit := func(st *domain.State) error {
 		r := st.Runs[runID]
 		if ingress != nil {
 			r.Ingress = ingress
@@ -392,7 +429,12 @@ func (s *Service) prepare(teamID, runID string, boundary ...bool) (enginebridge.
 		r.Status = "admitted"
 		st.Runs[runID] = r
 		return nil
-	})
+	}
+	if err = s.update(teamID, admit); err != nil {
+		// The engine holds this input. A second write replays the journal first
+		// and stores the only reference to it.
+		err = s.update(teamID, admit)
+	}
 	if err != nil {
 		return nil, run, err
 	}
