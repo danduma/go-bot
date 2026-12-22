@@ -348,6 +348,169 @@ paths:
       summary: Read a file within this native session workspace
       responses:
         '200': {description: Original workspace file; same restrictions and media handling as ordinary chat}
+  /v1/board:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read goals, ideas, feed, library, personality and run state
+      responses:
+        '200': {description: The pages, with running set while background work is active}
+  /v1/board/settings:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    patch:
+      summary: Change the feed brief, personality or check-in level
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {feedBrief: {type: string}, personality: {type: string}, checkIns: {type: string, enum: [fewer, normal, more]}}
+      responses:
+        '204': {description: Saved}
+        '400': {description: Invalid request}
+        '503': {description: Storage unavailable}
+  /v1/board/refresh:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Start a background run now
+      responses:
+        '204': {description: Requested}
+        '409': {description: proactive_disabled}
+  /v1/board/memory:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read what the assistant remembers, one entry per paragraph
+      responses:
+        '200': {description: user, notes and revision}
+        '503': {description: Memory unavailable}
+    patch:
+      summary: Edit user or notes; an omitted text stays unchanged
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {user: {type: string}, notes: {type: string}, revision: {type: string}}
+      responses:
+        '200': {description: The saved user, notes and revision}
+        '400': {description: Invalid request}
+        '409': {description: memory_changed; read the memory again}
+        '503': {description: Storage unavailable}
+  /v1/board/notices:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: after
+      in: query
+      description: Return notices after this sequence. Omit it to learn the latest one only.
+      schema: {type: integer, format: int64}
+    get:
+      summary: Read messages that the assistant sent on its own
+      responses:
+        '200': {description: notices and latest}
+  /v1/board/goals:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Create a goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}}
+      responses:
+        '201': {description: The goal}
+        '400': {description: Invalid request}
+        '503': {description: Storage unavailable}
+  /v1/board/goals/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    patch:
+      summary: Change a goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}}
+      responses:
+        '200': {description: The goal}
+        '400': {description: Invalid request}
+        '404': {description: Not found}
+        '503': {description: Storage unavailable}
+    delete:
+      summary: Remove a goal
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+        '503': {description: Storage unavailable}
+  /v1/board/ideas/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    delete:
+      summary: Remove an idea
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+        '503': {description: Storage unavailable}
+  /v1/board/feed/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    patch:
+      summary: Rate a post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {feedback: {type: string, description: up, down or empty}}
+      responses:
+        '204': {description: Saved}
+        '400': {description: Invalid request}
+        '404': {description: Not found}
+        '503': {description: Storage unavailable}
+    delete:
+      summary: Remove a post
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+        '503': {description: Storage unavailable}
+  /v1/board/media/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    - name: size
+      in: query
+      description: thumb returns a copy of at most 480 pixels a side.
+      schema: {type: string, enum: [thumb]}
+    get:
+      summary: Read a Library picture
+      responses:
+        '200': {description: The picture}
+        '404': {description: Not found}
   /v1/spaces/market:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -381,7 +544,7 @@ paths:
       schema: {type: string}
     post:
       summary: Install a catalog application as an independent local Space
-      description: Host downloads a prebuilt package without executing scripts. Jobs outlive the initiating request. Repeat installation returns the existing instance and never updates or overwrites it. No uninstall or update endpoint exists.
+      description: Host downloads a prebuilt package without executing scripts. Jobs outlive the initiating request. Repeat installation returns the existing instance and never updates or overwrites it.
       requestBody:
         required: true
         content:
@@ -394,6 +557,29 @@ paths:
         '202': {description: Current market view with installation progress or existing installation}
         '400': {description: Invalid request}
         '404': {description: Unknown public ID}
+        '503': {description: Catalog unavailable or Host stopping}
+  /v1/spaces/market/{publicId}/update:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: publicId
+      in: path
+      required: true
+      schema: {type: string}
+    post:
+      summary: Replace an installed application with the catalog's package
+      description: Keeps the Space ID, title, JSON and uploads. The replaced source stays on the Host until the next update. An update is available when the installation's packageId differs from the catalog entry's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language: {type: string, example: en}
+      responses:
+        '202': {description: Current market view with update progress}
+        '400': {description: Invalid request}
+        '404': {description: Unknown public ID or not installed}
         '503': {description: Catalog unavailable or Host stopping}
   /v1/spaces/market/{publicId}/assets/{file}:
     parameters:
