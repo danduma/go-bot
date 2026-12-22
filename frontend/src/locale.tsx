@@ -36,7 +36,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let stale = false
     loadDictionary(wanted).then(dictionary => { if (!stale) setShown(current => current?.language === wanted ? current : { language: wanted, dictionary }) },
-      () => { if (!stale) setShown(current => current ?? { language: wanted }) })
+      () => {
+        if (stale) return
+        // Back to the language on screen, so that the missing one can be chosen again.
+        const current = shown ?? { language: 'en' }
+        setShown(current)
+        setWanted(current.language)
+      })
     return () => { stale = true }
   }, [wanted])
   useEffect(() => {

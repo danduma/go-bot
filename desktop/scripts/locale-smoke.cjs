@@ -54,6 +54,17 @@ async function run() {
     await web.getByText('desktop-plan.txt', { exact: true }).waitFor()
     assert.deepEqual(launches, [{ welcomeLocale: 'fr' }], 'the selected language reaches Controller for the initial welcome')
 
+    // A language whose text did not arrive can be chosen again.
+    const retry = await (await browser.newContext({ locale: 'en-US' })).newPage(); watch(retry)
+    let refused = 0
+    await retry.route(/\/assets\/ko-[^/]*\.js$/, route => refused++ ? route.continue() : route.abort())
+    await retry.goto(fixture.origin)
+    await Promise.all([retry.waitForEvent('requestfailed'), retry.locator('.language-picker select').first().selectOption('ko')])
+    await retry.waitForTimeout(100)
+    assert.equal(await retry.locator('.language-picker select').first().inputValue(), 'en')
+    await retry.locator('.language-picker select').first().selectOption('ko')
+    await retry.waitForFunction(() => document.documentElement.lang === 'ko')
+
     const launchDesktop = async () => {
       app = await _electron.launch({
         ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [root] } : { args: [root] }),
