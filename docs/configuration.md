@@ -16,7 +16,8 @@ configuration, and forwards the overrides only to that process. Neither loading
 nor validating configuration writes overrides back to the profile.
 Compose mounts the profile into Controller. Controller connects to Redis over
 the internal Compose network at `redis:6379`. Compose publishes Controller on
-port 8080 and Redis on port 6379 on the Docker host's network interfaces.
+port 8080 on the Docker host's network interfaces, and Redis on
+`127.0.0.1:6379` for programs on the Docker host itself.
 The source launcher runs configuration tools in the existing local Controller
 image. It never pulls or builds images and is independent of install.sh.
 Controller also validates configuration on `serve`, so starting Compose directly
