@@ -160,13 +160,50 @@ func oauthTokenExpired(token oauth2.Token) bool {
 	return token.AccessToken == "" || (!token.Expiry.IsZero() && !token.Expiry.After(time.Now()))
 }
 
+const refreshUnavailableCode = "MCP_OAUTH_REFRESH_UNAVAILABLE"
+
+func refreshUnavailable(cause error) error {
+	return &Error{Code: refreshUnavailableCode, Message: "OAuth token refresh did not complete; it will be retried", Cause: cause}
+}
+func refreshRetryable(err error) bool {
+	var detail *Error
+	return errors.As(err, &detail) && detail.Code == refreshUnavailableCode
+}
+
+// refreshRejection reports whether the token endpoint itself refused the grant
+// or client. Timeouts, rate limits and server errors say nothing about either.
+func refreshRejection(err error) bool {
+	var refused *oauth2.RetrieveError
+	if !errors.As(err, &refused) || refused.Response == nil {
+		return false
+	}
+	status := refused.Response.StatusCode
+	if status >= 500 || status == http.StatusTooManyRequests || status == http.StatusRequestTimeout {
+		return false
+	}
+	switch refused.ErrorCode {
+	case "temporarily_unavailable", "server_error", "slow_down":
+		return false
+	case "":
+		return status == http.StatusBadRequest || status == http.StatusUnauthorized
+	}
+	return true
+}
+
 // Refresh under the shared provider's mutation queue, as upstream does. Two
 // independently created transports bound to the same grant must reuse the
 // first rotation rather than send the same refresh token twice.
 func (s *oauthGrantStore) refresh(ctx context.Context, name, binding, id, access string, force bool, client *http.Client) (oauthGrant, error) {
-	record, err := s.credentials.ModifyRecord(ctx, oauthGrantKey(name), func(record *credentials.Record) (*credentials.Record, error) {
+	// ctx ends the network request. A rotation that has been answered is always
+	// saved, because the server may already have retired the old token.
+	if err := ctx.Err(); err != nil {
+		return oauthGrant{}, refreshUnavailable(err)
+	}
+	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*RequestTimeout)
+	defer cancel()
+	record, err := s.credentials.ModifyRecord(save, oauthGrantKey(name), func(record *credentials.Record) (*credentials.Record, error) {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, refreshUnavailable(err)
 		}
 		var grant oauthGrant
 		if record == nil {
@@ -201,13 +238,18 @@ func (s *oauthGrantStore) refresh(ctx context.Context, name, binding, id, access
 		case "client_secret_basic":
 			grant.Config.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
 		}
-		refreshContext := context.WithValue(ctx, oauth2.HTTPClient, oauthRefreshClient(client, grant.Config.Endpoint.TokenURL, grant.Resource))
+		network, stop := context.WithTimeout(ctx, RequestTimeout)
+		defer stop()
+		refreshContext := context.WithValue(network, oauth2.HTTPClient, oauthRefreshClient(client, grant.Config.Endpoint.TokenURL, grant.Resource))
 		previous := grant.Token
 		// oauth2 normally only refreshes expired tokens. A resource server's
 		// 401 is also grounds to refresh even before the advertised expiry.
 		previous.Expiry = time.Now().Add(-time.Hour)
 		next, err := grant.Config.TokenSource(refreshContext, &previous).Token()
 		if err != nil {
+			if !refreshRejection(err) {
+				return nil, refreshUnavailable(err)
+			}
 			return nil, authorizationFailure("rejected", "OAuth token refresh failed; reconnect this server")
 		}
 		grant.Token = *next
@@ -327,7 +369,9 @@ func (s *persistentOAuthTokenSource) Token() (*oauth2.Token, error) {
 	if oauthTokenExpired(grant.Token) {
 		grant, err = s.store.refresh(s.ctx, s.name, s.binding, s.id, grant.Token.AccessToken, false, s.client)
 		if err != nil {
-			s.failed = err
+			if !refreshRetryable(err) {
+				s.failed = err
+			}
 			return nil, err
 		}
 	}
@@ -336,23 +380,29 @@ func (s *persistentOAuthTokenSource) Token() (*oauth2.Token, error) {
 }
 
 func (s *persistentOAuthTokenSource) refreshRejected(ctx context.Context, access string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.failed != nil {
-		return s.failed
+	if err := ctx.Err(); err != nil {
+		return refreshUnavailable(err)
 	}
-	// Both the connection and the particular rejected request own this refresh.
-	request, cancel := context.WithCancel(s.ctx)
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
-	defer cancel()
-	if ctx.Err() != nil {
-		cancel()
-	}
-	_, err := s.store.refresh(request, s.name, s.binding, s.id, access, true, s.client)
-	if err != nil {
-		s.failed = err
+	// The connection owns the refresh. A cancelled request stops waiting for
+	// it, and later requests use the token it saves.
+	done := make(chan error, 1)
+	go func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.failed != nil {
+			done <- s.failed
+			return
+		}
+		_, err := s.store.refresh(s.ctx, s.name, s.binding, s.id, access, true, s.client)
+		if err != nil && !refreshRetryable(err) {
+			s.failed = err
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
 		return err
+	case <-ctx.Done():
+		return refreshUnavailable(ctx.Err())
 	}
-	return nil
 }

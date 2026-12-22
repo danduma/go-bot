@@ -208,10 +208,18 @@ func (h *observedOAuthHandler) Authorize(ctx context.Context, request *http.Requ
 			h.required(err)
 			h.authorizationError = err
 			return err
+		} else if refreshRetryable(err) {
+			if response.Body != nil {
+				_ = response.Body.Close()
+			}
+			return err
 		}
 	}
 	err := h.base.Authorize(ctx, request, response)
-	h.authorizationError = err
+	// A refresh that did not complete may succeed on the next request.
+	if !refreshRetryable(err) {
+		h.authorizationError = err
+	}
 	if authorizationRequired(err) {
 		h.required(err)
 	}
