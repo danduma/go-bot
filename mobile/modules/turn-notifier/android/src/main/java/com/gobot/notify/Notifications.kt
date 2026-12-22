@@ -7,10 +7,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 
 internal object Notifications {
   const val WORK_ID = 4101
   const val EXTRA = "com.gobot.notify.key"
+  private const val MESSAGES = "com.gobot.notify.messages"
   private const val WORK = "work"
   private const val REPLIES = "replies"
 
@@ -33,6 +35,16 @@ internal object Notifications {
   fun reply(context: Context, key: String, title: String, text: String) {
     val notification = builder(context, REPLIES, NotificationManager.IMPORTANCE_HIGH, title, text, key)
       .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).build()
+    manager(context).notify(key, 1, notification)
+  }
+
+  /** Adds messages to the ones this chat still shows. */
+  fun missed(context: Context, key: String, title: String, texts: List<String>) {
+    val shown = manager(context).activeNotifications.firstOrNull { it.tag == key && it.id == 1 }?.notification?.extras?.getStringArrayList(MESSAGES).orEmpty()
+    val messages = ArrayList((shown + texts).takeLast(10))
+    val notification = builder(context, REPLIES, NotificationManager.IMPORTANCE_HIGH, title, messages.last(), key)
+      .setStyle(Notification.BigTextStyle().bigText(messages.joinToString("\n\n"))).setNumber(messages.size)
+      .addExtras(Bundle().apply { putStringArrayList(MESSAGES, messages) }).setAutoCancel(true).build()
     manager(context).notify(key, 1, notification)
   }
 

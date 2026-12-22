@@ -2,6 +2,7 @@ package com.gobot.notify
 
 import android.app.ActivityManager
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -29,21 +30,20 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
       connection.instanceFollowRedirects = false
       connection.setRequestProperty("X-User-ID", account)
       val body = try {
-        if (connection.responseCode != 200) return Result.success()
+        if (connection.responseCode != 200) { Log.w(NAME, "The server answered " + connection.responseCode); return Result.success() }
         JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
       } finally { connection.disconnect() }
       val process = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
       val open = process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
       if (!open && saved.getLong("seen", -1) == seen) {
         val notices = body.getJSONArray("notices")
-        for (index in 0 until notices.length()) {
-          val notice = notices.getJSONObject(index)
-          Notifications.reply(applicationContext, "chat:" + notice.getString("sessionId"), "Go Bot", plain(notice.getString("text")))
-        }
+        // A chat has one notification, so it holds every message that was missed.
+        (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy({ it.getString("sessionId") }, { plain(it.getString("text")) })
+          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", "Go Bot", texts) }
       }
       remember(applicationContext, body.getLong("latest"))
       Result.success()
-    } catch (_: Exception) { Result.success() } // The next run tries again from the same place.
+    } catch (error: Exception) { Log.w(NAME, "Could not check for messages", error); Result.success() } // The next run tries again from the same place.
   }
 
   companion object {
@@ -51,7 +51,8 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
     private fun preferences(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun plain(text: String) = text.replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("(\\*\\*|__|`)"), "")
-      .replace(Regex("(?m)^\\s{0,3}#{1,6}\\s+"), "").replace(Regex("\\n{2,}"), "\n").trim()
+      .replace(Regex("(?m)^\\s{0,3}(#{1,6}|>)\\s+"), "")
+      .replace(Regex("(?m)^(\\s*)[-*]\\s+"), "$1• ").replace(Regex("\\n{2,}"), "\n").trim()
 
     fun remember(context: Context, seq: Long) { preferences(context).edit().putLong("seen", seq).apply() }
 
