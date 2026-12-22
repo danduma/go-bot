@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"go-bot/enginebridge"
@@ -134,6 +135,9 @@ type session struct {
 	engine  *Engine
 	runtime *hostruntime.NativeRuntime
 	ref     enginebridge.SessionRef
+
+	mu       sync.Mutex
+	progress inputProgress // The input Inspect reads, usually the same one again.
 }
 
 func (s *session) Ref() enginebridge.SessionRef { return s.ref }

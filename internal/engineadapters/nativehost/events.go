@@ -25,7 +25,7 @@ func (s *session) Subscribe(ctx context.Context, ref enginebridge.RunRef) (engin
 	go func() {
 		defer close(out)
 		defer cleanup()
-		var turn uint64
+		progress := inputProgress{id: ref.Handle}
 		attempts := map[string]uint64{}
 		if baseline.ActiveAttempt != nil {
 			attempts[baseline.ActiveAttempt.AttemptID] = baseline.ActiveAttempt.Turn
@@ -38,13 +38,12 @@ func (s *session) Subscribe(ctx context.Context, ref enginebridge.RunRef) (engin
 				if !ok {
 					return
 				}
-				if turn == 0 {
-					events, err := s.runtime.DurableSessionEvents()
-					if err != nil {
+				if progress.turn == 0 {
+					if err := progress.refresh(s.runtime); err != nil {
 						return
 					}
-					turn, _ = inputTurn(events, ref.Handle)
 				}
+				turn := progress.turn
 				if frame.Type == "start" {
 					attempts[frame.AttemptID] = frame.Turn
 				}

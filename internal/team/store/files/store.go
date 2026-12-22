@@ -180,6 +180,18 @@ func (s *Store) Create(state domain.State) error {
 	return syncDir(s.root)
 }
 func (s *Store) Read(id string) (domain.State, domain.Sequence, error) {
+	state, seq, err := s.Snapshot(id)
+	if err != nil {
+		return domain.State{}, 0, err
+	}
+	copy, err := state.Clone()
+	return copy, seq, err
+}
+
+// Snapshot returns the committed state without copying it, for frequent polls.
+// Every commit installs a new state and leaves this one as it is, so callers
+// may keep it but must not change anything it refers to.
+func (s *Store) Snapshot(id string) (domain.State, domain.Sequence, error) {
 	e, err := s.get(id)
 	if err != nil {
 		return domain.State{}, 0, err
@@ -195,8 +207,7 @@ func (s *Store) Read(id string) (domain.State, domain.Sequence, error) {
 	if err = e.recover(id); err != nil {
 		return domain.State{}, 0, err
 	}
-	copy, err := e.state.Clone()
-	return copy, e.seq, err
+	return e.state, e.seq, nil
 }
 
 // Update commits only changed entities and newly appended public messages.

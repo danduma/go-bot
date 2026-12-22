@@ -40,7 +40,7 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 		case <-wake:
 		}
 		for s.ctx.Err() == nil {
-			st, _, err := s.store.Read(teamID)
+			st, _, err := s.store.Snapshot(teamID)
 			if errors.Is(err, files.ErrNotFound) || errors.Is(err, files.ErrClosed) || err == nil && st.Team.Deleting {
 				return
 			}
@@ -85,7 +85,7 @@ func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {
 				if s.ctx.Err() != nil {
 					return
 				}
-				latest, _, readErr := s.store.Read(teamID)
+				latest, _, readErr := s.store.Snapshot(teamID)
 				current := latest.Runs[r.ID]
 				if readErr == nil && current.Terminal() {
 					continue
@@ -155,7 +155,7 @@ func (s *Service) process(teamID string, run domain.Run) error {
 		if s.ctx.Err() != nil {
 			return s.ctx.Err()
 		}
-		st, _, readErr := s.store.Read(teamID)
+		st, _, readErr := s.store.Snapshot(teamID)
 		if readErr != nil {
 			return readErr
 		}
@@ -470,7 +470,7 @@ func (s *Service) resolveIngress(teamID string, run domain.Run) (enginebridge.Se
 		return nil, run, enginebridge.NewError("unsupported", "engine cannot inspect boundary delivery")
 	}
 	for {
-		st, _, readErr := s.store.Read(teamID)
+		st, _, readErr := s.store.Snapshot(teamID)
 		if readErr != nil {
 			return nil, run, readErr
 		}

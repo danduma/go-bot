@@ -97,7 +97,7 @@ func (m *recordingModel) Complete(_ context.Context, messages []agent.Message, _
 	m.calls = append(m.calls, append([]agent.Message{}, messages...))
 	return modeldata.AssistantMessage{Content: "native final reply"}, nil
 }
-func testEngine(t *testing.T, root string, model agent.Model) *Engine {
+func testEngine(t testing.TB, root string, model agent.Model) *Engine {
 	t.Helper()
 	host := &hostruntime.NativeHost{UserID: "test"}
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}

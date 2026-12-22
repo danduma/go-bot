@@ -8,6 +8,7 @@ import (
 
 	"go-bot/enginebridge"
 	sessionformat "go-bot/harness/session"
+	"go-bot/internal/hostruntime"
 )
 
 func messageID(raw json.RawMessage) string {
@@ -15,37 +16,126 @@ func messageID(raw json.RawMessage) string {
 	_ = json.Unmarshal(raw, &m)
 	return m.ID
 }
-func inputTurn(events []sessionformat.Event, id string) (turn uint64, reason string) {
-	var current uint64
+
+// inputProgress follows one accepted input through its Session journal. Each
+// refresh reads only the events committed since the previous one, so polling a
+// long conversation costs the same as polling a short one.
+type inputProgress struct {
+	id        string
+	next      int
+	current   uint64
+	turn      uint64
+	reason    string
+	failure   *enginebridge.Error
+	inbox     sessionformat.InboxState
+	inboxErr  error
+	seen      bool
+	cancelled bool
+}
+
+func (p *inputProgress) refresh(runtime *hostruntime.NativeRuntime) error {
+	events, reset, err := runtime.DurableSessionSuffix(p.next)
+	if err != nil {
+		return err
+	}
+	if reset {
+		*p = inputProgress{id: p.id}
+	}
+	p.next += len(events)
 	for _, event := range events {
-		switch event.Type {
-		case "turn/start":
-			var v struct{ Turn uint64 }
-			_ = json.Unmarshal(event.Data, &v)
-			current = v.Turn
-		case "user/message":
-			if messageID(event.Data) == id {
-				turn = current
-			}
-		case "turn/end":
-			var v struct {
-				Turn   uint64
-				Reason struct {
-					Kind   string
-					Reason struct{ Kind string }
-				}
-			}
-			_ = json.Unmarshal(event.Data, &v)
-			if turn != 0 && v.Turn == turn {
-				if v.Reason.Kind == "aborted" && v.Reason.Reason.Kind == "user" {
-					return turn, "cancelled"
-				}
-				return turn, v.Reason.Kind
+		p.apply(event)
+	}
+	return nil
+}
+
+func (p *inputProgress) apply(event sessionformat.Event) {
+	if p.reason != "" {
+		return // The input's turn has ended.
+	}
+	switch event.Type {
+	case "turn/start":
+		var v struct{ Turn uint64 }
+		_ = json.Unmarshal(event.Data, &v)
+		p.current = v.Turn
+	case "user/message":
+		if messageID(event.Data) == p.id {
+			p.turn = p.current
+		}
+	case "turn/end":
+		var v struct {
+			Turn   uint64
+			Reason struct {
+				Kind   string
+				Reason struct{ Kind string }
 			}
 		}
+		_ = json.Unmarshal(event.Data, &v)
+		if p.turn == 0 || v.Turn != p.turn {
+			return
+		}
+		p.reason = v.Reason.Kind
+		if v.Reason.Kind == "aborted" && v.Reason.Reason.Kind == "user" {
+			p.reason = "cancelled"
+		}
+		p.failure = turnFailure([]sessionformat.Event{event}, p.turn)
+	case "agent/inbox/spliced":
+		if p.turn == 0 && p.inboxErr == nil {
+			p.inboxErr = p.splice(event)
+		}
 	}
-	return turn, ""
 }
+
+func (p *inputProgress) splice(event sessionformat.Event) error {
+	var splice struct {
+		Target       string
+		Start        int
+		RemovedCount int
+		Inserted     []json.RawMessage
+		Outcome      string
+	}
+	if err := json.Unmarshal(event.Data, &splice); err != nil {
+		return err
+	}
+	for _, raw := range splice.Inserted {
+		p.seen = p.seen || messageID(raw) == p.id
+	}
+	before := p.inbox.NextTurn
+	if splice.Target == "next-step" {
+		before = p.inbox.NextStep
+	}
+	if splice.Outcome == "canceled" && splice.Start >= 0 && splice.RemovedCount >= 0 && splice.Start+splice.RemovedCount <= len(before) {
+		for _, raw := range before[splice.Start : splice.Start+splice.RemovedCount] {
+			p.cancelled = p.cancelled || messageID(raw) == p.id
+		}
+	}
+	var err error
+	p.inbox, err = p.inbox.Next(event)
+	return err
+}
+
+// queued describes an input that has not joined a turn.
+func (p *inputProgress) queued() (enginebridge.RunState, error) {
+	state := enginebridge.RunState{Admission: "unknown", Context: "unknown", Execution: "unknown"}
+	if p.inboxErr != nil {
+		return state, p.inboxErr
+	}
+	if p.seen {
+		state = enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}
+		if p.cancelled {
+			state.Execution = "cancelled"
+		}
+	}
+	return state, nil
+}
+
+func inputTurn(events []sessionformat.Event, id string) (turn uint64, reason string) {
+	progress := inputProgress{id: id}
+	for _, event := range events {
+		progress.apply(event)
+	}
+	return progress.turn, progress.reason
+}
+
 func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (enginebridge.RunState, error) {
 	if err := s.check(ref); err != nil {
 		return enginebridge.RunState{}, err
@@ -55,12 +145,17 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 	}
 	// Read this first: events read after the runtime stopped are its last ones.
 	stopped := s.stopped()
-	events, err := s.runtime.DurableSessionEvents()
-	if err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.progress.id != ref.Handle {
+		s.progress = inputProgress{id: ref.Handle}
+	}
+	progress := &s.progress
+	if err := progress.refresh(s.runtime); err != nil {
 		return enginebridge.RunState{}, nativeError(err, "session_unavailable")
 	}
 	state := enginebridge.RunState{Admission: "unknown", Context: "unknown", Execution: "unknown"}
-	turn, reason := inputTurn(events, ref.Handle)
+	turn, reason := progress.turn, progress.reason
 	if turn != 0 {
 		state.Admission = "accepted"
 		state.Context = "applied"
@@ -73,7 +168,8 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 				state.Execution = "cancelled"
 			} else {
 				state.Execution = "failed"
-				state.Failure = turnFailure(events, turn)
+				failure := *progress.failure
+				state.Failure = &failure
 			}
 			return state, nil
 		}
@@ -92,7 +188,7 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 		}
 		return state, nil
 	}
-	state, err = queuedInputState(events, ref.Handle)
+	state, err := progress.queued()
 	if err != nil {
 		return state, nativeError(err, "storage_error")
 	}
@@ -160,55 +256,6 @@ func turnFailure(events []sessionformat.Event, turn uint64) *enginebridge.Error 
 		}
 	}
 	return nativeFailure("execution_failed")
-}
-
-func queuedInputState(events []sessionformat.Event, id string) (enginebridge.RunState, error) {
-	state := enginebridge.RunState{Admission: "unknown", Context: "unknown", Execution: "unknown"}
-	var inbox sessionformat.InboxState
-	seen, cancelled := false, false
-	for _, event := range events {
-		if event.Type != "agent/inbox/spliced" {
-			continue
-		}
-		var splice struct {
-			Target       string
-			Start        int
-			RemovedCount int
-			Inserted     []json.RawMessage
-			Outcome      string
-		}
-		if err := json.Unmarshal(event.Data, &splice); err != nil {
-			return state, err
-		}
-		for _, raw := range splice.Inserted {
-			if messageID(raw) == id {
-				seen = true
-			}
-		}
-		before := inbox.NextTurn
-		if splice.Target == "next-step" {
-			before = inbox.NextStep
-		}
-		if splice.Outcome == "canceled" && splice.Start >= 0 && splice.RemovedCount >= 0 && splice.Start+splice.RemovedCount <= len(before) {
-			for _, raw := range before[splice.Start : splice.Start+splice.RemovedCount] {
-				if messageID(raw) == id {
-					cancelled = true
-				}
-			}
-		}
-		var err error
-		inbox, err = inbox.Next(event)
-		if err != nil {
-			return state, err
-		}
-	}
-	if seen {
-		state = enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}
-		if cancelled {
-			state.Execution = "cancelled"
-		}
-	}
-	return state, nil
 }
 
 func (s *session) Result(ctx context.Context, ref enginebridge.RunRef) (enginebridge.FinalOutput, error) {

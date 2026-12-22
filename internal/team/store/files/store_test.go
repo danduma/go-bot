@@ -269,3 +269,40 @@ func TestFailedRecoveryIsTriedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSnapshotIsUnaffectedByLaterCommits(t *testing.T) {
+	store, state := fixture(t)
+	defer store.Close()
+	id := state.Team.ID
+	put := func(status string) {
+		t.Helper()
+		if _, err := store.Update(id, func(st *domain.State) error {
+			run := st.Runs["r"]
+			run.ID, run.Status = "r", status
+			if run.Delivery == nil {
+				run.Delivery = &domain.Delivery{}
+			} else {
+				run.Delivery.Applied = true
+			}
+			st.Runs["r"] = run
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("queued")
+	before, seq, err := store.Snapshot(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if allocations := testing.AllocsPerRun(20, func() { _, _, _ = store.Snapshot(id) }); allocations > 5 {
+		t.Fatalf("snapshot made %.0f allocations", allocations)
+	}
+	put("running")
+	if run := before.Runs["r"]; run.Status != "queued" || run.Delivery.Applied {
+		t.Fatalf("snapshot changed: %+v", run)
+	}
+	if after, next, err := store.Snapshot(id); err != nil || next != seq+1 || after.Runs["r"].Status != "running" {
+		t.Fatal("snapshot missed the commit", next, err)
+	}
+}
