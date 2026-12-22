@@ -1,5 +1,7 @@
 import { parseRoute, routePath, type AppRoute, type SettingsTab } from './navigation/routes'
-import { BoardView, boardTitles } from './board/Pages'
+import { BoardView } from './board/Pages'
+import { boardTitles } from './board/board'
+import { boardClient } from './board/client'
 import { Personality } from './board/Personality'
 import type { BoardPage } from './board/board'
 import { TeamWorkspace } from './team/TeamWorkspace'
@@ -11,7 +13,7 @@ import { SpaceCache } from './spaces/cache'
 import { browserSpaceStorage } from './spaces/browserStorage'
 import { SpaceCacheContext } from './spaces/cacheContext'
 import { Spaces } from './spaces/Spaces'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
 import { Proactive } from './settings/Proactive'
@@ -71,6 +73,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   const { t, language } = useLocale()
  const spaceRequest = useCallback(<T,>(path: string, options?: RequestInit) => request<T>(path, options, userId), [userId])
   const [spaceCache] = useState(() => new SpaceCache(spaceRequest, browserSpaceStorage(window.location.origin + '/' + userId), new BrowserSpaceMedia(window.location.origin + '/' + userId, userId, spaceRequest)))
+  const board = useMemo(() => boardClient(userId), [userId])
   if (spaceCache.media) spaceCache.media.translate = t
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
@@ -487,7 +490,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       {hostReady && <TeamWorkspace active={section === 'teams'} blocked={(drawerOpen && small) || filesOverlay} header={<WorkspaceHeader title="Teams" actions={headerActions}/>} request={spaceRequest} watch={teamEvents.watch} t={t} initialTeamId={teamId} onSelect={showTeams} userId={userId} onRemember={rememberTeam} />}
       {workspaceOpen && section !== 'teams' && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen && small) || filesOverlay}>
         {section !== 'spaces' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {boardPage ? hostReady && <BoardView key={boardPage} userId={userId} page={boardPage} ask={ask} /> : section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : <div className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
@@ -510,7 +513,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
           </nav>}
           <div className="settings-content">
             {settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
-              : settingsTab === 'personality' ? hostReady && <Personality userId={userId} />
+              : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
               : settingsTab === 'companion' ? <CompanionPicker t={t} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}

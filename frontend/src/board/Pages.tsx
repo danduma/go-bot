@@ -1,49 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Briefcase, CalendarDays, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, LoaderCircle, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react'
-import { APIError, getProactiveSettings, request, saveProactiveSettings } from '../api/controller'
 import { MarkdownText } from '../chat/MarkdownText'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useLocale } from '../locale'
-import { mediaPath, boardApi, goalCategories, goalMessage, ideaSections, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
+import { boardTitles, goalCategories, goalMessage, ideaSections, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
+import type { BoardCalls, ProactiveSwitch } from './boardState'
+import { useBoardState, type BoardPageState } from './useBoardState'
 
-export const boardTitles = { feed: 'Feed', ideas: 'Ideas', goals: 'Goals', library: 'Library' } as const
 const categoryIcons = { health: Heart, relationships: Users, finance: CircleDollarSign, career: Briefcase, interests: Compass, productivity: Gauge, other: Sparkles }
 type Ask = (text: string, send?: boolean) => void
 
-function useBoard(userId: string) {
-  const calls = useMemo(() => boardApi((path, init) => request(path, init, userId)), [userId])
-  const [board, setBoard] = useState<Board>(), [error, setError] = useState(''), [off, setOff] = useState(false)
-  const load = useCallback(async () => {
-    try { setBoard(await calls.load()); setError('') } catch { setError('Could not load this page.') }
-  }, [calls])
-  const running = board?.running ?? false
-  useEffect(() => {
-    void load()
-    getProactiveSettings(userId).then(status => setOff(!status.enabled)).catch(() => {})
-    const timer = window.setInterval(() => { if (!document.hidden) void load() }, running ? 4000 : 20000)
-    return () => window.clearInterval(timer)
-  }, [load, running, userId])
+/** Where one account's pages come from. */
+export type BoardClient = { calls: BoardCalls; proactive: ProactiveSwitch; media: (id: string, thumbnail?: boolean) => string }
+const awake = () => !document.hidden
+type PageProps = { state: BoardPageState & { board: Board }; ask: Ask }
 
-  /** Shows a change at once and returns to the saved state if it fails. */
-  async function change(preview: (board: Board) => Board, save: () => Promise<unknown>) {
-    setBoard(current => current && preview(current))
-    try { await save(); setError(''); return true } catch { setError('Could not save. Try again.'); await load(); return false }
-  }
-  async function refresh() {
-    try { await calls.refresh(); setBoard(current => current && { ...current, running: true }) }
-    catch (issue) { if (issue instanceof APIError && issue.message === 'proactive_disabled') setOff(true); else setError('Could not save. Try again.') }
-  }
-  async function turnOn() {
-    try { await saveProactiveSettings(userId, true); setOff(false); setBoard(current => current && { ...current, running: true }) } catch { setError('Could not save. Try again.') }
-  }
-  return { board, calls, error, off, load, change, refresh, turnOn }
-}
-type State = ReturnType<typeof useBoard>
-type PageProps = { state: State & { board: Board }; ask: Ask }
-
-export function BoardView({ userId, page, ask }: { userId: string; page: BoardPage; ask: Ask }) {
+export function BoardView({ client, page, ask }: { client: BoardClient; page: BoardPage; ask: Ask }) {
   const { t } = useLocale()
-  const state = useBoard(userId)
+  const state = useBoardState(client.calls, client.proactive, awake)
   const { board, error, off } = state
   const written = page === 'feed' || page === 'ideas'
   const loaded = board && { ...state, board }
@@ -56,7 +30,7 @@ export function BoardView({ userId, page, ask }: { userId: string; page: BoardPa
     {error && <p className="feedback" role="alert">{t(error)}</p>}
     {written && off && <div className="board-notice"><p>{t('Go Bot writes this page while proactive assistance is on.')}</p><button type="button" className="primary-button" onClick={() => void state.turnOn()}>{t('Turn on')}</button></div>}
     {!loaded ? !error && <LoaderCircle className="spinner board-loading" /> : page === 'feed' ? <Feed state={loaded} ask={ask} /> : page === 'ideas' ? <Ideas state={loaded} ask={ask} />
-      : page === 'goals' ? <Goals state={loaded} ask={ask} /> : <Library userId={userId} media={loaded.board.media} />}
+      : page === 'goals' ? <Goals state={loaded} ask={ask} /> : <Library source={client.media} media={loaded.board.media} />}
   </div>
 }
 
@@ -161,13 +135,12 @@ function GoalDialog({ goal, close, save }: { goal: Goal | { category: string }; 
   </form></Dialog>
 }
 
-function Library({ userId, media }: { userId: string; media: Media[] }) {
+function Library({ source, media }: { source: BoardClient['media']; media: Media[] }) {
   const { t } = useLocale()
   const [open, setOpen] = useState<Media>()
-  const source = (item: Media) => mediaPath(item.id) + '?userId=' + encodeURIComponent(userId)
   return <><h2>{t('Pictures')}</h2>
     {!media.length && <p className="board-empty">{t('Nothing created yet.')}</p>}
-    <div className="board-pictures">{media.map(item => <button key={item.id} type="button" title={item.prompt} onClick={() => setOpen(item)}><img src={source(item)} alt={item.prompt} loading="lazy" /></button>)}</div>
-    {open && <Dialog title={t('Pictures')} close={() => setOpen(undefined)}><img className="board-picture" src={source(open)} alt={open.prompt} /><p className="board-meta">{open.prompt}</p><a className="text-button" href={source(open)} download>{t('Download')}</a></Dialog>}
+    <div className="board-pictures">{media.map(item => <button key={item.id} type="button" title={item.prompt} onClick={() => setOpen(item)}><img src={source(item.id, true)} alt={item.prompt} loading="lazy" /></button>)}</div>
+    {open && <Dialog title={t('Pictures')} close={() => setOpen(undefined)}><img className="board-picture" src={source(open.id)} alt={open.prompt} /><p className="board-meta">{open.prompt}</p><a className="text-button" href={source(open.id)} download>{t('Download')}</a></Dialog>}
   </>
 }

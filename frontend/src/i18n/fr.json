@@ -1139,5 +1139,6 @@
   "Tap to talk": "Touchez pour parler",
   "End call": "Terminer",
   "Voice is not available on this device.": "La voix n’est pas disponible sur cet appareil.",
-  "Allow microphone access to talk to Go Bot.": "Autorisez l’accès au micro pour parler à Go Bot."
+  "Allow microphone access to talk to Go Bot.": "Autorisez l’accès au micro pour parler à Go Bot.",
+  "Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.": "Go Bot a retenu de nouvelles choses pendant votre modification. Elles sont maintenant dans le texte. Enregistrez à nouveau pour garder vos changements."
 }

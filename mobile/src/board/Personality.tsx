@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { boardApi, checkInLabels, type CheckIns } from '../../../frontend/src/board/board'
+import { boardApi, checkInLabels } from '../../../frontend/src/board/board'
+import { mergedNotice, openPersonality, savePersonality, type PersonalityEdit, type PersonalityForm } from '../../../frontend/src/board/personalityForm'
 import type { Controller } from '../api'
 import { useLocale } from '../locale'
 import { Button, Field, Hint, muted, s, SheetScroll } from '../ui'
@@ -16,22 +17,26 @@ export function Choices<T extends string>({ label, options, value, onChange }: {
 export function Personality({ api, close }: { api: Controller; close: () => void }) {
   const { t } = useLocale()
   const calls = useMemo(() => boardApi((path, init) => api.request(path, init)), [api])
-  const [form, setForm] = useState<{ personality: string; checkIns: CheckIns; user: string; notes: string }>()
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const [page, setPage] = useState<PersonalityEdit>()
+  const [notice, setNotice] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => {
-    Promise.all([calls.load(), calls.memory()]).then(([board, memory]) => setForm({ personality: board.personality, checkIns: board.checkIns, ...memory }), () => setError('Could not load this page.'))
+    let open = true
+    openPersonality(calls).then(next => { if (open) setPage(next) }, () => { if (open) setNotice('Could not load this page.') })
+    return () => { open = false }
   }, [calls])
-  if (!form) return <SheetScroll>{error ? <Hint error>{t(error)}</Hint> : <ActivityIndicator color={muted} />}</SheetScroll>
+  if (!page) return <SheetScroll>{notice ? <Hint error>{t(notice)}</Hint> : <ActivityIndicator color={muted} />}</SheetScroll>
+  const { form } = page
+  const edit = (next: Partial<PersonalityForm>) => { setNotice(''); setPage({ ...page, form: { ...form, ...next } }) }
   return <SheetScroll>
-    <Field label={t('Personality')} autoCapitalize="sentences" multiline value={form.personality} placeholder={t('Describe how Go Bot should sound.')} onChangeText={personality => setForm({ ...form, personality })} maxLength={4000} />
-    <Choices label={t('Check-ins')} options={checkInLabels} value={form.checkIns} onChange={checkIns => setForm({ ...form, checkIns })} />
+    <Field label={t('Personality')} autoCapitalize="sentences" multiline editable={!busy} value={form.personality} placeholder={t('Describe how Go Bot should sound.')} onChangeText={personality => edit({ personality })} maxLength={4000} />
+    <Choices label={t('Check-ins')} options={checkInLabels} value={form.checkIns} onChange={checkIns => { if (!busy) edit({ checkIns }) }} />
     <Hint>{t('What Go Bot remembers. One fact per paragraph.')}</Hint>
-    <Field label={t('About you')} autoCapitalize="sentences" multiline value={form.user} onChangeText={user => setForm({ ...form, user })} />
-    <Field label={t('Notes')} autoCapitalize="sentences" multiline value={form.notes} onChangeText={notes => setForm({ ...form, notes })} />
-    <Hint error>{t(error)}</Hint>
+    <Field label={t('About you')} autoCapitalize="sentences" multiline editable={!busy} value={form.user} onChangeText={user => edit({ user })} />
+    <Field label={t('Notes')} autoCapitalize="sentences" multiline editable={!busy} value={form.notes} onChangeText={notes => edit({ notes })} />
+    <Hint error={notice !== mergedNotice}>{t(notice)}</Hint>
     <Button primary label={t('Save')} busy={busy} onPress={() => {
-      setBusy(true); setError('')
-      Promise.all([calls.configure({ personality: form.personality, checkIns: form.checkIns }), calls.saveMemory({ user: form.user, notes: form.notes })]).then(close, () => { setBusy(false); setError('Could not save. Try again.') })
+      setBusy(true); setNotice('')
+      savePersonality(calls, page).then(({ merged, ...next }) => { if (!merged) { close(); return }; setPage(next); setNotice(mergedNotice); setBusy(false) }, () => { setBusy(false); setNotice('Could not save. Try again.') })
     }} />
   </SheetScroll>
 }

@@ -5,6 +5,8 @@ export type Post = { id: string; title: string; body: string; topic?: string; em
 export type Media = { id: string; prompt: string; width: number; height: number; createdAt: number }
 export type CheckIns = 'fewer' | 'normal' | 'more'
 export type Board = { goals: Goal[]; ideas: Idea[]; feed: Post[]; media: Media[]; feedBrief: string; personality: string; checkIns: CheckIns; running: boolean }
+/** `revision` identifies the text that was read, so a save cannot replace newer memories. */
+export type Memory = { user: string; notes: string; revision?: string }
 export type GoalInput = Partial<Pick<Goal, 'title' | 'category' | 'detail' | 'due' | 'done'>>
 export type BoardPage = 'feed' | 'ideas' | 'goals' | 'library'
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>
@@ -28,8 +30,8 @@ export function boardApi(request: Request) {
     remove: (kind: 'goals' | 'ideas' | 'feed', id: string) => send<void>('DELETE', at(kind, id)),
     rate: (id: string, feedback: '' | 'up' | 'down') => send<void>('PATCH', at('feed', id), { feedback }),
     configure: (settings: Partial<Pick<Board, 'feedBrief' | 'personality' | 'checkIns'>>) => send<void>('PATCH', '/settings', settings),
-    memory: () => request<{ user: string; notes: string }>('/v1/board/memory'),
-    saveMemory: (memory: { user: string; notes: string }) => send<void>('PATCH', '/memory', memory),
+    memory: () => request<Memory>('/v1/board/memory'),
+    saveMemory: (memory: Partial<Memory>) => send<Memory | undefined>('PATCH', '/memory', memory),
     latestNotice: () => request<{ latest: number }>('/v1/board/notices'),
   }
 }
@@ -46,7 +48,8 @@ export function postMessage(post: Post) {
 export function goalMessage(goal: Goal) {
   return 'Let’s work on my goal “' + goal.title + '”.' + (goal.progress ? ' Last status: ' + goal.progress : '')
 }
-export const mediaPath = (id: string) => '/v1/board/media/' + encodeURIComponent(id)
+export const mediaPath = (id: string, thumbnail = false) => '/v1/board/media/' + encodeURIComponent(id) + (thumbnail ? '?size=thumb' : '')
+export const boardTitles = { feed: 'Feed', ideas: 'Ideas', goals: 'Goals', library: 'Library' } as const
 
 export function validDue(value: string) {
   if (!value) return true

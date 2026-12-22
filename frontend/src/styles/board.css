@@ -55,6 +55,7 @@
 .board-dialog h2 { font-size: 18px; font-weight: 600; }
 .board-dialog form, .board-settings form { display: grid; gap: 14px; }
 .board-settings { display: grid; gap: 14px; }
+.board-settings fieldset { display: contents; }
 .board-dialog label, .board-settings label, .board-field { display: grid; gap: 6px; font-size: 13px; font-weight: 550; color: var(--muted); }
 .board-dialog :is(input, textarea), .board-settings textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 .board-chips { display: flex; flex-wrap: wrap; gap: 8px; }
