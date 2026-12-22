@@ -166,6 +166,13 @@ func (m *hostPluginSettings) pluginsHTTP(w http.ResponseWriter, r *http.Request)
 	}
 
 	if r.Method != http.MethodGet {
+		// A change that has started finishes even if the browser leaves.
+		r = r.WithContext(context.WithoutCancel(r.Context()))
+		if path, ok := strings.CutPrefix(r.URL.EscapedPath(), plugin.SettingsPath+"/packages/"); ok {
+			if name, err := url.PathUnescape(strings.TrimSuffix(path, "/update")); err == nil {
+				m.runtime.InterruptActivation(r.Context(), name)
+			}
+		}
 		lock := &m.mu
 		lock.Lock()
 		defer lock.Unlock()
@@ -281,6 +288,8 @@ func (m *hostPluginSettings) restartPluginsHTTP(w http.ResponseWriter, r *http.R
 		http.NotFound(w, r)
 		return
 	}
+	r = r.WithContext(context.WithoutCancel(r.Context()))
+	m.runtime.InterruptActivation(r.Context(), "")
 	if err := m.restore(r.Context()); err != nil {
 		m.pluginReply(w, r, err)
 		return

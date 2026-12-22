@@ -40,6 +40,7 @@ type Manager struct {
 	desired         plugin.RuntimeSettings
 	lastError       string
 	applying        bool
+	activation      context.CancelFunc // set while plugins are being started
 	preparation     map[string]plugin.Instance
 	changes         chan struct{}
 	surface         *authorization.Surface
@@ -326,9 +327,17 @@ func (m *Manager) apply(ctx context.Context, s plugin.RuntimeSettings, restart b
 		err = m.stopRuntime()
 		return
 	}
-	m.mu.RLock()
+	activation, interrupt := context.WithCancel(ctx)
+	defer interrupt()
+	m.mu.Lock()
 	runtime := m.runtime
-	m.mu.RUnlock()
+	m.activation = interrupt
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.activation = nil
+		m.mu.Unlock()
+	}()
 	if runtime != nil && !runtime.Alive() {
 		if err = m.stopRuntime(); err != nil {
 			return
@@ -348,7 +357,11 @@ func (m *Manager) apply(ctx context.Context, s plugin.RuntimeSettings, restart b
 		m.mu.Unlock()
 	}
 	var instances []map[string]any
-	instances, err = runtime.Apply(ctx, s.Instances)
+	instances, err = runtime.Apply(activation, s.Instances)
+	if activation.Err() != nil {
+		// Node is still starting these plugins and would refuse the next change.
+		return status, errors.Join(err, m.stopRuntime())
+	}
 	if err == nil {
 		for _, row := range instances {
 			if row["state"] == "failed" {
@@ -451,6 +464,38 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	sort.Slice(status.Packages, func(i, j int) bool { return status.Packages[i].Name < status.Packages[j].Name })
 	return status, nil
 }
+
+// InterruptActivation stops waiting for plugins that are still starting, so the
+// next change can go ahead. With a package name it acts only while that package
+// is the one starting or stopping.
+func (m *Manager) InterruptActivation(ctx context.Context, name string) {
+	m.mu.RLock()
+	interrupt, runtime := m.activation, m.runtime
+	m.mu.RUnlock()
+	if interrupt == nil {
+		return
+	}
+	if name != "" {
+		if runtime == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		var rows []plugin.Instance
+		if runtime.peer.call(ctx, "runtime.inspect", nil, &rows) != nil {
+			return
+		}
+		busy := false
+		for _, row := range rows {
+			busy = busy || row.Package == name && (row.State == "pending" || row.State == "loading" || row.State == "stopping")
+		}
+		if !busy {
+			return
+		}
+	}
+	interrupt()
+}
+
 func (m *Manager) Restart(ctx context.Context) (Status, error) {
 	return m.restart(ctx, nil)
 }

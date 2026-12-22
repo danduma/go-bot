@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -58,7 +59,7 @@ func (f *lifecycleFixture) release(t *testing.T, version string) catalog.Entry {
 	manifest, _ := json.Marshal(map[string]any{"name": "@fixture/local", "version": version, "type": "module", "exports": "./index.mjs", "goBot": map[string]string{"api": "1"}, "scripts": scripts})
 	files := map[string]string{
 		"package.json": string(manifest),
-		"index.mjs":    `import fs from 'node:fs';export const inject=['host'];export async function apply(ctx){if(fs.existsSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-failed")) + `))throw new Error('remote authorization unavailable');await ctx.host.tools.register({name:'ping',description:'Local',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'ready'}]}}})}`,
+		"index.mjs":    `import fs from 'node:fs';export const inject=['host'];export async function apply(ctx){if(fs.existsSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-failed")) + `))throw new Error('remote authorization unavailable');if(fs.existsSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-hangs")) + `)){fs.writeFileSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-started")) + `,'');await new Promise(()=>{})}await ctx.host.tools.register({name:'ping',description:'Local',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'ready'}]}}})}`,
 		"install.mjs":  `import fs from 'node:fs';const[dependency,block,started,fail,counter]=` + string(paths) + `;fs.appendFileSync(counter,'install\n');fs.writeFileSync(started,'');while(fs.existsSync(block))await new Promise(r=>setTimeout(r,10));if(fs.existsSync(fail))throw new Error('intentional install failure');fs.writeFileSync(dependency,'ready');`,
 		"check.mjs":    `import fs from 'node:fs';const[dependency]=` + string(paths) + `;if(!fs.existsSync(dependency)||fs.readFileSync(dependency,'utf8')!=='ready')throw new Error('local dependency missing');`,
 	}
@@ -245,5 +246,70 @@ func TestPluginActivationFailureKeepsInstallationAndCanRetry(t *testing.T) {
 	after, _ := os.ReadFile(f.counter)
 	if string(after) != string(calls) {
 		t.Fatal("business failure reinstalled local dependencies")
+	}
+}
+
+func TestPluginUpdateFinishesAfterTheBrowserLeaves(t *testing.T) {
+	f := newLifecycleFixture(t)
+	path := "/packages/" + url.PathEscape("@fixture/local")
+	f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+	f.call(t, "PUT", path, `{"enabled":true}`, 200)
+	f.manager.entries = []catalog.Entry{f.release(t, "2.0.0")}
+	_ = os.Remove(f.started)
+	_ = os.WriteFile(f.block, nil, 0600)
+	ctx, leave := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		request := httptest.NewRequest("POST", plugin.SettingsPath+path+"/update", strings.NewReader(`{"pluginId":"local"}`))
+		f.manager.pluginsHTTP(httptest.NewRecorder(), request.WithContext(ctx))
+	}()
+	waitLifecycleFile(t, f.started)
+	leave()
+	time.Sleep(50 * time.Millisecond)
+	_ = os.Remove(f.block)
+	<-done
+	if saved := f.manager.store.Snapshot().Plugins.Packages["@fixture/local"]; saved.Version != "2.0.0" || !saved.Enabled {
+		t.Fatalf("update was abandoned: %+v", saved)
+	}
+	if tools, err := f.manager.runtime.Tools(t.Context(), "session"); err != nil || len(tools) != 1 {
+		t.Fatalf("plugins stayed down: %v %v", tools, err)
+	}
+}
+
+func TestPluginThatNeverStartsCanBeRestartedAndDisabled(t *testing.T) {
+	for _, action := range []string{"restart", "disable"} {
+		t.Run(action, func(t *testing.T) {
+			f := newLifecycleFixture(t)
+			path := "/packages/" + url.PathEscape("@fixture/local")
+			f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+			f.call(t, "PUT", path, `{"enabled":true}`, 200)
+			if err := f.manager.runtime.Suspend(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			hangs := filepath.Join(f.directory, "activation-hangs")
+			_ = os.WriteFile(hangs, nil, 0600)
+			restored := make(chan error, 1)
+			go func() { restored <- f.manager.restore(t.Context()) }()
+			waitLifecycleFile(t, filepath.Join(f.directory, "activation-started"))
+			want := 0
+			if action == "restart" {
+				_ = os.Remove(hangs)
+				want = 1
+				out := httptest.NewRecorder()
+				f.manager.restartPluginsHTTP(out, httptest.NewRequest("POST", "/restart", nil))
+				if out.Code != 200 {
+					t.Fatalf("restart: %d %s", out.Code, out.Body)
+				}
+			} else {
+				f.call(t, "PUT", path, `{"enabled":false}`, 200)
+			}
+			if err := <-restored; err == nil {
+				t.Fatal("the interrupted start reported success")
+			}
+			if tools, err := f.manager.runtime.Tools(t.Context(), "session"); err != nil || len(tools) != want {
+				t.Fatalf("tools after %s: %v %v", action, tools, err)
+			}
+		})
 	}
 }
