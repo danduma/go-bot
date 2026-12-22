@@ -137,6 +137,9 @@ func (s *Manager) authorize(session *authorization.Session, hostID string, pendi
 	}
 	identity, err := s.Remote.ValidateIdentity(ctx, token.IDToken, issued, nonce, old.Subject)
 	if err != nil {
+		if errors.Is(err, openaioauth.ErrKeysUnavailable) {
+			return errors.New("Could not reach OpenAI. Try again.")
+		}
 		return err
 	}
 	scopes := []string{}
@@ -185,6 +188,10 @@ func validateCallback(raw, state, clientID string) (string, string, error) {
 	}
 	return query.Get("code"), issued, nil
 }
+
+// refreshTimeout covers the token request, the signing keys and the save.
+const refreshTimeout = time.Minute
+
 func (s *Manager) Token(ctx context.Context, key string) (string, error) {
 	initial, err := s.Grant(key)
 	if err != nil {
@@ -196,6 +203,31 @@ func (s *Manager) Token(ctx context.Context, key string) (string, error) {
 	if initial.ExpiresAt.After(time.Now().Add(time.Minute)) || (initial.RefreshToken == "" && initial.ExpiresAt.After(time.Now())) {
 		return initial.AccessToken, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// OpenAI may retire the old refresh token as soon as it answers. Finish and
+	// save a started refresh even when the model request that needed it stops.
+	type result struct {
+		token string
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		refresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+		defer cancel()
+		token, err := s.refresh(refresh, key, initial)
+		done <- result{token, err}
+	}()
+	select {
+	case value := <-done:
+		return value.token, value.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (s *Manager) refresh(ctx context.Context, key string, initial Grant) (string, error) {
 	var renewal error
 	record, err := s.store.ModifyRecord(ctx, key, func(record *credentials.Record) (*credentials.Record, error) {
 		g, e := Decode(record)
@@ -217,10 +249,17 @@ func (s *Manager) Token(ctx context.Context, key string) (string, error) {
 			return nil, e
 		}
 		if token.IDToken != "" {
-			if _, e := s.Remote.ValidateIdentity(ctx, token.IDToken, g.ClientID, "", g.Subject); e != nil {
+			identity, stop := context.WithTimeout(ctx, 15*time.Second)
+			_, e := s.Remote.ValidateIdentity(identity, token.IDToken, g.ClientID, "", g.Subject)
+			stop()
+			switch {
+			case e == nil:
+				g.IDToken = token.IDToken
+			case errors.Is(e, openaioauth.ErrKeysUnavailable):
+				// Keep the last verified identity token with the rotated tokens.
+			default:
 				return nil, e
 			}
-			g.IDToken = token.IDToken
 		}
 		g.AccessToken = token.AccessToken
 		g.TokenType = "Bearer"

@@ -144,14 +144,27 @@ type Identity struct {
 	Nonce string `json:"nonce"`
 }
 
+// ErrKeysUnavailable means that the signing keys could not be read, so an
+// identity was neither confirmed nor refuted.
+var ErrKeysUnavailable = errors.New("OpenAI signing keys are unavailable")
+
 func (c *Client) ValidateIdentity(ctx context.Context, raw, clientID, nonce, subject string) (Identity, error) {
 	var identity Identity
+	options := []jwt.ParserOption{jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(c.Issuer), jwt.WithAudience(clientID), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(30 * time.Second)}
 	_, err := jwt.ParseWithClaims(raw, &identity, func(token *jwt.Token) (any, error) {
 		kid, _ := token.Header["kid"].(string)
 		return c.key(ctx, kid)
-	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(c.Issuer), jwt.WithAudience(clientID), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(30*time.Second))
+	}, options...)
+	unavailable := errors.Is(err, ErrKeysUnavailable)
+	if unavailable {
+		// The claims still have to describe this account without a signature.
+		err = jwt.NewValidator(options...).Validate(&identity)
+	}
 	if err != nil || identity.Subject == "" || (nonce != "" && subtle.ConstantTimeCompare([]byte(identity.Nonce), []byte(nonce)) != 1) || (subject != "" && identity.Subject != subject) {
 		return Identity{}, errors.New("Could not verify the ChatGPT account. Start authorization again.")
+	}
+	if unavailable {
+		return Identity{}, ErrKeysUnavailable
 	}
 	return identity, nil
 }
@@ -163,14 +176,14 @@ func (c *Client) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 			return key, nil
 		}
 		if time.Since(c.loaded) < time.Minute {
-			return nil, errors.New("unknown signing key")
+			return nil, fmt.Errorf("%w: unknown key and the list was read recently", ErrKeysUnavailable)
 		}
 	}
 	var wire struct {
 		Keys []struct{ Kty, Kid, N, E, Alg, Use string } `json:"keys"`
 	}
 	if err := c.request(ctx, http.MethodGet, c.JWKSURL, nil, "", &wire); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrKeysUnavailable, err)
 	}
 	keys := map[string]*rsa.PublicKey{}
 	for _, k := range wire.Keys {
