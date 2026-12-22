@@ -1,3 +1,4 @@
+import { platform } from './platform'
 import { parseRoute, routePath, type AppRoute, type SettingsTab } from './navigation/routes'
 import { BoardView } from './board/Pages'
 import { boardTitles } from './board/board'
@@ -72,11 +73,15 @@ export function App() {
 function AccountChat({ userId, onExit }: { userId: string; onExit: () => void }) {
   const { t, language } = useLocale()
  const spaceRequest = useCallback(<T,>(path: string, options?: RequestInit) => request<T>(path, options, userId), [userId])
-  const [spaceCache] = useState(() => new SpaceCache(spaceRequest, browserSpaceStorage(window.location.origin + '/' + userId), new BrowserSpaceMedia(window.location.origin + '/' + userId, userId, spaceRequest)))
+  const [spaceCache] = useState(() => new SpaceCache(spaceRequest, browserSpaceStorage(platform.origin() + '/' + userId), new BrowserSpaceMedia(platform.origin() + '/' + userId, userId, spaceRequest)))
   const board = useMemo(() => boardClient(userId), [userId])
   if (spaceCache.media) spaceCache.media.translate = t
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
-  const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
+  const [transcriptCache] = useState(() => {
+    const cache = new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) })
+    cache.onAttention = platform.onAttention
+    return cache
+  })
   const [, updateSummaries] = useState(0)
   const [route, setRoute] = useState(currentRoute)
   const section = route.section
@@ -192,8 +197,8 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
 
   useEffect(() => {
     if (!hostReady) return
-    const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      readHostStream(userId, cursors, signal, opened, receive), event => browserEvents.receive(event), event => teamEvents.receive(event))
+    const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
+      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), event => teamEvents.receive(event))
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
@@ -201,7 +206,12 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     })
     const unsubscribeSummaries = transcriptCache.subscribe('@summaries', () => updateSummaries(version => version + 1))
     connection.start()
-    return () => { connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
+    const resume = () => connection.restart()
+    const visible = () => { if (!document.hidden) connection.check() }
+    window.addEventListener('desktop:resume', resume)
+    window.addEventListener('online', resume)
+    document.addEventListener('visibilitychange', visible)
+    return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
   }, [hostReady, userId, transcriptCache, refresh, teamEvents])
 
   useEffect(() => {
@@ -438,6 +448,12 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       setCreating(false)
     }
   }
+
+  useEffect(() => {
+    const create = () => { if (hostReady && !creating) void start().catch(() => {}) }
+    window.addEventListener('desktop:new-chat', create)
+    return () => window.removeEventListener('desktop:new-chat', create)
+  })
 
   async function remove(row: SessionRow) {
     setError('')

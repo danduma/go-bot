@@ -125,3 +125,44 @@ test('execution feedback is emitted only for new live events, never history or r
   cache.receive({sessionId:'a',type:'session',data:end(7)})
   assert.equal(notices.length,2)
 })
+
+test('a silent stream reconnects and heartbeats keep it open', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const cache = new TranscriptCache()
+  let calls = 0, traffic = () => {}
+  const connection = new HostConnection(cache, (_cursors, signal, opened, _event, heard) => {
+    calls++; traffic = heard; opened()
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+  })
+  connection.start()
+  context.mock.timers.tick(30_000); traffic()
+  context.mock.timers.tick(30_000)
+  assert.equal(calls, 1)
+  context.mock.timers.tick(15_000)
+  assert.equal(calls, 2)
+  context.mock.timers.tick(10_000); connection.check()
+  assert.equal(calls, 2, 'a stream heard recently stays')
+  context.mock.timers.tick(15_000); connection.check()
+  assert.equal(calls, 3)
+  connection.stop()
+  context.mock.timers.tick(120_000)
+  assert.equal(calls, 3)
+})
+
+test('only new replies and questions ask for attention', () => {
+  const cache = new TranscriptCache(), asked: string[] = []
+  cache.onAttention = (id, kind) => asked.push(id + ':' + kind)
+  const end = (seq: number) => cache.receive({ sessionId: 'a', type: 'session', data: { seq, type: 'turn/end', data: { turn: seq } } })
+  const cursor = (value: number) => cache.receive({ sessionId: 'a', type: 'session.cursor', data: { cursor: value } })
+  end(3); end(6); cursor(6)
+  assert.deepEqual(asked, [], 'the opening history is old')
+  end(9)
+  assert.deepEqual(asked, ['a:completed'])
+  cache.connection(true)
+  end(6); end(9); end(12); cursor(12)
+  assert.deepEqual(asked, ['a:completed', 'a:completed'], 'only the reply missed while disconnected is new')
+  const approval = { callId: 'x', turn: 1, step: 1, questions: [], approval: {} }
+  cache.receive({ sessionId: 'a', type: 'questions.state', data: { questions: [approval] } })
+  cache.receive({ sessionId: 'a', type: 'questions.state', data: { questions: [approval] } })
+  assert.equal(asked.at(-1), 'a:approval'); assert.equal(asked.length, 3)
+})

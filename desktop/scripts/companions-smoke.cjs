@@ -82,7 +82,6 @@ async function run() {
     assert.equal(await page.evaluate(() => localStorage.getItem('go-bot.companion')), 'orange-cat')
     await page.reload()
     await page.locator('.companion-image[data-companion-id="orange-cat"]').first().waitFor()
-    await login()
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click()
     await page.locator('.assistant-identity .companion-image').first().waitFor()
     assert(await page.locator('.assistant-identity .companion-image').evaluateAll(images => images.every(image => image.dataset.companionId === 'orange-cat' && image.dataset.companionState === 'original')))

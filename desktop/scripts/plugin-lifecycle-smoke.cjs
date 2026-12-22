@@ -51,8 +51,6 @@ async function run() {
     await page.getByRole('button', { name: /Office tools/ }).first().click()
     await page.getByRole('button', { name: 'Installing…', exact: true }).waitFor()
     await page.reload()
-    await page.getByLabel('Account name', { exact: true }).fill('plugin-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
     // The route survives reload; opening the detail must still show server progress.
     if (!await page.getByRole('button', { name: 'Installing…', exact: true }).isVisible()) {
       await page.getByRole('button', { name: 'Plugin market', exact: true }).click()

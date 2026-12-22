@@ -48,7 +48,8 @@ async function run() {
   await page.waitForFunction(() => document.body.innerText.includes('Waiting for browser authorization…'))
   const next = fixture.current.prompts[0].loopback
   await new Promise((resolve, reject) => http.get(next.redirectUri + '?' + new URLSearchParams({ code: 'synthetic-code', state: next.state }), res => { res.resume(); res.on('end', resolve) }).on('error', reject))
-  await dialog.getByRole('button', { name: 'Restart authorization', exact: true }).waitFor()
+  // The same sign-in can be tried again or finished by pasting its address.
+  await dialog.locator('input').waitFor()
   await dialog.getByText('Could not submit the callback. Start authorization again.', { exact: true }).waitFor()
   await page.screenshot({ path: path.join(output, 'desktop-retry.png') })
   assert.equal(fixture.answers.length, 1, 'failed submission must not appear authorized')

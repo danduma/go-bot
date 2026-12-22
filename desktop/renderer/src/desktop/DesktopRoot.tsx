@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { App } from '../App'
-import { setControllerOrigin, setDesktopIdentity } from './bridge'
-import './desktop.css'
-import { useLocale } from '../locale'
+import { App } from '../../../../frontend/src/App'
+import { useLocale } from '../../../../frontend/src/locale'
+import { configure } from './platform'
 
 export function DesktopRoot() {
   const { t } = useLocale()
@@ -11,8 +10,7 @@ export function DesktopRoot() {
   useEffect(() => {
     document.documentElement.dataset.platform = window.desktop.platform
     void window.desktop.configuration().then(value => {
-      setControllerOrigin(value.controller)
-      setDesktopIdentity(value.identity)
+      configure(value)
       setReady(true)
     }, () => setError('Could not load desktop settings.'))
     return window.desktop.onCommand(command => {

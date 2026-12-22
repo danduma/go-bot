@@ -1,4 +1,5 @@
 import { Check, ChevronDown, ExternalLink } from 'lucide-react'
+import { platform } from '../platform'
 import { useLocale } from '../locale'
 import { useEffect, useState } from 'react'
 import { APIError, getProviderSettings, removeProviderKey, saveProviderSettings, settingsApplyFailed, type Provider, type ProviderPage, type ProviderSettings } from '../api/controller'
@@ -167,7 +168,7 @@ export function ToolProviders({ userId, page }: { userId: string; page: Provider
           </li>
         })}
       </ul>
-      <a className="provider-doc-link" href={providerDocs} target="_blank" rel="noreferrer">{t('Build a provider adapter')} <ExternalLink size={13} aria-hidden="true" /></a>
+      <a className="provider-doc-link" href={providerDocs} {...(platform.desktop ? { download: 'providers.md' } : { target: '_blank', rel: 'noreferrer' })}>{t('Build a provider adapter')} <ExternalLink size={13} aria-hidden="true" /></a>
     </>}
   </div>
 }

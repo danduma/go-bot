@@ -91,7 +91,7 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
   try {
     await writeFile(join(root, 'index.html'), '<main>Go Bot</main>')
     const run = gateway({ root, getController: () => undefined })
-    for (const route of ['/', '/tasks', '/plugins', '/settings/models', '/settings/companion', '/chat/00000000-0000-0000-0000-000000000000']) {
+    for (const route of ['/', '/tasks', '/plugins', '/settings/models', '/settings/companion', '/settings/personality', '/feed', '/ideas', '/goals', '/library', '/chat/00000000-0000-0000-0000-000000000000']) {
       const response = await run(new Request('gobot://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)

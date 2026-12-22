@@ -239,7 +239,7 @@ async function run() {
     await page.getByRole('button', { name: 'Send message', exact: true }).click()
     await page.waitForFunction(() => document.querySelectorAll('.team-message-bot').length === 4)
     await page.locator('.chat-file').filter({ hasText: 'team-note.txt' }).waitFor()
-    await page.reload(); await login()
+    await page.reload()
     await page.getByRole('heading', { name: 'Design team', exact: true }).waitFor()
     await page.waitForFunction(() => document.querySelectorAll('.team-message-bot').length === 3)
 

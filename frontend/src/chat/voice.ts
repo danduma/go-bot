@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import { useEffect, useRef, useState } from 'react'
 export { spokenText } from './plainText'
 
@@ -9,7 +10,8 @@ type Recognition = {
 }
 const Engine = typeof window === 'undefined' ? undefined
   : (window as unknown as Record<string, (new () => Recognition) | undefined>).SpeechRecognition ?? (window as unknown as Record<string, (new () => Recognition) | undefined>).webkitSpeechRecognition
-export const voiceAvailable = Boolean(Engine) && typeof window !== 'undefined' && window.isSecureContext
+// Electron has no speech recognition service behind the browser interface.
+export const voiceAvailable = !platform.desktop && Boolean(Engine) && typeof window !== 'undefined' && window.isSecureContext
 
 type Listener = { onText: (text: string) => void; onEnd: () => void; onProblem: (message: string) => void }
 export function useListening(language: string, listener: Listener) {

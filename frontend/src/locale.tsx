@@ -1,20 +1,21 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Languages } from 'lucide-react'
 import { translate, type Language } from './messages'
+import { platform } from './platform'
 import locale from './i18n/languages.cjs'
 
 const { languages, resolveLanguage } = locale
 
-const preferenceKey = 'go-bot.web-language'
+const preferenceKey = () => platform.storage + '-language'
 
 function initialLanguage(): Language {
   let saved: string | null = null
   try {
-    saved = localStorage.getItem(preferenceKey)
+    saved = localStorage.getItem(preferenceKey())
   } catch {
     // A browser may disable storage for this origin.
   }
-  return resolveLanguage(navigator.languages?.length ? navigator.languages : [navigator.language], saved)
+  return resolveLanguage(platform.systemLanguage ? [platform.systemLanguage] : navigator.languages?.length ? navigator.languages : [navigator.language], saved)
 }
 
 type Locale = {
@@ -30,12 +31,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = language
+    platform.onLanguage?.(language)
   }, [language])
 
   function setLanguage(next: Language) {
     setSelectedLanguage(next)
     try {
-      localStorage.setItem(preferenceKey, next)
+      localStorage.setItem(preferenceKey(), next)
     } catch {
       // The selected language still applies until the page is reloaded.
     }

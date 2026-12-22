@@ -1,3 +1,4 @@
+import { platform } from '../platform.ts'
 import type { ReasoningEffort } from '../settings/effort'
 import type { ModelProtocol } from "../settings/modelProtocol"
 import type { PermissionMode, SessionPermission } from '../chat/permissions'
@@ -55,7 +56,7 @@ async function requireSuccess(response: Response) {
 function controllerHeaders(input?: HeadersInit, userId?: string) {
   const headers = new Headers(input)
   if (userId) headers.set('X-User-ID', userId)
-  if (typeof window !== 'undefined') headers.set('X-Go-Bot-Controller-Origin', window.location.origin)
+  if (platform.origin()) headers.set('X-Go-Bot-Controller-Origin', platform.origin())
   return headers
 }
 
@@ -239,23 +240,25 @@ export async function readHostStream(
   signal: AbortSignal,
   onOpen: () => void,
   onEvent: (event: string, data: unknown) => void,
+  onTraffic?: () => void,
 ) {
   const query = new URLSearchParams({ cursors: JSON.stringify(cursors) })
   const response = await fetch('/v1/host/stream?' + query, {
-    headers: controllerHeaders({ Accept: 'text/event-stream' }, userId),
+    headers: controllerHeaders({ Accept: 'text/event-stream', ...platform.streamHeaders() }, userId),
     signal,
   })
   await requireSuccess(response)
   if (!response.body) throw new Error('The event stream has no body')
   const reader = response.body
     .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new EventSourceParserStream())
+    .pipeThrough(new EventSourceParserStream({ onComment: onTraffic }))
     .getReader()
   try {
     onOpen()
     for (;;) {
       const { done, value } = await reader.read()
       if (done) return
+      onTraffic?.()
       if (!value.event) continue
       onEvent(value.event, JSON.parse(value.data))
     }

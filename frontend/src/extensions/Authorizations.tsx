@@ -1,4 +1,5 @@
-import { pasteCallbackHint, validateLoopbackAnswer, wrongCallback } from './useLoopbackAuthorization'
+import { platform } from '../platform'
+import { pasteCallbackHint, useLoopbackAuthorization, validateLoopbackAnswer, wrongCallback } from './useLoopbackAuthorization'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ExternalLink, KeyRound, LoaderCircle, Upload, X } from 'lucide-react'
 import { authorizationAPI, mcpAuthorizationAPI, type AuthorizationEntry, type AuthorizationPrompt, type MCPServer } from '../api/extensions'
@@ -46,6 +47,7 @@ function AuthorizationRow({ entry, busy, onStart, onCancel, onView, onDisconnect
 export function AuthorizationDialog({ state, model = false }: { state: ReturnType<typeof useAuthorization>; model?: boolean }) {
   const { t } = useLocale(), dialog = useRef<HTMLDialogElement>(null)
   const attempt = state.attempt!
+  const local = useLoopbackAuthorization(state, platform.oauth)
   useReturnFocus()
   useEffect(() => { dialog.current?.showModal(); dialog.current?.querySelector<HTMLInputElement>('input')?.focus() }, [])
   return <dialog ref={dialog} className="extension-auth-dialog" aria-labelledby="authorization-title" onCancel={event => { event.preventDefault(); void state.close() }} onClick={event => {
@@ -55,8 +57,11 @@ export function AuthorizationDialog({ state, model = false }: { state: ReturnTyp
   }}>
     <header className="extension-auth-heading"><KeyRound size={21} strokeWidth={1.6} /><div><h2 id="authorization-title">{attempt.label}</h2><p>{t(authorizationLabel[attempt.status])}</p></div><button type="button" className="extension-icon" aria-label={t('Close')} disabled={state.busy} onClick={() => { void state.close() }}><X size={19} /></button></header>
     <div className="extension-auth-content">
-      {attempt.notices.map((notice, index) => <div className="extension-auth-notice" key={index}><p>{t(notice.message)}</p>{attempt.status === 'running' && notice.code && <code tabIndex={0}>{notice.code}</code>}{attempt.status === 'running' && authorizationURL(notice.url) && <a href={authorizationURL(notice.url)} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}</div>)}
-      {attempt.prompts.map(prompt => <AuthorizationQuestion key={prompt.id} prompt={prompt} busy={state.busy} onAnswer={(answer, decline) => { void state.answer(prompt.id, answer, decline) }} />)}
+      {attempt.notices.filter(notice => notice.url !== local.authorizationUrl || !notice.url).map((notice, index) => <div className="extension-auth-notice" key={index}><p>{t(notice.message)}</p>{attempt.status === 'running' && notice.code && <code tabIndex={0}>{notice.code}</code>}{attempt.status === 'running' && authorizationURL(notice.url) && <a href={authorizationURL(notice.url)} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}</div>)}
+      {local.prompt && <div className="extension-auth-notice"><p>{t('Complete authorization in your browser. Go Bot will receive the result automatically.')}</p><button className="account-submit" type="button" disabled={state.busy || local.phase !== 'idle'} onClick={() => { void local.begin() }}>{local.phase === 'waiting' || local.phase === 'submitting' ? <LoaderCircle size={16} className="extension-auth-spinner" /> : <ExternalLink size={16} />}{t(local.phase === 'submitting' ? 'Submitting authorization…' : local.phase === 'waiting' ? 'Waiting for browser authorization…' : 'Continue in browser')}</button></div>}
+      {local.error && <p role="alert" className="extension-diagnostic">{t(local.error)}</p>}
+      {/* A callback that did not reach this device can still be pasted. */}
+      {attempt.prompts.filter(prompt => prompt.id !== local.prompt?.id || (local.error && local.phase === 'idle')).map(prompt => <AuthorizationQuestion key={prompt.id} prompt={prompt} busy={state.busy} onAnswer={(answer, decline) => { void state.answer(prompt.id, answer, decline) }} />)}
       {attempt.status === 'running' && !attempt.prompts.length && <p className="extension-auth-wait" role="status"><LoaderCircle size={17} className="extension-auth-spinner" />{t('Waiting for authorization to finish…')}</p>}
       {attempt.status === 'authorized' && <p className="extension-auth-complete" role="status"><Check size={19} />{t('Authorization is ready.')}</p>}
       {attempt.status === 'running' && <p className="model-muted">{t(model ? 'Closing this panel keeps authorization running. Return from model settings.' : 'Closing this panel keeps the authorization running. You can return to it from this plugin.')}</p>}

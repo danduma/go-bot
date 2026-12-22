@@ -2,8 +2,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   root: 'renderer',
-  // Shared Space and companion components use the renderer's React instance.
-  resolve: { dedupe: ['react', 'react-dom'] },
+  // The interface comes from frontend/ and uses this package's dependencies.
+  resolve: { dedupe: ['react', 'react-dom', 'lucide-react', 'react-markdown', 'remark-gfm', 'eventsource-parser'] },
   build: {
     outDir: '../dist',
     emptyOutDir: true,

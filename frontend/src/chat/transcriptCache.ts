@@ -26,6 +26,9 @@ export class TranscriptCache {
   private onSpaceShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void
   constructor(onSpaceShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void) { this.onSpaceShown = onSpaceShown }
   connecting = true
+  /** A reply finished or a question arrived. Replayed history does not count. */
+  onAttention?: (id: string, kind: 'approval' | 'question' | 'completed') => void
+  private readonly heard = new Map<string, number>()
 
   get(id: string) { return this.chats.get(id) }
   summary(id: string) { return this.summaries.get(id) }
@@ -94,11 +97,18 @@ export class TranscriptCache {
     if (type === 'session.unavailable') {
       this.delete(id); this.unavailable.add(id); this.notify(id); this.notify('@sessions'); return
     }
-    if (type === 'session.cursor') this.streamReady.add(id)
+    if (type === 'session.cursor') {
+      this.streamReady.add(id)
+      const cursor = (data as { cursor: number | null }).cursor
+      if (cursor !== null) this.heard.set(id, Math.max(this.heard.get(id) ?? -1, cursor))
+    }
     if (type === 'session') {
       const event = data as SessionEvent
       const result = event.data as { status?: string; space?: { id: string } }
       const cursor = this.chats.get(id)?.cursor ?? -1
+      const heard = this.heard.get(id) ?? this.chats.get(id)?.cursor
+      if (event.type === 'turn/end' && (heard != null ? event.seq > heard : this.streamReady.has(id))) this.onAttention?.(id, 'completed')
+      if (heard != null || this.streamReady.has(id)) this.heard.set(id, Math.max(heard ?? -1, event.seq))
       if (this.streamReady.has(id) && event.seq > cursor) {
         const notice = turnEndNotice(event)
         if (notice) this.noticeListeners.get(id)?.forEach(listener => listener(notice))
@@ -120,6 +130,7 @@ export class TranscriptCache {
       const questions = (data as { questions?: Transcript['questions'] }).questions ?? []
       next = { ...next, pending: questions.some(question => question.approval) ? 'approval' : questions.length ? 'question' : null }
     }
+    if (next.pending && next.pending !== previous.pending) this.onAttention?.(id, next.pending)
     if (next.generating !== previous.generating || next.pending !== previous.pending) {
       this.summaries.set(id, next)
       this.notify('@summaries')

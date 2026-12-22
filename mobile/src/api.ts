@@ -158,7 +158,7 @@ export class Controller {
   transcript(id: string, before: number | null, signal?: AbortSignal) {
     return this.request<TranscriptPage>(session(id) + '/transcript?limit=20' + (before === null ? '' : '&before=' + before), { signal })
   }
-  async hostStream(cursors: Record<string, number | null>, signal: AbortSignal, onOpen: () => void, onEvent: (type: string, data: unknown) => void) {
+  async hostStream(cursors: Record<string, number | null>, signal: AbortSignal, onOpen: () => void, onEvent: (type: string, data: unknown) => void, onTraffic?: () => void) {
     const response = await this.response('/v1/host/stream?cursors=' + part(JSON.stringify(cursors)),
       { headers: { Accept: 'text/event-stream', [clientIdentityHeader]: encodeClientIdentity(await mobileClientIdentity()) }, signal })
     if (!response.body) throw new Error('服务器没有返回事件流。')
@@ -174,6 +174,7 @@ export class Controller {
       for (;;) {
         const { value, done } = await reader.read()
         if (done) break
+        onTraffic?.()
         parser.feed(decoder.decode(value, { stream: true }))
       }
     } finally {

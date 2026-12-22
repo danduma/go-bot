@@ -1,10 +1,11 @@
 # Go Bot Desktop
 
 Independent Electron + React + TypeScript + Vite desktop client for macOS and
-Windows. Linux makers are retained for future use. The renderer owns its desktop
-interface and shares companion components, assets, locale resources and date
-formatting with
-`frontend/`. Building from source requires installing both clients’ dependencies;
+Windows. Linux makers are retained for future use. It renders the Web interface
+from `frontend/`; `renderer/` holds only the window frame and
+`renderer/src/desktop/platform.ts`, which sets what differs on the desktop: the
+Controller address, device identity, notifications, language and the native OAuth
+receiver. Building from source requires installing both clients’ dependencies;
 the packaged desktop app runs independently and does not need a Web server.
 The Controller HTTP/SSE API is the shared service contract.
 
@@ -22,7 +23,8 @@ npm run dev
 
 Electron downloads its platform runtime on the first launch. The installed app
 connects to `http://127.0.0.1:8080` automatically and opens the same account-entry
-page as Web. Start the local Controller, then open or create your account.
+page as Web. Start the local Controller, then open or create your account. The
+app reopens that account until you choose **Switch account**.
 There is no connection-address setting. Existing saved server addresses and
 optional tray preferences are discarded on upgrade.
 

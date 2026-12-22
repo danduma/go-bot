@@ -225,8 +225,8 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   }, [tab, reduced, pagePosition])
 
   useEffect(() => {
-    const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive) =>
-      api.hostStream(cursors, signal, opened, receive), event => browserEvents.receive(event), event => { teamEvents.receive(event); work.team(event as TeamEvent) })
+    const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
+      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), event => { teamEvents.receive(event); work.team(event as TeamEvent) })
     const work: BackgroundWork = new BackgroundWork({
       notifier: turnNotifier, chats: transcriptCache, connection,
       text: { working: t('生成中') + '…', ready: t('Reply ready'), waiting: t('助手需要你的确认') },

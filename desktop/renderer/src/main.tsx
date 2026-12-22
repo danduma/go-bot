@@ -1,14 +1,14 @@
+import './desktop/platform'
 import { createRoot } from 'react-dom/client'
-import { DesktopRoot } from './desktop/DesktopRoot'
-import { LocaleProvider } from './locale'
-import { ThemeProvider } from './layout/Theme'
+import { setPlatform } from '../../../frontend/src/platform'
 import { CompanionProvider } from '../../../frontend/src/companions/CompanionContext'
+import { ThemeProvider } from '../../../frontend/src/layout/Theme'
+import { LocaleProvider } from '../../../frontend/src/locale'
+import { DesktopRoot } from './desktop/DesktopRoot'
 import '@fontsource-variable/inter/wght.css'
-import './styles/app.css'
+import '../../../frontend/src/styles/app.css'
+import './desktop/desktop.css'
 
 const root = createRoot(document.getElementById('root')!)
-void window.desktop.configuration().then(configuration => {
-  root.render(<LocaleProvider initial={configuration.language}><ThemeProvider><CompanionProvider><DesktopRoot /></CompanionProvider></ThemeProvider></LocaleProvider>)
-}, () => {
-  root.render(<LocaleProvider><ThemeProvider><CompanionProvider><DesktopRoot /></CompanionProvider></ThemeProvider></LocaleProvider>)
-})
+const render = () => root.render(<LocaleProvider><ThemeProvider><CompanionProvider><DesktopRoot /></CompanionProvider></ThemeProvider></LocaleProvider>)
+void window.desktop.configuration().then(({ language }) => { setPlatform({ systemLanguage: language }); render() }, render)

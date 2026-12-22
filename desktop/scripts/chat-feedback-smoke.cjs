@@ -47,7 +47,7 @@ async function run() {
     fixture.disconnect()
     await page.waitForTimeout(800)
     assert.equal(await page.getByText(failure,{exact:true}).count(),0,'reconnect does not replay notifications')
-    await page.reload();await login()
+    await page.reload()
     assert.equal(await page.getByText(failure,{exact:true}).count(),0,'reopen does not restore notifications from saved errors')
     assert.deepEqual(errors,[])
     console.log('PASS '+(native?'desktop':'web')+': live failures and local action errors expire after 3 seconds; repeated errors reset the timer; history/reconnect/reopen stay silent.')

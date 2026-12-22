@@ -1,3 +1,4 @@
+import { platform } from '../platform.ts'
 import { request } from './controller'
 export type PackageSource = { type: 'registry' | 'git' | 'directory' | 'tarball' | 'bundled'; spec: string; registry?: string; authRef?: string; username?: string }
 export type PackageInfo = { name: string; version: string; description: string; license: string; source: PackageSource; api: string; title?: string; configSchema?: Record<string, unknown>; present: boolean; availableVersion?: string }
@@ -51,7 +52,7 @@ export type MCPAuthorizationAPI = {
 const mcp = '/v1/host/mcp'
 export const mcpAuthorizationAPI = (user: string): MCPAuthorizationAPI => ({
  list: signal => request(mcp, { signal }, user),
- start: name => request(mcp + '/servers/' + encodeURIComponent(name) + '/authorize', body('POST', { origin: window.location.origin }), user),
+ start: name => request(mcp + '/servers/' + encodeURIComponent(name) + '/authorize', body('POST', { origin: platform.origin() }), user),
  cancel: (name, attemptId) => request(mcp + '/servers/' + encodeURIComponent(name) + '/authorization?id=' + encodeURIComponent(attemptId), body('DELETE'), user),
  signOut: name => request(mcp + '/servers/' + encodeURIComponent(name) + '/grant', body('DELETE'), user),
 })

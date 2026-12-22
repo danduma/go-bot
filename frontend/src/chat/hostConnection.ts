@@ -3,7 +3,13 @@ import type { HostEvent, TranscriptCache } from './transcriptCache.ts'
 export type HostStreamReader = (
   cursors: Record<string, number | null>, signal: AbortSignal,
   onOpen: () => void, onEvent: (kind: string, data: unknown) => void,
+  /** Call for any traffic, including heartbeats. */
+  onTraffic: () => void,
 ) => Promise<void>
+
+// The server sends a heartbeat every 15 seconds, so a quiet stream is a lost one.
+const silence = 45_000
+const suspicious = 20_000
 
 // One owner per signed-in workspace. Session switches never start a reader.
 export class HostConnection {
@@ -11,6 +17,8 @@ export class HostConnection {
   private timer?: ReturnType<typeof setTimeout>
   private stopped = true
   private wait = 500
+  private idle?: ReturnType<typeof setTimeout>
+  private heard = 0
   private cache: TranscriptCache
   private read: HostStreamReader
   private pluginEvent?: (data: unknown) => void
@@ -21,13 +29,28 @@ export class HostConnection {
     this.cache = cache; this.read = read
   }
   start() {
-    if (!this.stopped) return
+    if (!this.stopped) { this.check(); return }
     this.stopped = false
     void this.follow()
   }
+  /** Reconnects now. Cursors continue every chat where it was. */
+  restart() {
+    if (this.stopped) return
+    clearTimeout(this.timer); clearTimeout(this.idle)
+    this.controller?.abort()
+    this.wait = 500
+    void this.follow()
+  }
+  /** Use when the device wakes up or changes network. */
+  check() { if (Date.now() - this.heard > suspicious) this.restart() }
+  private traffic() {
+    this.heard = Date.now()
+    clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.restart(), silence)
+  }
   stop() {
     this.stopped = true
-    clearTimeout(this.timer)
+    clearTimeout(this.timer); clearTimeout(this.idle)
     this.controller?.abort()
     this.cache.connection(true)
   }
@@ -36,6 +59,7 @@ export class HostConnection {
     const controller = new AbortController()
     this.controller = controller
     this.cache.connection(true)
+    this.traffic()
     try {
       await this.read(this.cache.cursors(), controller.signal, () => {
         if (controller.signal.aborted) return
@@ -48,12 +72,13 @@ export class HostConnection {
           else if (['team.event','team.presentation'].includes((data as HostEvent).type)) this.teamEvent?.((data as HostEvent).data)
           else this.cache.receive(data as HostEvent)
         }
-      })
+      }, () => { if (!controller.signal.aborted) this.traffic() })
     } catch {
       // HTTP reads and mutations surface actionable errors. This connection
       // retries without resending any user message or approval decision.
     } finally {
       if (!controller.signal.aborted && !this.stopped) {
+        clearTimeout(this.idle)
         this.cache.connection(true)
         this.timer = setTimeout(() => void this.follow(), this.wait)
         this.wait = Math.min(this.wait * 2, 5000)
