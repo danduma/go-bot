@@ -103,9 +103,14 @@ func (v ContainerView) Search(ctx context.Context, options SearchOptions) (Searc
 	if err != nil {
 		return SearchResult{}, err
 	}
+	// Links inside the tree are not followed, but the requested path may be one.
+	backend, err := filepath.EvalSymlinks(resolved)
+	if err != nil {
+		return SearchResult{}, err
+	}
 	return searchFiles(ctx, searchFileSystem{lstat: os.Lstat, open: func(path string) (*os.File, error) {
 		return openContainerExisting(path, os.O_RDONLY, containerRegularOrDirectory)
-	}}, resolved, resolved, options)
+	}}, backend, resolved, options)
 }
 
 func (v ContainerView) WriteFile(path string, data []byte) (string, error) {

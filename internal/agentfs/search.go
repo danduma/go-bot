@@ -124,7 +124,13 @@ func searchFiles(ctx context.Context, fs searchFileSystem, backendRoot, visibleR
 					continue
 				}
 				if err := walk(filepath.Join(backendPath, name), filepath.Join(visiblePath, name), depth+1); err != nil {
-					return err
+					if ctx.Err() != nil {
+						return err
+					}
+					// Files may disappear while a search runs. Others may be unreadable.
+					if !errors.Is(err, os.ErrNotExist) {
+						markTruncated("unreadable entry skipped")
+					}
 				}
 				if hardStop {
 					break

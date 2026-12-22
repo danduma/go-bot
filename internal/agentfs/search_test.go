@@ -65,3 +65,40 @@ func TestSearchMarksOversizedFileWithoutReadingIt(t *testing.T) {
 		t.Fatalf("oversized file search = %#v, %v", result, err)
 	}
 }
+
+func TestSearchSkipsUnreadableEntriesAndFollowsTheRequestedLink(t *testing.T) {
+	folder := t.TempDir()
+	root := filepath.Join(folder, "root")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "gone", "locked", "z"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("needle"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs := searchFileSystem{lstat: os.Lstat, open: func(path string) (*os.File, error) {
+		switch filepath.Base(path) {
+		case "gone":
+			return nil, os.ErrNotExist
+		case "locked":
+			return nil, os.ErrPermission
+		}
+		return os.Open(path)
+	}}
+	result, err := searchFiles(t.Context(), fs, root, root, SearchOptions{Pattern: "needle", MaxMatches: 10})
+	if err != nil || len(result.Matches) != 2 || result.Reason != "unreadable entry skipped" {
+		t.Fatalf("search: %+v %v", result, err)
+	}
+	link := filepath.Join(folder, "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	result, err = (ContainerView{DefaultWorkdir: folder}).Search(t.Context(), SearchOptions{Path: "link", Pattern: "needle", MaxMatches: 10})
+	if err != nil || len(result.Matches) != 4 || result.Matches[0].Path != filepath.Join(link, "a") {
+		t.Fatalf("linked root: %+v %v", result, err)
+	}
+	if _, err := (ContainerView{DefaultWorkdir: folder}).Search(t.Context(), SearchOptions{Path: "missing", Pattern: "x", MaxMatches: 1}); err == nil {
+		t.Fatal("a missing path was searched")
+	}
+}
