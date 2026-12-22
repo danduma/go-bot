@@ -22,6 +22,9 @@ export function mediaDocument(html: string, config?: SpaceMediaConfig) {
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   // Native modules, CSS, models and their sidecars resolve against the ordinary
   // published directory. Application source and resource layout stay untouched.
-  return html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + escape(policy) + '"><base href="' + escape(appBase) + '">' + setup)
+  // The platform's head comes before every author byte, so the policy applies
+  // whatever the document contains. The parser merges the author's own doctype,
+  // html and head tags into this one.
+  return '<!doctype html><html' + (config.preview ? ' inert aria-hidden="true"' : '') + '><head><meta http-equiv="Content-Security-Policy" content="' + escape(policy) + '"><base href="' + escape(appBase) + '">' + setup + html
 }
 export const mediaLabelKeys = ['Read-only preview', 'File unavailable.', 'Processing video…', 'Retry', 'Download'] as const

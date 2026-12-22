@@ -14,8 +14,7 @@ export function SpaceDocument({ id, html, request, readOnly = false }: { id: str
   const [upload, setUpload] = useState<MediaProgress>()
   const labels = JSON.stringify(Object.fromEntries(mediaLabelKeys.map(key => [key, t(key)])))
   const source = useMemo(() => {
-    const prepared = mediaDocument(html, media ? { baseURL: media.baseURL(id), query: media.query, preview: readOnly, labels: JSON.parse(labels) } : undefined)
-    return { html: readOnly ? prepared.replace(/<body([^>]*)>/i, '<body$1 inert aria-hidden="true">') : prepared }
+    return { html: mediaDocument(html, media ? { baseURL: media.baseURL(id), query: media.query, preview: readOnly, labels: JSON.parse(labels) } : undefined) }
   }, [html, readOnly, media, id, labels])
   useEffect(() => {
     const listener = AppState.addEventListener('change', value => {
