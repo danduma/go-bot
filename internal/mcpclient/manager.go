@@ -133,6 +133,12 @@ func (m *Manager) redact(message string) string {
 	}
 	return message
 }
+
+const (
+	maxAttempts = 10
+	remoteRetry = 5 * time.Minute // after a remote server failed maxAttempts times
+)
+
 func (m *Manager) state(entry *serverEntry, state string, err error) {
 	m.stateUpdate(entry, state, err, nil)
 }
@@ -464,17 +470,19 @@ func (m *Manager) supervise(entry *serverEntry, first context.Context, ready cha
 		if authorizationRequired(err) {
 			return
 		}
-		if attempts >= 10 {
-			m.state(entry, "failed", err)
-			notifyReady(err)
-			return
+		state, delay := "reconnecting", min(500*time.Millisecond<<min(attempts, 10), 30*time.Second)
+		if attempts >= maxAttempts {
+			state = "failed"
+			if entry.config.Transport == "stdio" {
+				m.state(entry, state, err)
+				notifyReady(err)
+				return
+			}
+			// A remote server may only be down, or this computer offline.
+			delay = remoteRetry
 		}
-		delay := 500 * time.Millisecond << attempts
-		if delay > 30*time.Second {
-			delay = 30 * time.Second
-		}
-		attempts++
-		m.stateUpdate(entry, "reconnecting", err, func() { entry.attempt = attempts; entry.nextRetryAt = time.Now().Add(delay).UnixMilli() })
+		attempts = min(attempts+1, maxAttempts)
+		m.stateUpdate(entry, state, err, func() { entry.attempt = attempts; entry.nextRetryAt = time.Now().Add(delay).UnixMilli() })
 		// Publish the first failure before Apply/Register returns it. Otherwise
 		// its status snapshot can still say connecting with no diagnostic.
 		notifyReady(err)

@@ -50,7 +50,7 @@ func (m *Manager) runtimeStatusLocked(entry *serverEntry) mcpconfig.ManagedServe
 		}
 		return mcpconfig.ManagedServerStatus{State: "closed", Result: &mcpconfig.CloseResult{CloseConfirmed: confirmed}}
 	}
-	status := mcpconfig.ManagedServerStatus{State: state, LastError: entry.status.Error, Attempt: entry.attempt, MaxAttempts: 10, NextRetryAtMS: entry.nextRetryAt, ConnectedAt: entry.connectedAt, ToolCount: entry.status.ToolCount}
+	status := mcpconfig.ManagedServerStatus{State: state, LastError: entry.status.Error, Attempt: entry.attempt, MaxAttempts: maxAttempts, NextRetryAtMS: entry.nextRetryAt, ConnectedAt: entry.connectedAt, ToolCount: entry.status.ToolCount}
 	switch state {
 	case "waiting-credentials":
 		status.LastError = "Missing MCP credentials: " + strings.Join(entry.status.Missing, ", ")

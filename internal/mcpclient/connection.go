@@ -40,6 +40,8 @@ func authorizationFailure(reason, message string) error {
 	return &Error{Code: "MCP_AUTHORIZATION_REQUIRED", Message: message, AuthorizationReason: reason}
 }
 
+const remoteStartupTimeout = 15 * time.Second
+
 type ConnectionOptions struct {
 	// Transport is an in-process test/embedding seam. Deployments use the
 	// validated stdio or HTTP configuration, never an extra public listener.
@@ -205,6 +207,11 @@ func Connect(ctx context.Context, name string, config mcpconfig.Server, options 
 	budget := options.StartupTimeout
 	if budget <= 0 {
 		budget = RequestTimeout
+		if config.Transport == "streamable-http" {
+			// Unlike a local server, a remote one has nothing to download first.
+			// Saving its settings waits for this, so a dead address must fail soon.
+			budget = min(budget, remoteStartupTimeout)
+		}
 	}
 	startup, stop := context.WithTimeout(ctx, budget)
 	defer stop()
