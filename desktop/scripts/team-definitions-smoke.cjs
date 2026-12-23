@@ -78,7 +78,8 @@ async function run() {
     const builtinCard=page.locator('.definition-grid article').filter({has:page.getByRole('heading',{name:'研发团队',exact:true})})
     assert.equal(await builtinCard.getByRole('button',{name:'Edit',exact:true}).count(),0,'built-in Teams cannot be edited')
     await builtinCard.getByRole('button',{name:'Create team',exact:true}).click()
-    await page.getByRole('heading',{name:'研发团队',exact:true}).waitFor()
+    // The card has the same heading as the new team.
+    await page.locator('.team-member-definition').first().waitFor()
     const builtinInstance=(await(await fetch(origin+'/v1/teams')).json()).teams.find(t=>t.name==='研发团队')
     assert.equal((await(await fetch(origin+'/v1/teams/'+builtinInstance.id)).json()).bots.length,4)
     assert.equal((await(await fetch(origin+'/v1/teams/definitions')).json()).teams.filter(t=>t.id.startsWith('user:')).length,1,'using a built-in does not create a user definition')
