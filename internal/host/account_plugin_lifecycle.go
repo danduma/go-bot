@@ -33,7 +33,11 @@ func (m *hostPluginSettings) invalidate(ctx context.Context, name string) error 
 }
 
 func (m *hostPluginSettings) applySaved(ctx context.Context) error {
-	resolved, err := m.resolvePlugins(ctx, m.store.Snapshot().Plugins)
+	return m.applySettings(ctx, m.store.Snapshot().Plugins)
+}
+
+func (m *hostPluginSettings) applySettings(ctx context.Context, settings plugin.Settings) error {
+	resolved, err := m.resolvePlugins(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -73,6 +77,25 @@ func (m *hostPluginSettings) installLatest(ctx context.Context, name, id string,
 	settings := m.store.Snapshot().Plugins.Clone()
 	settings.Packages[name] = plugin.PackageSelection{CatalogID: id, Version: selected.Version, Enabled: enabled}
 	return m.writePlugins(ctx, settings)
+}
+
+// restoreInstalled starts the plugins that are already on disk, which needs no
+// catalog. It reports whether restore has nothing left to do.
+func (m *hostPluginSettings) restoreInstalled(ctx context.Context) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	settings := m.store.Snapshot().Plugins.Clone()
+	saved := len(settings.Packages)
+	for name, selection := range settings.Packages {
+		if _, err := m.runtime.CheckPackage(ctx, name, selection.Version); err != nil {
+			delete(settings.Packages, name)
+		}
+	}
+	if len(settings.Packages) == 0 {
+		return saved == 0, nil
+	}
+	err := m.applySettings(ctx, settings)
+	return err == nil && len(settings.Packages) == saved, err
 }
 
 func (m *hostPluginSettings) restore(ctx context.Context, bootstrap ...bool) error {

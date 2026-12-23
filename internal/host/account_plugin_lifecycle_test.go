@@ -313,3 +313,27 @@ func TestPluginThatNeverStartsCanBeRestartedAndDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestInstalledPluginsStartWithoutTheCatalog(t *testing.T) {
+	f := newLifecycleFixture(t)
+	f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+	f.call(t, "PUT", "/packages/"+url.PathEscape("@fixture/local"), `{"enabled":true}`, 200)
+	if err := f.manager.runtime.Suspend(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.manager.entries = []catalog.Entry{}
+	if complete, err := f.manager.restoreInstalled(t.Context()); err != nil || !complete {
+		t.Fatal(complete, err)
+	}
+	if tools, err := f.manager.runtime.Tools(t.Context(), "session"); err != nil || len(tools) != 1 {
+		t.Fatalf("the plugin did not start: %v %v", tools, err)
+	}
+	// One that has to be installed again waits for the catalog and keeps its record.
+	_ = os.Remove(f.dependency)
+	if complete, err := f.manager.restoreInstalled(t.Context()); err != nil || complete {
+		t.Fatal(complete, err)
+	}
+	if len(f.manager.store.Snapshot().Plugins.Packages) != 1 {
+		t.Fatal("the record was removed")
+	}
+}

@@ -359,13 +359,16 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open Host session search index: %w", err)
 	}
 	defer history.Close()
-	// Every search synchronizes again, so a failure here only delays the index.
-	if err := history.Sync(ctx); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	// Every search synchronizes again, so this only saves the first one from
+	// waiting, and must not hold up a Host with many chats.
+	indexed := make(chan struct{})
+	go func() {
+		defer close(indexed)
+		if err := history.Sync(runCtx); err != nil && runCtx.Err() == nil {
+			slog.Error("sync Host session search index", "error", err)
 		}
-		slog.Error("sync Host session search index", "error", err)
-	}
+	}()
+	defer func() { cancel(); <-indexed }()
 	assembleRuntime := func(sid, workspace, preset string, unattended bool) (*hostruntime.NativeRuntime, error) {
 		ownerRecord, err := sessionmeta.Read(root, sid)
 		if err != nil {
@@ -668,6 +671,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	defer func() { cancel(); <-marketDone }()
 	go func() {
+		if !newAccount {
+			complete, err := accountPlugins.restoreInstalled(runCtx)
+			if err != nil {
+				slog.Warn("start installed plugins", "error", err)
+			}
+			if complete {
+				return
+			}
+		}
 		if err := market.Wait(runCtx); err != nil {
 			return
 		}
