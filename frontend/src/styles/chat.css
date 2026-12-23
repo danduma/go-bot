@@ -79,7 +79,7 @@
 .permission-menu { width: min(300px,calc(100vw - 90px)); }
 .chat-empty { flex: 1; display: grid; place-items: center; min-height: 0; padding: 25px; }
 .welcome-copy { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: calc(clamp(90px,28vh,300px) + 170px); text-align: center; pointer-events: none; opacity: 0; transform: translateY(-12px); transition: opacity 220ms, transform 420ms var(--ease); }
-.welcome-avatar { width: 128px; height: 128px; object-fit: contain; }
+.welcome-avatar { width: 128px; height: 128px; display: block; margin: 0 auto; }
 .welcome-copy h1 { font-size: 30px; font-weight: 550; letter-spacing: -.035em; margin: 16px 0 5px; }
 .welcome-copy p { color: var(--muted); margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .is-welcome .welcome-copy { opacity: 1; transform: translateY(0); }

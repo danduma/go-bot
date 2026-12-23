@@ -12,13 +12,13 @@
 .intro-kami { position: relative; flex: none; display: grid; place-items: center; width: 250px; height: 228px; }
 .intro-kami::before { content: ''; position: absolute; bottom: 24px; width: 190px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--stage) 22%, transparent); }
 .intro-kami .bit-icon { position: relative; }
-.intro-props { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: min(100%, 620px); min-height: 92px; }
+.intro-props { flex: none; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 14px; width: min(100%, 620px); min-height: 92px; }
 .intro-card, .intro-choice { border: 2px solid var(--line-strong); border-bottom-width: 4px; border-radius: 16px; background: var(--canvas); color: var(--ink); }
 .intro-card { display: flex; flex-direction: column; gap: 4px; min-width: 190px; padding: 14px 20px; animation: intro-pop 460ms cubic-bezier(.3, 1.6, .5, 1) 350ms both; }
 .intro-card + .intro-card { animation-delay: 900ms; }
 .intro-card strong { font-size: 16px; }
 .intro-card span { font-size: 14px; color: var(--muted); }
-.intro-customers { flex-direction: column; align-items: stretch; max-width: 420px; gap: 10px; }
+.intro-customers { flex-flow: column nowrap; align-items: stretch; max-width: 420px; gap: 10px; }
 .intro-card.from-them { align-self: flex-start; border-bottom-left-radius: 4px; }
 .intro-card.from-kami { align-self: flex-end; border-color: var(--intro-edge); border-bottom-right-radius: 4px; background: var(--intro); color: #fff; }
 .intro-member { animation: intro-pop 460ms cubic-bezier(.3, 1.6, .5, 1) both; }
@@ -47,7 +47,7 @@
 @media(max-width: 600px) {
   .intro-props { gap: 10px; } .intro-card { min-width: 0; padding: 11px 15px; }
   .intro-member .bit-icon { width: 58px; height: 58px; }
-  .intro-start { flex-direction: column; align-items: stretch; } .intro-start .intro-choice { min-height: 50px; }
+  .intro-start { flex-flow: column nowrap; align-items: stretch; } .intro-start .intro-choice { min-height: 50px; }
   .intro-design .look-shapes { gap: 6px; }
   .intro > footer { padding: 14px 16px max(14px, env(safe-area-inset-bottom)); } .intro-next { flex: 1; min-width: 0; }
   .intro > footer button { padding: 0 20px; }

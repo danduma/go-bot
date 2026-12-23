@@ -3,7 +3,9 @@ import fs from 'node:fs'
 import { test } from 'node:test'
 import { applySessionEvent, emptyTranscript, textMessage } from '../src/chat/transcript.ts'
 import { Actor, BODIES, CAST, COLOURS, STATES, decode, encode, makeBot, morph, sample, shapeOf, type Character } from '../src/bots/bits.ts'
-import { CHIEF, bodyIds, botLook, botState, chiefState, colourIds, defaultLook, distinctLooks, keepLook, readChief, writeChief } from '../src/bots/looks.ts'
+import { CHIEF, bodyIds, botLook, botState, chiefState, bodyNames, colourIds, colourNames, defaultLook, distinctLooks, keepLook, readChief, surprise, tipNames, verbNames, writeChief } from '../src/bots/looks.ts'
+import { crew, goals, steps } from '../src/onboarding/steps.ts'
+import { dictionaries } from '../src/i18n/translate.ts'
 import type { Run } from '../src/team/types.ts'
 
 const run = (botId: string, status: string) => ({ id: botId + status, botId, conversationId: 'c', status, triggers: [], cancelRequested: false }) as Run
@@ -138,4 +140,25 @@ test('only a turn that completed counts as done', () => {
   const end = (kind: string) => applySessionEvent({ ...emptyTranscript(), activeTurn: 3 }, { seq: 1, time: 1, type: 'turn/end', data: { turn: 3, reason: { kind } } } as unknown as Parameters<typeof applySessionEvent>[1])
   assert.equal(end('completed').completedTurn, 3)
   for (const kind of ['aborted', 'interrupted', 'error']) { assert.equal(end(kind).activeTurn, null); assert.equal(end(kind).completedTurn, undefined) }
+})
+
+test('the introduction uses real looks and has words in every language', () => {
+  assert.equal(new Set(steps.map(step => step.as?.body).filter(Boolean)).size, 4)
+  for (const step of steps) if (step.as) assert.ok(decode(encode({ ...CHIEF, ...step.as })), step.id)
+  for (const id of crew) assert.ok(CAST[id], id)
+  const words = [...steps.flatMap(step => [step.title, step.text, ...step.cards?.flatMap(card => [card.title, card.detail]) ?? []]), ...goals.flatMap(goal => [goal.label, goal.prompt]),
+    ...Object.values(tipNames), ...Object.values(verbNames), ...Object.values(colourNames), ...Object.values(bodyNames)].filter(word => word !== undefined && word !== '') as string[]
+  for (const word of words) for (const [id, dictionary] of Object.entries(dictionaries)) assert.ok(id === 'en' || dictionary[word], id + ': ' + word)
+})
+
+test('a surprise is always a valid look with another shape and colour', () => {
+  let look = CHIEF
+  for (let i = 0; i < 200; i++) { const next = surprise(look); assert.notEqual(next.body, look.body); assert.notEqual(next.colour, look.colour); assert.ok(decode(encode(next))); look = next }
+})
+
+test('a new activity eases out of the old one', () => {
+  const actor = new Actor({ ...CHIEF, verb: 'scribble' }, 'working'); actor.begin(0)
+  const at = (t: number) => JSON.stringify(actor.frame(t, {}).layers), before = at(2)
+  actor.bot = { ...CHIEF, verb: 'orbit' }
+  assert.equal(at(2), before, 'nothing jumps when the activity changes'); assert.notEqual(at(3), before)
 })

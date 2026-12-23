@@ -35,7 +35,8 @@ const pages = [
   { id: 'devices', label: '设备', Icon: MonitorSmartphone },
 ] as const
 
-export function Me({ api, cache, active, page, onPageChange, section, open, close, exitAccount, bottomInset, openChat, returnToChat, backToChat, leaveGuard }: {
+export function Me({ api, cache, active, page, onPageChange, section, open, close, exitAccount, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami }: {
+  meetKami: () => void
   api: Controller; cache: TranscriptCache; active: boolean; page: MePage; onPageChange: (page: MePage) => void
   section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
   bottomInset: number; openChat: (id: string) => void; returnToChat?: () => void; backToChat: () => void; leaveGuard: RefObject<LeaveGuard | undefined>
@@ -70,7 +71,7 @@ export function Me({ api, cache, active, page, onPageChange, section, open, clos
   const chrome = { header, navigation, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
     <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} {...chrome} /></View>
-    <View style={page === 'settings' ? me.page : me.hidden}><Settings api={api} section={section} open={open} close={close} exitAccount={exitAccount} chrome={chrome} /></View>
+    <View style={page === 'settings' ? me.page : me.hidden}><Settings meetKami={meetKami} api={api} section={section} open={open} close={close} exitAccount={exitAccount} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
     <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>
     {avatarMenu && <Sheet title={t('更换头像')} onClose={() => setAvatarMenu(false)}>{afterClose => <SheetScroll>
@@ -109,7 +110,8 @@ const me = StyleSheet.create({
   tab: { flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
 })
 
-function Settings({ api, section, open, close, exitAccount, chrome }: {
+function Settings({ api, section, open, close, exitAccount, chrome, meetKami }: {
+  meetKami: () => void
   chrome: PageChrome; api: Controller; section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
 }) {
   const { t, language } = useLocale()

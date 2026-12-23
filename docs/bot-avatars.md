@@ -38,4 +38,5 @@ from Design your Kami. The first request becomes a draft; nothing is sent.
 ## Checks
 
 `frontend/tests/bots.test.ts` covers looks, states and morphing.
-`node desktop/scripts/bots-smoke.cjs` checks the built Web client in Chrome.
+`node desktop/scripts/bots-smoke.cjs` and `introduction-smoke.cjs` check the built
+Web client in Chrome.

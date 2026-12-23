@@ -332,14 +332,14 @@ export class Actor {
     if (state !== this.asked) { this.asked = state; this.turn(state, t) }
   }
   private turn(state: BotState, t: number) {
-    if (state !== this.clock.state) this.clock = { state, since: t, from: this.clock.state, fromSince: this.clock.since }
+    if (state !== this.clock.state) this.clock = { state, since: t, from: this.clock.state, fromSince: this.clock.since, fromBot: this.to }
   }
   private shape(t: number) { return morph(this.from, shapeOf(this.to), (t - this.turned) / MORPH) }
   /** Starts from the outline on screen, so an interrupted morph never jumps. */
   private become(next: Character, t: number) {
     if (next.body !== this.to.body || next.colour !== this.to.colour) { this.from = this.shape(t); this.turned = t }
     // A new activity eases out of the old one.
-    if (next.verb !== this.to.verb && this.clock.state === 'working') this.clock = { state: 'working', since: t, from: 'working', fromSince: this.clock.since, fromBot: this.to }
+    if (next.verb !== this.to.verb && this.clock.state === 'working' && this.clock.since < t) this.clock = { state: 'working', since: t, from: 'working', fromSince: this.clock.since, fromBot: this.to }
     this.to = next
   }
   frame(t: number, { compact = false, still = false } = {}) {

@@ -415,7 +415,9 @@ export function DefinitionLibrary({
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState<BotDefinition>(),
-    [engineRef, setEngineRef] = useState(engines[0]?.id ?? '')
+    [chosenEngine, setEngineRef] = useState('')
+  // The models may arrive after this page has opened.
+  const engineRef = chosenEngine || engines[0]?.id || ''
   async function create(row: TeamDefinition) {
     setBusy(true)
     setError('')
@@ -683,9 +685,10 @@ function AddDefinitionBot({
       teams.find((row) => row.id === initialTeamId)?.id ?? teams[0]?.id ?? '',
     ),
     [name, setName] = useState(definition.name),
-    [engineRef, setEngineRef] = useState(engines[0]?.id ?? ''),
+    [chosenEngine, setEngineRef] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const engineRef = chosenEngine || engines[0]?.id || ''
   async function add() {
     setBusy(true)
     setError('')

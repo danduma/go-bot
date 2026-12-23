@@ -26,19 +26,19 @@ async function run() {
   try {
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message))
     await page.goto(fixture.origin)
-    await page.locator('.brand-mark[data-look="bit:square.dot.sort.ultraviolet"]').waitFor()
+    await page.locator('.brand-mark[data-look="bit:square.dot.sort.amethyst"]').waitFor()
     await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
     await page.getByRole('button', { name: 'Open account', exact: true }).click()
     await page.locator('.rail-brand .bit-icon').waitFor(); await page.waitForTimeout(400); await shot('chat')
     await page.goto(fixture.origin + '/settings/companion')
-    const preview = page.locator('.chief-preview-bit'), outline = () => preview.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')).find(d => d.length > 1000))
+    const preview = page.locator('.kami-stage-bit'), outline = () => preview.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')).find(d => d.length > 1000))
     await preview.waitFor(); assert.equal(await page.locator('.look-shapes button').count(), 33); assert.equal(await page.locator('.look-colours button').count(), 12)
     await page.waitForTimeout(400); await shot('settings')
 
     // Shape to shape: every sampled outline on the way is a new one, then it settles.
     const square = await outline()
     await page.evaluate(() => {
-      const node = document.querySelector('.chief-preview-bit'), seen = window.outlines = []
+      const node = document.querySelector('.kami-stage-bit'), seen = window.outlines = []
       new MutationObserver(() => { const d = [...node.querySelectorAll('path')].map(path => path.getAttribute('d')).find(d => d.length > 1000); if (seen.at(-1) !== d) seen.push(d) }).observe(node, { subtree: true, attributes: true })
     })
     await page.getByRole('button', { name: 'Star', exact: true }).click()
@@ -50,6 +50,14 @@ async function run() {
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kami.chief'))).look, 'bit:star.dot.sort.rose')
     await page.reload(); await page.locator('.rail-brand [data-look="bit:star.dot.sort.rose"]').waitFor()
 
+    // The rest of the studio: antenna, signature move and a surprise.
+    const chosen = () => page.evaluate(() => JSON.parse(localStorage.getItem('kami.chief')).look)
+    await page.getByRole('button', { name: 'Ring', exact: true }).click(); await page.getByRole('button', { name: 'Orbiting', exact: true }).click()
+    assert.equal(await chosen(), 'bit:star.ring.orbit.rose'); assert.equal(await page.getByRole('button', { name: 'Working', exact: true }).getAttribute('aria-pressed'), 'true', 'a new move is shown at once')
+    await page.waitForTimeout(1200); await shot('settings-move')
+    await page.getByRole('button', { name: 'Surprise me', exact: true }).click(); assert.doesNotMatch(await chosen(), /^bit:star|rose$/)
+    await page.getByRole('button', { name: 'Idle', exact: true }).click()
+
     // While it works it turns into other shapes, and it comes back.
     await page.getByRole('button', { name: 'Reset to default', exact: true }).click()
     await page.getByRole('button', { name: 'Working', exact: true }).click(); await page.waitForTimeout(4200)
@@ -59,12 +67,12 @@ async function run() {
     await page.getByLabel('Morph into other shapes while working').uncheck()
     await page.getByRole('button', { name: 'Working', exact: true }).click(); await page.waitForTimeout(3800)
     assert.equal(await outline(), square, 'no morphing when it is turned off')
-    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' }); await page.waitForTimeout(200); await shot('settings-dark')
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' }); await page.waitForTimeout(700); await shot('settings-dark')
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await shot('settings-narrow')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.evaluate(() => localStorage.setItem('kami.chief', 'damaged')); await page.setViewportSize({ width: 1400, height: 900 }); await page.reload()
-    await page.locator('.rail-brand [data-look="bit:square.dot.sort.ultraviolet"]').waitFor()
+    await page.locator('.rail-brand [data-look="bit:square.dot.sort.amethyst"]').waitFor()
 
     // Team members
     await page.getByRole('button', { name: 'Teams', exact: true }).click()
@@ -74,7 +82,7 @@ async function run() {
     await page.getByRole('button', { name: 'Team definitions', exact: true }).click(); await shot('team-definitions')
     await page.locator('.definition-grid article').filter({ has: page.getByRole('heading', { name: '研发团队', exact: true }) }).getByRole('button', { name: 'Create team', exact: true }).click()
     await page.locator('.team-member-definition .team-bot-avatar').first().waitFor(); await page.locator('.team-flow-node .team-bot-avatar').first().waitFor(); await page.waitForTimeout(500); await shot('team')
-    assert.equal(await page.locator('.node-coordinator .team-bot-avatar').getAttribute('data-look'), 'bit:square.dot.sort.ultraviolet', 'the coordinator is the chief of staff')
+    assert.equal(await page.locator('.node-coordinator .team-bot-avatar').getAttribute('data-look'), 'bit:square.dot.sort.amethyst', 'the coordinator is the chief of staff')
     await page.locator('.team-member-definition button').first().click()
     const dialog = page.getByRole('dialog', { name: 'Edit Bot', exact: true })
     await dialog.getByText('Change avatar').click(); await dialog.getByRole('button', { name: 'Cloud', exact: true }).click(); await dialog.getByRole('button', { name: 'Coral', exact: true }).click()

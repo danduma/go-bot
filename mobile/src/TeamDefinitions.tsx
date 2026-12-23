@@ -73,7 +73,7 @@ function BotFields({
   onChange: (b: BotDraft) => void
 }) {
   const { t } = useLocale()
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState(false), [moving, setMoving] = useState(false)
   return (
     <>
       <Field
