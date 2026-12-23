@@ -63,6 +63,7 @@ type NativeLoop struct {
 	contextHeadroomTokens     int
 	pressureMeter             *nativePressureMeter
 	requestLogged             bool
+	loggedTools               []ToolSpec
 	modelProjection           map[uint64]nativeModelCacheEntry
 	retryPolicy               nativeRetryPolicy
 	filePath                  NativeFilePathResolver
@@ -583,6 +584,8 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 	stepOpen := false
 	maxTokensSeen := false
 	blocked := false
+	// Claimed messages have left the inbox but are not in the conversation yet.
+	var unrecorded []json.RawMessage
 	defer func() {
 		err = errors.Join(err, a.releaseToolStep(ctx))
 		if !claimLocked {
@@ -594,6 +597,11 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 			err = fmt.Errorf("native Agent panic: %v", recovered)
 		}
 		settle := context.Background()
+		if len(unrecorded) > 0 && (err != nil || ctx.Err() != nil) {
+			opened, recordErr := a.recordUnansweredInput(turn, stepOpen, unrecorded)
+			stepOpen = opened
+			err = errors.Join(err, recordErr)
+		}
 		if stepOpen {
 			_, closeErr := a.append("step/end", map[string]any{"turn": turn, "step": a.session.TurnBoundary(sessionformat.LiveCut).Step}, nil, nil)
 			err = errors.Join(err, closeErr)
@@ -633,6 +641,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 				"removedCount": len(inbox.NextStep), "inserted": []any{}}, nil, nil); err != nil {
 				return "", err
 			}
+			unrecorded = slices.Clone(claimed)
 		}
 		if step == 1 && len(inbox.NextTurn) > 0 {
 			claimed = append(claimed, inbox.NextTurn[0])
@@ -640,6 +649,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 				"removedCount": 1, "inserted": []any{}}, nil, nil); err != nil {
 				return "", err
 			}
+			unrecorded = slices.Clone(claimed)
 		}
 		ctx, err = a.captureStepModel(ctx)
 		if err != nil {
@@ -688,6 +698,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 			if _, err = a.append("user/message", message, json.RawMessage(`"append"`), nil); err != nil {
 				return "", err
 			}
+			unrecorded = unrecorded[1:]
 		}
 		if err = a.ensureInstructions(ctx); err != nil {
 			return "", err
@@ -792,6 +803,37 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		}
 	}
 	return "", errors.New("native Agent step budget exhausted")
+}
+
+// recordUnansweredInput keeps messages whose step failed before they entered
+// the conversation: a broken plugin or an unavailable model must not make what
+// the user wrote disappear. The system message stays first, so a chat whose
+// very first step failed gets a baseline that the next step replaces.
+func (a *NativeLoop) recordUnansweredInput(turn uint64, stepOpen bool, messages []json.RawMessage) (bool, error) {
+	surface, err := a.session.ModelSurface()
+	if err != nil {
+		return stepOpen, err
+	}
+	if len(surface.Nodes) == 0 {
+		step := a.session.TurnBoundary(sessionformat.LiveCut).Step
+		if !stepOpen {
+			step = 1
+			if _, err := a.append("step/start", map[string]any{"turn": turn, "step": step}, nil, nil); err != nil {
+				return false, err
+			}
+			stepOpen = true
+		}
+		message := nativeTextMessage(uuid.NewString(), "system", map[string]any{"kind": "system-prompt"}, a.systemPrompt)
+		if _, err := a.append("system/message", map[string]any{"turn": turn, "step": step, "message": message}, json.RawMessage(`"append"`), nil); err != nil {
+			return stepOpen, err
+		}
+	}
+	for _, message := range messages {
+		if _, err := a.append("user/message", message, json.RawMessage(`"append"`), nil); err != nil {
+			return stepOpen, err
+		}
+	}
+	return stepOpen, nil
 }
 
 func nextNativeTurn(events []sessionformat.Event) uint64 {
@@ -906,7 +948,11 @@ func (a *NativeLoop) ensureSystem(ctx context.Context, turn uint64, step int) er
 }
 
 func (a *NativeLoop) logRequest(turn uint64, step int) error {
-	if a.requestLogged {
+	// Token measurement, question timeouts and conversation summaries all read
+	// the latest header, so it must follow tools that appear or leave mid-chat.
+	if a.requestLogged && slices.EqualFunc(a.loggedTools, a.toolSpecs, func(x, y ToolSpec) bool {
+		return x.Name == y.Name && x.Description == y.Description && bytes.Equal(x.Parameters, y.Parameters)
+	}) {
 		return nil
 	}
 	header, err := a.nativeRequestHeader()
@@ -924,6 +970,7 @@ func (a *NativeLoop) logRequest(turn uint64, step int) error {
 		return err
 	}
 	a.requestLogged = true
+	a.loggedTools = slices.Clone(a.toolSpecs)
 	return nil
 }
 
