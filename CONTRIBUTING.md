@@ -13,7 +13,7 @@ when you want to ask a question or discuss an idea.
 | Public Space applications and their distribution releases | [kami-spaces](https://github.com/danduma/kami-spaces) |
 | New plugins, connectors, plugin-specific Skills, resources and fixes | [kami-plugins](https://github.com/danduma/kami-plugins) |
 
-Fork the relevant repository, create a topic branch from `main`, and open a pull
+Fork the relevant repository, start from `main`, and open a pull
 request against its `main` branch. Describe the resulting behavior and the checks
 you ran. For a change spanning both repositories, link the related pull requests.
 
@@ -51,20 +51,18 @@ The main repository keeps the shared [Host SDK](extensions/sdk/README.md),
 
 ## Branches and commits
 
-Use `main` as the base for new work. Prefer a short topic branch for each change
-and open a pull request against `main`. Maintainers may push directly to `main`
-when appropriate.
+This repository keeps a single branch: maintainers and agents commit directly to
+`main`. Outside contributors open a pull request from their own fork.
 
-| Change | Example branch | Example commit or PR title |
-| --- | --- | --- |
-| New feature | `feat/mobile-attachments` | `feat(mobile): add chat attachments` |
-| Bug fix | `fix/subagent-test-workspace` | `fix(host): use writable subagent test workspaces` |
-| Documentation | `docs/android-release` | `docs(mobile): explain Android release signing` |
-| Build | `build/android-signing` | `build(mobile): configure release signing` |
-| Local checks | `ci/docker-smoke` | `ci(docker): smoke test the Compose stack` |
+| Change | Example commit or PR title |
+| --- | --- |
+| New feature | `feat(mobile): add chat attachments` |
+| Bug fix | `fix(host): use writable subagent test workspaces` |
+| Documentation | `docs(mobile): explain Android release signing` |
+| Build | `build(mobile): configure release signing` |
+| Local checks | `ci(docker): smoke test the Compose stack` |
 
-Use lowercase words separated by hyphens in branch names. For commits and PR
-titles, prefer `type(scope): short summary`. Pick a scope that names the main
+For commits and PR titles, prefer `type(scope): short summary`. Pick a scope that names the main
 area, such as `host`, `controller`, `web`, `mobile`, or `docker`. Prefer an
 action verb in the summary. If there is no clear scope, use `type: short summary`.
 Use `test`, `refactor`, `build`, or `chore` when they describe the change better.
