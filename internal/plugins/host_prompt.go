@@ -3,11 +3,20 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
+)
+
+const (
+	// A prompt section is optional context: a plugin that fails or hangs here
+	// must not cost the user their turn.
+	promptCallbackTimeout  = 10 * time.Second
+	maxPromptContributions = 256 << 10
 )
 
 type hostPromptDefinition struct {
@@ -56,14 +65,22 @@ func (r *hostBridge) AssemblePrompt(ctx context.Context, input agent.PromptAssem
 			text = *d.Text
 		} else {
 			view := map[string]any{"sessionId": input.SessionID, "cwd": input.CWD, "workspace": input.CWD, "model": map[string]string{"provider": input.ModelSelection.Provider, "name": input.ModelSelection.Model}}
-			if err := r.callback(ctx, row, "text", view, nil, &text); err != nil {
-				return output, err
+			callCtx, cancel := context.WithTimeout(ctx, promptCallbackTimeout)
+			err := r.callback(callCtx, row, "text", view, nil, &text)
+			cancel()
+			if ctx.Err() != nil {
+				return output, ctx.Err()
+			}
+			if err != nil {
+				slog.Warn("plugin prompt section skipped", "plugin", row.Owner, "section", d.ID, "error", err)
+				continue
 			}
 		}
-		size += len(text)
-		if size > 256<<10 {
-			return output, failure("INVALID_RESULT", "Plugin prompt contributions exceed 256 KiB")
+		if size+len(text) > maxPromptContributions {
+			slog.Warn("plugin prompt section skipped", "plugin", row.Owner, "section", d.ID, "error", "plugin prompt contributions exceed 256 KiB")
+			continue
 		}
+		size += len(text)
 		if strings.TrimSpace(text) == "" {
 			continue
 		}

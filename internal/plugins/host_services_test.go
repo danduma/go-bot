@@ -145,3 +145,17 @@ func TestHostBridgePromptIsAppendedInGoAndReflectsCurrentInput(t *testing.T) {
 		t.Fatalf("unload: %+v %v", out, err)
 	}
 }
+
+func TestHostBridgePromptSkipsAFailingPlugin(t *testing.T) {
+	r := bridgeFixture(t, `export const name='prompt';export const inject=['host'];export async function apply(ctx){
+ await ctx.host.prompts.register({id:'broken',location:'system',order:1,text:async()=>{throw new Error('broken section')}});
+ await ctx.host.prompts.register({id:'working',location:'system',order:2,text:'working'});
+}`)
+	if status, err := r.Apply(t.Context(), []hostPluginInstance{{ID: "prompt", Package: "fixture", Enabled: true}}); err != nil || status[0]["state"] != "ready" {
+		t.Fatalf("load: %v %v", status, err)
+	}
+	out, err := r.AssemblePrompt(t.Context(), agent.PromptAssemblyInput{SystemPrompt: "core"})
+	if err != nil || out.SystemPrompt != "core\n\nworking" {
+		t.Fatalf("assembly: %+v %v", out, err)
+	}
+}
