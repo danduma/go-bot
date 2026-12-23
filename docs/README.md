@@ -14,6 +14,8 @@
 | [Extending capabilities](providers.md) | Model, runtime, search and tool adapters |
 | [Team CLI collaboration](../internal/team/cli/skills/team-collaboration/SKILL.md) | Built-in agent guide: role recipes, messaging, questions, public replies and error handling; also available through `kami team skills get team-collaboration` |
 | [Plugin accounts](plugin-account-setup.md) · [Google application setup](google-workspace-app-setup.md) | Configure plugin services and OAuth applications |
+| [Channels](channels.md) | Kami in Telegram, Slack and Discord: setup, groups, access and limits |
+| [Connections](connections.md) | Mail, calendars, files, tasks and code: services, access, search and reused skills |
 | [Upstream compatibility](compatibility.md) | Session format, behavior references and fixture verification |
 | [Contributing](../CONTRIBUTING.md) | Source development and verification |
 | [Frontend development](../frontend/README.md) · [Mobile development](../mobile/README.md) | Develop and customize the supplied clients |
@@ -31,6 +33,7 @@ commands, use the guides above.
 | [Team CLI coordination](team-cli-coordination-plan.zh-CN.md) | Complete target design: persistent coordinator, CLI messaging and questions, shared room projection, dynamic private chats and engine boundaries |
 | [Controller and Redis](redis-multi-host-controller-plan.zh-CN.md) | Account data, multiple Hosts and synchronous lifecycle requests |
 | [Container distribution](container-release-plan.zh-CN.md) | Separate GHCR images, installer and Docker/ECI startup boundaries |
+| [Chat experience](chat-experience-plan.md) | Proposal: fast answers with a background checker, reactions, in-chat cards, connectors and speech |
 | [Bot avatars](bot-avatars.md) | The animated bots for the chief of staff and team members: defaults, choices, states and morphing |
 | [Companion avatars](companion-avatars-plan.zh-CN.md) | Replaced by bot avatars; kept for the history of the earlier character images |
 | [Main chat and first run](main-chat-and-first-run-plan.zh-CN.md) | Main Session, greeting, model checks and default plugins |
