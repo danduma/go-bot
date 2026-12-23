@@ -93,7 +93,8 @@ export class TextPlayback {
     this.lastAt = now
     const remaining = this.ordered.reduce((sum, { key }) => { const text = this.texts.get(key)!; return sum + text.ends.length - text.shown }, 0)
     if (!remaining) { this.credit = 0; return false }
-    this.credit += elapsed * Math.min(360, Math.max(60, remaining / 0.8))
+    // Smooth the bursts, but never hold a finished reply back for long.
+    this.credit += elapsed * Math.min(2400, Math.max(240, remaining / 0.2))
     let budget = Math.floor(this.credit)
     this.credit -= budget
     let changed = false

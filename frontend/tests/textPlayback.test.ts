@@ -150,9 +150,16 @@ test('large backlog accelerates but cannot turn a long frame suspension into an 
   const player = ready()
   player.sync([assistant('字'.repeat(3000))], true, 0, 0)
   player.advance(10000)
-  assert.ok(texts(player)[0].length > 0 && texts(player)[0].length <= 36)
+  assert.ok(texts(player)[0].length > 0 && texts(player)[0].length <= 240)
   tick(player, 10000, 960)
-  assert.ok(texts(player)[0].length > 300)
+  assert.ok(texts(player)[0].length > 2000)
+})
+
+test('a typical reply is fully shown soon after it has arrived', () => {
+  const player = ready()
+  player.sync([assistant('字'.repeat(300))], true, 0, 0)
+  tick(player, 0, 700)
+  assert.equal(player.pending, false)
 })
 
 test('a next-step draft can arrive before the previous step commit without losing its playback position', () => {
