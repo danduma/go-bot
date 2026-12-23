@@ -13,3 +13,15 @@ export function keepSource<T extends Parser>(parser: T) {
   })
   return parser
 }
+
+type Node = { key: string; type: string; children: Node[] }
+
+/** Names each node by its place. The library picks new keys on every parse, which
+ *  would build a streamed reply again, and lose a table's scroll position, each time. */
+export function placeKeys<T extends Node>(nodes: T[], parent = ''): T[] {
+  nodes.forEach((node, index) => {
+    node.key = parent + index + '_' + node.type
+    placeKeys(node.children, node.key + '/')
+  })
+  return nodes
+}

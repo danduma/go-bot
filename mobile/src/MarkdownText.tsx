@@ -1,16 +1,19 @@
-import { Children, cloneElement, isValidElement, memo, useEffect, useRef, useState } from 'react'
+import { Children, cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
-import Markdown, { MarkdownIt, type ASTNode } from 'react-native-markdown-display'
+import Markdown, { MarkdownIt, parser as parse, type ASTNode, type RenderRules } from 'react-native-markdown-display'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy } from 'lucide-react-native'
 import { useLocale } from './locale'
-import { keepSource } from './markdownSource'
+import { keepSource, placeKeys } from './markdownSource'
 import { accent, ink, muted } from './messageTheme'
 
 const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace'
 const border = '#e1e3e8', paper = '#f6f7f9'
 type SourceNode = ASTNode & { sourceMeta?: { markdownSource?: string }; sourceInfo?: string }
 const parser = keepSource(new MarkdownIt({ typographer: true }))
+// The library gives its parsed nodes to this callback, and takes them in place
+// of text. Its types name neither.
+const parseNodes = parse as unknown as (text: string, receive: (nodes: ASTNode[]) => ASTNode[], markdown: typeof parser) => ASTNode[]
 
 function CopyButton({ raw, kind }: { raw: string; kind: 'table' | 'code' }) {
   const { t } = useLocale()
@@ -37,21 +40,26 @@ function CodePanel({ node, style }: { node: SourceNode; style?: StyleProp<ViewSt
 
 function rows(node: ASTNode): ASTNode[] { return node.type === 'tr' ? [node] : node.children.flatMap(rows) }
 function plain(node: ASTNode): string { return node.type === 'softbreak' || node.type === 'hardbreak' ? '\n' : node.children.length ? node.children.map(plain).join('') : node.content || '' }
+const measured = new WeakMap<ASTNode, number[]>()
 function columnWidths(table: ASTNode) {
+  const known = measured.get(table)
+  if (known) return known
   const result: number[] = []
   for (const row of rows(table)) row.children.forEach((cell, index) => {
     const length = Array.from(plain(cell)).reduce((width, char) => width + (/[^\x00-\x7f]/.test(char) ? 16 : 8), 0)
     result[index] = Math.max(result[index] || 112, Math.min(240, length + 28))
   })
+  measured.set(table, result)
   return result
 }
 
 export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
-  const { t } = useLocale()
-  return <Markdown markdownit={parser} style={markdown} rules={{
-    body: (node, children, _parents, nodeStyles) => {
+  const { t, language } = useLocale()
+  const nodes = useMemo(() => placeKeys(parseNodes(text, nodes => nodes, parser)), [text])
+  const rules = useMemo((): RenderRules => ({
+    body: (_node, children, _parents, nodeStyles) => {
       const blocks = Children.toArray(children)
-      return <View key={node.key} style={nodeStyles._VIEW_SAFE_body}>{blocks.map((child, index) =>
+      return <View key="body" style={nodeStyles._VIEW_SAFE_body}>{blocks.map((child, index) =>
         isValidElement<{ style?: StyleProp<ViewStyle> }>(child) ? cloneElement(child, { style: [child.props.style,
           index === 0 && styles.firstBlock, index === blocks.length - 1 && styles.lastBlock] }) : child,
       )}</View>
@@ -73,8 +81,14 @@ export const MarkdownText = memo(function MarkdownText({ text }: { text: string 
       const table = parents.find(parent => parent.type === 'table')
       return <View key={node.key} style={[styles.cell, { width: table ? columnWidths(table)[node.index] : 140 }]}>{children}</View>
     },
-  }} onLinkPress={url => { if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => {}); return false }}>{text}</Markdown>
+  }), [language])
+  return <Markdown style={markdown} rules={rules} onLinkPress={openLink}>{nodes as unknown as ReactNode}</Markdown>
 })
+
+function openLink(url: string) {
+  if (/^https?:\/\//i.test(url)) void Linking.openURL(url).catch(() => {})
+  return false
+}
 
 const styles = StyleSheet.create({
   panel: { alignSelf: 'stretch', minWidth: 0, marginTop: 8, marginBottom: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: border, borderRadius: 10, backgroundColor: paper, overflow: 'hidden' },

@@ -2,9 +2,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { File, Paths } from 'expo-file-system'
 import { getLocales } from 'expo-localization'
 import locale from '../../frontend/src/i18n/languages.cjs'
-import { translateMobile, type Language } from '../../frontend/src/i18n/translate'
+import type { Language } from '../../frontend/src/i18n/languages.cjs'
+import { translate } from './translations'
 
-export type { Language } from '../../frontend/src/i18n/translate'
+export type { Language } from '../../frontend/src/i18n/languages.cjs'
 export const { languages } = locale
 const { isLanguage, resolveLanguage } = locale
 const preference = new File(Paths.document, 'ui-language.txt')
@@ -27,7 +28,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     preference.write(next)
     setLanguage(next)
   }
-  const t = (key: string, values?: Record<string, string | number>) => translateMobile(language, key, values)
+  const t = (key: string, values?: Record<string, string | number>) => translate(language, key, values)
   return <Locale.Provider value={{ language, changeLanguage, t }}>{ready && children}</Locale.Provider>
 }
 

@@ -195,3 +195,15 @@ test('finished replies keep their identity while a later one streams', () => {
   assert.equal(after[0], before[0])
   assert.deepEqual(after[0].blocks.map(block => block.type === 'text' && block.text), ['First answer', 'Second part'])
 })
+
+test('text that arrives in pieces keeps the same boundaries as text that arrives whole', () => {
+  const full = 'Hi 👩‍💻, e\u0301te\u0301 🇪🇸🇫🇷🇩🇪! 字👍🏽 नमस्ते\r\nDone'
+  const whole = ready(), pieces = ready()
+  for (let end = 1; end <= full.length; end++) pieces.sync([assistant(full.slice(0, end))], true, 0, 0)
+  whole.sync([assistant(full)], true, 0, 0)
+  for (let at = 8; at < 2000; at += 8) {
+    assert.equal(pieces.advance(at), whole.advance(at))
+    assert.deepEqual(texts(pieces), texts(whole))
+  }
+  assert.deepEqual(texts(pieces), [full])
+})

@@ -10,6 +10,16 @@ function boundaries(text: string) {
   return Array.from(text, point => (end += point.length))
 }
 
+// Text that only grew keeps its boundaries, except around its last grapheme:
+// the next characters can join it, or complete half of a surrogate pair.
+function extended(previous: Text, text: string) {
+  const { ends } = previous
+  ends.length = Math.max(0, ends.length - 2)
+  const start = ends.at(-1) ?? 0
+  for (const end of boundaries(text.slice(start))) ends.push(start + end)
+  return ends
+}
+
 // Draft IDs and committed message/block IDs differ. turn/step is the common
 // identity already carried by both; file-only deliveries keep their own ID.
 function messageKey(message: Message) {
@@ -61,10 +71,11 @@ export class TextPlayback {
         if (block.type !== 'text') return
         const key = keys[index]
         const previous = this.texts.get(key)
-        const ends = previous?.target === block.text ? previous.ends : boundaries(block.text)
+        const grew = previous && block.text.startsWith(previous.target)
+        const ends = !grew ? boundaries(block.text) : previous.target === block.text ? previous.ends : extended(previous, block.text)
         let shown = previous?.shown ?? 0
         if (snap || !previous && position < lastKnown) shown = ends.length
-        else if (previous && !block.text.startsWith(previous.target)) {
+        else if (previous && !grew) {
           // An abandoned attempt can be replaced by corrected text. Keep only
           // the already visible common prefix; never append the old attempt.
           const visibleEnd = previous.ends[previous.shown - 1] ?? 0
