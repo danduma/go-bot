@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -58,14 +60,23 @@ func (a *NativeLoop) assemblePrompt(ctx context.Context, prompt string) (string,
 	tools := map[string]Tool{}
 	schemas := map[string]*jsonschema.Schema{}
 	safe := map[string]bool{}
+	// Most assemblers leave the parameters alone; compiling a schema is slow
+	// enough to notice when it happens for every tool on every step.
+	previous := make(map[string]json.RawMessage, len(a.toolSpecs))
+	for _, spec := range a.toolSpecs {
+		previous[spec.Name] = spec.Parameters
+	}
 	for i, spec := range assembly.Tools {
 		tool := a.tools[spec.Name]
 		if tool == nil || tools[spec.Name] != nil {
 			return "", fmt.Errorf("prompt assembly names unknown or duplicate tool %q", spec.Name)
 		}
-		schema, err := compileToolParameters(spec.Parameters)
-		if err != nil {
-			return "", fmt.Errorf("prompt assembly tool %q: %w", spec.Name, err)
+		schema := a.toolSchemas[spec.Name]
+		if old, ok := previous[spec.Name]; !ok || schema == nil || !bytes.Equal(old, spec.Parameters) {
+			schema, err = compileToolParameters(spec.Parameters)
+			if err != nil {
+				return "", fmt.Errorf("prompt assembly tool %q: %w", spec.Name, err)
+			}
 		}
 		tools[spec.Name], schemas[spec.Name], safe[spec.Name] = tool, schema, a.parallelSafe[spec.Name]
 		assembly.Tools[i].ParallelSafe = safe[spec.Name]

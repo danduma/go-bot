@@ -13,7 +13,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/collate"
@@ -373,7 +375,7 @@ func discover(ctx context.Context, source skillRoot) ([]Candidate, error) {
 		default:
 			continue
 		}
-		loaded, err := load(root, locator, base)
+		summary, err := summarize(root, locator, base)
 		if absent(err) || errors.Is(err, errOutsideRoot) || errors.Is(err, errNotRegular) {
 			continue
 		}
@@ -385,7 +387,7 @@ func discover(ctx context.Context, source skillRoot) ([]Candidate, error) {
 		if err != nil {
 			return nil, err
 		}
-		candidates = append(candidates, Candidate{Summary: loaded.Summary, source: source, root: root.Name(), path: locator, base: base, rank: source.rank})
+		candidates = append(candidates, Candidate{Summary: summary, source: source, root: root.Name(), path: locator, base: base, rank: source.rank})
 	}
 	return candidates, nil
 }
@@ -403,6 +405,55 @@ func resolve(root *os.Root, path string) (string, error) {
 		return "", errOutsideRoot
 	}
 	return filepath.Rel(root.Name(), real)
+}
+
+// summaries holds the parsed header of unchanged skill files. Every Agent step
+// lists the catalog, so without it each step reads and parses every skill.
+var summaries = struct {
+	sync.Mutex
+	entries map[string]cachedSummary
+}{entries: map[string]cachedSummary{}}
+
+type cachedSummary struct {
+	info    os.FileInfo
+	summary Summary
+}
+
+const (
+	maxCachedSummaries = 4096
+	// A second write inside one file system timestamp would look unchanged.
+	summarySettle = 2 * time.Second
+)
+
+func summarize(root *os.Root, locator, base string) (Summary, error) {
+	path, err := resolve(root, locator)
+	if err != nil {
+		return Summary{}, err
+	}
+	info, err := root.Stat(path)
+	if err != nil {
+		return Summary{}, err
+	}
+	key := filepath.Join(root.Name(), path)
+	summaries.Lock()
+	cached, found := summaries.entries[key]
+	summaries.Unlock()
+	if found && os.SameFile(cached.info, info) && cached.info.Mode() == info.Mode() && cached.info.Size() == info.Size() && cached.info.ModTime().Equal(info.ModTime()) {
+		return cached.summary, nil
+	}
+	loaded, err := load(root, locator, base)
+	if err != nil {
+		return Summary{}, err
+	}
+	if age := time.Since(info.ModTime()); age > summarySettle {
+		summaries.Lock()
+		if len(summaries.entries) >= maxCachedSummaries {
+			clear(summaries.entries)
+		}
+		summaries.entries[key] = cachedSummary{info: info, summary: loaded.Summary}
+		summaries.Unlock()
+	}
+	return loaded.Summary, nil
 }
 
 func load(root *os.Root, locator, base string) (Loaded, error) {

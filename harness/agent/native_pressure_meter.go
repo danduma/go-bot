@@ -44,7 +44,15 @@ func (a *NativeLoop) latestNativePressureAnchor() (*nativePressureAnchor, error)
 		a.pressureMeter = nil
 		return nil, err
 	}
-	for _, event := range events {
+	// Only the latest assistant message can become the anchor, so a reopened
+	// chat does not take a full snapshot for every past reply.
+	latest := -1
+	for i, event := range events {
+		if event.Type == "assistant/message" {
+			latest = i
+		}
+	}
+	for i, event := range events {
 		switch event.Type {
 		case "request/header":
 			var record struct {
@@ -66,7 +74,7 @@ func (a *NativeLoop) latestNativePressureAnchor() (*nativePressureAnchor, error)
 			}
 			// A later assistant without usage supersedes the previous sample.
 			meter.anchor = nil
-			if call.Usage != nil {
+			if call.Usage != nil && i == latest {
 				before, err := meter.surface.ModelSnapshot()
 				if err != nil {
 					a.pressureMeter = nil

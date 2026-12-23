@@ -30,6 +30,11 @@ func RepairInterruptedTurn(ctx context.Context, s *LiveSession) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	// This runs before every turn. The live projection already knows whether a
+	// turn is open; opening the Session validated the rest of its history.
+	if !s.TurnBoundary(LiveCut).Open {
+		return false, nil
+	}
 	repaired, err := appendInterruptedTurnClosers(s)
 	if err != nil || !repaired {
 		return repaired, err

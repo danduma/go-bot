@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, text string) {
@@ -111,5 +112,39 @@ func TestDiscoveryPublishesPartialRootsAndFallsBack(t *testing.T) {
 	snapshot, err = r.Snapshot(ctx, Lookup{})
 	if err != nil || !snapshot.Complete || len(snapshot.Entries) != 1 {
 		t.Fatalf("recovered discovery: %+v, %v", snapshot, err)
+	}
+}
+
+func TestUnchangedSkillsAreNotReadAgain(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "skills/note.md")
+	r := Registry{DSHHome: home}
+	description := func() string {
+		t.Helper()
+		snapshot, err := r.Snapshot(t.Context(), Lookup{})
+		if err != nil || len(snapshot.Entries) != 1 {
+			t.Fatalf("snapshot: %+v, %v", snapshot, err)
+		}
+		return snapshot.Entries[0].Description
+	}
+	old := time.Now().Add(-time.Hour)
+	write(t, path, "---\nname: note\ndescription: First\n---\nBody")
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := description(); got != "First" {
+		t.Fatalf("description = %q", got)
+	}
+	// Same size and time: only a second read could notice the new text.
+	write(t, path, "---\nname: note\ndescription: Other\n---\nBody")
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := description(); got != "First" {
+		t.Fatalf("unchanged skill was read again: %q", got)
+	}
+	write(t, path, "---\nname: note\ndescription: Third\n---\nBody")
+	if got := description(); got != "Third" {
+		t.Fatalf("edited skill kept its old description: %q", got)
 	}
 }
