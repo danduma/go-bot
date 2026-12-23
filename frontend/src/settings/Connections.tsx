@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, ExternalLink, RefreshCw } from 'lucide-react'
+import { APIError } from '../api/controller'
+import { accessLabels, connectionsAPI, methodLabels, refusal, type Connection, type ConnectionAccess, type ConnectionField, type ConnectionInput, type ConnectionMethod, type Connections as Data, type ConnectionService } from '../api/connections'
+import { authorizationAPI, mcpAuthorizationAPI } from '../api/extensions'
+import type { TranscriptCache } from '../chat/transcriptCache'
+import { AuthorizationDialog } from '../extensions/Authorizations'
+import { authorizationURL, useAuthorization } from '../extensions/useAuthorization'
+import { useLocale } from '../locale'
+import './connections.css'
+
+/** Reads a settings page now and every few seconds, because its state changes on the Host. */
+export function usePolled<T>(load: (signal: AbortSignal) => Promise<T>) {
+  const [data, setData] = useState<T>(), [failed, setFailed] = useState(false), [version, setVersion] = useState(0)
+  useEffect(() => {
+    const call = new AbortController()
+    let timer: number | undefined
+    const run = async () => {
+      if (!document.hidden) {
+        try { const next = await load(call.signal); if (!call.signal.aborted) { setData(next); setFailed(false) } }
+        catch { if (!call.signal.aborted) setFailed(true) }
+      }
+      if (!call.signal.aborted) timer = window.setTimeout(() => { void run() }, 4000)
+    }
+    void run()
+    return () => { call.abort(); window.clearTimeout(timer) }
+  }, [load, version])
+  return { data, failed, reload: useCallback(() => setVersion(value => value + 1), []) }
+}
+
+/** The reason a change was refused, as the Host or the service explains it. */
+export function reason(error: unknown, fallback: string) {
+  const message = error instanceof APIError ? (error.details as { message?: string } | null)?.message : undefined
+  return refusal(message, fallback)
+}
+
+/** Runs one change at a time and keeps its error. */
+export function useChange(reload: () => void) {
+  const { t } = useLocale()
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  async function change(work: () => Promise<unknown>) {
+    setBusy(true); setError('')
+    try { await work(); return true }
+    catch (failure) { if (alive.current) setError(reason(failure, t('Could not save the change. Try again.'))); return false }
+    finally { if (alive.current) setBusy(false); reload() }
+  }
+  return { busy, error, change }
+}
+
+export function Steps({ steps, help, children }: { steps: string[]; help?: string; children?: ReactNode }) {
+  const { t } = useLocale()
+  return <div className="connection-steps">
+    <ol>{steps.map(step => <li key={step}>{t(step)}</li>)}</ol>
+    {children}
+    {help && <a className="provider-doc-link" href={help} target="_blank" rel="noreferrer">{t('Open the setup page')}<ExternalLink size={13} aria-hidden="true" /></a>}
+  </div>
+}
+
+/** Asks once more before something is deleted. */
+export function RemoveButton({ busy, warning, onRemove }: { busy: boolean; warning: string; onRemove: () => void }) {
+  const { t } = useLocale(), [asking, setAsking] = useState(false)
+  if (!asking) return <button type="button" className="model-secondary danger" disabled={busy} onClick={() => setAsking(true)}>{t('Remove')}</button>
+  return <div className="connection-confirm" role="alert"><p>{warning}</p>
+    <button type="button" className="model-secondary danger" disabled={busy} onClick={onRemove}>{t('Remove')}</button>
+    <button type="button" className="model-secondary" autoFocus onClick={() => setAsking(false)}>{t('Cancel')}</button>
+  </div>
+}
+
+export function Connections({ userId, cache }: { userId: string; cache: TranscriptCache }) {
+  const { t } = useLocale()
+  const api = useMemo(() => connectionsAPI(userId), [userId])
+  const { data, failed, reload } = usePolled(useCallback((signal: AbortSignal) => api.list(signal), [api]))
+  const authorization = useAuthorization(useMemo(() => authorizationAPI(userId), [userId]), cache)
+  const [open, setOpen] = useState<string>(), [adding, setAdding] = useState<string>()
+  // An unfinished sign-in is continued, because only one can run for each account.
+  const signIn = (id: string) => {
+    const entry = authorization.entries.find(entry => entry.key === 'connector/' + id)
+    void (entry?.inFlight && entry.attemptId ? authorization.open(entry.attemptId) : authorization.start('connector/' + id, 'browser'))
+  }
+  const signedIn = authorization.attempt?.status === 'authorized'
+  useEffect(() => { if (signedIn) reload() }, [signedIn, reload])
+
+  return <div className="provider-settings">
+    <div className="provider-settings-intro">
+      <h2 className="settings-section-title">{t('Connections')}</h2>
+      <p className="model-muted">{t('Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.')}</p>
+    </div>
+    {failed && <p className="account-error" role="alert">{t('Could not load connections.')}</p>}
+    {authorization.error && !authorization.attempt && <p className="account-error" role="alert">{t(authorization.error)}</p>}
+    {!data && !failed && <p role="status">{t('Loading connections…')}</p>}
+    {data && <>
+      {data.connections.length > 0 && <ul className="provider-list" aria-label={t('Connected accounts')}>
+        {data.connections.map(connection => <Account key={connection.id} user={userId} data={data} connection={connection} expanded={open === connection.id}
+          onToggle={() => setOpen(open === connection.id ? undefined : connection.id)} reload={reload} signingIn={authorization.busy}
+          onSignIn={() => signIn(connection.id)} />)}
+      </ul>}
+      <h3 className="connection-heading">{t('Add a connection')}</h3>
+      {[...new Set(data.services.map(service => service.category))].map(category => <section key={category}>
+        <h4 className="connection-category">{t(category)}</h4>
+        <ul className="provider-list">
+          {data.services.filter(service => service.category === category).map(service => <li className="provider-row" key={service.id}>
+            <Row title={service.name} text={t(service.about)} expanded={adding === service.id} label={t('Set up {name}', { name: service.name })} action={t('Set up')} onToggle={() => setAdding(adding === service.id ? undefined : service.id)} />
+            {adding === service.id && <AddService user={userId} service={service} redirect={data.redirect} reload={reload} onAdded={connection => {
+              setAdding(undefined); setOpen(connection.method === 'signin' ? connection.id : undefined)
+              if (connection.method === 'app') signIn(connection.id)
+            }} />}
+          </li>)}
+        </ul>
+      </section>)}
+      <section>
+        <h4 className="connection-category">{t('Anything else')}</h4>
+        <ul className="provider-list"><li className="provider-row">
+          <Row title={t('MCP server')} text={t('Any other service that has an MCP server')} expanded={adding === 'custom'} label={t('Set up {name}', { name: t('MCP server') })} action={t('Set up')} onToggle={() => setAdding(adding === 'custom' ? undefined : 'custom')} />
+          {adding === 'custom' && <AddServer user={userId} reload={reload} onAdded={connection => { setAdding(undefined); setOpen(connection.id) }} />}
+        </li></ul>
+      </section>
+    </>}
+    {authorization.attempt && <AuthorizationDialog state={authorization} connection />}
+  </div>
+}
+
+export function Row({ title, text, expanded, label, action, onToggle, children }: { title: string; text: ReactNode; expanded: boolean; label: string; action: string; onToggle: () => void; children?: ReactNode }) {
+  return <div className="provider-row-main">
+    <div className="provider-row-identity"><h3>{title}</h3><p>{text}</p></div>
+    <div className="provider-row-actions">{children}
+      <button type="button" className="provider-edit" aria-label={label} aria-expanded={expanded} onClick={onToggle}>{action} <ChevronDown size={15} aria-hidden="true" /></button>
+    </div>
+  </div>
+}
+
+function Account({ user, data, connection, expanded, onToggle, onSignIn, signingIn, reload }: { user: string; data: Data; connection: Connection; expanded: boolean; onToggle: () => void; onSignIn: () => void; signingIn: boolean; reload: () => void }) {
+  const { t, language } = useLocale()
+  const api = connectionsAPI(user), { busy, error, change } = useChange(reload)
+  const service = data.services.find(service => service.id === connection.service)
+  const [values, setValues] = useState<Record<string, string>>({}), [link, setLink] = useState<string>()
+  const update = (input: ConnectionInput) => change(() => api.update(connection.id, input))
+  const items = connection.indexed?.reduce((sum, row) => sum + row.items, 0) ?? 0
+  const number = (value: number) => new Intl.NumberFormat(language).format(value)
+  const status = connection.status === 'signin' ? t('Sign-in needed') : connection.status === 'failed' ? t('Needs attention') : connection.status === 'connecting' ? t('Connecting…')
+    : connection.syncing ? t('Reading your account…') : connection.method === 'signin' ? t('Connected') + ' · ' + t('{count} tools', { count: number(connection.tools ?? 0) })
+    : connection.index.length ? t('Connected') + ' · ' + t('{count} items searchable', { count: number(items) }) : t('Connected')
+  // The service's own page asks for permission, and the Host notices the result.
+  const browse = () => change(async () => { setLink(authorizationURL((await mcpAuthorizationAPI(user).start(connection.id)).url)) })
+  useEffect(() => { if (connection.status === 'connected') setLink(undefined) }, [connection.status])
+  return <li className="provider-row">
+    <Row title={connection.name} text={<>{connection.account && <>{connection.account} · </>}{status}</>} expanded={expanded} label={t('Edit {name}', { name: connection.name })} action={t('Edit')} onToggle={onToggle}>
+      {connection.status === 'connected' && <Check size={15} className="connection-ok" aria-hidden="true" />}
+      {connection.status === 'signin' && !link && <button type="button" className="model-secondary" disabled={busy || signingIn} onClick={connection.method === 'app' ? onSignIn : () => { void browse() }}>{t('Sign in')}</button>}
+      {link && <a className="model-secondary" href={link} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}
+    </Row>
+    {connection.error && <p className="account-error" role="alert">{t(connection.error)}</p>}
+    {error && <p className="account-error" role="alert">{error}</p>}
+    {expanded && <div className="model-form provider-form"><fieldset disabled={busy}>
+      {connection.method !== 'signin' ? <label>{t('What Kami may do')}
+        <select value={connection.access} onChange={event => { void update({ access: event.target.value as ConnectionAccess }) }}>
+          {(Object.keys(accessLabels) as ConnectionAccess[]).map(access => <option key={access} value={access}>{t(accessLabels[access])}</option>)}
+        </select>
+      </label> : <p className="model-muted">{t('Kami uses the tools of this service directly. What it may do there is set when you sign in.')}</p>}
+      {!!service?.sources?.length && connection.method !== 'signin' && <div className="connection-checks" role="group" aria-label={t('Keep searchable')}><strong>{t('Keep searchable')}</strong>
+        {service.sources.map(source => {
+          const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
+          return <label key={source.id}><input type="checkbox" checked={on} onChange={() => { void update({ index: on ? connection.index.filter(id => id !== source.id) : [...connection.index, source.id] }) }} />
+            <span>{t(source.name)}<small>{!on ? '' : row?.error ? row.error : row?.at ? t('{count} items, updated {time}', { count: number(row.items), time: new Date(row.at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Waiting to be read')}</small></span></label>
+        })}
+      </div>}
+      {connection.method === 'token' && <div className="connection-checks"><label><input type="checkbox" checked={connection.shell} onChange={() => { void update({ shell: !connection.shell }) }} />
+        <span>{t('Share with command-line tools')}<small>{t('Gives the token to commands Kami runs, so skills made for OpenClaw or Hermes work. Commands can then use it without asking you.')}</small></span></label></div>}
+      {service && connection.method !== 'signin' && <details><summary>{t('Replace the credentials')}</summary>
+        <form onSubmit={event => { event.preventDefault(); void update({ values }).then(saved => { if (saved) setValues({}) }) }}>
+          <Fields fields={(service.fields ?? []).map(field => field.secret ? { ...field, placeholder: t('Leave blank to keep the saved key'), optional: true } : { ...field, default: connection.values?.[field.id] || field.default })} values={values} onChange={setValues} />
+          <button type="submit" className="model-secondary" disabled={!Object.values(values).some(value => value.trim())}>{t('Save')}</button>
+        </form>
+      </details>}
+      <div className="model-settings-actions">
+        {connection.method !== 'signin' && connection.index.length > 0 && <button type="button" className="model-secondary" disabled={connection.syncing} onClick={() => { void change(() => api.sync(connection.id)) }}><RefreshCw size={14} aria-hidden="true" /> {t('Update now')}</button>}
+        {connection.method === 'app' && connection.status !== 'signin' && <button type="button" className="model-secondary" disabled={signingIn} onClick={onSignIn}>{t('Sign in again')}</button>}
+        <RemoveButton busy={busy} warning={t('This deletes the sign-in and the searchable copy from Kami. Nothing changes in the account itself.')} onRemove={() => { void change(() => api.remove(connection.id)) }} />
+      </div>
+    </fieldset></div>}
+  </li>
+}
+
+function Fields({ fields, values, onChange }: { fields: ConnectionField[]; values: Record<string, string>; onChange: (values: Record<string, string>) => void }) {
+  const { t } = useLocale()
+  return <>{fields.map(field => <label key={field.id}>{t(field.label)}
+    <input type={field.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false} maxLength={8192} required={!field.optional && !field.default} placeholder={field.placeholder}
+      value={values[field.id] ?? (field.secret ? '' : field.default ?? '')} onChange={event => onChange({ ...values, [field.id]: event.target.value })} /></label>)}</>
+}
+
+function AddService({ user, service, redirect, reload, onAdded }: { user: string; service: ConnectionService; redirect: string; reload: () => void; onAdded: (connection: Connection) => void }) {
+  const { t } = useLocale(), { busy, error, change } = useChange(reload)
+  // A key gives search. The browser sign-in needs no setup but only live tools.
+  const [method, setMethod] = useState<ConnectionMethod>(service.methods[service.methods.length - 1])
+  const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('ask')
+  return <form className="model-form provider-form" onSubmit={event => {
+    event.preventDefault()
+    void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, access, values })))
+  }}><fieldset disabled={busy}>
+    {service.methods.length > 1 && <div className="connection-checks" role="radiogroup" aria-label={t('How to connect')}>
+      {[...service.methods].reverse().map(option => <label key={option}><input type="radio" name={'method-' + service.id} checked={method === option} onChange={() => setMethod(option)} />
+        <span>{t(methodLabels[option])}<small>{t(option === 'signin' ? 'No setup, but Kami cannot search a copy of your account.' : 'Kami can also search everything in the account.')}</small></span></label>)}
+    </div>}
+    {method !== 'signin' && <>
+      <Steps steps={service.steps ?? []} help={service.help}>{method === 'app' && <p className="model-muted">{t('Redirect address')}: <code>{redirect}</code></p>}</Steps>
+      <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
+      <label>{t('What Kami may do')}<select value={access} onChange={event => setAccess(event.target.value as ConnectionAccess)}>
+        {(Object.keys(accessLabels) as ConnectionAccess[]).map(option => <option key={option} value={option}>{t(accessLabels[option])}</option>)}
+      </select></label>
+    </>}
+    {error && <p className="account-error" role="alert">{error}</p>}
+    <button type="submit" className="account-submit">{t(busy ? 'Connecting…' : 'Connect')}</button>
+  </fieldset></form>
+}
+
+function AddServer({ user, reload, onAdded }: { user: string; reload: () => void; onAdded: (connection: Connection) => void }) {
+  const { t } = useLocale(), { busy, error, change } = useChange(reload)
+  const [name, setName] = useState(''), [url, setURL] = useState(''), [token, setToken] = useState('')
+  return <form className="model-form provider-form" onSubmit={event => {
+    event.preventDefault()
+    void change(async () => onAdded(await connectionsAPI(user).add({ service: 'custom', name, url, values: token.trim() ? { token } : {} })))
+  }}><fieldset disabled={busy}>
+    <label>{t('Name')}<input value={name} required maxLength={60} onChange={event => setName(event.target.value)} /></label>
+    <label>{t('Server address')}<input type="url" value={url} required maxLength={2048} placeholder="https://example.com/mcp" onChange={event => setURL(event.target.value)} /></label>
+    <label>{t('Access token')}<input type="password" value={token} maxLength={8192} autoComplete="off" onChange={event => setToken(event.target.value)} /><small>{t('Leave empty if the server asks you to sign in or needs no account.')}</small></label>
+    {error && <p className="account-error" role="alert">{error}</p>}
+    <button type="submit" className="account-submit">{t(busy ? 'Connecting…' : 'Connect')}</button>
+  </fieldset></form>
+}

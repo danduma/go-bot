@@ -38,7 +38,7 @@ export function Authorizations({ connections, onBusyChange, onBack }: Pick<Scree
     <Feedback error={attempt ? state.error : mcp.attempt ? mcp.error : state.error || mcp.error} notice="" />
   </>
 }
-export function AuthorizationProgress({ state, model = false }: { state: ReturnType<typeof useAuthorization>; model?: boolean }) {
+export function AuthorizationProgress({ state, model = false, connection = false }: { state: ReturnType<typeof useAuthorization>; model?: boolean; connection?: boolean }) {
  const { t }=useLocale(), attempt=state.attempt!
  const local=useLoopbackAuthorization(state,loopbackReceiver)
  return <>
@@ -58,7 +58,7 @@ export function AuthorizationProgress({ state, model = false }: { state: ReturnT
       {attempt.status === 'authorized' && <View style={a.status}><Check size={20} color={success} /><Text style={[s.body, { color: success, flex: 1 }]}>{t('Authorization is ready.')}</Text></View>}
       {(attempt.status === 'failed' || attempt.status === 'cancelled') && <Button primary label={t('Restart authorization')} disabled={state.busy} onPress={() => { void state.restart() }} />}
       <Hint error>{attempt.error ? t(attempt.error) : undefined}</Hint><Button label={t(attempt.status === 'running' ? 'Cancel authorization' : 'Done')} disabled={state.busy} onPress={() => { if (attempt.status === 'running') void state.cancel(); else state.close() }} />
-      {attempt.status === 'running' && <Hint>{t(model ? 'Closing this panel keeps authorization running. Return from model settings.' : 'Closing this panel keeps the authorization running. You can return to it from this plugin.')}</Hint>}
+      {attempt.status === 'running' && <Hint>{t(connection ? 'Closing this panel keeps authorization running. Choose Sign in to return to it.' : model ? 'Closing this panel keeps authorization running. Return from model settings.' : 'Closing this panel keeps the authorization running. You can return to it from this plugin.')}</Hint>}
 
  </>
 }

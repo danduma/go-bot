@@ -7,11 +7,13 @@ import { changeProtocolURL, modelProtocol, modelRequestURL, protocolNames, proto
 import { languages, useLocale } from './locale'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, Animated, Easing } from 'react-native'
-import { Bot, ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MonitorSmartphone, Moon, Pencil, Power, Puzzle, Search, Server, Settings2, Sparkles, UserRoundPen } from 'lucide-react-native'
+import { Bot, ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MessagesSquare, MonitorSmartphone, Moon, Pencil, Plug, Power, Puzzle, Search, Server, Settings2, Sparkles, UserRoundPen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { Tasks } from './Tasks'
 import { Devices } from './Devices'
+import { Channels } from './connections/Channels'
+import { Connections } from './connections/Connections'
 import { Plugins } from './extensions/Plugins'
 import { Proactive } from './Proactive'
 import { Controller, problem, type ModelSettings, type ProviderPage, type ProviderSettings } from './api'
@@ -24,7 +26,7 @@ import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, mute
 const userPicture = require('../../frontend/src/assets/companions/headphone-fluff/original.png')
 const providerLabels = { 'web-search': '网页搜索', 'image-generation': '图片生成' }
 const themes = { system: 'System', light: 'Light', dark: 'Dark' } as const
-export type Section = 'models' | ProviderPage | 'proactive'
+export type Section = 'models' | ProviderPage | 'proactive' | 'connections' | 'channels'
 
 export type MePage = 'tasks' | 'settings' | 'plugins' | 'devices'
 export type LeaveGuard = (proceed: () => void) => void
@@ -71,7 +73,7 @@ export function Me({ api, cache, active, page, onPageChange, section, open, clos
   const chrome = { header, navigation, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
     <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} {...chrome} /></View>
-    <View style={page === 'settings' ? me.page : me.hidden}><Settings meetKami={meetKami} api={api} section={section} open={open} close={close} exitAccount={exitAccount} chrome={chrome} /></View>
+    <View style={page === 'settings' ? me.page : me.hidden}><Settings meetKami={meetKami} api={api} cache={cache} section={section} open={open} close={close} exitAccount={exitAccount} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
     <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>
     {avatarMenu && <Sheet title={t('更换头像')} onClose={() => setAvatarMenu(false)}>{afterClose => <SheetScroll>
@@ -110,9 +112,9 @@ const me = StyleSheet.create({
   tab: { flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
 })
 
-function Settings({ api, section, open, close, exitAccount, chrome, meetKami }: {
+function Settings({ api, cache, section, open, close, exitAccount, chrome, meetKami }: {
   meetKami: () => void
-  chrome: PageChrome; api: Controller; section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
+  chrome: PageChrome; api: Controller; cache: TranscriptCache; section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
 }) {
   const { t, language } = useLocale()
   const [languageOpen, setLanguageOpen] = useState(false)
@@ -135,6 +137,8 @@ function Settings({ api, section, open, close, exitAccount, chrome, meetKami }: 
         {([
           ['models', '模型', Layers2],
           ['web-search', '网页搜索', Search],
+          ['connections', 'Connections', Plug],
+          ['channels', 'Channels', MessagesSquare],
           ['proactive', 'Proactive assistance', Sparkles],
           ['personality', 'Personality and memory', UserRoundPen],
           ['image-generation', '图片生成', Drawing],
@@ -185,7 +189,9 @@ function Settings({ api, section, open, close, exitAccount, chrome, meetKami }: 
       Alert.alert(t('放弃未保存的修改？'), undefined, [{ text: t('取消'), style: 'cancel' }, { text: t('放弃修改'), style: 'destructive', onPress: proceed }])
     }}><Models api={api} onDirtyChange={setModelDirty} /></Sheet>}
     {section === 'proactive' && <Sheet title={t('Proactive assistance')} onClose={close}>{afterClose => <Proactive api={api} onModels={() => afterClose(() => open('models'))} />}</Sheet>}
-    {section && section !== 'models' && section !== 'proactive' && (section !== 'image-generation' || imageGenerationSettingsEnabled) && <Sheet title={t(providerLabels[section])} onClose={close}><Providers key={section} api={api} page={section} /></Sheet>}
+    {section === 'connections' && <Sheet title={t('Connections')} onClose={close}><Connections api={api} cache={cache} /></Sheet>}
+    {section === 'channels' && <Sheet title={t('Channels')} onClose={close}><Channels api={api} /></Sheet>}
+    {section && section !== 'models' && section !== 'proactive' && section !== 'connections' && section !== 'channels' && (section !== 'image-generation' || imageGenerationSettingsEnabled) && <Sheet title={t(providerLabels[section])} onClose={close}><Providers key={section} api={api} page={section} /></Sheet>}
 
   </>
 }

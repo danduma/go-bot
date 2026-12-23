@@ -1,6 +1,6 @@
 import type { BoardPage } from '../board/board'
 
-export type SettingsTab = 'personality' | 'models' | 'web-search' | 'image-generation' | 'proactive' | 'companion'
+export type SettingsTab = 'personality' | 'models' | 'web-search' | 'image-generation' | 'proactive' | 'companion' | 'connections' | 'channels'
 
 // Only the settings section has a settings tab. Workspace IDs and chat IDs
 // belong to their own sections, so navigation cannot mistake them for settings.
@@ -13,7 +13,7 @@ export type AppRoute =
   | { section: 'plugins' }
   | { section: 'settings'; tab: SettingsTab }
 
-const settingsTabs: readonly string[] = ['models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality']
+const settingsTabs: readonly string[] = ['models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality', 'connections', 'channels']
 const boardPages: readonly string[] = ['feed', 'ideas', 'goals', 'library']
 const workspacePath = /^\/(chat|teams|spaces)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}))?$/i
 

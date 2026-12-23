@@ -9,7 +9,7 @@ test('workspace sections round-trip independently from settings tabs', () => {
     { section: 'teams', id: undefined }, { section: 'teams', id },
     { section: 'spaces', id: undefined }, { section: 'spaces', id },
     { section: 'tasks' }, { section: 'plugins' },
-    ...(['models', 'web-search', 'image-generation', 'proactive', 'companion'] as const).map(tab => ({ section: 'settings' as const, tab })),
+    ...(['models', 'web-search', 'image-generation', 'proactive', 'companion', 'connections', 'channels'] as const).map(tab => ({ section: 'settings' as const, tab })),
   ]
   for (const route of routes) assert.deepEqual(parseRoute(routePath(route)), route)
   assert.deepEqual(parseRoute('/settings/teams'), { section: 'chats' })

@@ -44,7 +44,7 @@ function AuthorizationRow({ entry, busy, onStart, onCancel, onView, onDisconnect
     {!entry.inFlight && entry.attemptId && <button className="extension-text" type="button" disabled={busy} onClick={onView}>{t('View last result')}</button>}
   </div>
 }
-export function AuthorizationDialog({ state, model = false }: { state: ReturnType<typeof useAuthorization>; model?: boolean }) {
+export function AuthorizationDialog({ state, model = false, connection = false }: { state: ReturnType<typeof useAuthorization>; model?: boolean; connection?: boolean }) {
   const { t } = useLocale(), dialog = useRef<HTMLDialogElement>(null)
   const attempt = state.attempt!
   const local = useLoopbackAuthorization(state, platform.oauth)
@@ -64,7 +64,7 @@ export function AuthorizationDialog({ state, model = false }: { state: ReturnTyp
       {attempt.prompts.filter(prompt => prompt.id !== local.prompt?.id || (local.error && local.phase === 'idle')).map(prompt => <AuthorizationQuestion key={prompt.id} prompt={prompt} busy={state.busy} onAnswer={(answer, decline) => { void state.answer(prompt.id, answer, decline) }} />)}
       {attempt.status === 'running' && !attempt.prompts.length && <p className="extension-auth-wait" role="status"><LoaderCircle size={17} className="extension-auth-spinner" />{t('Waiting for authorization to finish…')}</p>}
       {attempt.status === 'authorized' && <p className="extension-auth-complete" role="status"><Check size={19} />{t('Authorization is ready.')}</p>}
-      {attempt.status === 'running' && <p className="model-muted">{t(model ? 'Closing this panel keeps authorization running. Return from model settings.' : 'Closing this panel keeps the authorization running. You can return to it from this plugin.')}</p>}
+      {attempt.status === 'running' && <p className="model-muted">{t(connection ? 'Closing this panel keeps authorization running. Choose Sign in to return to it.' : model ? 'Closing this panel keeps authorization running. Return from model settings.' : 'Closing this panel keeps the authorization running. You can return to it from this plugin.')}</p>}
       {(state.error || attempt.error) && <p role="alert" className="extension-diagnostic">{state.error ? t(state.error) : attempt.error ? t(attempt.error) : undefined}</p>}
       <div className="extension-actions">{(attempt.status === 'failed' || attempt.status === 'cancelled') && <button className="account-submit" type="button" disabled={state.busy} onClick={() => { void state.restart() }}>{t('Restart authorization')}</button>}<button className="model-secondary" type="button" disabled={state.busy} onClick={() => { if (attempt.status === 'running') void state.cancel(); else state.close() }}>{t(attempt.status === 'running' ? 'Cancel authorization' : 'Done')}</button><button type="button" className="extension-text" disabled={state.busy} onClick={state.reload}>{t('Refresh')}</button></div>
     </div>

@@ -73,7 +73,7 @@ export class Controller {
     }).finally(() => clearTimeout(timer))
     if (!response.ok) {
       const body = await response.json().catch(() => null)
-      throw new ApiError(response.status, typeof body?.error === 'string' ? body.error : '', typeof body?.detail === 'string' ? body.detail : undefined)
+      throw new ApiError(response.status, typeof body?.error === 'string' ? body.error : '', typeof body?.detail === 'string' ? body.detail : typeof body?.message === 'string' ? body.message : undefined)
     }
     return response
   }

@@ -14,7 +14,7 @@ import { browserSpaceStorage } from './spaces/browserStorage'
 import { SpaceCacheContext } from './spaces/cacheContext'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
-import { Bot, ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
+import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
 import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount } from './savedAccount'
@@ -38,6 +38,8 @@ const Spaces = separate(() => import('./spaces/Spaces').then(module => module.Sp
 const Proactive = separate(() => import('./settings/Proactive').then(module => module.Proactive))
 const Models = separate(() => import('./settings/Models').then(module => module.Models))
 const ToolProviders = separate(() => import('./settings/ToolProviders').then(module => module.ToolProviders))
+const Connections = separate(() => import('./settings/Connections').then(module => module.Connections))
+const Channels = separate(() => import('./settings/Channels').then(module => module.Channels))
 const Plugins = separate(() => import('./extensions/Plugins').then(module => module.Plugins))
 const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
 
@@ -524,6 +526,10 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
               onClick={() => selectSettings('models')}><SlidersHorizontal size={16} /> {t('Models')}</button>
             <button type="button" aria-current={settingsTab === 'web-search' ? 'page' : undefined}
               onClick={() => selectSettings('web-search')}><Globe size={16} /> {t('Web search')}</button>
+            <button type="button" aria-current={settingsTab === 'connections' ? 'page' : undefined}
+              onClick={() => selectSettings('connections')}><Plug size={16} /> {t('Connections')}</button>
+            <button type="button" aria-current={settingsTab === 'channels' ? 'page' : undefined}
+              onClick={() => selectSettings('channels')}><MessagesSquare size={16} /> {t('Channels')}</button>
             <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
               onClick={() => selectSettings('proactive')}><Sparkles size={16} /> {t('Proactive assistance')}</button>
             <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
@@ -538,6 +544,8 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
               : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting(true)} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
+              : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} />
+              : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>
         </div>}
