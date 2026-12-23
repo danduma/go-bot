@@ -49,3 +49,4 @@ state.json
 *.iml
 .DS_Store
 *.log
+.omniharness/
