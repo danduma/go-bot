@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { mkdtemp, writeFile, rm } = require('node:fs/promises')
+const { mkdtemp, readFile, writeFile, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { controllerURL, externalURL, gateway } = require('../electron/gateway.cjs')
@@ -91,7 +91,10 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
   try {
     await writeFile(join(root, 'index.html'), '<main>Kami</main>')
     const run = gateway({ root, getController: () => undefined })
-    for (const route of ['/', '/tasks', '/plugins', '/settings/models', '/settings/companion', '/settings/personality', '/feed', '/ideas', '/goals', '/library', '/chat/00000000-0000-0000-0000-000000000000']) {
+    // Every page of the app must also open by its address, or a reload shows an error.
+    const source = await readFile(join(__dirname, '../../frontend/src/navigation/routes.ts'), 'utf8')
+    const pages = (name, prefix) => JSON.parse(new RegExp(name + ': readonly string\\[\\] = (\\[.*\\])').exec(source)[1].replaceAll("'", '"')).map(page => prefix + page)
+    for (const route of ['/', '/tasks', '/plugins', '/spaces', '/teams', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
       const response = await run(new Request('kami://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)
