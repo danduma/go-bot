@@ -23,6 +23,7 @@ type nativeRetryPolicy struct {
 	maxRetries   int
 	initialDelay time.Duration
 	maxDelay     time.Duration
+	maxRequested time.Duration // the longest wait accepted from a provider
 	jitterRatio  float64
 	random       func() float64
 	wait         func(context.Context, time.Duration) error
@@ -33,7 +34,8 @@ var nativeRetryableCodes = []string{"EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "T
 func defaultNativeRetryPolicy() nativeRetryPolicy {
 	return nativeRetryPolicy{
 		maxRetries: 5, initialDelay: 500 * time.Millisecond, maxDelay: 10 * time.Second,
-		jitterRatio: 0.1, random: rand.Float64, wait: waitModelRetry,
+		maxRequested: time.Minute,
+		jitterRatio:  0.1, random: rand.Float64, wait: waitModelRetry,
 	}
 }
 
@@ -46,7 +48,7 @@ func (p nativeRetryPolicy) key() string {
 
 func (p nativeRetryPolicy) delay(retry int, requested time.Duration) (time.Duration, bool) {
 	if requested > 0 {
-		if requested > p.maxDelay {
+		if requested > max(p.maxDelay, p.maxRequested) {
 			return 0, false
 		}
 		return requested, true

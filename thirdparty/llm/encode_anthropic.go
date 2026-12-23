@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -14,7 +15,7 @@ type anthropicMessage struct {
 
 // encodeAnthropic keeps tool results attached to their call, and groups parallel
 // results before any queued user text in the following user message.
-func encodeAnthropic(model string, request Request, stream bool) ([]byte, error) {
+func encodeAnthropic(model string, request Request, stream, cache bool) ([]byte, error) {
 	var system []any
 	messages := []anthropicMessage{}
 	pending := map[string]bool{}
@@ -128,6 +129,11 @@ func encodeAnthropic(model string, request Request, stream bool) ([]byte, error)
 	if len(pending) > 0 {
 		return nil, fmt.Errorf("Anthropic tool calls are missing results")
 	}
+	// Only an agent's requests repeat their beginning; a one-off call would pay
+	// for writing a cache that nothing reads.
+	if cache && len(request.Tools) > 0 {
+		cachePrefix(system, messages)
+	}
 	maxTokens := request.MaxOutputTokens
 	if maxTokens == 0 {
 		maxTokens = 64 * 1024
@@ -152,6 +158,44 @@ func encodeAnthropic(model string, request Request, stream bool) ([]byte, error)
 		payload["tool_choice"] = map[string]string{"type": choice}
 	}
 	return json.Marshal(payload)
+}
+
+func officialAnthropic(base string) bool {
+	parsed, err := url.Parse(base)
+	return err == nil && strings.EqualFold(parsed.Hostname(), "api.anthropic.com")
+}
+
+// cachePrefix marks where the unchanged start of the next request will end: after
+// the tools and system text, and after the last two user messages. The older of
+// these is where the previous request stopped, so it is still found when one
+// step added more blocks than the service looks back.
+func cachePrefix(system []any, messages []anthropicMessage) {
+	mark := func(blocks []any) bool {
+		if len(blocks) == 0 {
+			return false
+		}
+		marked := map[string]any{"cache_control": map[string]string{"type": "ephemeral"}}
+		switch block := blocks[len(blocks)-1].(type) {
+		case map[string]string:
+			for key, value := range block {
+				marked[key] = value
+			}
+		case map[string]any:
+			for key, value := range block {
+				marked[key] = value
+			}
+		default:
+			return false
+		}
+		blocks[len(blocks)-1] = marked
+		return true
+	}
+	mark(system)
+	for i, left := len(messages)-1, 2; i >= 0 && left > 0; i-- {
+		if messages[i].Role == "user" && mark(messages[i].Content) {
+			left--
+		}
+	}
 }
 
 func anthropicParts(blocks []ContentBlock) ([]any, error) {

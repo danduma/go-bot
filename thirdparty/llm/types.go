@@ -2,7 +2,10 @@
 // model APIs and Anthropic Messages. It does not know about application sessions or local resources.
 package llm
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Protocol string
 
@@ -150,6 +153,7 @@ type APIError struct {
 	StatusCode int
 	Code       string
 	Message    string
+	RetryAfter time.Duration // how long the provider asks to wait, or 0
 }
 
 func (e *APIError) Error() string {

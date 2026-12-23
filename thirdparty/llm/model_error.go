@@ -130,7 +130,7 @@ func NormalizeModelError(endpoint, model string, err error) *ModelError {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		result := NewModelAPIError(endpoint, model, apiErr.Code, apiErr.Message, apiErr.StatusCode)
-		result.Cause = err
+		result.Cause, result.RetryAfter = err, apiErr.RetryAfter
 		return result
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

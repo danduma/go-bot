@@ -129,7 +129,7 @@ func TestAnthropicStreamingAndNativeReplay(t *testing.T) {
 		t.Fatal("lost signed thinking or live deltas")
 	}
 	raw, _ := json.Marshal(response.NativeContent)
-	body, err := encodeAnthropic("m", Request{Input: []Item{{Type: "message", Role: "user", Content: []ContentBlock{{Type: "text", Text: "do it"}}}, {Type: "anthropic_message", Raw: raw}, {Type: "tool_result", CallID: "t1", Content: []ContentBlock{{Type: "text", Text: "done"}}}}}, true)
+	body, err := encodeAnthropic("m", Request{Input: []Item{{Type: "message", Role: "user", Content: []ContentBlock{{Type: "text", Text: "do it"}}}, {Type: "anthropic_message", Raw: raw}, {Type: "tool_result", CallID: "t1", Content: []ContentBlock{{Type: "text", Text: "done"}}}}}, true, false)
 	if err != nil || !strings.Contains(string(body), `"signature":"signed"`) {
 		t.Fatalf("native replay: %s %v", body, err)
 	}
@@ -157,7 +157,7 @@ func TestAnthropicStopReasonsAndErrors(t *testing.T) {
 	if !errors.As(err, &apiErr) || apiErr.Code != "authentication_error" {
 		t.Fatal(err)
 	}
-	_, err = encodeAnthropic("m", Request{Input: []Item{{Type: "tool_call", CallID: "orphan", Name: "echo", Arguments: `{}`}}}, false)
+	_, err = encodeAnthropic("m", Request{Input: []Item{{Type: "tool_call", CallID: "orphan", Name: "echo", Arguments: `{}`}}}, false, false)
 	if err == nil {
 		t.Fatal("unpaired call accepted")
 	}

@@ -128,7 +128,7 @@ func consumeChatStream(body io.Reader, sink StreamSink, activity func()) (*Respo
 	}
 	if !done {
 		result.Status = ""
-		return result, fmt.Errorf("Chat Completions stream ended without DONE")
+		return result, fmt.Errorf("Chat Completions stream ended without DONE: %w", io.ErrUnexpectedEOF)
 	}
 	if reason := result.FinishReason; reason == "length" || reason == "content_filter" {
 		result.Status = reason

@@ -4,18 +4,36 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 )
 
 type anthropicStreamBlock struct {
 	raw        map[string]any
-	args       string
+	added      map[string]*strings.Builder // deltas not yet in raw
+	args       strings.Builder
 	fragmented bool
 	closed     bool
 }
 
+// add collects a delta. Joining the whole block again for every one would take
+// time that grows with the square of a long answer.
+func (b *anthropicStreamBlock) add(field, delta string) {
+	if b.added == nil {
+		b.added = map[string]*strings.Builder{}
+	}
+	if b.added[field] == nil {
+		b.added[field] = &strings.Builder{}
+		b.added[field].WriteString(stringField(b.raw, field))
+	}
+	b.added[field].WriteString(delta)
+}
+
 func (b *anthropicStreamBlock) item() (Item, error) {
+	for field, text := range b.added {
+		b.raw[field] = text.String()
+	}
 	if b.raw["type"] == "tool_use" && b.fragmented {
-		return Item{Type: "tool_call", CallID: stringField(b.raw, "id"), Name: stringField(b.raw, "name"), Arguments: b.args}, nil
+		return Item{Type: "tool_call", CallID: stringField(b.raw, "id"), Name: stringField(b.raw, "name"), Arguments: b.args.String()}, nil
 	}
 	data, err := json.Marshal(b.raw)
 	if err != nil {
@@ -91,38 +109,34 @@ func consumeAnthropicStream(body io.Reader, sink StreamSink, activity func()) (*
 				if block.raw["type"] != "text" {
 					return false, fmt.Errorf("Anthropic text delta changed block type")
 				}
-				block.raw["text"] = stringField(block.raw, "text") + event.Delta.Text
+				block.add("text", event.Delta.Text)
 				emitted.Type = "message.delta"
 				emitted.Delta = event.Delta.Text
 			case "thinking_delta":
 				if block.raw["type"] != "thinking" {
 					return false, fmt.Errorf("Anthropic thinking delta changed block type")
 				}
-				block.raw["thinking"] = stringField(block.raw, "thinking") + event.Delta.Thinking
+				block.add("thinking", event.Delta.Thinking)
 				emitted.Type = "reasoning.delta"
 				emitted.Delta = event.Delta.Thinking
 			case "signature_delta":
 				if block.raw["type"] != "thinking" {
 					return false, fmt.Errorf("Anthropic signature outside thinking")
 				}
-				block.raw["signature"] = stringField(block.raw, "signature") + event.Delta.Signature
+				block.add("signature", event.Delta.Signature)
 				return false, nil
 			case "input_json_delta":
 				if block.raw["type"] != "tool_use" {
 					return false, fmt.Errorf("Anthropic input delta outside tool")
 				}
 				block.fragmented = true
-				block.args += event.Delta.Partial
+				block.args.WriteString(event.Delta.Partial)
 				emitted.Type = "tool_call.arguments.delta"
 				emitted.Delta = event.Delta.Partial
+				emitted.Item = &Item{Type: "tool_call", CallID: stringField(block.raw, "id"), Name: stringField(block.raw, "name")}
 			default:
 				return false, nil // Protocol permits new delta types.
 			}
-			item, err := block.item()
-			if err != nil {
-				return false, err
-			}
-			emitted.Item = &item
 			return false, sink(emitted)
 		case "content_block_stop":
 			if event.Index < 0 || event.Index >= len(blocks) || blocks[event.Index].closed || deltaReceived {

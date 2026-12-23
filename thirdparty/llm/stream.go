@@ -53,7 +53,7 @@ func (c *Client) StreamWithProtocol(ctx context.Context, protocol Protocol, requ
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-		return nil, decodeAPIError(res.StatusCode, data)
+		return nil, responseError(res, data)
 	}
 	if sink == nil {
 		sink = func(StreamEvent) error { return nil }
@@ -243,7 +243,7 @@ func consumeResponsesStream(body io.Reader, sink StreamSink, activity func()) (*
 		return partial(), terminalErr
 	}
 	if final == nil {
-		return partial(), fmt.Errorf("Responses stream ended without completed response")
+		return partial(), fmt.Errorf("Responses stream ended without completed response: %w", io.ErrUnexpectedEOF)
 	}
 	return final, terminalErr
 }

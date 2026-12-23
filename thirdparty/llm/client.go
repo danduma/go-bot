@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -113,7 +114,7 @@ func (c *Client) GenerateWithProtocol(ctx context.Context, protocol Protocol, re
 		return nil, errRequestIdle
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, decodeAPIError(res.StatusCode, data)
+		return nil, responseError(res, data)
 	}
 	switch protocol {
 	case AnthropicMessages:
@@ -185,7 +186,7 @@ func (c *Client) requestBody(protocol Protocol, request Request, stream bool) (s
 	}
 	switch protocol {
 	case AnthropicMessages:
-		body, err := encodeAnthropic(c.model, request, stream)
+		body, err := encodeAnthropic(c.model, request, stream, officialAnthropic(c.endpoint.BaseURL))
 		return "/messages", body, err
 	case Responses:
 		input, err := encodeResponsesInput(request.Input)
@@ -243,6 +244,27 @@ func defaultToolChoice(value string) string {
 		return choice
 	}
 	return "auto"
+}
+
+func responseError(res *http.Response, data []byte) error {
+	err := decodeAPIError(res.StatusCode, data)
+	var failure *APIError
+	if errors.As(err, &failure) {
+		failure.RetryAfter = retryAfter(res.Header.Get("Retry-After"), time.Now())
+	}
+	return err
+}
+
+// retryAfter reads the header's two forms: seconds and a date.
+func retryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if seconds, err := strconv.ParseInt(value, 10, 32); err == nil {
+		return time.Duration(max(seconds, 0)) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(at.Sub(now), 0)
+	}
+	return 0
 }
 
 func decodeAPIError(status int, data []byte) error {
