@@ -18,6 +18,7 @@ type NativeQuestions struct {
 	approvalAudience func() bool
 	closed           bool
 	waits            map[string]*nativeQuestionWait
+	changed          chan struct{}
 }
 
 type nativeQuestionWait struct {
@@ -62,6 +63,25 @@ func (s *NativeQuestions) Close() {
 			pending.result <- settled{err: ErrUnavailable}
 		}
 		delete(s.waits, id)
+	}
+	s.notifyLocked()
+}
+
+// Changed closes when Pending may return something new. Take the channel
+// before calling Pending.
+func (s *NativeQuestions) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.changed == nil {
+		s.changed = make(chan struct{})
+	}
+	return s.changed
+}
+
+func (s *NativeQuestions) notifyLocked() {
+	if s.changed != nil {
+		close(s.changed)
+		s.changed = nil
 	}
 }
 
@@ -137,6 +157,7 @@ func (s *NativeQuestions) ask(ctx context.Context, turn, step uint64, callID str
 		result:  make(chan settled, 1),
 	}
 	s.waits[callID] = w
+	s.notifyLocked()
 	s.mu.Unlock()
 	var timer *time.Timer
 	var timeoutCh <-chan time.Time
@@ -167,17 +188,20 @@ func (s *NativeQuestions) ask(ctx context.Context, turn, step uint64, callID str
 		}
 		if err := ctx.Err(); err != nil {
 			delete(s.waits, callID)
+			s.notifyLocked()
 			s.mu.Unlock()
 			return Answer{}, false, err
 		}
 		w.done = true
 		w.continued = true
 		w.pending.State = "continued"
+		s.notifyLocked()
 		s.mu.Unlock()
 		return Answer{}, true, nil
 	case <-ctx.Done():
 		s.mu.Lock()
 		delete(s.waits, callID)
+		s.notifyLocked()
 		s.mu.Unlock()
 		return Answer{}, false, ctx.Err()
 	}
@@ -204,6 +228,7 @@ func (s *NativeQuestions) Answer(_ context.Context, callID string, answer Answer
 		return err
 	}
 	w.done = true
+	s.notifyLocked()
 	w.result <- settled{answer: normalizeAnswer(answer)}
 	return nil
 }
@@ -218,11 +243,13 @@ func (s *NativeQuestions) Cancel(_ context.Context, callID string) error {
 	if w.done {
 		if w.continued {
 			delete(s.waits, callID)
+			s.notifyLocked()
 			return nil
 		}
 		return ErrAlreadyAnswered
 	}
 	w.done = true
+	s.notifyLocked()
 	w.result <- settled{err: ErrCancelled}
 	return nil
 }

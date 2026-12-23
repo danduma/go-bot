@@ -64,6 +64,7 @@ type NativeHost struct {
 	scheduleClose   sync.Once
 	mu              sync.Mutex
 	sessions        map[string]*NativeRuntime
+	sessionsChanged chan struct{}
 	closed          bool
 	lastActivity    time.Time
 }
@@ -186,6 +187,7 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 				h.sessions = make(map[string]*NativeRuntime)
 			}
 			h.sessions[sessionID] = runtime
+			h.notifySessionsLocked()
 			h.mu.Unlock()
 			return runtime, fmt.Errorf("activate native Session %s: %w", sessionID, err)
 		}
@@ -207,6 +209,7 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 				h.sessions = make(map[string]*NativeRuntime)
 			}
 			h.sessions[sessionID] = runtime
+			h.notifySessionsLocked()
 			h.mu.Unlock()
 			return runtime, errors.Join(publicationErr, err)
 		}
@@ -216,6 +219,7 @@ func (h *NativeHost) activate(ctx context.Context, sessionID string, resume bool
 		h.sessions = make(map[string]*NativeRuntime)
 	}
 	h.sessions[sessionID] = runtime
+	h.notifySessionsLocked()
 	runtime.evicted = make(chan struct{})
 	h.lastActivity = time.Now().UTC()
 	h.mu.Unlock()
@@ -282,6 +286,24 @@ func (h *NativeHost) StreamSessions() (map[string]*NativeRuntime, bool) {
 		result[id] = runtime
 	}
 	return result, h.closed
+}
+
+// SessionsChanged closes when a Session is loaded or released, or the Host
+// closes. Take the channel before calling StreamSessions.
+func (h *NativeHost) SessionsChanged() <-chan struct{} {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sessionsChanged == nil {
+		h.sessionsChanged = make(chan struct{})
+	}
+	return h.sessionsChanged
+}
+
+func (h *NativeHost) notifySessionsLocked() {
+	if h.sessionsChanged != nil {
+		close(h.sessionsChanged)
+		h.sessionsChanged = nil
+	}
 }
 
 // Session omits a runtime that failed for good. Callers then take their cold
@@ -465,6 +487,7 @@ func (h *NativeHost) stopOwnedSession(ctx context.Context, sessionID string, clo
 	}
 	h.mu.Lock()
 	delete(h.sessions, sessionID)
+	h.notifySessionsLocked()
 	h.lastActivity = time.Now().UTC()
 	h.mu.Unlock()
 	if failed {
@@ -534,6 +557,7 @@ func (h *NativeHost) Close(ctx context.Context) error {
 	h.operationMu.Lock()
 	h.mu.Lock()
 	h.closed = true
+	h.notifySessionsLocked()
 	var cancel []context.CancelFunc
 	for _, operation := range h.operations {
 		if operation.cancel != nil {

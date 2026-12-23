@@ -959,6 +959,21 @@ func (r *NativeRuntime) DurableEventsAfter(after *uint64, limit int) ([]sessionf
 	return r.live.Session.DurableEventPage(after, limit), nil
 }
 
+// StreamChanges closes a channel when saved events or open questions change.
+// Take both before reading either.
+func (r *NativeRuntime) StreamChanges() (events, questions <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.live == nil {
+		return nil, nil
+	}
+	events = r.live.Session.Committed()
+	if r.live.Questions != nil {
+		questions = r.live.Questions.Changed()
+	}
+	return events, questions
+}
+
 func (r *NativeRuntime) SubscribeAssistantStream() (<-chan agent.NativeAssistantStreamFrame, func(), error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

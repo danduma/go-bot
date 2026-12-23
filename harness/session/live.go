@@ -46,6 +46,7 @@ type LiveSession struct {
 	journal              EventJournal
 	poison               bool
 	failed               chan struct{}
+	committed            chan struct{}
 	closing              bool
 	closed               bool
 	closeOnce            sync.Once
@@ -411,9 +412,24 @@ func (s *LiveSession) flushLocked(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
+	if through > s.durable && s.committed != nil {
+		close(s.committed)
+		s.committed = nil
+	}
 	s.durable = through
 	s.mu.Unlock()
 	return nil
+}
+
+// Committed closes when more events become durable. Take the channel before
+// reading, so a commit between the read and the wait is not missed.
+func (s *LiveSession) Committed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.committed == nil {
+		s.committed = make(chan struct{})
+	}
+	return s.committed
 }
 
 // Failed closes once this Session can no longer be written. Its owner must

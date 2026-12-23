@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"kami/harness/agent"
 	"kami/harness/permission"
 	"kami/harness/session"
 	"kami/internal/hostruntime"
@@ -155,6 +156,7 @@ func streamHostEventsWithTeams(w http.ResponseWriter, r *http.Request, host *hos
 		}
 		return changed, closed
 	}
+	sessionsChanged := host.SessionsChanged()
 	if _, closed := discover(); closed {
 		return
 	}
@@ -269,6 +271,11 @@ func streamHostEventsWithTeams(w http.ResponseWriter, r *http.Request, host *hos
 	if len(coordinatorSources) > 0 {
 		coordinatorSessions = coordinatorSources[0]
 	}
+	refresh := func() bool {
+		sessionsChanged = host.SessionsChanged()
+		changed, closed := discover()
+		return !closed && (!changed || send(hostStreamEvent{Type: "sessions.changed", Data: struct{}{}}) == nil)
+	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	heartbeat := time.NewTicker(15 * time.Second)
@@ -315,15 +322,12 @@ func streamHostEventsWithTeams(w http.ResponseWriter, r *http.Request, host *hos
 			if send(event) != nil {
 				return
 			}
+		case <-sessionsChanged:
+			if !refresh() {
+				return
+			}
 		case <-tick.C:
-			if pollNativePresentations(ctx, coordinatorSessions, presentationCursors, send) != nil {
-				return
-			}
-			changed, closed := discover()
-			if closed {
-				return
-			}
-			if changed && send(hostStreamEvent{Type: "sessions.changed", Data: struct{}{}}) != nil {
+			if pollNativePresentations(ctx, coordinatorSessions, presentationCursors, send) != nil || !refresh() {
 				return
 			}
 		case <-heartbeat.C:
@@ -546,47 +550,76 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 		}
 		return nil
 	}
+	forward := func(frame agent.NativeAssistantStreamFrame) error {
+		switch frame.Type {
+		case "start":
+			openAttempts[frame.AttemptID] = 0
+		case "chunk", "end":
+			next, seen := openAttempts[frame.AttemptID]
+			if !seen || frame.Index == nil || *frame.Index != next {
+				delete(openAttempts, frame.AttemptID)
+				return nil
+			}
+			if frame.Type == "end" {
+				delete(openAttempts, frame.AttemptID)
+			} else {
+				openAttempts[frame.AttemptID] = next + 1
+			}
+		default:
+			return nil
+		}
+		if projected, ok := publicNativeAssistantFrame(frame); ok {
+			projected.Chunk = chatAssistantChunk(projected.Chunk)
+			return send("assistant-stream", map[string]any{"frame": projected})
+		}
+		return nil
+	}
+	overflow := func() error {
+		select {
+		case <-worker.Done():
+			return poll()
+		default:
+		}
+		return errors.New("assistant stream overflow: reconnect from snapshot")
+	}
+	// Saved events and questions wake the stream. The timer covers state that
+	// has no signal of its own.
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-worker.Done():
-			return poll()
-		case <-tick.C:
-			if err := poll(); err != nil {
+		// Take the signals before reading, so nothing slips in between.
+		eventsChanged, questionsChanged := worker.StreamChanges()
+		// A reply is saved after its last chunk was published. Send those chunks
+		// first, so the client never sees one after the saved reply.
+		for range len(frames) {
+			frame, ok := <-frames
+			if !ok {
+				return overflow()
+			}
+			if err := forward(frame); err != nil {
 				return err
 			}
-		case frame, ok := <-frames:
-			if !ok {
-				select {
-				case <-worker.Done():
-					return poll()
-				default:
+		}
+		if err := poll(); err != nil {
+			return err
+		}
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-worker.Done():
+				return poll()
+			case <-eventsChanged:
+				waiting = false
+			case <-questionsChanged:
+				waiting = false
+			case <-tick.C:
+				waiting = false
+			case frame, ok := <-frames:
+				if !ok {
+					return overflow()
 				}
-				return errors.New("assistant stream overflow: reconnect from snapshot")
-			}
-			switch frame.Type {
-			case "start":
-				openAttempts[frame.AttemptID] = 0
-			case "chunk", "end":
-				next, seen := openAttempts[frame.AttemptID]
-				if !seen || frame.Index == nil || *frame.Index != next {
-					delete(openAttempts, frame.AttemptID)
-					continue
-				}
-				if frame.Type == "end" {
-					delete(openAttempts, frame.AttemptID)
-				} else {
-					openAttempts[frame.AttemptID] = next + 1
-				}
-			default:
-				continue
-			}
-			if projected, ok := publicNativeAssistantFrame(frame); ok {
-				projected.Chunk = chatAssistantChunk(projected.Chunk)
-				if err := send("assistant-stream", map[string]any{"frame": projected}); err != nil {
+				if err := forward(frame); err != nil {
 					return err
 				}
 			}

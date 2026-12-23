@@ -48,6 +48,7 @@ type NativeWorkerHTTPRuntime interface {
 	CancelQuestion(context.Context, string) error
 	CancelTurn(context.Context, string) (string, error)
 	DurableEventsAfter(*uint64, int) ([]sessionformat.Event, error)
+	StreamChanges() (events, questions <-chan struct{})
 	SubscribeAssistantStreamSnapshot() (agent.NativeAssistantStreamBaseline, <-chan agent.NativeAssistantStreamFrame, func(), error)
 	Done() <-chan struct{}
 	LastError() error

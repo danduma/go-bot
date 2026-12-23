@@ -47,10 +47,20 @@ func TestNativeHostOwnsMultipleIndependentSessions(t *testing.T) {
 			},
 		}, nil
 	}}
+	changed := func(signal <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-signal:
+		default:
+			t.Fatal("Session change was not signalled")
+		}
+	}
+	signal := host.SessionsChanged()
 	first, err := host.Activate(ctx, "first", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	changed(signal)
 	second, err := host.Activate(ctx, "second", false)
 	if err != nil {
 		t.Fatal(err)
@@ -70,9 +80,11 @@ func TestNativeHostOwnsMultipleIndependentSessions(t *testing.T) {
 	}
 	waitNativeTurn(t, first, 1)
 	waitNativeTurn(t, second, 1)
+	signal = host.SessionsChanged()
 	if err := host.StopSession(ctx, "first"); err != nil {
 		t.Fatal(err)
 	}
+	changed(signal)
 	if _, found := host.Session("first"); found {
 		t.Fatal("stopped Session remains routable")
 	}

@@ -126,6 +126,7 @@ func (w *nativeHTTPWorker) DurableEventsAfter(after *uint64, limit int) ([]sessi
 	}
 	return result, nil
 }
+func (w *nativeHTTPWorker) StreamChanges() (<-chan struct{}, <-chan struct{}) { return nil, nil }
 func (w *nativeHTTPWorker) SubscribeAssistantStreamSnapshot() (agent.NativeAssistantStreamBaseline, <-chan agent.NativeAssistantStreamFrame, func(), error) {
 	if w.stream == nil {
 		w.stream = make(chan agent.NativeAssistantStreamFrame, 32)
