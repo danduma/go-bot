@@ -31,7 +31,8 @@ commands, use the guides above.
 | [Team CLI coordination](team-cli-coordination-plan.zh-CN.md) | Complete target design: persistent coordinator, CLI messaging and questions, shared room projection, dynamic private chats and engine boundaries |
 | [Controller and Redis](redis-multi-host-controller-plan.zh-CN.md) | Account data, multiple Hosts and synchronous lifecycle requests |
 | [Container distribution](container-release-plan.zh-CN.md) | Separate GHCR images, installer and Docker/ECI startup boundaries |
-| [Companion avatars](companion-avatars-plan.zh-CN.md) | Eight local character choices, four poses and mobile main-chat activity |
+| [Bot avatars](bot-avatars.md) | The animated bots for the chief of staff and team members: defaults, choices, states and morphing |
+| [Companion avatars](companion-avatars-plan.zh-CN.md) | Replaced by bot avatars; kept for the history of the earlier character images |
 | [Main chat and first run](main-chat-and-first-run-plan.zh-CN.md) | Main Session, greeting, model checks and default plugins |
 | [Agent Presets](agent-preset-go-plan.zh-CN.md) | Implemented Go registry, immutable bindings and per-Agent capability composition |
 | [Host-owned user settings](host-account-settings-plan.zh-CN.md) | Implemented Redis boundary, Host JSON settings, credentials and migration |

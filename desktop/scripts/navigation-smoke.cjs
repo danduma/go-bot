@@ -71,7 +71,7 @@ async function run() {
     checks.push('Chinese interface labels preserve original Space names')
     await page.locator('.space-toolbar .language-picker select').selectOption('en')
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
-    for (const name of ['Web search', 'Companion', 'Models']) {
+    for (const name of ['Web search', 'Chief of staff', 'Models']) {
       await page.locator('.settings-nav').getByRole('button', { name, exact: true }).press('Enter')
       await page.locator('.settings-nav [aria-current]').filter({ hasText: name }).waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), name)

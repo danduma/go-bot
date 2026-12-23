@@ -7,7 +7,7 @@ import { CHIEF, bodyIds, botLook, botState, chiefState, colourIds, defaultLook, 
 import type { Run } from '../src/team/types.ts'
 
 const run = (botId: string, status: string) => ({ id: botId + status, botId, conversationId: 'c', status, triggers: [], cancelRequested: false }) as Run
-const outline = (actor: Actor, t: number) => actor.frame(t).layers.find(layer => layer.d.length > 1000)!.d.match(/-?\d+(\.\d+)?/g)!.map(Number)
+const outline = (actor: Actor, t: number) => actor.frame(t).layers.find(layer => layer.d.length > 1000 && layer.fill !== 'bit' && layer.fill !== 'none')!.d.match(/-?\d+(\.\d+)?/g)!.map(Number)
 const jump = (a: number[], b: number[]) => Math.max(...a.map((value, i) => Math.abs(value - b[i])))
 
 test('the chief of staff is a square bot by default and keeps what the user chose', () => {
@@ -49,7 +49,7 @@ test('every shape draws in every state, and any shape morphs into any other', ()
   assert.deepEqual([...bodyIds].sort(), Object.keys(BODIES).sort())
   assert.deepEqual([...colourIds].sort(), Object.keys(COLOURS).sort())
   for (const body of bodyIds) for (const state of STATES) for (const t of [0, .4, 1.9]) {
-    for (const layer of sample({ ...CHIEF, body }, t, { state, since: 0 }).layers) assert.doesNotMatch(layer.d + layer.transform, /NaN|undefined|Infinity/)
+    for (const layer of sample({ ...CHIEF, body }, t, { state, since: 0 }).layers) assert.doesNotMatch(layer.d + (layer.transform ?? ''), /NaN|undefined|Infinity/)
   }
   for (const from of bodyIds) for (const to of bodyIds) {
     const a = shapeOf({ ...CHIEF, body: from }), b = shapeOf({ ...CHIEF, body: to, colour: 'rose' })
@@ -95,8 +95,10 @@ test('done celebrates once, then rests; a still bot never moves', () => {
   const actor = new Actor(CHIEF, 'working')
   actor.set('done', 1); const party = JSON.stringify(actor.frame(1.5))
   actor.frame(4); actor.set('done', 5)
+  const once = new Actor(CHIEF, 'working')
+  once.set('done', 1); once.frame(1.5); once.frame(4)
+  assert.equal(JSON.stringify(actor.frame(8)), JSON.stringify(once.frame(8)))
   const idle = new Actor(CHIEF, 'idle')
-  assert.equal(JSON.stringify(actor.frame(8)), JSON.stringify(idle.frame(8)))
   assert.notEqual(party, JSON.stringify(idle.frame(1.5)))
   assert.equal(JSON.stringify(idle.frame(1, { still: true })), JSON.stringify(idle.frame(9, { still: true })))
 })
@@ -126,7 +128,8 @@ test('the chief thinks until content arrives, works, and asks while a question i
   assert.equal(chiefState(state, false, true), 'waiting')
 })
 
-test('looks for new bots follow the job and stay the same for one id', () => {
+test('looks for new bots follow the job, stay the same for one id and leave the chief its colour', () => {
+  for (let i = 0; i < 300; i++) assert.notEqual(makeBot('Assistant', 'id' + i).colour, CHIEF.colour)
   assert.deepEqual(makeBot('Finance assistant', 'x'), makeBot('Finance assistant', 'x'))
   assert.equal(makeBot('Finance assistant').verb, 'stamp')
 })

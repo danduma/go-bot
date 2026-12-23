@@ -77,13 +77,12 @@ compose_smoke() { python3 scripts/smoke-cli.py; }
 start plugin-runtime plugin_runtime
 start formatting formatting
 start mobile mobile
-finish; stop_on_failure
 start web-desktop web_desktop
-start go make test vet check
+finish; stop_on_failure
+# Several Go tests have short deadlines, so nothing else runs beside them.
+start go make test vet check; finish
+start race make race; finish
 start vulnerabilities go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-finish
-# Kept separate: race tests are sensitive to other load.
-start race make race
 finish; stop_on_failure
 
 if [[ "$mode" != fast ]]; then

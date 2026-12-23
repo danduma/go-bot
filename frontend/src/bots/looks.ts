@@ -2,10 +2,10 @@
 import type { Transcript } from '../chat/transcript.ts'
 import type { Run } from '../team/types.ts'
 import { terminal } from '../team/types.ts'
-import { CAST, COLOURS, decode, encode, makeBot, RUN_STATE, type BodyId, type BotState, type Character, type ColourId } from './bits.ts'
+import { CAST, TEAM_COLOURS, decode, encode, makeBot, RUN_STATE, type BodyId, type BotState, type Character, type ColourId } from './bits.ts'
 
 /** The main bot: Kami in chats, the coordinator in teams. */
-export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'sky' }
+export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'ultraviolet' }
 export type Chief = { look: Character; shifts: boolean }
 
 /** Reads what a client stored on this device. Anything unreadable gives the default. */
@@ -37,7 +37,7 @@ export function distinctLooks<T extends Described>(bots: T[]): T[] {
   const looks = new Set<string>(), colours = new Set<ColourId>(bots.map(bot => botLook(bot).colour))
   return bots.map(bot => {
     const look = botLook(bot)
-    if (looks.has(encode(look))) look.colour = (Object.keys(COLOURS) as ColourId[]).find(colour => !colours.has(colour) && !looks.has(encode({ ...look, colour }))) ?? look.colour
+    if (looks.has(encode(look))) look.colour = TEAM_COLOURS.find(colour => !colours.has(colour) && !looks.has(encode({ ...look, colour }))) ?? look.colour
     looks.add(encode(look)); colours.add(look.colour)
     return { ...bot, avatarId: encode(look) }
   })
@@ -72,7 +72,7 @@ export const bodyNames: Record<BodyId, string> = {
   toast: 'Toast', plus: 'Cross', arch: 'Arch', pot: 'Flowerpot', cushion: 'Cushion', capsule: 'Capsule',
 }
 export const colourNames: Record<ColourId, string> = {
-  coral: 'Coral', tangerine: 'Tangerine', butter: 'Butter yellow', lime: 'Lime', mint: 'Mint', teal: 'Teal', sky: 'Sky blue', iris: 'Iris', orchid: 'Orchid', rose: 'Rose', stone: 'Stone',
+  ultraviolet: 'Ultraviolet', coral: 'Coral', tangerine: 'Tangerine', butter: 'Butter yellow', lime: 'Lime', mint: 'Mint', teal: 'Teal', sky: 'Sky blue', iris: 'Iris', orchid: 'Orchid', rose: 'Rose', stone: 'Stone',
 }
 export const bodyIds = Object.keys(bodyNames) as BodyId[]
 export const colourIds = Object.keys(colourNames) as ColourId[]

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/companions/headphone-fluff/original.png" width="184" alt="Kami 默认耳机卷毛小兽形象">
+  <img src="assets/bots/chief.svg" width="184" alt="Kami 幕僚长：方形独眼小机器人">
 </p>
 
 Kami 是用 Go 实现的 Harness 系统，也是一款可自托管的 Personal Agent，

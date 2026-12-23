@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/companions/headphone-fluff/original.png" width="184" alt="Kami default companion with spiral headphones">
+  <img src="assets/bots/chief.svg" width="184" alt="Kami, the chief of staff: a square one-eyed bot">
 </p>
 
 Kami is a Go-based Harness system and a self-hosted personal

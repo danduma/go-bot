@@ -19,7 +19,7 @@
 .team-flow-transfer.flow-status{--flow-color:var(--muted,#797b74)}
 .team-flow-particle{fill:var(--flow-color);filter:drop-shadow(0 0 3px var(--flow-color));pointer-events:none}
 .team-flow-node{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;z-index:1}
-.team-flow-avatar{position:relative;display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line,#e4e4df);border-radius:50%;background:var(--canvas,#fafaf8);box-shadow:0 0 0 5px var(--canvas,#fafaf8);padding:5px;color:var(--flow-purple)}
+.team-flow-avatar{position:relative;display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line,#e4e4df);border-radius:50%;background:var(--canvas,#fafaf8);box-shadow:0 0 0 5px var(--canvas,#fafaf8);padding:0;color:var(--flow-purple)}
 .team-flow-avatar .team-bot-avatar{width:36px;height:36px}
 .node-room .team-flow-avatar{width:52px;height:52px;border-color:color-mix(in srgb,var(--flow-purple) 35%,var(--line,#e4e4df));background:color-mix(in srgb,var(--flow-purple) 9%,var(--canvas,#fafaf8));box-shadow:0 0 0 6px var(--canvas,#fafaf8),0 0 0 7px color-mix(in srgb,var(--flow-purple) 12%,transparent)}
 .node-user .team-flow-avatar{width:38px;height:38px;padding:0;color:var(--muted,#797b74);background:var(--surface,#fff)}

@@ -43,6 +43,7 @@ export const botChinese: Readonly<Record<string, string>> = {
   "Flowerpot": "花盆",
   "Cushion": "靠垫",
   "Capsule": "胶囊",
+  "Ultraviolet": "紫外紫",
   "Coral": "珊瑚色",
   "Tangerine": "橘色",
   "Butter yellow": "奶油黄",

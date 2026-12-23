@@ -80,6 +80,8 @@ export type TipId = keyof typeof BITS
 
 // body, deep (eyes and bit)
 export const COLOURS = {
+  // the chief of staff's own; other bots only wear it when the user picks it
+  ultraviolet: ['#6a3dff', '#1a0a5c'],
   coral: ['#ff8a75', '#5a1a17'], tangerine: ['#ffa64d', '#5c2a05'], butter: ['#ffd05a', '#573a00'], lime: ['#b9d95b', '#2f4208'],
   mint: ['#6fd6a8', '#0c4431'], teal: ['#56cbd0', '#07414a'], sky: ['#7cbcff', '#0f3264'], iris: ['#a996f5', '#2b1d68'], orchid: ['#e59ae8', '#561b5b'], rose: ['#ff9dbb', '#64183a'], stone: ['#c9c2b8', '#3a332b'],
 } satisfies Record<string, [string, string]>
@@ -133,11 +135,11 @@ const RULES: [RegExp, Family, TipId, VerbId][] = [
 ]
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0 }
 const pick = <T,>(list: T[], n: number) => list[n % list.length]
-const colourIds = Object.keys(COLOURS) as ColourId[]
+export const TEAM_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'ultraviolet')
 /** The job sets family, bit and verb; the id sets body and colour. */
 export function makeBot(job: string, id = job): Character {
   const [, family, bit, verb] = RULES.find(([re]) => re.test(job)) ?? [0, 'help', 'dot', 'bounce'] as const, h = hash(id)
-  return { id, bit, verb, body: pick(familyBodies(family), h), colour: pick(colourIds, h >>> 8) }
+  return { id, bit, verb, body: pick(familyBodies(family), h), colour: pick(TEAM_COLOURS, h >>> 8) }
 }
 /** Fits the existing Bot.avatarId string, e.g. "bit:block.dot.type.iris". */
 export const encode = (b: Look) => `bit:${b.body}.${b.bit}.${b.verb}.${b.colour}`
