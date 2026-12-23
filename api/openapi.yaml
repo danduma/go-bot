@@ -3481,6 +3481,7 @@ components:
         topic: {type: string}
         owner: {type: boolean}
         status: {type: string, enum: [pending, active, muted]}
+        left: {type: boolean, description: Muted because the bot was removed from the chat}
         instructions: {type: string}
         reply: {type: string, enum: [mentions, all, owner]}
         grants: {$ref: '#/components/schemas/ChannelGrants'}

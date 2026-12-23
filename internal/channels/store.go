@@ -228,6 +228,12 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	return m, json.Unmarshal([]byte(files), &m.Files)
 }
 
+func (s *store) has(channel, external string) (bool, error) {
+	var known bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM messages WHERE channel=? AND external=?)", channel, external).Scan(&known)
+	return known, err
+}
+
 // addMessage reports false when this message was already stored.
 func addMessage(q query, channel string, m Message, known bool, question *asks) (bool, error) {
 	raw := ""

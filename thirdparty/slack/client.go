@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -122,11 +123,12 @@ func (c Client) ConversationInfo(ctx context.Context, id string) (Conversation, 
 	return out.Channel, err
 }
 
-// History returns messages after a timestamp, oldest first. Replies in threads
+// History returns messages after a timestamp, oldest first. After a very long gap
+// it returns the newest 2,000: pages go back in time. Replies in threads
 // are not part of a channel's history.
 func (c Client) History(ctx context.Context, channel, after string) ([]Event, error) {
 	out, cursor := []Event{}, ""
-	for page := 0; page < 5; page++ {
+	for page := 0; page < 10; page++ {
 		var reply struct {
 			Messages []Event `json:"messages"`
 			Metadata struct {
@@ -256,8 +258,14 @@ type envelope struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-// Listen opens Socket Mode and calls ready once Slack accepts it. An event is
-// acknowledged only after its handler returned nil; otherwise Slack repeats it.
+// Slack repeats an event that is not acknowledged within three seconds.
+const acknowledgeWithin = 2 * time.Second
+
+// Listen opens Socket Mode and calls ready once Slack accepts it. Handlers run
+// one after another, away from the connection, so a slow one never holds up its
+// pings. An event is acknowledged when its handler returned nil, or shortly
+// before Slack would repeat it. If the process ends in between, the message is
+// still newer than the last stored one, so History returns it.
 func (c Client) Listen(ctx context.Context, ready func() error, message func(Event) error, action func(Action) error) error {
 	var ticket struct {
 		URL string `json:"url"`
@@ -282,6 +290,79 @@ func (c Client) Listen(ctx context.Context, ready func() error, message func(Eve
 		alive()
 		return socket.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(10*time.Second))
 	})
+	var writing sync.Mutex
+	acknowledge := func(id string) {
+		if id == "" {
+			return
+		}
+		writing.Lock()
+		defer writing.Unlock()
+		_ = socket.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		_ = socket.WriteJSON(map[string]string{"envelope_id": id})
+	}
+	type job struct {
+		id    string
+		late  *time.Timer
+		apply func() error
+	}
+	jobs, finished := make(chan job, 256), make(chan error, 1)
+	go func() {
+		var failed error
+		for next := range jobs {
+			if failed == nil && ctx.Err() == nil {
+				if failed = next.apply(); failed != nil {
+					_ = socket.Close()
+				}
+			}
+			if next.late != nil && next.late.Stop() && failed == nil && ctx.Err() == nil {
+				acknowledge(next.id)
+			}
+		}
+		finished <- failed
+	}()
+	err = c.read(ctx, socket, alive, func(in envelope) bool {
+		next := job{id: in.ID}
+		switch in.Type {
+		case "hello":
+			next.apply = ready
+		case "disconnect":
+			return false // Slack renews connections every few hours.
+		case "events_api":
+			var payload struct {
+				Event Event `json:"event"`
+			}
+			if json.Unmarshal(in.Payload, &payload) == nil {
+				next.apply = func() error { return message(payload.Event) }
+			}
+		case "interactive":
+			var payload Action
+			if json.Unmarshal(in.Payload, &payload) == nil && len(payload.Actions) > 0 {
+				next.apply = func() error { return action(payload) }
+			}
+		}
+		if next.apply == nil {
+			acknowledge(in.ID)
+			return true
+		}
+		if in.ID != "" {
+			next.late = time.AfterFunc(acknowledgeWithin, func() { acknowledge(in.ID) })
+		}
+		select {
+		case jobs <- next:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	})
+	// What was received is handled before the next connection asks for the rest.
+	close(jobs)
+	if failed := <-finished; failed != nil {
+		return failed
+	}
+	return err
+}
+
+func (c Client) read(ctx context.Context, socket *websocket.Conn, alive func(), handle func(envelope) bool) error {
 	for {
 		var in envelope
 		if err := socket.ReadJSON(&in); err != nil {
@@ -291,36 +372,8 @@ func (c Client) Listen(ctx context.Context, ready func() error, message func(Eve
 			return errors.New("slack: the event connection was lost")
 		}
 		alive()
-		switch in.Type {
-		case "hello":
-			if err := ready(); err != nil {
-				return err
-			}
-			continue
-		case "disconnect":
-			return nil // Slack renews connections every few hours.
-		case "events_api":
-			var payload struct {
-				Event Event `json:"event"`
-			}
-			if json.Unmarshal(in.Payload, &payload) == nil {
-				if err := message(payload.Event); err != nil {
-					return err
-				}
-			}
-		case "interactive":
-			var payload Action
-			if json.Unmarshal(in.Payload, &payload) == nil && len(payload.Actions) > 0 {
-				if err := action(payload); err != nil {
-					return err
-				}
-			}
-		}
-		if in.ID != "" {
-			_ = socket.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := socket.WriteJSON(map[string]string{"envelope_id": in.ID}); err != nil {
-				return errors.New("slack: the event connection was lost")
-			}
+		if !handle(in) {
+			return ctx.Err()
 		}
 	}
 }

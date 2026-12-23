@@ -128,10 +128,11 @@ func (c Client) Channel(ctx context.Context, id string) (Channel, error) {
 	return out, err
 }
 
-// After returns messages newer than an ID, oldest first.
+// After returns messages newer than an ID, oldest first. After a very long gap
+// it returns the newest 2,000.
 func (c Client) After(ctx context.Context, channel, id string) ([]Message, error) {
 	out := []Message{}
-	for page := 0; page < 5; page++ {
+	for {
 		var rows []Message
 		if err := c.call(ctx, http.MethodGet, "/channels/"+url.PathEscape(channel)+"/messages?limit=100&after="+url.QueryEscape(id), nil, &rows); err != nil {
 			return nil, err
@@ -139,12 +140,12 @@ func (c Client) After(ctx context.Context, channel, id string) ([]Message, error
 		for i := len(rows) - 1; i >= 0; i-- {
 			out = append(out, rows[i])
 		}
+		out = out[max(0, len(out)-2000):]
 		if len(rows) < 100 {
-			break
+			return out, nil
 		}
 		id = rows[0].ID
 	}
-	return out, nil
 }
 
 func (c Client) Typing(ctx context.Context, channel string) error {

@@ -197,15 +197,19 @@ func telegramPerson(u telegram.User) Person {
 	return Person{ID: strconv.FormatInt(u.ID, 10), Name: name, Bot: u.IsBot}
 }
 
+func absent(status string) bool { return status == "left" || status == "kicked" }
+
 func (a *telegramAdapter) convert(updates []telegram.Update) []Incoming {
 	first := updates[0]
 	if m := first.Membership; m != nil {
 		if m.Chat.Type != "group" && m.Chat.Type != "supergroup" {
 			return nil
 		}
-		in := Incoming{Chat: telegramChat(m.Chat), From: telegramPerson(m.From), Joined: true}
-		if m.New.Status == "left" || m.New.Status == "kicked" {
-			in.Joined, in.Left = false, true
+		// New rights in the same group arrive here too; they are not a visit.
+		in := Incoming{Chat: telegramChat(m.Chat), From: telegramPerson(m.From), Left: absent(m.New.Status)}
+		in.Joined = !in.Left && (m.Old.Status == "" || absent(m.Old.Status))
+		if !in.Joined && !in.Left {
+			return nil
 		}
 		return []Incoming{in}
 	}
@@ -378,6 +382,18 @@ func (a *slackAdapter) Run(ctx context.Context, sink Sink) error {
 	return slackError(err)
 }
 
+// patiently waits when a service asks for that. Starting the whole catch-up again
+// instead could meet the same limit every time and never reach new messages.
+func patiently[T any](ctx context.Context, explain func(error) error, read func() (T, error)) (T, error) {
+	for {
+		out, err := read()
+		var failure *Failure
+		if err == nil || !errors.As(explain(err), &failure) || failure.RetryAfter <= 0 || !sleep(ctx, failure.RetryAfter) {
+			return out, err
+		}
+	}
+}
+
 // missed reads what was written while Kami was offline. Slack stops repeating
 // events after a while, and a stopped Host cannot receive them.
 func (a *slackAdapter) missed(ctx context.Context, sink Sink) error {
@@ -389,7 +405,7 @@ func (a *slackAdapter) missed(ctx context.Context, sink Sink) error {
 		if last == "" {
 			continue
 		}
-		rows, err := a.api.History(ctx, id, last)
+		rows, err := patiently(ctx, slackError, func() ([]slack.Event, error) { return a.api.History(ctx, id, last) })
 		if err != nil {
 			var failure *Failure
 			if errors.As(slackError(err), &failure) && failure.Permanent {
@@ -694,7 +710,7 @@ func (a *discordAdapter) missed(ctx context.Context, sink Sink) error {
 		c, err := a.channel(ctx, id)
 		var rows []discord.Message
 		if err == nil {
-			rows, err = a.api.After(ctx, id, last)
+			rows, err = patiently(ctx, discordError, func() ([]discord.Message, error) { return a.api.After(ctx, id, last) })
 		}
 		if err != nil {
 			var failure *Failure

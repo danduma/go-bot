@@ -48,10 +48,17 @@ func transcript(rows []Message) string {
 
 // ownerTool manages channels for the owner. Granting access is left to the
 // settings page, so no message can talk the agent into it.
-type ownerTool struct{ service *Service }
+type ownerTool struct {
+	service *Service
+	// unattended work reads channels only: what it reads there may ask for more.
+	unattended bool
+}
 
 // OwnerTools belong only in sessions where the owner alone gives instructions.
-func (s *Service) OwnerTools() []agent.Tool { return []agent.Tool{ownerTool{s}} }
+// unattended says that no person takes part, as in background work.
+func (s *Service) OwnerTools(unattended bool) []agent.Tool {
+	return []agent.Tool{ownerTool{s, unattended}}
+}
 
 type ownerArgs struct {
 	Action       string  `json:"action"`
@@ -97,6 +104,9 @@ func (t ownerTool) Execute(_ context.Context, raw json.RawMessage) (string, erro
 	}
 	var a ownerArgs
 	_ = json.Unmarshal(raw, &a)
+	if t.unattended && (a.Action == "configure" || a.Action == "post") {
+		return "", errors.New("background work can only read channels; suggest this to the user instead")
+	}
 	switch a.Action {
 	case "read":
 		if _, err := t.service.store.channel(a.Channel); err != nil {

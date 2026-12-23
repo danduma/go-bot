@@ -366,7 +366,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		slog.Error("sync Host session search index", "error", err)
 	}
-	buildRuntime := func(sid, workspace, preset string) (*hostruntime.NativeRuntime, error) {
+	assembleRuntime := func(sid, workspace, preset string, unattended bool) (*hostruntime.NativeRuntime, error) {
 		ownerRecord, err := sessionmeta.Read(root, sid)
 		if err != nil {
 			return nil, err
@@ -443,15 +443,20 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
 				tools := pages.Tools()
 				if hosts := channelRef.Load(); hosts != nil {
-					tools = append(tools, hosts.service.OwnerTools()...)
+					tools = append(tools, hosts.service.OwnerTools(unattended)...)
 				}
-				tools = append(tools, connectorService.Tools(connectors.Scope{All: true, Unattended: preset == proactive.PresetID, Workspace: workspace})...)
+				tools = append(tools, connectorService.Tools(connectors.Scope{All: true, Unattended: unattended, Workspace: workspace})...)
 				return tools, nil
 			}
 		}
 		return runtime, nil
 	}
-	background, err := newBackgroundService(root, native, models, atWorkspace, buildRuntime)
+	buildRuntime := func(sid, workspace, preset string) (*hostruntime.NativeRuntime, error) {
+		return assembleRuntime(sid, workspace, preset, false)
+	}
+	background, err := newBackgroundService(root, native, models, atWorkspace, func(sid, workspace, preset string) (*hostruntime.NativeRuntime, error) {
+		return assembleRuntime(sid, workspace, preset, true)
+	})
 	if err != nil {
 		return fmt.Errorf("prepare proactive service: %w", err)
 	}

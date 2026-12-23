@@ -65,7 +65,8 @@ Commands can read everything on the Host.
 ## Limits
 
 - Channels work while the Host runs. After a restart, Kami reads what it missed,
-  except replies inside Slack threads and messages inside Discord threads.
+  up to 2,000 messages in each Slack or Discord chat, except replies inside
+  Slack threads and messages inside Discord threads.
 - With Telegram's privacy mode on, a bot sees only group messages that mention
   it or reply to it. Send `/setprivacy` to @BotFather, choose **Disable**, and
   add the bot to the group again.

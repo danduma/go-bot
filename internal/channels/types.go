@@ -73,14 +73,16 @@ type Grants struct {
 }
 
 type Channel struct {
-	ID           string    `json:"id"`
-	ConnectionID string    `json:"connectionId"`
-	Chat         string    `json:"chat"`
-	Kind         string    `json:"kind"`
-	Name         string    `json:"name"`
-	Topic        string    `json:"topic,omitempty"`
-	Owner        bool      `json:"owner,omitempty"`
-	Status       string    `json:"status"`
+	ID           string `json:"id"`
+	ConnectionID string `json:"connectionId"`
+	Chat         string `json:"chat"`
+	Kind         string `json:"kind"`
+	Name         string `json:"name"`
+	Topic        string `json:"topic,omitempty"`
+	Owner        bool   `json:"owner,omitempty"`
+	Status       string `json:"status"`
+	// Left tells a mute because Kami was removed from one the owner chose.
+	Left         bool      `json:"left,omitempty"`
 	Instructions string    `json:"instructions"`
 	Reply        string    `json:"reply"`
 	Grants       Grants    `json:"grants"`

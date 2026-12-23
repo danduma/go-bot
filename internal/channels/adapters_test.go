@@ -403,3 +403,25 @@ func TestSplitKeepsEveryCharacterWithinTheLimit(t *testing.T) {
 		t.Fatal("text was lost")
 	}
 }
+
+func TestTelegramRightsChangeIsNotAVisit(t *testing.T) {
+	a := &telegramAdapter{}
+	for _, c := range []struct {
+		old, now     string
+		joined, left bool
+	}{{"", "member", true, false}, {"left", "administrator", true, false}, {"member", "kicked", false, true}, {"member", "administrator", false, false}} {
+		var u telegram.Update
+		raw := `{"my_chat_member":{"chat":{"id":-5,"type":"group"},"from":{"id":2},"old_chat_member":{"status":"` + c.old + `"},"new_chat_member":{"status":"` + c.now + `"}}}`
+		if err := json.Unmarshal([]byte(raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		got := a.convert([]telegram.Update{u})
+		if !c.joined && !c.left {
+			if len(got) != 0 {
+				t.Errorf("%+v: %+v", c, got)
+			}
+		} else if len(got) != 1 || got[0].Joined != c.joined || got[0].Left != c.left {
+			t.Errorf("%+v: %+v", c, got)
+		}
+	}
+}

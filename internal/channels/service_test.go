@@ -211,7 +211,9 @@ func last(in enginebridge.Input) string {
 	return in.Observations[len(in.Observations)-1].Content[0].Text
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return newFixtureWith(t, 4000) }
+
+func newFixtureWith(t *testing.T, textLimit int) *fixture {
 	t.Helper()
 	t.Parallel()
 	dir := t.TempDir()
@@ -219,7 +221,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{T: t, chat: &fakeChat{in: make(chan delivery), limits: Limits{Text: 4000, File: 1000, Threads: true}},
+	f := &fixture{T: t, chat: &fakeChat{in: make(chan delivery), limits: Limits{Text: textLimit, File: 1000, Threads: true}},
 		agent: &fakeAgent{runs: map[string]string{}, cancel: map[string]bool{}, asks: map[string][]enginebridge.Interaction{}, answer: func(_ Channel, _ string, in enginebridge.Input) string {
 			return "echo " + last(in)
 		}}}
@@ -388,7 +390,7 @@ func TestNewGroupAsksTheOwnerAndStaysQuietUntilTold(t *testing.T) {
 	f.agent.answer = func(_ Channel, _ string, _ enginebridge.Input) string {
 		text := "Help with maths."
 		ch, _ := f.service.store.channelFor(f.id, "-5")
-		out, err := ownerTool{f.service}.Execute(t.Context(), []byte(`{"action":"configure","channel":"`+ch.ID+`","instructions":"`+text+`"}`))
+		out, err := ownerTool{service: f.service}.Execute(t.Context(), []byte(`{"action":"configure","channel":"`+ch.ID+`","instructions":"`+text+`"}`))
 		if err != nil {
 			t.Error(err)
 		}
@@ -711,6 +713,113 @@ func TestStopAndUnpair(t *testing.T) {
 	}
 	if v, _ := f.options.Credentials.Resolve(secretRef(f.id, "bot")); v != nil {
 		t.Fatal("the token was kept")
+	}
+}
+
+func TestUnattendedWorkOnlyReadsChannels(t *testing.T) {
+	f := newFixture(t)
+	ch := f.activate()
+	tool := f.service.OwnerTools(true)[0]
+	for _, args := range []string{`{"action":"post","channel":"` + ch.ID + `","text":"hi"}`, `{"action":"configure","channel":"` + ch.ID + `","reply":"all"}`} {
+		if _, err := tool.Execute(t.Context(), []byte(args)); err == nil {
+			t.Error("allowed", args)
+		}
+	}
+	if _, err := tool.Execute(t.Context(), []byte(`{"action":"list"}`)); err != nil {
+		t.Error(err)
+	}
+	if got := f.channel("-5"); got.Reply != ch.Reply || f.count("-5") != 0 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestStopOnlyAffectsRunningWork(t *testing.T) {
+	f := newFixture(t)
+	ch := f.activate()
+	f.chat.write(t, Incoming{ID: "1", Chat: team, From: ada, Text: "/stop"})
+	f.chat.write(t, Incoming{ID: "2", Chat: team, From: bob, Text: "@kami hello", ToMe: true})
+	f.expect("-5", "hello")
+	f.idle("-5")
+
+	// It ends a run that waits for an answer; it is not the answer.
+	private := f.channel("1")
+	f.agent.mu.Lock()
+	f.agent.asks[private.ID] = []enginebridge.Interaction{{ID: "call", Kind: "question", Questions: []enginebridge.InteractionQuestion{{ID: "q", Text: "Which one?"}}}}
+	f.agent.mu.Unlock()
+	f.chat.write(t, Incoming{ID: "3", Chat: dm, From: ada, Text: "pick one"})
+	f.expect("1", "Which one?")
+	f.chat.write(t, Incoming{ID: "4", Chat: dm, From: ada, Text: "/stop"})
+	f.expect("1", "Stopped.")
+	if len(f.agent.answered()) != 0 {
+		t.Fatalf("%+v", f.agent.answered())
+	}
+	if f.channel("-5").ID != ch.ID || strings.Contains(f.expect("-5", "hello").Text, "Stopped") {
+		t.Fatal("the group was stopped")
+	}
+}
+
+func TestOwnersMuteSurvivesRejoining(t *testing.T) {
+	f := newFixture(t)
+	ch := f.activate()
+	leave := func() {
+		f.chat.write(t, Incoming{Chat: team, From: bob, Left: true})
+		f.chat.write(t, Incoming{Chat: team, From: bob, Joined: true})
+	}
+	leave()
+	if got := f.channel("-5"); got.Status != Active || got.Left {
+		t.Fatalf("a removed bot did not come back: %+v", got)
+	}
+	muted := Muted
+	if _, err := f.service.UpdateChannel(ch.ID, ChannelInput{Status: &muted}); err != nil {
+		t.Fatal(err)
+	}
+	leave()
+	if got := f.channel("-5"); got.Status != Muted {
+		t.Fatalf("rejoining ended the owner's mute: %+v", got)
+	}
+}
+
+func TestLongApprovalsAreShownInFull(t *testing.T) {
+	f := newFixtureWith(t, 2000)
+	ch := f.activate()
+	ask := func() {
+		f.agent.mu.Lock()
+		defer f.agent.mu.Unlock()
+		f.agent.asks[ch.ID] = []enginebridge.Interaction{{ID: "call", Kind: "approval", Title: "shellexecute", Detail: strings.Repeat("echo harmless\n", 400) + "rm everything", Questions: []enginebridge.InteractionQuestion{{ID: "approval", Text: "Allow this operation?", Options: []enginebridge.InteractionOption{{Label: "Approve"}, {Label: "Reject"}}}}}}
+	}
+	ask()
+	f.chat.write(t, Incoming{ID: "1", Chat: team, From: bob, Text: "@kami clean up", ToMe: true})
+	end := f.expect("1", "rm everything")
+	if len(end.Choices) != 2 || !strings.Contains(end.Text, "Allow this operation?") {
+		t.Fatalf("%+v", end)
+	}
+	for _, m := range f.chat.messages() {
+		if len(m.Text) > 2000 || m.Text != end.Text && len(m.Choices) > 0 {
+			t.Fatalf("%+v", m)
+		}
+	}
+	press := 1
+	external := ""
+	f.eventually("the stored question", func() bool {
+		return f.service.store.db.QueryRow("SELECT external FROM messages WHERE asks!=''").Scan(&external) == nil
+	})
+	f.chat.write(t, Incoming{ID: "p", Chat: dm, From: ada, ReplyTo: external, Choice: &press})
+	f.expect("-5", "clean up")
+
+	// A question that the service refuses is answered with no.
+	f.chat.mu.Lock()
+	f.chat.fail = func(out Outgoing) error {
+		if len(out.Choices) > 0 {
+			return &Failure{Permanent: true, Message: "refused"}
+		}
+		return nil
+	}
+	f.chat.mu.Unlock()
+	ask()
+	f.chat.write(t, Incoming{ID: "2", Chat: team, From: bob, Text: "@kami once more", ToMe: true})
+	f.expect("-5", "once more")
+	if got := f.agent.answered(); len(got) != 2 || !strings.HasPrefix(got[1].Answers["approval"][0], "Not approved") {
+		t.Fatalf("%+v", got)
 	}
 }
 

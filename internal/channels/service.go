@@ -246,7 +246,7 @@ func (l *link) run(ctx context.Context, c Connection) {
 			l.service.askPending(c.ID)
 			session, stop := context.WithCancel(ctx)
 			var sending sync.WaitGroup
-			sending.Go(func() { l.send(session) })
+			sending.Go(func() { l.send(session, ctx) })
 			err = l.adapter.Run(session, l)
 			stop()
 			sending.Wait()
@@ -371,11 +371,20 @@ func (s *Service) receive(ctx context.Context, l *link, in Incoming) error {
 		return err
 	}
 	if in.Left {
-		_, err = s.store.updateChannel(ch.ID, func(_ *sql.Tx, c *Channel) error { c.Status = Muted; return nil })
+		_, err = s.store.updateChannel(ch.ID, func(_ *sql.Tx, c *Channel) error {
+			if c.Status != Muted {
+				c.Status, c.Left = Muted, true
+			}
+			return nil
+		})
 		return err
 	}
 	if ch.Kind == group && ch.Status == Pending && ch.AskedAt.IsZero() {
 		s.ask(c, ch)
+	}
+	// Before anything else: a waiting question would take it for an answer.
+	if owner && in.Choice == nil && strings.EqualFold(strings.TrimSpace(in.Text), "/stop") {
+		return s.stop(ch)
 	}
 	if in.Choice != nil || in.ReplyTo != "" && owner || owner && ch.Kind == private {
 		if handled, err := s.answer(ctx, ch, in, owner); handled || err != nil {
@@ -385,13 +394,12 @@ func (s *Service) receive(ctx context.Context, l *link, in Incoming) error {
 	if in.Choice != nil || in.ID == "" {
 		return nil
 	}
-	if owner && strings.EqualFold(strings.TrimSpace(in.Text), "/stop") {
-		s.mu.Lock()
-		s.stops[ch.ID] = true
-		s.mu.Unlock()
-		return nil
+	if len(in.Files) > 0 {
+		// Services repeat events; the files of a known message are already here.
+		if known, err := s.store.has(ch.ID, in.ID); known || err != nil {
+			return err
+		}
 	}
-
 	addressed, err := s.addressed(l, &ch, in, owner)
 	if err != nil {
 		return err
@@ -433,6 +441,21 @@ func (s *Service) receive(ctx context.Context, l *link, in Incoming) error {
 		s.wake(ch.ID)
 	}
 	return err
+}
+
+// stop ends the work on what was written so far. Without any, there is nothing
+// to stop, and the next message must still get its answer.
+func (s *Service) stop(ch Channel) error {
+	if ch.run == nil {
+		rows, err := s.store.unknown(ch.ID)
+		if err != nil || !slices.ContainsFunc(rows, func(m Message) bool { return m.addressed }) {
+			return err
+		}
+	}
+	s.mu.Lock()
+	s.stops[ch.ID] = true
+	s.mu.Unlock()
+	return nil
 }
 
 // addressed decides whether the agent gets a turn. Bots never start one, so two
@@ -557,7 +580,7 @@ func (s *Service) ensure(c Connection, in Incoming, owner bool) (Channel, error)
 	if err != nil {
 		return ch, err
 	}
-	rejoined := in.Joined && ch.Status == Muted
+	rejoined := in.Joined && ch.Status == Muted && ch.Left // The owner's own mute stays.
 	if name != "" && name != ch.Name || topic != "" && topic != ch.Topic || rejoined {
 		return s.store.updateChannel(ch.ID, func(_ *sql.Tx, c *Channel) error {
 			if name != "" {
@@ -568,7 +591,7 @@ func (s *Service) ensure(c Connection, in Incoming, owner bool) (Channel, error)
 			}
 			if rejoined {
 				// The owner's earlier instructions still stand.
-				if c.Status = Active; c.Instructions == "" {
+				if c.Status, c.Left = Active, false; c.Instructions == "" {
 					c.Status, c.AskedAt = Pending, time.Time{}
 				}
 			}
@@ -718,7 +741,9 @@ func (s *Service) flush(connection string) {
 }
 
 // send delivers the outbox in order. One failing chat does not hold up others.
-func (l *link) send(ctx context.Context) {
+// A message on its way when the connection renews is finished, not sent again;
+// when the whole link closes it has a few seconds left.
+func (l *link) send(ctx, link context.Context) {
 	s := l.service
 	failures := map[string]int{}
 	held := map[string]time.Time{}
@@ -737,7 +762,11 @@ func (l *link) send(ctx context.Context) {
 			if blocked[row.channel] {
 				continue
 			}
-			err := l.deliver(ctx, row)
+			sending, cancel := context.WithTimeout(context.WithoutCancel(link), 5*time.Minute)
+			release := context.AfterFunc(link, func() { time.AfterFunc(5*time.Second, cancel) })
+			err := l.deliver(sending, row)
+			release()
+			cancel()
 			if ctx.Err() != nil {
 				return
 			}
@@ -786,6 +815,10 @@ func (l *link) deliver(ctx context.Context, row outgoing) error {
 	var failure *Failure
 	if err != nil && !(errors.As(err, &failure) && failure.Permanent) {
 		return err
+	}
+	if err != nil && row.Asks != nil {
+		// Nobody will see the question, so the run must not wait for an answer.
+		s.decline(ctx, *row.Asks)
 	}
 	return s.store.tx(func(tx *sql.Tx) error {
 		if _, e := tx.Exec("DELETE FROM outbox WHERE seq=?", row.seq); e != nil {

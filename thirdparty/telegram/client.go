@@ -99,7 +99,10 @@ type Callback struct {
 type Membership struct {
 	Chat Chat `json:"chat"`
 	From User `json:"from"`
-	New  struct {
+	Old  struct {
+		Status string `json:"status"`
+	} `json:"old_chat_member"`
+	New struct {
 		Status string `json:"status"`
 	} `json:"new_chat_member"`
 }

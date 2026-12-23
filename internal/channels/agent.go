@@ -409,11 +409,11 @@ func (s *Service) relay(ch *Channel, session enginebridge.Session) error {
 			}
 		}
 		if target == nil {
-			answers := map[string][]string{}
+			ids := []string{}
 			for _, q := range p.Questions {
-				answers[q.ID] = []string{"Not approved. The account owner cannot be reached from this channel."}
+				ids = append(ids, q.ID)
 			}
-			if err := session.Answer(s.ctx, *ch.run.Ref, enginebridge.InteractionAnswer{ID: p.ID, Answers: answers}); err != nil {
+			if err := refuse(s.ctx, session, *ch.run.Ref, p.ID, ids, "Not approved. The account owner cannot be reached from this channel."); err != nil {
 				return err
 			}
 			continue
@@ -427,7 +427,7 @@ func (s *Service) relay(ch *Channel, session enginebridge.Session) error {
 			lines = append(lines, "Approval needed: "+p.Title)
 		}
 		if p.Detail != "" {
-			lines = append(lines, clip(strings.TrimSpace(p.Detail), 2500))
+			lines = append(lines, strings.TrimSpace(p.Detail))
 		}
 		var choices []string
 		for i, q := range p.Questions {
@@ -452,16 +452,34 @@ func (s *Service) relay(ch *Channel, session enginebridge.Session) error {
 		if len(p.Questions) > 1 {
 			lines = append(lines, "Reply with one answer per line.")
 		}
-		text := clip(strings.Join(slices.DeleteFunc(lines, func(line string) bool { return line == "" }), "\n"), 3500)
-		row := outgoing{id: uuid.NewSHA1(uuid.NameSpaceOID, []byte(ch.run.Ref.Handle+"/"+p.ID)).String(), Text: text, Choices: choices, Asks: &question, Notice: target.ID != ch.ID}
-		if target.ID == ch.ID {
-			row.Thread = ch.run.Thread
+		// Everything is shown, in several messages if need be: what follows the
+		// last one that fits could be the part the owner would have refused.
+		parts := split(strings.Join(slices.DeleteFunc(lines, func(line string) bool { return line == "" }), "\n"), s.limits(target.ConnectionID).Text)
+		rows := []outgoing{}
+		for i, text := range parts {
+			key := ch.run.Ref.Handle + "/" + p.ID
+			row := outgoing{Text: text, Notice: target.ID != ch.ID}
+			if i == len(parts)-1 {
+				row.Choices, row.Asks = choices, &question
+			} else {
+				key += "/" + strconv.Itoa(i)
+			}
+			row.id = uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
+			if target.ID == ch.ID {
+				row.Thread = ch.run.Thread
+			}
+			rows = append(rows, row)
 		}
 		updated, err := s.store.updateChannel(ch.ID, func(tx *sql.Tx, c *Channel) error {
 			if c.run != nil {
 				c.run.Asked = append(c.run.Asked, p.ID)
 			}
-			return enqueue(tx, target.ConnectionID, target.ID, row)
+			for _, row := range rows {
+				if err := enqueue(tx, target.ConnectionID, target.ID, row); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			return err
@@ -470,6 +488,36 @@ func (s *Service) relay(ch *Channel, session enginebridge.Session) error {
 		s.flush(target.ConnectionID)
 	}
 	return nil
+}
+
+func refuse(ctx context.Context, session enginebridge.Session, run enginebridge.RunRef, interaction string, questions []string, reason string) error {
+	answers := map[string][]string{}
+	for _, id := range questions {
+		answers[id] = []string{reason}
+	}
+	return session.Answer(ctx, run, enginebridge.InteractionAnswer{ID: interaction, Answers: answers})
+}
+
+// decline answers a question that the service would not show to the owner.
+func (s *Service) decline(ctx context.Context, question asks) {
+	err := func() error {
+		ch, err := s.store.channel(question.Channel)
+		if err != nil || ch.run == nil || ch.run.Ref == nil {
+			return err
+		}
+		session, err := s.open(ch)
+		if err != nil {
+			return err
+		}
+		ids := []string{}
+		for _, q := range question.Questions {
+			ids = append(ids, q.ID)
+		}
+		return refuse(ctx, session, *ch.run.Ref, question.Interaction, ids, "Not approved. The question could not be shown to the account owner in this chat; suggest that they do this in Kami.")
+	}()
+	if err != nil {
+		s.options.Log.Error("Could not withdraw a question that was not delivered", "error", err)
+	}
 }
 
 // answer handles a message or a button that answers a question of a run.

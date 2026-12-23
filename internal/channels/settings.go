@@ -228,7 +228,7 @@ func (s *Service) UpdateChannel(id string, in ChannelInput) (Channel, error) {
 			if *in.Status != Active && *in.Status != Muted {
 				return fmt.Errorf("%w: unknown status", ErrInvalid)
 			}
-			c.Status = *in.Status
+			c.Status, c.Left = *in.Status, false
 		}
 		if in.Reply != nil {
 			if !slices.Contains([]string{Mentions, All, OwnerOnly}, *in.Reply) {
