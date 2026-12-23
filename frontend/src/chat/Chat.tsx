@@ -61,6 +61,8 @@ type ChatProps = {
   onSettings: () => void
   onPlugins: () => void
   isMain: boolean
+  /** The main chat has nothing in it but the greeting. */
+  onNewcomer?: () => void
   onOpenMenu: () => void
   onAccepted: (id: string, text: string) => void
   onUnavailable: (id: string) => void
@@ -68,7 +70,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace, outgoing, outgoingTaken }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenSpace, outgoing, outgoingTaken }: ChatProps) {
   const { t } = useLocale()
   const openSpace = useStable(onOpenSpace)
   const cached = id ? cache.get(id) : undefined
@@ -176,6 +178,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     : Boolean(awaitingMessage && !messageObserved)
   const chiefState = useChiefState(id ?? '', transcript, waiting)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
+  const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
+  useEffect(() => { if (newcomer) onNewcomer?.() }, [newcomer, onNewcomer])
   const showWelcome = browserCards.cards.length === 0 && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
   useEffect(() => {

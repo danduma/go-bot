@@ -91,7 +91,7 @@ async function run() {
   assert.equal(await page.getByRole('menu').count(), 0)
   // Expire the QA authorization through its API; there is no disconnect UI.
   await send(fixture.origin, '/v1/settings/models/endpoints/' + desktopID + '/disconnect', { method: 'POST' })
-  await page.getByRole('button', { name: 'Chief of staff', exact: true }).click()
+  await page.getByRole('button', { name: 'Design your Kami', exact: true }).click()
   await page.getByRole('button', { name: 'Models', exact: true }).click()
   await page.getByText('Sign in again to reconnect.', { exact: false }).waitFor()
   // An expired plan is reconnected in place; a second plan can be added once it is.

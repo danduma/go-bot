@@ -2,8 +2,13 @@
 :root[data-theme='dark'] .bit-icon { --bit: color-mix(in srgb, var(--body) 40%, #fff); }
 .rail-account-avatar { width: 28px; height: 28px; object-fit: contain; }
 .look-picker { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.look-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-size: 13px; color: var(--muted); }
-.look-picker button.look-reset { padding: 4px 8px; border: 0; background: transparent; color: var(--ink); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.look-picker h3 { margin: 12px 0 0; font-size: 13px; font-weight: 550; color: var(--ink); }
+.look-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.look-actions button, .look-chips button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 7px 13px; font-size: 13px; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); }
+.look-actions button:hover, .look-chips button:hover { border-color: var(--line-strong); }
+.look-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.look-chips button { color: var(--muted); }
+.look-chips button[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
 .look-colours { display: flex; flex-wrap: wrap; gap: 10px; padding: 3px; }
 .look-colours button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; }
 .look-colours button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink); }
@@ -12,16 +17,16 @@
 .look-shapes button:hover { border-color: var(--line-strong); }
 .look-shapes button[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .look-field > summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font-size: 13px; }
-.look-field[open] > summary { margin-bottom: 8px; }
-.chief-settings { max-width: 760px; }
-.chief-settings header > p { margin: 7px 0 24px; }
-.chief-preview { display: flex; align-items: center; gap: 36px; padding: 28px 32px; border-radius: 20px; background: var(--surface); margin-bottom: 20px; }
-.chief-preview > div { min-width: 0; }
-.chief-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; }
-.chief-states button { min-height: 36px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-radius: 9px; border: 1px solid var(--line); background: var(--canvas); }
-.chief-states button[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
-.chief-shifts { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
-@media(max-width: 760px) {
-  .chief-preview { flex-direction: column; gap: 18px; padding: 20px; }
+.look-field[open] > summary { position: sticky; top: -24px; z-index: 1; margin-bottom: 8px; background: var(--canvas); }
+.kami-studio header > p { margin: 7px 0 24px; }
+.kami-studio-body { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 36px; align-items: start; }
+.kami-stage { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 34px 20px 22px; border-radius: 24px; background: color-mix(in srgb, var(--stage) 13%, var(--canvas)); transition: background 500ms; }
+.kami-stage .look-chips { justify-content: center; }
+.kami-shifts { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
+.kami-stage .text-button { display: inline-flex; align-items: center; gap: 7px; }
+@media(max-width: 900px) {
+  .kami-studio-body { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .kami-stage { position: static; padding-top: 22px; }
+  .kami-stage-bit { width: 180px; height: 180px; }
   .look-colours button { width: 36px; height: 36px; }
 }

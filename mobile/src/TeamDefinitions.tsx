@@ -95,7 +95,7 @@ function BotFields({
         onPress={() => setPicking(!picking)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}
       >
-        <Bit look={botLook(value)} size={64} />
+        <Bit look={botLook(value)} state={moving ? 'working' : 'idle'} size={64} />
         <Text style={{ color: ink, fontSize: 14, flex: 1 }}>{t('Change avatar')}</Text>
         <ChevronDown size={18} color={muted} style={picking && { transform: [{ rotate: '180deg' }] }} />
       </Pressable>
@@ -103,6 +103,7 @@ function BotFields({
         <LookPicker
           look={botLook(value)}
           initial={defaultLook(value)}
+          onMove={() => setMoving(true)}
           onChange={(look) => onChange({ ...value, avatarId: look && encode(look) })}
         />
       )}

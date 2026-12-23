@@ -2,10 +2,10 @@
 import type { Transcript } from '../chat/transcript.ts'
 import type { Run } from '../team/types.ts'
 import { terminal } from '../team/types.ts'
-import { CAST, TEAM_COLOURS, decode, encode, makeBot, RUN_STATE, type BodyId, type BotState, type Character, type ColourId } from './bits.ts'
+import { CAST, TEAM_COLOURS, decode, encode, makeBot, RUN_STATE, BITS, verbIds, type BodyId, type BotState, type Character, type ColourId, type TipId, type VerbId } from './bits.ts'
 
 /** The main bot: Kami in chats, the coordinator in teams. */
-export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'ultraviolet' }
+export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'amethyst' }
 export type Chief = { look: Character; shifts: boolean }
 
 /** Reads what a client stored on this device. Anything unreadable gives the default. */
@@ -72,7 +72,19 @@ export const bodyNames: Record<BodyId, string> = {
   toast: 'Toast', plus: 'Cross', arch: 'Arch', pot: 'Flowerpot', cushion: 'Cushion', capsule: 'Capsule',
 }
 export const colourNames: Record<ColourId, string> = {
-  ultraviolet: 'Ultraviolet', coral: 'Coral', tangerine: 'Tangerine', butter: 'Butter yellow', lime: 'Lime', mint: 'Mint', teal: 'Teal', sky: 'Sky blue', iris: 'Iris', orchid: 'Orchid', rose: 'Rose', stone: 'Stone',
+  amethyst: 'Amethyst', coral: 'Coral', tangerine: 'Tangerine', butter: 'Butter yellow', lime: 'Lime', mint: 'Mint', teal: 'Teal', sky: 'Sky blue', iris: 'Iris', orchid: 'Orchid', rose: 'Rose', stone: 'Stone',
 }
 export const bodyIds = Object.keys(bodyNames) as BodyId[]
 export const colourIds = Object.keys(colourNames) as ColourId[]
+export const tipNames: Record<TipId, string> = { dot: 'Dot', ring: 'Ring', leaf: 'Leaf' }
+export const tipIds = Object.keys(BITS) as TipId[]
+export const verbNames: Record<VerbId, string> = {
+  type: 'Typing', stack: 'Stacking', scan: 'Inspecting', orbit: 'Orbiting', scribble: 'Scribbling', bounce: 'Bouncing', swing: 'Swinging', snip: 'Snipping',
+  ping: 'Broadcasting', sort: 'Directing', grow: 'Growing', climb: 'Climbing', stamp: 'Stamping', turn: 'Circling', toss: 'Juggling', peek: 'Peeking',
+}
+export { verbIds }
+/** Another look at random, never the one on screen. */
+export function surprise(look: Character, random: () => number = Math.random): Character {
+  const pick = <T,>(list: readonly T[], except?: T) => { const rest = list.filter(item => item !== except); return rest[Math.floor(random() * rest.length)] }
+  return { ...look, body: pick(bodyIds, look.body), colour: pick(colourIds, look.colour), bit: pick(tipIds), verb: pick(verbIds) }
+}

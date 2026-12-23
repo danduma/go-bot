@@ -7,7 +7,8 @@ import { TeamWorkspace } from './team/TeamWorkspace'
 import { TeamEventCache } from './team/events'
 import { BrowserEvents } from './browser/store'
 import { BrowserSpaceMedia } from './spaces/browserMedia'
-import { ChiefSettings } from './bots/LookPicker'
+import { DesignKami } from './bots/LookPicker'
+import { Introduction, introduced } from './onboarding/Introduction'
 import { SpaceCache } from './spaces/cache'
 import { browserSpaceStorage } from './spaces/browserStorage'
 import { SpaceCacheContext } from './spaces/cacheContext'
@@ -96,6 +97,8 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   const spaceId = route.section === 'spaces' ? route.id : undefined
 
   const boardPage = route.section === 'board' ? route.page : undefined
+  const [meeting, setMeeting] = useState(false)
+  const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   const [selectedPlugin, setSelectedPlugin] = useState<string>()
   const workspaceOpen = section !== 'chats'
@@ -526,14 +529,14 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
             <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
               onClick={() => selectSettings('personality')}><UserRoundPen size={16} /> {t('Personality and memory')}</button>
             <button type="button" aria-current={settingsTab === 'companion' ? 'page' : undefined}
-              onClick={() => selectSettings('companion')}><Bot size={16} /> {t('Chief of staff')}</button>
+              onClick={() => selectSettings('companion')}><Bot size={16} /> {t('Design your Kami')}</button>
             {imageGenerationSettingsEnabled && <button type="button" aria-current={settingsTab === 'image-generation' ? 'page' : undefined}
               onClick={() => selectSettings('image-generation')}><Image size={16} /> {t('Image generation')}</button>}
           </nav>}
           <div className="settings-content">
             <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
-              : settingsTab === 'companion' ? <ChiefSettings t={t} />
+              : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting(true)} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>
@@ -546,7 +549,8 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         {prepareError && <button className="icon-button" aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => setPrepareError(false)}><X size={16} /></button>}
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
-      {hostReady && <Chat outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
+      {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
+      {hostReady && <Chat onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenSpace={id => showSpaces(id, false)} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
         onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></SpaceCacheContext.Provider>

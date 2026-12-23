@@ -6,7 +6,7 @@ type BitPose = { x: number; y: number; s: number; sx: number; sy: number; rot: n
 type BodyPose = { x: number; y: number; rot: number; sx: number; sy: number }
 type Pose = { b: Partial<BitPose>; m?: Partial<BodyPose>; look?: Point; follow?: number; wide?: number }
 type Verb = { every: number; f: (p: number) => Pose }
-type Clock = { state: BotState; since: number; from?: BotState; fromSince?: number }
+type Clock = { state: BotState; since: number; from?: BotState; fromSince?: number; fromBot?: Character }
 export type Layer = { d: string; transform?: string; fill?: string; stroke?: string; width?: number; opacity?: number }
 export type Look = { body: BodyId; bit: TipId; verb: VerbId; colour: ColourId }
 /** A look plus the id that seeds its blinks and glances. */
@@ -81,7 +81,7 @@ export type TipId = keyof typeof BITS
 // body, deep (eyes and bit)
 export const COLOURS = {
   // the chief of staff's own; other bots only wear it when the user picks it
-  ultraviolet: ['#6a3dff', '#1a0a5c'],
+  amethyst: ['#9a5be0', '#2d0f55'],
   coral: ['#ff8a75', '#5a1a17'], tangerine: ['#ffa64d', '#5c2a05'], butter: ['#ffd05a', '#573a00'], lime: ['#b9d95b', '#2f4208'],
   mint: ['#6fd6a8', '#0c4431'], teal: ['#56cbd0', '#07414a'], sky: ['#7cbcff', '#0f3264'], iris: ['#a996f5', '#2b1d68'], orchid: ['#e59ae8', '#561b5b'], rose: ['#ff9dbb', '#64183a'], stone: ['#c9c2b8', '#3a332b'],
 } satisfies Record<string, [string, string]>
@@ -108,6 +108,7 @@ const VERBS = {
   peek: { every: 3.6, f: (p: number): Pose => { const n = Math.floor(p * 3), u = p * 3 - n, out = smooth(u / .25) * (1 - smooth((u - .7) / .25)), [dx, dy] = [[36, -14], [-35, -18], [4, -39]][Math.min(n, 2)] as Point; return { b: { x: dx * lerp(.45, 1, out), y: dy * lerp(.45, 1, out), z: -1 }, m: { rot: dx * .1 * out } } } },
 }
 export type VerbId = keyof typeof VERBS
+export const verbIds = Object.keys(VERBS) as VerbId[]
 
 // ---------- the cast: [name, job, body, bit, verb, colour]
 type Family = 'build' | 'look' | 'words' | 'show' | 'reach' | 'help'
@@ -135,7 +136,7 @@ const RULES: [RegExp, Family, TipId, VerbId][] = [
 ]
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0 }
 const pick = <T,>(list: T[], n: number) => list[n % list.length]
-export const TEAM_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'ultraviolet')
+export const TEAM_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'amethyst')
 /** The job sets family, bit and verb; the id sets body and colour. */
 export function makeBot(job: string, id = job): Character {
   const [, family, bit, verb] = RULES.find(([re]) => re.test(job)) ?? [0, 'help', 'dot', 'bounce'] as const, h = hash(id)
@@ -251,11 +252,11 @@ export function morph(a: Shape, b: Shape, p: number): Shape {
  */
 export function sample(bot: Character, t: number, clock: Clock, { compact = false, still = false, shape = shapeOf(bot) }: { compact?: boolean; still?: boolean; shape?: Shape } = {}) {
   const top = -shape.r[N * 3 / 4] * 27.5
-  const at = (s: BotState, since: number) => { const p = full(POSE[s](still ? REST[s] : Math.max(0, t - since), bot)); return { ...p, b: reach(p.b, s, bot, top), lids: LIDS[eyes(s, bot)] } }
+  const at = (s: BotState, since: number, who = bot) => { const p = full(POSE[s](still ? REST[s] : Math.max(0, t - since), who)); return { ...p, b: reach(p.b, s, who, top), lids: LIDS[eyes(s, who)] } }
   let pose = at(clock.state, clock.since), swap = 1
   if (!still && clock.from) {
     swap = clamp((t - clock.since) / BLEND)
-    if (swap < 1) { const old = at(clock.from, clock.fromSince ?? 0), k = smooth(swap), late = swap < .4; pose = { b: mix(old.b, pose.b, k), m: mix(old.m, pose.m, k), look: [lerp(old.look[0], pose.look[0], k), lerp(old.look[1], pose.look[1], k)], lids: late ? old.lids : pose.lids, wide: late ? old.wide : pose.wide } }
+    if (swap < 1) { const old = at(clock.from, clock.fromSince ?? 0, clock.fromBot), k = smooth(swap), late = swap < .4; pose = { b: mix(old.b, pose.b, k), m: mix(old.m, pose.m, k), look: [lerp(old.look[0], pose.look[0], k), lerp(old.look[1], pose.look[1], k)], lids: late ? old.lids : pose.lids, wide: late ? old.wide : pose.wide } }
   }
   // Blinks: seeded per bot so a roster never blinks in unison. A state change hides its eye swap in one.
   let lid = swap < 1 ? hump(swap, 0, .8) : 0
@@ -274,14 +275,16 @@ export function sample(bot: Character, t: number, clock: Clock, { compact = fals
   const pr = R * (.66), slack = R - pr - 1, px = clamp(look[0], -1, 1) * slack * .92, py = clamp(look[1], -1, 1) * slack, gone = lid > .9
   const line = `M${f1(ex - rx * .8)} ${f1(ey + R * .34)}Q${f1(ex)} ${f1(ey + R * .42)} ${f1(ex + rx * .8)} ${f1(ey + R * .34)}`, socket = tint(fill, deep, .2)
 
+  // A lens has to be see-through, whatever the antenna carries otherwise.
+  const tip: TipId = b.lens ? 'ring' : bot.bit
   let tipSize = (compact ? 7.6 : 5.4) * b.s
   if (b.lens) { const [x, y] = place(ex, ey); b.x = lerp(b.x, x, b.lens); b.y = lerp(b.y, y, b.lens); tipSize = lerp(tipSize, R * 1.2, b.lens) }
   const [x0, y0] = place(0, top), dx = b.x - x0, over = Math.max(0, b.y - y0 + 8), cx = x0 + sin(lean) * 12 + dx * (over ? .75 : .12), cy = y0 - 9 - over * .42 - Math.abs(dx) * .12
-  const tx = b.x - cx, ty = b.y - cy, trim = bot.bit === 'ring' ? tipSize / Math.hypot(tx, ty) : 0
-  const ring = bot.bit === 'ring', stroke = Math.min(.46, 3 / tipSize)
+  const tx = b.x - cx, ty = b.y - cy, trim = tip === 'ring' ? tipSize / Math.hypot(tx, ty) : 0
+  const ring = tip === 'ring', stroke = Math.min(.46, 3 / tipSize)
   const arm: Layer[] = [
     { d: `M${f1(x0)} ${f1(y0)}Q${f1(cx)} ${f1(cy)} ${f1(b.x - tx * trim)} ${f1(b.y - ty * trim)}`, fill: 'none', stroke: 'bit', width: compact ? 3.8 : 2.8 },
-    { d: once('i' + bot.bit, () => outline(BITS[bot.bit], 1)), transform: `translate(${f1(b.x)} ${f1(b.y)}) rotate(${f1(b.rot)}) scale(${f1(Math.max(.01, tipSize * b.sx))} ${f1(Math.max(.01, tipSize * b.sy))})`, fill: ring ? 'none' : 'bit', stroke: ring ? 'bit' : 'none', width: f1(compact ? .5 : stroke), opacity: f1(b.o) },
+    { d: once('i' + tip, () => outline(BITS[tip], 1)), transform: `translate(${f1(b.x)} ${f1(b.y)}) rotate(${f1(b.rot)}) scale(${f1(Math.max(.01, tipSize * b.sx))} ${f1(Math.max(.01, tipSize * b.sy))})`, fill: ring ? 'none' : 'bit', stroke: ring ? 'bit' : 'none', width: f1(compact ? .5 : stroke), opacity: f1(b.o) },
   ]
   // Shade: the lit part is the body with its lower right edge pulled in. The light stays put while the body leans.
   const r = shape.r, light = 1.12 - lean - look[0] * .5
@@ -335,6 +338,8 @@ export class Actor {
   /** Starts from the outline on screen, so an interrupted morph never jumps. */
   private become(next: Character, t: number) {
     if (next.body !== this.to.body || next.colour !== this.to.colour) { this.from = this.shape(t); this.turned = t }
+    // A new activity eases out of the old one.
+    if (next.verb !== this.to.verb && this.clock.state === 'working') this.clock = { state: 'working', since: t, from: 'working', fromSince: this.clock.since, fromBot: this.to }
     this.to = next
   }
   frame(t: number, { compact = false, still = false } = {}) {

@@ -1,4 +1,4 @@
-import { ChiefSettings } from './Bit'
+import { DesignKami } from './Bit'
 import { ChatGPTConnection } from './ChatGPTConnection'
 import { saveChatGPT } from '../../frontend/src/settings/modelOAuth'
 import { ProtocolDropdown } from './ProtocolDropdown'
@@ -136,7 +136,7 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
           ['proactive', 'Proactive assistance', Sparkles],
           ['personality', 'Personality and memory', UserRoundPen],
           ['image-generation', '图片生成', Drawing],
-          ['companion', 'Chief of staff', Bot],
+          ['companion', 'Design your Kami', Bot],
           ['appearance', 'Appearance', Moon],
           ['language', '语言', Languages],
         ] as const).filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
@@ -174,7 +174,7 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
     {appearanceOpen && <Sheet title={t('Appearance')} onClose={() => setAppearanceOpen(false)}>{afterClose => <SheetScroll><Choices label={t('Appearance')} options={themes} value={themeChoice} onChange={next => afterClose(() => { if (next !== themeChoice) chooseTheme(next) })} /></SheetScroll>}</Sheet>}
     {personalityOpen && <Sheet title={t('Personality and memory')} onClose={() => setPersonalityOpen(false)}>{afterClose => <Personality api={api} close={() => afterClose(() => {})} />}</Sheet>}
-    {chiefOpen && <Sheet title={t('Chief of staff')} onClose={() => setChiefOpen(false)}><SheetScroll><ChiefSettings /></SheetScroll></Sheet>}
+    {chiefOpen && <Sheet title={t('Design your Kami')} onClose={() => setChiefOpen(false)}>{afterClose => <DesignKami onIntroduction={() => afterClose(meetKami)} />}</Sheet>}
     {serverOpen && <Sheet title={t('服务器地址')} onClose={() => setServerOpen(false)} raised={62}><SheetScroll>
       <Panel><Text selectable style={s.body}>{api.profile.server}</Text></Panel>
     </SheetScroll></Sheet>}

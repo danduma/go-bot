@@ -44,6 +44,8 @@ export type Outgoing = { session: string; text: string; send: boolean }
 
 type Props = {
   outgoing?: Outgoing; outgoingTaken: () => void
+  /** The main chat has nothing in it but the greeting. */
+  onNewcomer: () => void
   browserEvents: BrowserEvents
   api: Controller; cache: TranscriptCache; id: string; active: boolean
   preparation: 'running' | 'failed' | ''; retryPreparation: () => void
@@ -57,7 +59,7 @@ const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElem
 const drafts = new Drafts<{ text: string; files: LibraryEntry[] }>()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken, onNewcomer }: Props) {
   const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
@@ -203,7 +205,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ idle, fresh, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -308,7 +310,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[] }
-function Conversation({ browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace, say, calling, endCall }: {
+function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace, say, calling, endCall }: {
+  onNewcomer: () => void
   say: (text: string) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
@@ -357,6 +360,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   const displayTurn = turn ?? playback.pendingTurn
   const hasReply = generating && replies.some(message => message.role === 'assistant' && message.turn === displayTurn)
   const waiting = awaiting || generating && !hasReply
+  const newcomer = id === api.mainSessionId && active && !loading && !connecting && !error && !unavailable && before === null && state.messages.length <= 1 && idle && !awaiting && !sending
+  useEffect(() => { if (newcomer) onNewcomer() }, [newcomer, onNewcomer])
   const chiefState = useChiefState(id, state, Boolean(awaiting || sending))
   useEffect(() => { onActivityChange(chiefState) }, [chiefState, onActivityChange])
   const title = waiting ? t('正在等待回复…') : t('生成中') + '…'
