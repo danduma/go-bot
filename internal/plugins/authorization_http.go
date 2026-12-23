@@ -19,12 +19,7 @@ func (m *Manager) Authorization(ctx context.Context, method string, input any) (
 	default:
 		return nil, failure("METHOD_NOT_FOUND", "Unknown authorization operation")
 	}
-	m.mu.RLock()
-	runtime := m.runtime
-	m.mu.RUnlock()
-	if runtime == nil || !runtime.Alive() {
-		return nil, failure("RUNTIME_UNAVAILABLE", "Plugin runtime is not running")
-	}
+	// Connected accounts sign in here too, so this works without a plugin runtime.
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
@@ -145,8 +140,6 @@ func (m *Manager) authorizationHTTP(w http.ResponseWriter, r *http.Request, resp
 		if errors.As(err, &detail) {
 			code = detail.Code
 			switch code {
-			case "RUNTIME_UNAVAILABLE":
-				status = http.StatusServiceUnavailable
 			case "ALREADY_IN_FLIGHT", "AUTHORIZATION_BUSY":
 				status = http.StatusConflict
 			case "NO_FLOW", "AUTHORIZATION_NOT_FOUND", "PROMPT_NOT_FOUND":
