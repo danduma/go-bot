@@ -153,7 +153,7 @@ func (s *Service) Configure(enabled bool, main string) error {
 	if !enabled && s.cancel != nil {
 		s.cancel()
 	}
-	err := s.storage.Save(s.state)
+	err := s.save(s.state)
 	s.signal()
 	return err
 }
@@ -168,7 +168,7 @@ func (s *Service) Changed() error {
 	if s.state.DeliveryMessageID != "" {
 		s.state.LastError = ""
 	}
-	err := s.storage.Save(s.state)
+	err := s.save(s.state)
 	s.signal()
 	return err
 }
@@ -223,7 +223,7 @@ func (s *Service) ModelChanged() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.LastError = ""
-	err := s.storage.Save(s.state)
+	err := s.save(s.state)
 	s.signal()
 	return err
 }
@@ -272,13 +272,28 @@ func (s *Service) Status() Status {
 	return status
 }
 
+// errStateNotSaved marks a run stopped by storage. Run retries it.
+var errStateNotSaved = errors.New("proactive state not saved")
+
+func (s *Service) save(state State) error {
+	if err := s.storage.Save(state); err != nil {
+		return fmt.Errorf("%w: %w", errStateNotSaved, err)
+	}
+	return nil
+}
+
 func (s *Service) fail(err error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Runner errors must already be safe for the user's settings page. Do not
 	// pass an HTTP response, secret-bearing command line or prompt as an error.
 	s.state.LastError = err.Error()
-	return s.storage.Save(s.state)
+	if errors.Is(err, errStateNotSaved) {
+		// Storage may work again by now. Saving this as an ordinary failure
+		// would stop the driver instead of retrying.
+		return err
+	}
+	return s.save(s.state)
 }
 
 func (s *Service) apply(completed Completed) error {
@@ -342,7 +357,7 @@ func (s *Service) deliverLegacyNotification(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.DeliveryMessageID, s.state.DeliveryTurn = "", 0
-	return s.storage.Save(s.state)
+	return s.save(s.state)
 }
 
 func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
@@ -368,7 +383,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 		copy := s.pendingEvents[0]
 		event = &copy
 	}
-	err := s.storage.Save(s.state)
+	err := s.save(s.state)
 	s.mu.Unlock()
 	defer func() {
 		cancel()
@@ -392,7 +407,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	if version == s.changeVersion {
 		s.state.PendingChange = false
 	}
-	err = s.storage.Save(s.state)
+	err = s.save(s.state)
 	s.mu.Unlock()
 	if err != nil {
 		return err
