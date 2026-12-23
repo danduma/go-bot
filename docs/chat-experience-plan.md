@@ -174,8 +174,9 @@ Found by reading; measure before changing:
 - Before each first model call the loop refreshes tools, skills, instructions,
   runtime context and time, flushes to disk, and may compact history. Prepare
   these ahead and compact after a reply, not before one.
-- No request for Anthropic prompt caching was found. Add it, and check the prompt
-  prefix stays stable for the other providers.
+- Anthropic prompt caching is on for the official endpoint, for requests with
+  tools. Still to check with a real key: how much of each prompt is read from the
+  cache, and that the prompt prefix stays stable for the other providers.
 - The mobile conversation uses a plain `ScrollView`. Check long histories on a
   real phone, and virtualise if frames drop.
 
@@ -193,9 +194,12 @@ on a busy 16 GB Mac; the first figure is the better round's.
 | Turn marked finished, short chat | 324 / 501 | 18 / 64 |
 | First text, after the model sends it | 0.5 / 13 | 0.5 / 21 |
 
-Before the model is asked, the Host spends about 55 ms in a short chat and
-about 130 ms after 200 turns, so that preparation grows with history. Reopening
-an unloaded 200-turn chat took roughly half a second. Repeat with
+A later pass stopped rereading history and tools before every turn. Between
+accepting a message and asking the model, the Host now spends about 15 ms in a
+short chat (55 ms before) and about 20 ms after 200 turns (130 ms before).
+Accepting a message in an unloaded 200-turn chat still takes about 220 ms, down
+from roughly half a second, because its journal is read and checked again.
+Repeat with
 `KAMI_CHAT_LATENCY=1 go test ./internal/host -run '^TestChatLatency$' -v -count=1`.
 Not measured yet: a phone, a real model and drawing time in the clients.
 
