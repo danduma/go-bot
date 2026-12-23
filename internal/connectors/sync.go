@@ -1,0 +1,176 @@
+package connectors
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"kami/thirdparty/accounts"
+)
+
+// errFull stops a listing that reached the limit of its source.
+var errFull = errors.New("source is full")
+
+// follow keeps the searchable copy of one connection current.
+func (s *Service) follow(id string, l *live) {
+	pause := time.Duration(0)
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case <-l.sync:
+		case <-time.After(pause):
+		}
+		pause = s.options.Every
+		// Two connections at a time leave the computer usable.
+		select {
+		case <-l.ctx.Done():
+			return
+		case s.slots <- struct{}{}:
+		}
+		s.mark(l, true)
+		err := s.syncAll(l.ctx, id)
+		s.mark(l, false)
+		<-s.slots
+		if err != nil && l.ctx.Err() == nil {
+			s.options.Log.Warn("index a connection", "connection", id, "error", err)
+		}
+	}
+}
+
+func (s *Service) mark(l *live, syncing bool) {
+	s.mu.Lock()
+	l.syncing = syncing
+	s.mu.Unlock()
+}
+
+func refusedSignIn(err error) bool {
+	var rejected *accounts.Rejected
+	var refused *accounts.Error
+	return errors.As(err, &rejected) || errors.As(err, &refused) && refused.Status == 401
+}
+
+func (s *Service) syncAll(ctx context.Context, id string) error {
+	c, err := s.store.connection(id)
+	if err != nil {
+		return err
+	}
+	if c.Method == App {
+		if g, err := s.grant(id); err != nil || g.Refresh == "" && !usable(g, "") {
+			return err // It waits for the user to sign in.
+		}
+	}
+	client, err := s.client(c)
+	if err != nil {
+		return err
+	}
+	var all error
+	for _, source := range client.Service.Sources {
+		if !slices.Contains(c.Index, source.ID) {
+			continue
+		}
+		run := time.Now().UnixNano()
+		err := s.syncSource(ctx, client, id, source, run)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		failure := ""
+		if err != nil {
+			failure = clip(s.options.Credentials.Redact(err.Error()), 400)
+		}
+		all = errors.Join(all, err, s.store.finish(id, source.ID, run, failure))
+		if refusedSignIn(err) {
+			break
+		}
+	}
+	// A refused sign-in is the user's to repair, so it shows on the connection.
+	text := ""
+	if refusedSignIn(all) {
+		text = clip(s.options.Credentials.Redact(all.Error()), 400)
+	}
+	if text != c.Error {
+		_, err := s.store.update(id, func(c *Connection) error { c.Error = text; return nil })
+		all = errors.Join(all, err)
+	}
+	return all
+}
+
+// syncSource compares a listing with the index and fetches what changed.
+func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id string, source accounts.Source, run int64) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	jobs := make(chan accounts.Item)
+	var workers sync.WaitGroup
+	var mu sync.Mutex
+	missed := 0
+	for range 4 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for item := range jobs {
+				if err := item.Fetch(ctx, &item); err != nil {
+					var refused *accounts.Error
+					switch {
+					case ctx.Err() != nil:
+						continue
+					case refusedSignIn(err):
+						cancel(err)
+						continue
+					case errors.As(err, &refused) && refused.Status < 500 && refused.Status != 429:
+						// This one item cannot be read. Its name still helps.
+					default:
+						// Try it again next time, unless everything fails.
+						item.Version = ""
+						mu.Lock()
+						missed++
+						enough := missed >= 20
+						mu.Unlock()
+						if enough {
+							cancel(err)
+							continue
+						}
+					}
+				}
+				if err := s.store.put(id, source.ID, item, run); err != nil {
+					cancel(err)
+				}
+			}
+		}()
+	}
+	count := 0
+	err := source.List(ctx, client, func(item accounts.Item) error {
+		if count++; count > s.options.Items {
+			return errFull
+		}
+		if item.Version == "" && item.Fetch == nil {
+			digest := sha256.Sum256([]byte(item.Title + "\x00" + item.Text + "\x00" + item.At.String()))
+			item.Version = hex.EncodeToString(digest[:])
+		}
+		same, err := s.store.unchanged(id, source.ID, item, run)
+		if err != nil || same {
+			return err
+		}
+		if item.Fetch == nil {
+			return s.store.put(id, source.ID, item, run)
+		}
+		select {
+		case jobs <- item:
+			return nil
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	})
+	close(jobs)
+	workers.Wait()
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	if errors.Is(err, errFull) {
+		return nil
+	}
+	return err
+}

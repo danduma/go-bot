@@ -65,21 +65,24 @@ type NativeExtensionScope interface {
 
 // NativeFactory assembles one v4 Session and Agent inside the user Host.
 type NativeFactory struct {
-	Presets              *agentpreset.Registry
-	Preset               *agentpreset.Binding
-	PresetToolProviders  map[string]NativePresetToolProvider
-	LocalToolSource      agent.ToolSource
-	Storage              NativeStorage
-	Builder              NativeBuilder
-	Model                agent.Model
-	ResolveTurnModel     func(context.Context) (agent.TurnModel, error)
-	ResolveSelectedModel agent.ModelSelectionResolver
-	ToolSource           agent.ToolSource
-	ToolInvocationSource agent.ToolInvocationSource
-	ContextSource        func(context.Context, string) ([]agent.RuntimeContextSection, error)
-	SystemContextSource  func(context.Context, string) ([]agent.RuntimeContextSection, error)
-	ExtensionScope       func() NativeExtensionScope
-	PromptSource         agent.PromptAssemblySource
+	Presets             *agentpreset.Registry
+	Preset              *agentpreset.Binding
+	PresetToolProviders map[string]NativePresetToolProvider
+	LocalToolSource     agent.ToolSource
+	// WithoutInstructionFiles keeps AGENTS.md files, which are the owner's
+	// private notes, out of sessions that other people take part in.
+	WithoutInstructionFiles bool
+	Storage                 NativeStorage
+	Builder                 NativeBuilder
+	Model                   agent.Model
+	ResolveTurnModel        func(context.Context) (agent.TurnModel, error)
+	ResolveSelectedModel    agent.ModelSelectionResolver
+	ToolSource              agent.ToolSource
+	ToolInvocationSource    agent.ToolInvocationSource
+	ContextSource           func(context.Context, string) ([]agent.RuntimeContextSection, error)
+	SystemContextSource     func(context.Context, string) ([]agent.RuntimeContextSection, error)
+	ExtensionScope          func() NativeExtensionScope
+	PromptSource            agent.PromptAssemblySource
 	// BeforePublish composes the real, unpublished Go Agent. It runs before
 	// extension binding and before any driver starts; a failure closes the
 	// prepared resources while retaining already committed Session facts.
@@ -753,9 +756,11 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		return f.renderPresetPrompt(identity, activeToolset, cwd, mode.Active, structured != nil)
 	})
 	instructionReader := &nativeInstructionReader{}
-	loop.SetInstructionProvider(func(stepCtx context.Context, touched []string) (agent.NativeInstructionSnapshot, error) {
-		return instructionReader.loadCurrent(stepCtx, cwd, touched...)
-	})
+	if !f.WithoutInstructionFiles {
+		loop.SetInstructionProvider(func(stepCtx context.Context, touched []string) (agent.NativeInstructionSnapshot, error) {
+			return instructionReader.loadCurrent(stepCtx, cwd, touched...)
+		})
+	}
 	loop.SetGoalClaimGuard(func(message json.RawMessage, inbox sessionformat.InboxState) (bool, error) {
 		if len(inbox.NextTurn) != 1 || len(inbox.NextStep) != 0 {
 			return false, nil // a competing accepted input takes precedence
