@@ -128,6 +128,14 @@ func (p *inputProgress) queued() (enginebridge.RunState, error) {
 	return state, nil
 }
 
+// follow brings the progress of one input up to date. The caller holds s.mu.
+func (s *session) follow(id string) (*inputProgress, error) {
+	if s.progress.id != id {
+		s.progress = inputProgress{id: id}
+	}
+	return &s.progress, s.progress.refresh(s.runtime)
+}
+
 func inputTurn(events []sessionformat.Event, id string) (turn uint64, reason string) {
 	progress := inputProgress{id: id}
 	for _, event := range events {
@@ -147,11 +155,8 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 	stopped := s.stopped()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.progress.id != ref.Handle {
-		s.progress = inputProgress{id: ref.Handle}
-	}
-	progress := &s.progress
-	if err := progress.refresh(s.runtime); err != nil {
+	progress, err := s.follow(ref.Handle)
+	if err != nil {
 		return enginebridge.RunState{}, nativeError(err, "session_unavailable")
 	}
 	state := enginebridge.RunState{Admission: "unknown", Context: "unknown", Execution: "unknown"}
@@ -188,7 +193,7 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 		}
 		return state, nil
 	}
-	state, err := progress.queued()
+	state, err = progress.queued()
 	if err != nil {
 		return state, nativeError(err, "storage_error")
 	}

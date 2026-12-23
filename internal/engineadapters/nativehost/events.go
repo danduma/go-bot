@@ -92,16 +92,21 @@ func (s *session) PendingInteractions(ctx context.Context, ref enginebridge.RunR
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	events, err := s.runtime.DurableSessionEvents()
-	if err != nil {
-		return nil, err
-	}
-	turn, _ := inputTurn(events, ref.Handle)
 	pending, err := s.runtime.PendingQuestions()
 	if err != nil {
 		return nil, err
 	}
 	out := []enginebridge.Interaction{}
+	if len(pending) == 0 {
+		return out, nil // The usual answer to a poll needs no history.
+	}
+	s.mu.Lock()
+	progress, err := s.follow(ref.Handle)
+	turn := progress.turn
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range pending {
 		if p.Turn != turn {
 			continue
