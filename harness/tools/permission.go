@@ -115,9 +115,10 @@ func (t PermissionTool) Execute(ctx context.Context, raw json.RawMessage) (strin
 	}
 	state := t.State()
 	mode := state.Mode
-	if args.mode != "" && args.mode != mode {
-		if args.mode.Rank() <= mode.Rank() || args.reason == "" {
-			return "", errors.New("request a strictly wider sandbox mode with a justification")
+	// The session mode already covers a request for the same or a narrower one.
+	if args.mode != "" && args.mode.Rank() > mode.Rank() {
+		if args.reason == "" {
+			return "", errors.New("request a wider sandbox mode with a justification")
 		}
 		err := t.Approvals.Request(ctx, permission.Request{Tool: t.Tool.Spec().Name, Reason: args.reason, Detail: args.detail, Target: args.mode})
 		if err != nil {
