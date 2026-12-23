@@ -144,6 +144,8 @@ main 的安装入口启用前必须完成两种角色、两种架构的首次发
 
 ### GHCR 发布权限与公开检查
 
+> 更新：GitHub Actions 已移除，镜像改用 `scripts/publish-images.sh` 在本地发布；以下为当时的设计。
+
 GitHub Actions 使用自动生成的 GITHUB_TOKEN 发布，并给构建任务配置 contents: read、packages: write；无需再为发布镜像维护 Docker Hub 账号、Docker Hub 推送令牌或长期个人 PAT。安装脚本分发不依赖 Release 附件任务。[GitHub 官方发布流程](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
 
 两种镜像均关联现有 danduma/kami 代码仓库，并设置源码、版本、revision、MIT License 等 OCI 标签。

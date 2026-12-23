@@ -103,7 +103,7 @@ npm run package
 npm run make
 ```
 
-The active CI build matrix targets macOS and Windows only. Forge produces
+Client releases target macOS and Windows only. Forge produces
 macOS ZIP applications and Windows Squirrel installers. Linux makers remain
 available for future use but are not built by the current workflow. Run builds
 on each target OS. `out/` is ignored. Current release targets are macOS arm64/x64 and Windows x64; target OS/architecture builds must be validated
@@ -139,7 +139,7 @@ Use `x64` for an Intel build. Validate each architecture on a compatible Mac
 (an Apple Silicon Mac needs Rosetta to test x64). Release builds explicitly enable
 `KAMI_DESKTOP_RELEASE=1`, require all credentials, and fail instead of silently
 producing an unsigned release. Ordinary development builds do not use these keys.
-`APPLE_SIGNING_KEYCHAIN` optionally selects an isolated CI keychain.
+`APPLE_SIGNING_KEYCHAIN` optionally selects a separate keychain.
 
 To reuse an existing signed App, create the DMG without rebuilding or re-signing
 the App (the final DMG still needs its own notarization submission):
@@ -207,77 +207,42 @@ APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/Kami.app'
 APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/kami-release.dmg'
 ```
 
-### GitHub Actions releases
+### Publishing a client release
 
-The [Client release workflow](../.github/workflows/client-release.yml) is
-**manual-only** (`workflow_dispatch`): pushes, pull requests and version tags do
-not automatically start a client release build. It tests and packages macOS,
-Windows and Android in a **single run**. Select the branch to build and enter
-any GitHub-supported tag name, such as `v0.0.4` or `client-build-2026-11`.
-There is no project-specific tag format, tag/version binding or requirement to
-create the tag in advance. Missing tags are created by GitHub when the draft
-Release is created, targeting the exact commit used by every build job. Existing
-tags are reused without moving them.
-
-The version comes from `desktop/package.json`; `mobile/package.json`,
-`mobile/app.json` and `frontend/package.json` must use the same version.
-Package identities remain `kami-desktop`, `kami-mobile` and `kami-web`.
-For version `0.0.4`, the Release title is **Kami v0.0.4** and every client
-installer filename uses `0.0.4`, independently of the entered tag.
-
-It builds/signs/notarizes macOS arm64 and x64 on separate compatible runners
-(Xcode 26+), builds an unsigned Windows x64 installer and a signed Android ARM64
-APK in parallel, and verifies the complete artifact set before creating/updating
-a **draft** GitHub Release. Linux packages
-are not built. A published release is never overwritten. Publishing the verified
-draft remains a manual action.
-
-Each macOS job waits for Apple within the same invocation (90-minute processing
-timeout, 120-minute job timeout). Only the final DMG is submitted. Slow Apple
-processing can still cause a timeout: a pending or rejected result fails that
-job and prevents Release assembly. Submission IDs/logs are retained as diagnostic
-artifacts; the signed DMG is retained on failure. There is no periodic polling
-workflow or separate manual finalize task. Keychains and raw signing credentials
-are removed from the runner in an always-run cleanup step.
-
-Configure these **repository Secrets**, never source files:
-
-| Secret | Value |
-| --- | --- |
-| `MACOS_CERTIFICATE_P12_BASE64` | Base64 of the exported certificate + private key `.p12` |
-| `MACOS_CERTIFICATE_PASSWORD` | Protection password chosen when exporting that `.p12` |
-| `APPLE_API_PRIVATE_KEY` | Contents of the `.p8` API private key |
-| `APPLE_API_KEY_ID` | API key ID |
-
-Configure repository **Variables** `APPLE_TEAM_ID` and `APPLE_SIGNING_IDENTITY`.
-For team API keys only, also set `MACOS_NOTARY_API_ISSUER`; omit it for personal
-keys. An Apple account password/app-specific password is not used by this workflow.
-No Windows signing secrets are needed. Android additionally requires the four
-repository Secrets and existing release certificate fingerprint described in
-[the mobile release guide](../mobile/README.md#github-actions与桌面端一起发布).
-Android shares the client version; its integer versionCode is increased for
-each Android upgrade. Missing Android signing configuration or a failed
-Android job prevents draft Release assembly.
-
-The helper below configures the settings using GitHub CLI. Run it yourself in a
-local terminal after installing `gh` and completing `gh auth login`. It prompts
-for the `.p12` protection password with echo disabled, validates it locally, and
-pipes private contents directly to `gh`; it does not print them or put the password
-in command arguments/history. It does not ask for your Mac login password.
+Releases are built on a maintainer's Mac. From the repository root:
 
 ```sh
-bash desktop/scripts/configure-macos-ci.sh \
-  OWNER/REPO /absolute/path/certificate.p12 /absolute/path/ApiKey_KEYID.p8 \
-  KEY_ID TEAM_ID 'Developer ID Application: Your Company (TEAM_ID)'
+bash scripts/release-clients.sh v0.0.4
 ```
 
-After merging this workflow into the default branch, open **Actions > Client
-release > Run workflow**, select the branch to build, enter your chosen tag in
-the `tag` input, and run the workflow. You do not need to create or push a tag
-beforehand. Each
-platform/architecture remains a separate download in the same draft Release,
-accompanied by `SHA256SUMS` and macOS/Android verification reports. All client
-filenames and the Release title use the unified version from package metadata.
+The script builds, signs and notarizes macOS arm64 and x64, builds and signs the
+Android ARM64 APK, adds a Windows installer you supply, verifies the complete
+artifact set and creates or updates a **draft** GitHub Release. The working tree
+must be clean and the current commit pushed. Any tag name works: missing tags are
+created at that commit when the draft is published, and existing tags are not moved.
+A published release is never overwritten. Publishing the draft is a manual action.
+
+The version comes from `desktop/package.json`; `mobile/package.json`,
+`mobile/app.json` and `frontend/package.json` must use the same version. The
+Release title and every installer filename use that version, not the tag.
+
+Set these environment variables first. Keep keys and passwords out of the repository.
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_TEAM_ID`, `APPLE_SIGNING_IDENTITY` | Signing team and Developer ID Application identity in your keychain |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID` | Path to the `.p8` API private key, and its ID |
+| `APPLE_API_ISSUER` | Team API keys only; omit for personal keys |
+| `ANDROID_HOME` and the Android signing settings | See [the mobile release guide](../mobile/README.md#与桌面端一起发布) |
+| `WINDOWS_INSTALLER` | Path to the Windows x64 installer |
+
+Build the Windows installer on a Windows machine from the same commit: run
+`npm ci` in `frontend/`, then `npm ci`, `npm run check` and
+`npm run make -- --platform=win32 --arch=x64` in `desktop/`. The installer is
+under `desktop/out/make`. Windows signing is not configured.
+
+The macOS smoke tests launch each packaged app, so the x64 build needs Rosetta
+on Apple Silicon. Notarization waits up to 90 minutes for Apple.
 
 The renderer includes font, icon and dependency license notices; the source
 snapshot retains the project's MIT license. Generated files, dependencies,

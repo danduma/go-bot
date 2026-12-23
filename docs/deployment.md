@@ -132,7 +132,7 @@ Alibaba Cloud resources. See [Alibaba Cloud cache billing](https://www.alibabacl
 
 There is no separate registry credential, push-address or local-publication path
 in `buildeci`. The cloud pulls from the configured public reference directly.
-Project image publication is handled by the GitHub Actions workflow below.
+Project image publication is handled by the publishing script below.
 
 ### Cache API request
 
@@ -205,29 +205,27 @@ checks and Docker integration commands.
 
 ## Publishing project images
 
-[Publish container images](../.github/workflows/publish-images.yml) runs only
-for pushed Git tags matching `v*`, or through **Actions → Publish container
-images → Run workflow** with a version such as `v0.0.1`. Normal commits and PRs
-run CI validation without publishing images. Manual publication builds the
-selected ref; choose the intended source commit/branch before running it.
+Maintainers publish from a clean checkout with Docker Buildx:
 
-The workflow builds each role on native AMD64 and ARM64 runners and publishes
-the Controller and Host artifacts by digest. Only after all builds succeed does
-it combine them into each role's multi-platform `<version>` and `latest` tags.
+```sh
+docker login ghcr.io
+./scripts/publish-images.sh v0.0.1
+```
+
+Sign in with a GitHub token that has the `write:packages` scope. The script builds
+both roles for AMD64 and ARM64 from the current commit and pushes `<version>`.
+It moves `latest` only after both roles are published, and refuses to replace an
+existing version. Building the other architecture uses emulation and is slow.
 No architecture-specific tag is required for ECI. `latest` is a mutable alias, not an automatic Docker version calculation.
 The deployment defaults use `latest` for both Controller and Host. Users can
 choose version tags when they want a fixed release. Treat published version tags
 as immutable; use a new version for changed source. Updating a registry tag does
 not replace running containers or update an existing ECI cache.
-Git-tag publication updates `latest`. For manual backfills, disable **update_latest**
-to publish the chosen version without moving `latest` backwards; the workflow does
-not infer semantic-version ordering.
+For an older version, pass `--no-latest` so `latest` does not move backwards.
 
-GitHub Actions authenticates with its automatic `GITHUB_TOKEN` and
-`packages: write`; maintainers do not need a Docker Hub account or additional
-registry secrets. On first publication, both GHCR packages default to private:
+On first publication, both GHCR packages default to private:
 open each package's **Package settings → Change visibility → Public**, then
-rerun the manifest job's anonymous-access check. Source repository visibility
+check that a signed-out machine can pull them. Source repository visibility
 does not set package visibility. Confirm anonymous pulls before advertising the
 installation command. [GHCR documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 

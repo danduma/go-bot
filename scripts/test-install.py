@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test the installer and source launcher with local HTTP files and real image tools.
 
-Registry pulls are replaced with local image checks so CI never needs a published
+Registry pulls are replaced with local image checks so checks never need a published
 GHCR version. Container checks still run the actual Controller image.
 """
 import functools

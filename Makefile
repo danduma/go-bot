@@ -1,6 +1,6 @@
 HOST_IMAGE ?= ghcr.io/danduma/kami-host:latest
 CONTROLLER_IMAGE ?= ghcr.io/danduma/kami-controller:latest
-.PHONY: build build-web image image-controller test race vet run check
+.PHONY: build build-web image image-controller test race vet run check ci ci-fast ci-full
 build:
 	mkdir -p bin
 	go build -trimpath -o bin/controller ./cmd/controller
@@ -27,3 +27,9 @@ run:
 	./scripts/start.sh
 check:
 	./scripts/check-dependencies.sh
+ci:
+	./scripts/ci.sh all
+ci-fast:
+	./scripts/ci.sh fast
+ci-full:
+	./scripts/ci.sh full

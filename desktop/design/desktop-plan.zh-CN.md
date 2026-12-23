@@ -197,6 +197,8 @@ API 密钥认证公证服务。个人 API 密钥要求 Xcode 26 及以上，省�
 拒绝、超时或其他验证失败均阻止正式产物生成；保留提交记录及可用日志。
 `--from-app` 可复用版本、架构及签名匹配的已有 App，避免重新签名应用。
 
+> 更新：GitHub Actions 已移除，客户端改用 `scripts/release-clients.sh` 在本地发布；以下为当时的设计。
+
 统一的客户端发布工作流 `client-release.yml` 仅由 `workflow_dispatch` 手动触发，
 推送代码、PR 和版本标签均不自动启动客户端发布构建。在 Actions 选择 Client release，点击
 Run workflow，选择构建分支并填写自定义 Tag；无需提前创建 Tag。正式发布工作流保持一次运行完成，使用独立 macOS arm64、Intel runner

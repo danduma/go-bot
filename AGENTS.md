@@ -14,13 +14,14 @@ when the user has not specified a different workflow:
 
 These are project preferences. Follow an explicitly requested branch, commit
 message, or push target. The [contribution guide](CONTRIBUTING.md) also covers
-project structure and verification.
+project structure and verification. There is no hosted CI: run `make ci`
+(`make ci-fast` without Docker) locally before finishing a change.
 
 ## Client versions and build numbers
 
 Change client versions or mobile build numbers only when the user explicitly
 requests a version or build-number update. Feature work, bug fixes, tests,
-packaging, Expo Prebuild, CI runs, tags and Release creation do not implicitly
+packaging, Expo Prebuild, check runs, tags and Release creation do not implicitly
 authorize a version bump. Use the requested version; ask for the target version
 if it is not specified or otherwise clear from the user's instructions.
 
@@ -32,7 +33,7 @@ For an authorized client version update, keep these values synchronized:
   `package-lock.json`. Do not change dependency versions as part of this step.
 - `expo.version` in `mobile/app.json`.
 
-`desktop/package.json` is the CI release-version source. Preserve the package
+`desktop/package.json` is the release-version source. Preserve the package
 names `kami-desktop`, `kami-mobile` and `kami-web`, and existing application
 identifiers. The manually entered release tag does not determine the version.
 

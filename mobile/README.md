@@ -22,17 +22,14 @@ npm run android
 
 在 `android/` 运行 `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` 可生成 ARM64 Release APK。发布时用 Android SDK 的 `zipalign -P 16` 对齐、再用 `apksigner` 签名，最后验证签名和对齐。发布密钥保存在项目的本地忽略目录 `.local/signing/android/`，不能提交到 Git。
 
-### GitHub Actions：与桌面端一起发布
+### 与桌面端一起发布
 
-在 **Actions → Client release → Run workflow** 手动运行
-[发布工作流](../.github/workflows/client-release.yml)，选择需要构建的分支，手动填写
-Tag 名称（例如 `v0.0.4` 或 `client-build-2026-11`），无需提前创建 Tag，也不限制
-项目专用格式或要求 Tag 与包版本对应。一次运行并行构建
-macOS、Windows 和 Android，全部成功后才创建或更新同一份**草稿 Release**。
-构建固定使用所选分支在运行时的提交；创建草稿 Release 时，GitHub 会为不存在的
-Tag 使用这个提交，已有 Tag 则保留原指向。推送代码或标签不会自动构建，也不会自动公开发布。
+在维护者的 Mac 上从仓库根目录运行 `bash scripts/release-clients.sh <Tag>`，构建
+macOS 和 Android，加入预先在 Windows 上构建的安装包，全部验证后创建或更新一份
+**草稿 Release**。工作区必须干净，当前提交必须已推送。Tag 名称不限格式，也不要求与
+包版本对应。完整步骤和变量见[桌面端发布说明](../desktop/README.md#publishing-a-client-release)。
 
-所有客户端版本保持一致，CI 从 `desktop/package.json` 的 `version` 读取主版本，
+所有客户端版本保持一致，发布脚本从 `desktop/package.json` 的 `version` 读取主版本，
 并校验 `mobile/package.json`、`mobile/app.json` 和 `frontend/package.json` 一致。
 更新版本时也要同步三个客户端的 `package-lock.json` 根版本。移动构建号以
 `mobile/app.json` 为准；每次发布时分别递增 Android 的 `android.versionCode`
@@ -44,28 +41,29 @@ Expo Prebuild 会将 `expo.version` 同步到 iOS 展示版本和 Android `versi
 项目包名分别是 `kami-desktop`、`kami-mobile`、`kami-web`。
 Release 标题自动生成为 `Kami v<版本>`，例如 `Kami v0.0.4`，与手动输入的 Tag 独立。
 
-CI 使用 Node 24、JDK 17、Android SDK 37 / Build Tools 37.0.0 和
+发布需要 Node 24、JDK 17、Android SDK 37 / Build Tools 37.0.0 和
 React Native 0.88 对应的 NDK 27.1.12297006。先运行类型检查和测试，执行
 `expo prebuild --platform android --clean --no-install` 生成临时工程，再构建 ARM64
 Release APK。`with-unsigned-android-release` 插件确保 Release 不使用 Expo 模板的
 调试签名，开发用 Debug 签名保持可用。随后用既有发布密钥签名，并验证包名、
 版本、架构、非调试模式、证书 SHA256 和 16KB ZIP 对齐。
 
-在仓库 **Settings → Secrets and variables → Actions** 配置：
+运行前设置以下环境变量：
 
-| 类型 | 名称 | 内容 |
-| --- | --- | --- |
-| Secret | `ANDROID_KEYSTORE_BASE64` | **既有 Android 发布 keystore** 的 Base64（单行） |
-| Secret | `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
-| Secret | `ANDROID_KEY_ALIAS` | 既有发布密钥 alias |
-| Secret | `ANDROID_KEY_PASSWORD` | 该密钥密码，即使与 keystore 密码相同也需配置 |
-| Variable | `ANDROID_SIGNING_CERT_SHA256` | 既有发布证书的 SHA256 指纹，64 位十六进制，可带冒号 |
+| 名称 | 内容 |
+| --- | --- |
+| `ANDROID_HOME` | Android SDK 目录 |
+| `ANDROID_KEYSTORE_PATH` | **既有 Android 发布 keystore** 的路径 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
+| `ANDROID_KEY_ALIAS` | 既有发布密钥 alias |
+| `ANDROID_KEY_PASSWORD` | 该密钥密码，即使与 keystore 密码相同也需设置 |
+| `ANDROID_SIGNING_CERT_SHA256` | 既有发布证书的 SHA256 指纹，64 位十六进制，可带冒号 |
 
 必须沿用之前发布 APK 的密钥，不能生成新密钥替代，否则已安装用户无法覆盖升级。
 可以对之前正式分发的 APK 运行 `apksigner verify --print-certs <旧APK>`，从
 `certificate SHA-256 digest` 行获取公开证书指纹；不要用 APK 文件自身的
 SHA256 替代证书指纹。缺少配置、证书不匹配或签名/对齐失败时，本次 Release 组装失败。
-签名文件只在签名步骤写入，临时 keystore 在 always-run 清理步骤删除，不上传为产物。
+keystore 和密码不会写入产物。
 
 产物为 `kami-<Android版本>-android-arm64.apk` 和对应的 `.verification.json`，
 与桌面安装包一起附在草稿 Release 中，统一的 `SHA256SUMS` 包含所有产物。

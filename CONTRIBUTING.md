@@ -61,7 +61,7 @@ when appropriate.
 | Bug fix | `fix/subagent-test-workspace` | `fix(host): use writable subagent test workspaces` |
 | Documentation | `docs/android-release` | `docs(mobile): explain Android release signing` |
 | Build | `build/android-signing` | `build(mobile): configure release signing` |
-| CI | `ci/docker-smoke` | `ci(docker): smoke test the Compose stack` |
+| Local checks | `ci/docker-smoke` | `ci(docker): smoke test the Compose stack` |
 
 Use lowercase words separated by hyphens in branch names. For commits and PR
 titles, prefer `type(scope): short summary`. Pick a scope that names the main
@@ -97,7 +97,13 @@ repository root as the workspace so the tool can discover its project files.
 
 ## Development and verification
 
-Use Go 1.26. Run `make test vet check`; run race tests for concurrency changes and
+There is no hosted CI. Before opening or merging a pull request, run `make ci`
+and record the result in the pull request. It runs every formatting, test,
+vulnerability, race and Docker smoke check; `make ci-fast` skips Docker and
+`make ci-full` adds the full Docker integration suite. You need Go, Node.js 24,
+pnpm, Python 3, ripgrep and a running Docker engine. Logs go to `.cache/ci/`.
+
+Use Go 1.26. Run `make test vet check` while developing; run race tests for concurrency changes and
 Docker integration for runtime changes. Normal tests must not require credentials,
 Redis or cloud infrastructure. Keep upstream fixtures and source notices intact.
 

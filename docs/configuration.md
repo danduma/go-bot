@@ -148,8 +148,8 @@ assistance leaves user Schedules and published replies intact. See
 
 `buildeci` passes the public `HOST_IMAGE` reference to Alibaba Cloud ECI without
 registry credentials. It creates a cloud image cache, not a local image build or
-registry push. Project image publication is a separate GitHub Actions workflow;
-its automatic `GITHUB_TOKEN` is not a deployment credential.
+registry push. Project image publication is a separate maintainer script;
+its registry login is not a deployment credential.
 When creating an ECI Host, Controller passes `HOST_IMAGE` and `ECI_IMAGE_CACHE_ID`
 directly, without querying the cache to discover its image. Rebuild the cache and
 update its ID when changing the image version. The explicit `doctor` command can

@@ -80,7 +80,7 @@ if (require.main === module) {
   } else {
     signAndCollect(process.argv[2] || 'android/app/build/outputs/apk/release/app-release-unsigned.apk',
       process.argv[3] || 'out/release/android-arm64').catch(() => {
-      // Tool diagnostics may contain keystore details. Keep secret-bearing errors off CI logs.
+      // Tool diagnostics may contain keystore details. Keep secret-bearing errors out of the logs.
       console.error('Android release signing/verification failed; check SDK tools, APK metadata and signing settings')
       process.exitCode = 1
     })

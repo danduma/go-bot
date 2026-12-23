@@ -54,7 +54,7 @@ if (args[1] === 'view') {
   await fs.chmod(mock, 0o755)
   const result = spawnSync('bash', [path.resolve(__dirname, '../../scripts/publish-client-release.sh')], {
     cwd: root, encoding: 'utf8', env: { ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`,
-      RUNNER_TEMP: root, RELEASE_TAG: 'my-client-build', RELEASE_VERSION: '0.0.4', RELEASE_COMMIT: 'a'.repeat(40),
+      RELEASE_TEMP: root, RELEASE_TAG: 'my-client-build', RELEASE_VERSION: '0.0.4', RELEASE_COMMIT: 'a'.repeat(40),
       GH_TEST_STATE: state, GH_TEST_LOG: path.join(root, 'calls.jsonl') },
   })
   const calls = (await fs.readFile(path.join(root, 'calls.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))

@@ -50,3 +50,7 @@ state.json
 .DS_Store
 *.log
 .omniharness/
+
+# Local release output
+/release-artifacts/
+/RELEASE_NOTES.md
