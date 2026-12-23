@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,4 +174,36 @@ func TestFailedPreparationDoesNotRepeatAnotherReminder(t *testing.T) {
 	if len(delivered) != 2 || delivered["first"] != 1 || created != 1 {
 		t.Fatalf("deliveries: %v, Sessions created: %d", delivered, created)
 	}
+}
+
+func TestFailedDeliveryIsTriedAgainOnItsOwn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memoryStore{document: Document{Version: 1}}
+		var attempts []time.Time // guarded by store.mu
+		service, err := NewHostService(store, noOpHostPrepare, func(context.Context, string, string) (string, error) {
+			store.mu.Lock()
+			defer store.mu.Unlock()
+			attempts = append(attempts, time.Now())
+			if len(attempts) < 4 {
+				return "", errors.New("the session is unavailable")
+			}
+			return "message", nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		defer service.Close()
+		if _, err := service.CreateFor(context.Background(), "first", func(now time.Time) (Record, error) { return NewAfter("a", "A", "Check", 1, now) }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour)
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		if len(attempts) != 4 || attempts[1].Sub(attempts[0]) != 30*time.Second || attempts[3].Sub(attempts[2]) != 2*time.Minute {
+			t.Fatalf("attempts: %v", attempts)
+		}
+	})
 }

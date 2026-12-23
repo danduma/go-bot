@@ -704,9 +704,26 @@ func (s *Service) editLocked(ctx context.Context, task Task, actor, action strin
 	return cloneTask(task), nil
 }
 
+// deliveryRetry counts the failures of one occurrence. Without its own time, a
+// reminder that failed once would wait until another schedule happens to be due.
+type deliveryRetry struct {
+	occurrence string
+	count      int
+	at         time.Time
+}
+
+func (r deliveryRetry) next(occurrence string, now time.Time) deliveryRetry {
+	if r.occurrence != occurrence {
+		r = deliveryRetry{occurrence: occurrence}
+	}
+	delay := min(30*time.Second<<min(r.count, 5), 10*time.Minute)
+	return deliveryRetry{occurrence, r.count + 1, now.Add(delay)}
+}
+
 func (s *Service) run(ctx context.Context) {
 	defer close(s.done)
 	failed := map[string]bool{}
+	retries := map[string]deliveryRetry{}
 	for ctx.Err() == nil {
 		s.mu.Lock()
 		if s.poisoned {
@@ -730,7 +747,7 @@ func (s *Service) run(ctx context.Context) {
 		}
 		var earliest time.Time
 		for _, task := range s.tasks {
-			if _, held := s.executing[task.Record.ID]; held || task.Status != "active" || failed[task.Record.ID] {
+			if _, held := s.executing[task.Record.ID]; held || task.Status != "active" {
 				continue
 			}
 			target, err := time.Parse("2006-01-02T15:04:05.000Z", task.Record.ScheduledAt)
@@ -739,6 +756,14 @@ func (s *Service) run(ctx context.Context) {
 			}
 			if floor := s.nextAdmissionAt(task); floor.After(target) {
 				target = floor
+			}
+			if failed[task.Record.ID] {
+				retry := retries[task.Record.ID]
+				if retry.at.After(s.now()) {
+					target = retry.at
+				} else {
+					delete(failed, task.Record.ID)
+				}
 			}
 			if earliest.IsZero() || target.Before(earliest) {
 				earliest = target
@@ -766,6 +791,9 @@ func (s *Service) run(ctx context.Context) {
 		if delay <= 0 {
 			for id := range s.dispatchDue(ctx, failed) {
 				failed[id] = true
+				s.mu.Lock()
+				retries[id] = retries[id].next(s.tasks[id].Record.ScheduledAt, s.now())
+				s.mu.Unlock()
 			}
 			continue
 		}
