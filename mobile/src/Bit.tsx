@@ -107,7 +107,7 @@ export function DesignKami({ onIntroduction }: { onIntroduction: () => void }) {
       <Bit look={look} state={state} shifts={shifts && state === 'working'} size={150} />
       <Chips ids={STATES} names={stateNames} value={state} onChange={setState} centered />
     </View>
-    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 18, padding: 20, paddingBottom: 32 }}>
+    <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 18, paddingTop: 20, paddingBottom: 32 }}>
       <Text style={styles.hint}>{t('The main bot. It runs your chats and coordinates your teams.')} {t('Your choice is saved only on this device.')}</Text>
       <LookPicker look={look} initial={CHIEF} onMove={() => setState('working')} onChange={next => save({ look: next ?? CHIEF, shifts })} />
       <View style={styles.heading}><Text style={{ color: ink, fontSize: 15, flex: 1 }}>{t('Morph into other shapes while working')}</Text>
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, color: muted },
   reset: { fontSize: 13, color: ink, textDecorationLine: 'underline' },
   hint: { color: muted, fontSize: 13, lineHeight: 20 },
-  stage: { alignItems: 'center', marginHorizontal: 20, padding: 14, borderRadius: 24, gap: 12 },
+  stage: { alignItems: 'center', padding: 14, borderRadius: 24, gap: 12 },
   states: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   state: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: line, backgroundColor: '#fff' },
   colours: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

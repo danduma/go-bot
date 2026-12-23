@@ -54,8 +54,8 @@ export function Introduction({ close }: { close: (prompt?: string) => void }) {
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scene}>
         <Pop key={step.id} style={{ alignItems: 'center' }}><View style={styles.bubble}><Text accessibilityRole="header" style={styles.title}>{t(step.title)}</Text><Text style={styles.text}>{t(step.text)}</Text></View><View style={styles.tail} /></Pop>
-        <View style={{ alignItems: 'center' }}><View style={[styles.shadow, { backgroundColor: COLOURS[look.colour][0] + '30', width: size * .86 }]} /><Bit look={shown} state={blocked || !last ? step.state : 'done'} shifts={step.id === 'team' && shifts} size={size} /></View>
-        <View key={step.id + '-props'} style={[styles.props, (step.id === 'customers' || last) && { flexDirection: 'column', alignItems: 'stretch' }]}>
+        <View style={{ alignItems: 'center' }}><View style={[styles.shadow, { backgroundColor: COLOURS[look.colour][0] + '30', width: size * .86, height: size * .86, borderRadius: size, bottom: 17 - size * .43 }]} /><Bit look={shown} state={blocked || !last ? step.state : 'done'} shifts={step.id === 'team' && shifts} size={size} /></View>
+        <View key={step.id + '-props'} style={[styles.props, (step.id === 'customers' || last) && { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' }]}>
           {step.cards?.map((card, i) => <Pop key={card.title} delay={350 + i * 550} style={[styles.card, card.from === 'them' && { alignSelf: 'flex-start', borderBottomLeftRadius: 4 }, card.from === 'kami' && { alignSelf: 'flex-end', borderBottomRightRadius: 4, backgroundColor: PAINT.main, borderColor: PAINT.edge }]}>
             <Text style={[styles.cardTitle, card.from === 'kami' && { color: PAINT.on }]}>{t(card.title)}</Text>{card.detail && <Text style={{ color: muted, fontSize: 13 }}>{t(card.detail)}</Text>}</Pop>)}
           {step.id === 'team' && crew.map((id, i) => <Pop key={id} delay={i * 120}><Bit look={CAST[id]} state="working" size={62} /></Pop>)}
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   tail: { width: 16, height: 16, marginTop: -9, borderColor: '#dcdee1', borderRightWidth: 2, borderBottomWidth: 2, backgroundColor: '#fff', transform: [{ rotate: '45deg' }] },
   title: { color: ink, fontSize: 23, fontWeight: '800', textAlign: 'center' },
   text: { color: muted, fontSize: 16, lineHeight: 23, textAlign: 'center', marginTop: 6 },
-  shadow: { position: 'absolute', bottom: 6, height: 22, borderRadius: 50 },
+  shadow: { position: 'absolute', transform: [{ scaleY: .14 }] },
   props: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, width: '100%', maxWidth: 420, minHeight: 84 },
   card: { gap: 3, paddingVertical: 11, paddingHorizontal: 16, borderWidth: 2, borderBottomWidth: 4, borderColor: '#dcdee1', borderRadius: 16, backgroundColor: '#fff' },
   cardTitle: { color: ink, fontSize: 15, fontWeight: '600' },
