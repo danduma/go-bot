@@ -208,12 +208,21 @@ func (c *Client) wait(ctx context.Context, d time.Duration) error {
 func (c *Client) raw(ctx context.Context, in Request) (Response, error) {
 	for attempt := 0; ; attempt++ {
 		out, err := c.Do(ctx, in)
-		busy := err == nil && (out.Status == 429 || out.Status >= 500 || out.Status == 403 && limited(out))
-		if attempt < 4 && busy {
-			pause := time.Duration(1<<attempt) * time.Second
+		if err == nil && out.Status == 403 && limited(out) {
+			out.Status = 429 // Callers tell a limit from an item they may not read.
+		}
+		busy := err == nil && (out.Status == 429 || out.Status >= 500)
+		pause := time.Duration(1<<min(attempt, 4)) * time.Second
+		if busy {
 			if seconds, e := strconv.Atoi(out.Header.Get("Retry-After")); e == nil && seconds > 0 {
 				pause = time.Duration(min(seconds, 120)) * time.Second
+			} else if reset, e := strconv.ParseInt(out.Header.Get("X-Ratelimit-Reset"), 10, 64); e == nil && out.Header.Get("X-Ratelimit-Remaining") == "0" && reset > 1e9 {
+				pause = max(time.Until(time.Unix(reset, 0)), time.Second)
+				// An hourly limit outlasts this run; the next one continues.
+				busy = pause <= 2*time.Minute
 			}
+		}
+		if attempt < 4 && busy {
 			if err := c.wait(ctx, pause); err != nil {
 				return out, err
 			}

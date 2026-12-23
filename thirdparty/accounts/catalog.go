@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -426,10 +427,39 @@ func (s Service) ReadsOnly(in Request) bool {
 		return s.SafeGets == nil || matches(s.SafeGets)
 	case "POST":
 		if s.GraphQL != "" && u.Path == s.GraphQL {
-			var body struct{ Query string }
-			return json.Unmarshal(in.Body, &body) == nil && body.Query != "" && !changes.MatchString(body.Query)
+			text, certain := graphQLText(in.Body)
+			return certain && u.RawQuery == "" && len(in.Query) == 0 && !changes.MatchString(text)
 		}
 		return matches(s.Reads)
 	}
 	return false
+}
+
+// graphQLText returns the query of a request, unless another reader of the same
+// JSON could find a different one: a repeated key, or one in another case.
+func graphQLText(body []byte) (string, bool) {
+	if !json.Valid(body) {
+		return "", false
+	}
+	text, found := "", false
+	d := json.NewDecoder(bytes.NewReader(body))
+	if start, err := d.Token(); err != nil || start != json.Delim('{') {
+		return "", false
+	}
+	for d.More() {
+		key, err := d.Token()
+		name, _ := key.(string)
+		var value json.RawMessage
+		if err != nil || d.Decode(&value) != nil {
+			return "", false
+		}
+		if !strings.EqualFold(name, "query") {
+			continue
+		}
+		if found || name != "query" || json.Unmarshal(value, &text) != nil {
+			return "", false
+		}
+		found = true
+	}
+	return text, text != ""
 }

@@ -120,7 +120,11 @@ func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id st
 					case refusedSignIn(err):
 						cancel(err)
 						continue
-					case errors.As(err, &refused) && refused.Status < 500 && refused.Status != 429:
+					case errors.As(err, &refused) && refused.Status == 429:
+						// The rest would be refused too. The next run continues here.
+						cancel(err)
+						continue
+					case errors.As(err, &refused) && refused.Status < 500:
 						// This one item cannot be read. Its name still helps.
 					default:
 						// Try it again next time, unless everything fails.

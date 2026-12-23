@@ -605,3 +605,19 @@ func TestApprovalShowsMailAsText(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestApprovalShowsTheWholeRequest(t *testing.T) {
+	in := accounts.Request{Method: "POST", URL: "https://api.example.com/x", Header: http.Header{"X-Target": {"everyone"}}, Body: []byte(strings.Repeat("a", 13000))}
+	out := requestDetail(apiArgs{}, in)
+	if !strings.Contains(out, "X-Target: everyone") || !strings.Contains(out, "[Not shown: the last 1000 of 13000 bytes]") {
+		t.Error(out[:200], out[len(out)-200:])
+	}
+	in.Body = []byte("short")
+	if out = requestDetail(apiArgs{}, in); !strings.HasSuffix(out, "short") {
+		t.Error(out)
+	}
+	out = requestDetail(apiArgs{BodyFile: "note.txt"}, in)
+	if !strings.Contains(out, "note.txt (5 bytes, SHA-256 f9b0078b5df596d2ea19010c001bbd009e651de2c57e8fb7e355f31eb9d3f739)") || !strings.HasSuffix(out, "short") {
+		t.Error(out)
+	}
+}

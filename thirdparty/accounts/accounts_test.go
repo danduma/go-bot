@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -340,6 +341,11 @@ func TestReadsOnly(t *testing.T) {
 		{"linear", "POST", linearAPI, []byte(`{"query":"\u006dutation{x}"}`), false},
 		{"linear", "POST", linearAPI, []byte(`[{"query":"mutation{x}"}]`), false},
 		{"linear", "POST", linearAPI, nil, false},
+		{"linear", "POST", linearAPI, []byte(`{"query":"mutation{x}","Query":"{viewer{id}}"}`), false},
+		{"linear", "POST", linearAPI, []byte(`{"query":"{viewer{id}}","query":"mutation{x}"}`), false},
+		{"linear", "POST", linearAPI, []byte(`{"QUERY":"{viewer{id}}"}`), false},
+		{"linear", "POST", linearAPI, []byte(`{"variables":{"query":"a"},"query":"{viewer{id}}"}`), true},
+		{"linear", "POST", linearAPI + "?query=mutation%7Bx%7D", query("{viewer{id}}"), false},
 		{"slack", "GET", "https://slack.com/api/search.messages", nil, true},
 		{"slack", "GET", "https://slack.com/api/conversations.history", nil, true},
 		{"slack", "GET", "https://slack.com/api/chat.postMessage", nil, false},
@@ -393,5 +399,31 @@ func TestFileText(t *testing.T) {
 		if test.not != "" && strings.Contains(got, test.not) {
 			t.Errorf("%s: %q", test.name, got)
 		}
+	}
+}
+
+func TestForbiddenRateLimits(t *testing.T) {
+	c := connect(t, "github", map[string]string{"token": "x"}, nil)
+	waits := []time.Duration{}
+	c.Wait = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
+	reset := time.Minute
+	c.Transport = handler(func(w http.ResponseWriter, _ *http.Request) {
+		if len(waits) > 0 {
+			_, _ = io.WriteString(w, `{}`)
+			return
+		}
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(reset).Unix(), 10))
+		w.WriteHeader(403)
+		_, _ = io.WriteString(w, `{"message":"API rate limit exceeded"}`)
+	})
+	in := Request{Method: "GET", URL: "https://api.github.com/user"}
+	if out, err := c.raw(t.Context(), in); err != nil || out.Status != 200 || len(waits) != 1 || waits[0] < 50*time.Second || waits[0] > time.Minute {
+		t.Fatal(out.Status, err, waits)
+	}
+	// A long limit is reported as a limit at once, not as a missing permission.
+	waits, reset = nil, time.Hour
+	if out, err := c.raw(t.Context(), in); len(waits) != 0 || out.Status != 429 {
+		t.Fatal(out.Status, err, waits)
 	}
 }

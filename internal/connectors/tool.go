@@ -3,10 +3,12 @@ package connectors
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -440,16 +442,7 @@ func approve(ctx context.Context, c Connection, a apiArgs, in accounts.Request) 
 	if title == "" {
 		title = "Make a change in " + c.Name + "?"
 	}
-	// The request itself is shown too, because the reason is only a claim.
-	detail := in.Method + " " + in.URL
-	if len(in.Query) > 0 {
-		detail += "?" + in.Query.Encode()
-	}
-	if a.BodyFile != "" {
-		detail += "\n\nFile: " + a.BodyFile
-	} else if len(in.Body) > 0 {
-		detail += "\n\n" + clip(readableBody(in.Body), 6000)
-	}
+	detail := requestDetail(a, in)
 	answer, err := questions.Ask(ctx, turn, step, call, []interaction.Question{{ID: "change", Header: c.Name, Question: title, Detail: fence(detail), Options: []interaction.Option{{Label: "Allow once"}, {Label: "Don't allow"}}}})
 	if errors.Is(err, interaction.ErrUnavailable) {
 		return errors.New("this change needs the user's approval, and nobody can be asked here")
@@ -465,6 +458,39 @@ func approve(ctx context.Context, c Connection, a apiArgs, in accounts.Request) 
 		note = " They said: " + *answer.Answers[0].Custom
 	}
 	return errors.New("the user did not allow this change, and nothing was sent." + note)
+}
+
+// requestDetail shows the request itself, because the reason is only a claim.
+func requestDetail(a apiArgs, in accounts.Request) string {
+	detail := in.Method + " " + in.URL
+	if len(in.Query) > 0 {
+		detail += "?" + in.Query.Encode()
+	}
+	// Some services take the target or the way to write it from a header.
+	for _, name := range slices.Sorted(maps.Keys(in.Header)) {
+		detail += "\n" + name + ": " + strings.Join(in.Header[name], ", ")
+	}
+	if a.BodyFile != "" {
+		detail += fmt.Sprintf("\n\nFile: %s (%d bytes, SHA-256 %x)", a.BodyFile, len(in.Body), sha256.Sum256(in.Body))
+		if start := in.Body[:min(len(in.Body), 2000)]; utf8.Valid(in.Body) && len(start) > 0 {
+			detail += "\n" + shown(strings.ToValidUTF8(string(start), ""), 1000, len(in.Body))
+		}
+	} else if len(in.Body) > 0 {
+		body := readableBody(in.Body)
+		detail += "\n\n" + shown(body, 12000, len(body))
+	}
+	return detail
+}
+
+// shown cuts text for a question and says so: what a person approves must not
+// look complete when it is not.
+func shown(text string, limit, size int) string {
+	runes := []rune(text)
+	if len(runes) <= limit && len(text) == size {
+		return text
+	}
+	cut := string(runes[:min(limit, len(runes))])
+	return fmt.Sprintf("%s\n[Not shown: the last %d of %d bytes]", cut, size-len(cut), size)
 }
 
 // fence shows text as it is where clients render Markdown.
