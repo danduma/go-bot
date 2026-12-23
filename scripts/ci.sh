@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mode="${1:-all}"
 case "$mode" in all|fast|full) ;; *) echo "usage: scripts/ci.sh [all|fast|full]" >&2; exit 2 ;; esac
-for tool in go node npm pnpm python3 rg; do
+for tool in go node npm python3 rg; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 if [[ "$mode" != fast ]] && ! docker info >/dev/null 2>&1; then
@@ -17,10 +17,15 @@ fi
 # The patched Go 1.26 release to test with; raise it when govulncheck reports standard library fixes.
 export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.12}"
 export GOFLAGS="${GOFLAGS:--p=4}"
-# macOS exposes its temporary directory through a symlink, which breaks pnpm file: dependencies.
-TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"; export TMPDIR
 logs="$PWD/.cache/ci"
 mkdir -p "$logs"
+# Plugin installation depends on the exact pnpm the Host image ships, so use that
+# version from a private copy instead of whatever is installed globally.
+pnpm_version="$(node -p 'require("./extensions/cordis/package.json").packageManager.split("@")[1]')"
+pnpm_home="$PWD/.cache/pnpm-$pnpm_version"
+[[ -x "$pnpm_home/node_modules/.bin/pnpm" ]] ||
+  npm install --prefix "$pnpm_home" --ignore-scripts --no-audit --no-fund --loglevel=error "pnpm@$pnpm_version"
+export PATH="$pnpm_home/node_modules/.bin:$PATH"
 names=(); pids=(); failed=()
 
 start() { local name="$1"; shift; "$@" >"$logs/$name.log" 2>&1 & names+=("$name"); pids+=("$!"); }
@@ -34,7 +39,11 @@ finish() {
 }
 stop_on_failure() {
   ((${#failed[@]} == 0)) && return
-  for name in "${failed[@]}"; do echo; echo "== $name"; tail -n 40 "$logs/$name.log"; done
+  for name in "${failed[@]}"; do 
+    echo; echo "== $name"
+    grep -E '^ *--- FAIL|^FAIL|^✖|rror:|DATA RACE' "$logs/$name.log" | cut -c1-300 | head -n 40 || true
+    echo "..."; tail -n 15 "$logs/$name.log" | cut -c1-300
+  done
   exit 1
 }
 

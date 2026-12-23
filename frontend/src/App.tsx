@@ -7,13 +7,13 @@ import { TeamWorkspace } from './team/TeamWorkspace'
 import { TeamEventCache } from './team/events'
 import { BrowserEvents } from './browser/store'
 import { BrowserSpaceMedia } from './spaces/browserMedia'
-import { CompanionPicker } from './companions/Companion'
+import { ChiefSettings } from './bots/LookPicker'
 import { SpaceCache } from './spaces/cache'
 import { browserSpaceStorage } from './spaces/browserStorage'
 import { SpaceCacheContext } from './spaces/cacheContext'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
-import { ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
+import { Bot, ArrowLeft, FolderOpen, Globe, Image, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
 import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount } from './savedAccount'
@@ -526,14 +526,14 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
             <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
               onClick={() => selectSettings('personality')}><UserRoundPen size={16} /> {t('Personality and memory')}</button>
             <button type="button" aria-current={settingsTab === 'companion' ? 'page' : undefined}
-              onClick={() => selectSettings('companion')}><Sparkles size={16} /> {t('Companion')}</button>
+              onClick={() => selectSettings('companion')}><Bot size={16} /> {t('Chief of staff')}</button>
             {imageGenerationSettingsEnabled && <button type="button" aria-current={settingsTab === 'image-generation' ? 'page' : undefined}
               onClick={() => selectSettings('image-generation')}><Image size={16} /> {t('Image generation')}</button>}
           </nav>}
           <div className="settings-content">
             <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
-              : settingsTab === 'companion' ? <CompanionPicker t={t} />
+              : settingsTab === 'companion' ? <ChiefSettings t={t} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>

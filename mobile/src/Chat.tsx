@@ -4,9 +4,10 @@ import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedba
 import { BrowserCard } from './BrowserCard'
 import { browserAnchor, useBrowserCards } from '../../frontend/src/browser/useBrowserCards'
 import type { BrowserEvents } from '../../frontend/src/browser/store'
-import { CompanionImage } from './Companion'
-import { companionStateNames, type CompanionState } from '../../frontend/src/companions/catalog'
-import { useCompanionActivity } from '../../frontend/src/companions/useCompanionActivity'
+import { ChiefBit } from './Bit'
+import type { BotState } from '../../frontend/src/bots/bits'
+import { stateNames } from '../../frontend/src/bots/looks'
+import { useChiefState } from '../../frontend/src/bots/useChiefState'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
@@ -72,8 +73,8 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const [overlay, show] = useState<Overlay>('')
   const [sendingTo, setSendingTo] = useState<ReadonlySet<string>>(new Set())
   const sending = sendingTo.has(id)
-  const [activity, setActivity] = useState<{ id: string; state: CompanionState }>({ id: '', state: 'daydreaming' })
-  const reportActivity = useCallback((state: CompanionState) => setActivity(previous => previous.id === id && previous.state === state ? previous : { id, state }), [id])
+  const [activity, setActivity] = useState<{ id: string; state: BotState }>({ id: '', state: 'idle' })
+  const reportActivity = useCallback((state: BotState) => setActivity(previous => previous.id === id && previous.state === state ? previous : { id, state }), [id])
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [picking, setPicking] = useState(false)
@@ -195,7 +196,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     <View style={{ flex: 1, paddingBottom: bottomInset, backgroundColor: '#fff' }}>
     <View style={{ flex: 1 }}>
     {!id ? <View style={[styles.emptyChat, { paddingTop: headerHeight }]}>
-      <CompanionImage accessibilityLabel="Kami" resizeMode="contain" style={styles.emptyLogo} />
+      <ChiefBit accessibilityLabel="Kami" state="idle" still={!active} size={160} />
       {resolving && !lookupError ? <ActivityIndicator color={accent} accessibilityLabel={t('正在读取会话…')} />
         : <Button label={t('创建新会话')} primary busy={creating} onPress={createChat}><Plus size={18} color="white" /></Button>}
       {resolving && lookupError && <Button label={t('重新加载')} onPress={retryLookup} />}
@@ -243,7 +244,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         </HeaderMask>
       </View>
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>
-        {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId ? activity.id === id ? activity.state : 'daydreaming' : 'original'} /></View>}
+        {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId && activity.id === id ? activity.state : 'idle'} /></View>}
         <View style={{ width: 44, height: 44 }} />
         <View pointerEvents="none" style={{ flex: 1 }} />
         {!!id && <IconButton label={t('Talk to Kami')} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
@@ -270,7 +271,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   </>
 }
 
-function FloatingLogo({ active, state }: { active: boolean; state: CompanionState }) {
+function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
   const { t } = useLocale()
   const reduced = useReducedMotion()
   const offset = useRef(new Animated.Value(0)).current
@@ -295,10 +296,10 @@ function FloatingLogo({ active, state }: { active: boolean; state: CompanionStat
     animation.start()
     return () => animation.stop()
   }, [active, offset, reduced])
-  const label = state === 'original' ? 'Kami' : t(companionStateNames[state]) + '…'
-  return <Animated.View accessible accessibilityLabel={'Kami · ' + label} accessibilityLiveRegion="polite" testID={'floating-companion-' + state}
+  const label = state === 'idle' || state === 'done' ? 'Kami' : t(stateNames[state]) + '…'
+  return <Animated.View accessible accessibilityLabel={label === 'Kami' ? label : 'Kami · ' + label} accessibilityLiveRegion="polite" testID={'floating-bit-' + state}
     style={[styles.brandBadge, { transform: [{ translateY: offset }] }]}>
-    <View style={styles.brandAvatar}><CompanionImage state={state} style={styles.brandLogo} /></View>
+    <View style={styles.brandAvatar}><ChiefBit state={state} still={!active} size={48} /></View>
     <View style={styles.brandNamePlate}><View style={styles.brandStatus}>
       {busy && <Animated.View style={[styles.workingDot, { opacity: pulse }]} />}
       <Text style={styles.brandName}>{label}</Text>
@@ -312,7 +313,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
   onOpenSpace: (id: string) => void
-  onActivityChange: (state: CompanionState) => void
+  onActivityChange: (state: BotState) => void
   renderComposer: (controls: { idle: boolean; fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode; livePermission?: PermissionMode }) => React.ReactNode
 }) {
   const { t } = useLocale()
@@ -356,8 +357,8 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
   const displayTurn = turn ?? playback.pendingTurn
   const hasReply = generating && replies.some(message => message.role === 'assistant' && message.turn === displayTurn)
   const waiting = awaiting || generating && !hasReply
-  const companionState = useCompanionActivity(id, state, Boolean(awaiting || sending))
-  useEffect(() => { onActivityChange(companionState) }, [companionState, onActivityChange])
+  const chiefState = useChiefState(id, state, Boolean(awaiting || sending))
+  useEffect(() => { onActivityChange(chiefState) }, [chiefState, onActivityChange])
   const title = waiting ? t('正在等待回复…') : t('生成中') + '…'
   const queue = visibleQueue(state, state.messages)
   const latest = replies.at(-1)
@@ -400,7 +401,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
       {!loading && !error && !replies.length && !waiting && browserCards.cards.length === 0 && <View style={styles.welcome}>
-        <CompanionImage accessibilityLabel="Kami" style={{ width: 206, height: 182 }} />
+        <ChiefBit accessibilityLabel="Kami" state="idle" still={!active} size={184} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
       {renderBrowsers(null)}
@@ -410,7 +411,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
         {!!pending.text && <Text style={s.body}>{pending.text}</Text>}
       </View>}
       {waiting && !hasReply && <View style={s.row}>
-        <CompanionImage style={{ width: 36, height: 36 }} />
+        <ChiefBit size={40} state={chiefState} still={!active} />
         <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{title}</Text>
       </View>}
       {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text)} />}
@@ -445,7 +446,6 @@ const styles = StyleSheet.create({
   brandPosition: { position: 'absolute', left: 0, right: 0, top: 4, alignItems: 'center' },
   brandBadge: { alignItems: 'center' },
   brandAvatar: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
-  brandLogo: { width: 48, height: 44 },
   brandNamePlate: { marginTop: -1, height: 28, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#fff', boxShadow: '0 4px 14px rgba(23,25,28,0.075)' },
   brandStatus: { height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   workingDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: ink },
@@ -454,7 +454,6 @@ const styles = StyleSheet.create({
   welcome: { alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: 160, gap: 9 },
   welcomeTitle: { color: ink, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
   emptyChat: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 15, paddingHorizontal: 24, paddingBottom: 24 },
-  emptyLogo: { width: 172, height: 152 },
   createError: { alignItems: 'center', gap: 7, maxWidth: 360 },
   model: { flexShrink: 1, minHeight: 44, alignItems: 'center', flexDirection: 'row', maxWidth: '62%', paddingHorizontal: 12, gap: 5, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.76)' },
   modelName: { flexShrink: 1, color: accent, fontSize: 13, fontWeight: '600' },

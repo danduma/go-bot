@@ -1,3 +1,4 @@
+import { distinctLooks, keepLook } from '../bots/looks.ts'
 import type { Bot, TeamRequest } from './types'
 
 export type BotDefinition = {
@@ -43,7 +44,7 @@ export function definitionMember(
     name: b.name,
     title: b.title,
     identity: b.identity,
-    avatarId: b.avatarId,
+    avatarId: keepLook(b).avatarId,
     engineRef,
     originDefinitionId: b.id,
   }
@@ -53,7 +54,7 @@ export function instanceBody(b: MemberDraft) {
     name: b.name,
     title: b.title,
     identity: b.identity,
-    avatarId: b.avatarId,
+    avatarId: keepLook(b).avatarId,
     engineRef: b.engineRef,
     originDefinitionId: b.originDefinitionId,
   }
@@ -64,7 +65,7 @@ export function resolveTeamDefinition(
   engineRef: string,
 ) {
   const names = new Set<string>()
-  return t.botDefinitionIds.map((id) => {
+  return distinctLooks(t.botDefinitionIds.map((id) => {
     const b = catalog.bots.find((row) => row.id === id)
     if (!b)
       throw new Error(
@@ -77,7 +78,7 @@ export function resolveTeamDefinition(
       member.name = base + ' ' + suffix++
     names.add(member.name.trim().toLowerCase())
     return member
-  })
+  }))
 }
 export function botReferences(catalog: DefinitionCatalog, id: string) {
   return catalog.teams.filter((row) => row.botDefinitionIds.includes(id))
@@ -87,7 +88,7 @@ export function copyBotDefinition(b: BotDefinition | Bot): BotDraft {
     name: b.name,
     title: b.title,
     identity: b.identity,
-    avatarId: b.avatarId,
+    avatarId: keepLook(b).avatarId,
   }
 }
 export async function saveBotDefinition(
@@ -98,7 +99,7 @@ export async function saveBotDefinition(
     definitionPath +
       '/bots' +
       (draft.id ? '/' + encodeURIComponent(draft.id) : ''),
-    json(draft.id ? 'PUT' : 'POST', draft),
+    json(draft.id ? 'PUT' : 'POST', keepLook(draft)),
   )
 }
 export async function saveTeamDefinition(

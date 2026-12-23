@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Animated, AppState, Easing, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { ArrowRight, MessagesSquare, Network, Pause, Play, Sparkles, UserRound } from 'lucide-react-native'
+import { ArrowRight, MessagesSquare, Network, Pause, Play, UserRound } from 'lucide-react-native'
 import { actorState, actorStates, connectionPath, transferPoint, flowKinds, flowLayout, type FlowNode } from '../../frontend/src/team/flow'
 import type { Bot, Run, TeamFlow as Flow } from '../../frontend/src/team/types'
-import { CompanionImage } from './Companion'
-import { companionId } from '../../frontend/src/companions/catalog'
+import { BotAvatar } from './Bit'
+import { botState } from '../../frontend/src/bots/looks'
 import { useLocale } from './locale'
 import { IconButton, Sheet, ink, line, muted, useReducedMotion } from './ui'
 
@@ -77,7 +77,7 @@ export function TeamFlowSheet({ bots, runs, flow, onClose }: Props) {
                 const label = name(node.id)
                 return <View key={node.id} accessible accessibilityLabel={label + (!isRoom && !isUser ? ` · ${t(actorStates[status])}` : '')} style={[styles.node, { left: node.x / 320 * width - size / 2, top: node.y - size / 2, width: size, height: size }]}>
                   <View style={[styles.avatar, isRoom && styles.room, { width: size, height: size, borderColor: !isRoom && status !== 'ready' ? stateColors[status] : line }]}>
-                    {isRoom ? <MessagesSquare size={23} color={purple} /> : isUser ? <UserRound size={18} color={muted} /> : node.id === 'coordinator' ? <Sparkles size={19} color={purple} /> : <CompanionImage character={companionId(bots.find(b=>b.id===node.id)?.avatarId)} style={{ width: 28, height: 28 }} />}
+                    {isRoom ? <MessagesSquare size={23} color={purple} /> : isUser ? <UserRound size={18} color={muted} /> : <BotAvatar bot={bots.find(b=>b.id===node.id)} size={36} state={enabled ? botState(node.id, runs) : undefined} />}
                     {!isRoom && !isUser && <View style={[styles.dot, { backgroundColor: stateColors[status] }]} />}
                   </View>
                   <View style={[styles.nodeLabel, isUser && styles.userLabel, isRoom && styles.roomLabel]}><Text numberOfLines={1} style={[styles.name, (isRoom || node.id === 'coordinator') && { fontWeight: '600' }]}>{label}</Text>{!isRoom && !isUser && <Text style={styles.status}>{bots.find(b=>b.id===node.id)?.title || t(actorStates[status])}</Text>}</View>

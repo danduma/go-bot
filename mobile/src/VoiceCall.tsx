@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Mic, PhoneOff } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { CompanionState } from '../../frontend/src/companions/catalog'
-import { CompanionImage } from './Companion'
+import type { BotState } from '../../frontend/src/bots/bits'
+import { ChiefBit } from './Bit'
 import { useLocale } from './locale'
 import { ink, muted, s } from './ui'
 import { hush, say, spokenText, useListening } from './voice'
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking'
 const labels = { idle: 'Tap to talk', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' } as const
-const poses: Record<Phase, CompanionState> = { idle: 'original', listening: 'daydreaming', thinking: 'thinking', speaking: 'original' }
+const poses: Record<Phase, BotState> = { idle: 'idle', listening: 'waiting', thinking: 'thinking', speaking: 'working' }
 
 /** A spoken conversation in the open chat: listen, send, read the answer, repeat. */
 export function VoiceCall({ reply, busy, send, close }: {
@@ -46,7 +46,7 @@ export function VoiceCall({ reply, busy, send, close }: {
   function press() { if (phase === 'listening') listen.stop(); else if (phase !== 'thinking') talk() }
   return <Modal visible animationType="fade" onRequestClose={close}>
     <View style={[styles.page, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 28 }]}>
-      <CompanionImage state={poses[phase]} style={{ width: 220, height: 220 }} />
+      <ChiefBit state={poses[phase]} size={220} />
       <Text accessibilityLiveRegion="polite" style={styles.status}>{t(labels[phase])}</Text>
       <ScrollView style={{ flex: 1, alignSelf: 'stretch' }} contentContainerStyle={{ paddingHorizontal: 28 }}><Text style={styles.caption}>{problem ? t(problem) : caption}</Text></ScrollView>
       <View style={{ flexDirection: 'row', gap: 32 }}>

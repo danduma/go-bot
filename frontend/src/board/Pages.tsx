@@ -22,7 +22,7 @@ export function BoardView({ client, page, ask }: { client: BoardClient; page: Bo
   const written = page === 'feed' || page === 'ideas'
   const loaded = board && { ...state, board }
   return <div className="board page-enter">
-    <HarnessAvatar className="board-avatar" />
+    <HarnessAvatar className="board-avatar" size={84} state={board?.running ? 'working' : 'idle'} />
     <header className="board-head"><h1>{t(boardTitles[page])}</h1>
       {written && !off && board && (board.running ? <span className="board-meta" role="status"><LoaderCircle size={15} className="spinner" /> {t('Updating…')}</span>
         : <button type="button" className="icon-button" aria-label={t('Update now')} title={t('Update now')} onClick={() => void state.refresh()}><RefreshCw size={17} /></button>)}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Bot } from 'lucide-react'
+import { BotAvatar } from './BotAvatar'
 import type { Bot as Member } from './types'
 import { changeMentionText, insertMention, mentionOptions, mentionQuery, type MentionDraft, type MentionOption, type Selection } from './mentions'
 
@@ -39,7 +39,7 @@ export function MentionInput({ draft, onChange, members, group, t }: Props) {
     {open && <div className="team-mention-menu" role="listbox" id={listId} aria-label={t('Mention a member')}>
       <div className="team-mention-menu-title">{t('Who should respond?')}</div>
       {options.length ? options.map((option, i) => <button type="button" role="option" id={`${listId}-${i}`} key={option.id} ref={i === selected ? activeOption : undefined} aria-selected={i === selected} className={i === selected ? 'selected' : ''} onMouseEnter={() => setIndex(i)} onPointerDown={event => { event.preventDefault(); choose(option) }} onClick={event => { if (event.detail === 0) choose(option) }}>
-        <Bot size={17} /><span><strong>{option.name}</strong><small>{option.description || t('No identity set')}</small></span>
+        <BotAvatar bot={members.find(member => member.id === option.id) ?? option} size={30} /><span><strong>{option.name}</strong><small>{option.description || t('No identity set')}</small></span>
       </button>) : <p className="team-mention-no-match">{t('No matching members')}</p>}
     </div>}
     <textarea ref={input} aria-label={t('Message')} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={open && options.length ? `${listId}-${selected}` : undefined} placeholder={t(group ? 'Message the team, or @ a member…' : 'Message this Bot…')} value={draft.text}

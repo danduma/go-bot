@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { BotAvatar } from './BotAvatar'
 import type { Bot, Engine, Team, TeamRequest } from './types'
 import { teamPath, write } from './types'
 import {
@@ -216,6 +217,7 @@ export function TeamSetup({
                 {members.map((b, i) => (
                   <details key={i} className="definition-member-preview">
                     <summary>
+                      <BotAvatar bot={b} />
                       {b.name} — {b.title}
                     </summary>
                     <BotFields

@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useLocale } from '../locale'
 import { PanelLeft } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
+import { useChiefState } from '../bots/useChiefState'
 import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
 import { MessageBubble } from './ChatContent'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
@@ -173,6 +174,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     transcript.queue.some(message => message.id === awaitingMessage)
   const waiting = activeTurn !== null ? !hasReply && transcript.questions.length === 0
     : Boolean(awaitingMessage && !messageObserved)
+  const chiefState = useChiefState(id ?? '', transcript, waiting)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
   const showWelcome = browserCards.cards.length === 0 && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
@@ -311,12 +313,12 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       {calling && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={Boolean(awaitingMessage) || activeTurn !== null || transcript.queue.length > 0} send={text => deliver(text, [])} close={() => setCalling(false)} />}
       {!id ? (
         <div className="chat-empty">
-          <HarnessAvatar className="welcome-avatar" />
+          <HarnessAvatar className="welcome-avatar" size={128} state="idle" />
         </div>
       ) : (
         <div className={'conversation' + (showWelcome ? ' is-welcome' : '')}>
           <div className="welcome-copy" aria-hidden={!showWelcome}>
-            <HarnessAvatar className="welcome-avatar" />
+            <HarnessAvatar className="welcome-avatar" size={128} state="idle" />
             <h1>{t(greeting())}</h1>
             <p>{t('How can I help you today?')}</p>
           </div>
@@ -338,7 +340,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenSpace={openSpace} tools={transcript.toolResults} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
               {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={() => void deliver(option, [])}>{option}</button>)}</div>}
               {!loading && !historyError && (waiting || generating) && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
-                {waiting && <HarnessAvatar className="reply-mark" />}
+                <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
                 <span className="generation-copy"><span className="generation-dots" aria-hidden="true"><i /><i /><i /></span>{waiting ? t('Preparing a reply…') : t('Generating…')}</span>
               </div>}
             </div>

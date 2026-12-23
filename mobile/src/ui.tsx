@@ -1,4 +1,4 @@
-import { CompanionImage } from './Companion'
+import { ChiefBit } from './Bit'
 import { useLocale } from './locale'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type AccessibilityState, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
@@ -26,7 +26,7 @@ export function Ambient() {
 
 export function SectionTitle({ children }: { children: ReactNode }) {
   return <View style={{ gap: 0, alignItems: 'flex-start' }}>
-    <CompanionImage style={{ width: 98, height: 76, marginLeft: -3 }} resizeMode="contain" />
+    <ChiefBit size={76} style={{ marginLeft: -10 }} />
     <Text accessibilityRole="header" style={s.title}>{children}</Text>
   </View>
 }

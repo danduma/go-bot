@@ -1,0 +1,27 @@
+.bit-icon { display: block; flex: none; overflow: visible; }
+:root[data-theme='dark'] .bit-icon { --bit: color-mix(in srgb, var(--body) 40%, #fff); }
+.rail-account-avatar { width: 28px; height: 28px; object-fit: contain; }
+.look-picker { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.look-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-size: 13px; color: var(--muted); }
+.look-picker button.look-reset { padding: 4px 8px; border: 0; background: transparent; color: var(--ink); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.look-colours { display: flex; flex-wrap: wrap; gap: 10px; padding: 3px; }
+.look-colours button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; }
+.look-colours button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink); }
+.look-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+.look-shapes button { display: grid; place-items: center; padding: 6px 0; border: 1px solid transparent; border-radius: 12px; background: var(--surface); }
+.look-shapes button:hover { border-color: var(--line-strong); }
+.look-shapes button[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.look-field > summary { display: flex; align-items: center; gap: 14px; cursor: pointer; font-size: 13px; }
+.look-field[open] > summary { margin-bottom: 8px; }
+.chief-settings { max-width: 760px; }
+.chief-settings header > p { margin: 7px 0 24px; }
+.chief-preview { display: flex; align-items: center; gap: 36px; padding: 28px 32px; border-radius: 20px; background: var(--surface); margin-bottom: 20px; }
+.chief-preview > div { min-width: 0; }
+.chief-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; }
+.chief-states button { min-height: 36px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-radius: 9px; border: 1px solid var(--line); background: var(--canvas); }
+.chief-states button[aria-pressed='true'] { color: var(--ink); border-color: var(--ink); }
+.chief-shifts { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
+@media(max-width: 760px) {
+  .chief-preview { flex-direction: column; gap: 18px; padding: 20px; }
+  .look-colours button { width: 36px; height: 36px; }
+}

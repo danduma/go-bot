@@ -3,7 +3,7 @@ import { TeamCreation } from './src/TeamCreation'
 import { Teams } from './src/Teams'
 import { BrowserEvents } from '../frontend/src/browser/store'
 import { MobileSpaceMedia, SpaceMediaViewer } from './src/spaceMedia'
-import { CompanionProvider, CompanionImage } from './src/Companion'
+import { ChiefProvider, ChiefBit } from './src/Bit'
 import { SpaceCache } from '../frontend/src/spaces/cache'
 import { SpaceCacheContext } from '../frontend/src/spaces/cacheContext'
 import { mobileSpaceStorage } from './src/spaceStorage'
@@ -62,7 +62,7 @@ type BoardTab = BoardPage | 'bots'
 type Pane = { space?: string; market?: boolean; team?: string; conversation?: string; board?: BoardTab }
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><CompanionProvider><Main /></CompanionProvider></LocaleProvider></SafeAreaProvider>
+  return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><ChiefProvider><Main /></ChiefProvider></LocaleProvider></SafeAreaProvider>
 }
 
 function Main() {
@@ -122,7 +122,7 @@ function Main() {
     <Ambient />
     {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); turnNotifier?.stopWatching?.(); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
-        <View style={styles.brand}><CompanionImage style={styles.connectLogo} /><Text style={styles.wordmark}>Kami</Text></View>
+        <View style={styles.brand}><ChiefBit size={44} /><Text style={styles.wordmark}>Kami</Text></View>
         <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
           <View style={styles.connectHeader}>
             <Text accessibilityRole="header" style={styles.connectHeading}>{t('连接服务器')}</Text>

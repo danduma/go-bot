@@ -226,8 +226,6 @@
   "A member definition is missing. Reload the definition library.": "成员定义不存在，请重新加载定义库。",
   "Bot names must be unique within a Team": "同一团队内的 Bot 名字不能重复",
   "Team deletion is in progress; retry deleting this Team": "团队正在删除，请重试删除操作",
-  "Avatar": "头像",
-  "Default avatar": "默认头像",
   "Custom": "自定义",
   "Adding…": "正在添加…",
   "Choose a team first.": "请先选择团队。",

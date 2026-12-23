@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Image, Keyboard, Linking, Platform, Pressa
 import { Briefcase, CalendarDays, Check, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react-native'
 import { mediaPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
-import { CompanionImage } from '../Companion'
+import { ChiefBit } from '../Bit'
 import type { Controller } from '../api'
 import { ImageViewer } from '../ImageViewer'
 import type { Preview } from '../MessageMedia'
@@ -26,7 +26,7 @@ export function BoardScreen({ api, page, active, topInset, bottomInset, ask }: P
   const inset = { paddingTop: topInset + 8, paddingBottom: bottomInset + 20 }
   const refresher = <RefreshControl refreshing={pulling} progressViewOffset={topInset + 60} onRefresh={() => { setPulling(true); void state.load().finally(() => setPulling(false)) }} />
   const top = <>
-      <View style={styles.avatar}><CompanionImage state={board?.running ? 'working' : 'original'} style={{ width: 84, height: 84 }} /></View>
+      <View style={styles.avatar}><ChiefBit state={board?.running ? 'working' : 'idle'} still={!active} size={84} /></View>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>{t(titles[page])}</Text>
         {written && !off && board && (board.running

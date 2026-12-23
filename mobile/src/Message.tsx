@@ -1,4 +1,4 @@
-import { CompanionImage } from './Companion'
+import { ChiefBit } from './Bit'
 import { SpaceCard } from './SpaceCard'
 import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
@@ -36,7 +36,7 @@ export const MessageView = memo(function MessageView({ generating = false, ...pr
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
   return <MessageLayout user={user} identity={<MessageIdentity
-    avatar={<CompanionImage style={styles.avatar} accessibilityLabel="Kami" testID="assistant-companion-original" />}
+    avatar={<ChiefBit size={40} accessibilityLabel="Kami" testID="assistant-bit" />}
     status={generating ? t('生成中') + '…' : undefined} />}>
     <MessageContent {...props} />
   </MessageLayout>
@@ -84,7 +84,6 @@ function Tools({ tools, results }: { tools: ToolBlock[]; results: Transcript['to
 const styles = StyleSheet.create({
   notice: { alignItems: 'center', paddingVertical: 8 },
   message: { gap: 4 },
-  avatar: { width: 36, height: 36 },
   content: { flexShrink: 1, minWidth: 0, gap: 8 },
   bubble: { maxWidth: '83%', borderRadius: 20, backgroundColor: userBubble, paddingHorizontal: 14, paddingVertical: 6 },
   assistantBubble: { ...chatCardSurface, alignSelf: 'flex-start', maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 6 },

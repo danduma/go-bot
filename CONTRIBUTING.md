@@ -101,7 +101,7 @@ There is no hosted CI. Before opening or merging a pull request, run `make ci`
 and record the result in the pull request. It runs every formatting, test,
 vulnerability, race and Docker smoke check; `make ci-fast` skips Docker and
 `make ci-full` adds the full Docker integration suite. You need Go, Node.js 24,
-pnpm, Python 3, ripgrep and a running Docker engine. Logs go to `.cache/ci/`.
+Python 3, ripgrep and a running Docker engine. Logs go to `.cache/ci/`.
 
 Use Go 1.26. Run `make test vet check` while developing; run race tests for concurrency changes and
 Docker integration for runtime changes. Normal tests must not require credentials,

@@ -1,5 +1,6 @@
-import { CompanionImage } from './Companion'
-import { companions, companionId } from '../../frontend/src/companions/catalog'
+import { Bit, BotAvatar, LookPicker } from './Bit'
+import { botLook, defaultLook, keepLook } from '../../frontend/src/bots/looks'
+import { encode } from '../../frontend/src/bots/bits'
 import { useEffect, useState, type ReactNode } from 'react'
 import { uuid } from 'expo-modules-core'
 import {
@@ -72,6 +73,7 @@ function BotFields({
   onChange: (b: BotDraft) => void
 }) {
   const { t } = useLocale()
+  const [picking, setPicking] = useState(false)
   return (
     <>
       <Field
@@ -87,35 +89,23 @@ function BotFields({
         placeholder={t('For example: Backend engineer')}
         onChangeText={(title) => onChange({ ...value, title })}
       />
-      <Text style={styles.caption}>{t('Avatar')}</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: picking }}
+        onPress={() => setPicking(!picking)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}
       >
-        {companions.map((row) => (
-          <Pressable
-            key={row.id}
-            accessibilityRole="button"
-            accessibilityLabel={t(row.name)}
-            accessibilityState={{
-              selected: companionId(value.avatarId) === row.id,
-            }}
-            onPress={() => onChange({ ...value, avatarId: row.id })}
-            style={{
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: companionId(value.avatarId) === row.id ? ink : line,
-              padding: 4,
-            }}
-          >
-            <CompanionImage
-              character={row.id}
-              style={{ width: 42, height: 42 }}
-            />
-          </Pressable>
-        ))}
-      </ScrollView>
+        <Bit look={botLook(value)} size={64} />
+        <Text style={{ color: ink, fontSize: 14, flex: 1 }}>{t('Change avatar')}</Text>
+        <ChevronDown size={18} color={muted} style={picking && { transform: [{ rotate: '180deg' }] }} />
+      </Pressable>
+      {picking && (
+        <LookPicker
+          look={botLook(value)}
+          initial={defaultLook(value)}
+          onChange={(look) => onChange({ ...value, avatarId: look && encode(look) })}
+        />
+      )}
       <Field
         label={t('Identity')}
         value={value.identity}
@@ -365,7 +355,7 @@ export function MobileDefinitionEditor({
                 label={t('Add to Team definition')}
                 disabled={!validBot(localBot)}
                 onPress={() => {
-                  const row = { ...localBot, id: 'user:' + uuid.v4() }
+                  const row = { ...keepLook(localBot), id: 'user:' + uuid.v4() }
                   setTeam({
                     ...team,
                     newBots: [...team.newBots, row],
@@ -487,7 +477,7 @@ export function TeamDefinitionLibrary({
           return <View style={libraryStyles.card}>
             <View style={libraryStyles.cardTop}>
               <Pressable accessibilityRole="button" accessibilityLabel={t('View definition')+': '+row.name} style={libraryStyles.identity} onPress={()=>setPreviewRow(row)}>
-                {bot?<DefinitionAvatar avatarId={row.avatarId}/>:<View style={libraryStyles.teamIcon}><Users size={22} color="#555b64" strokeWidth={1.6}/></View>}
+                {bot?<BotAvatar bot={row} size={48}/>:<View style={libraryStyles.teamIcon}><Users size={22} color="#555b64" strokeWidth={1.6}/></View>}
                 <View style={libraryStyles.identityCopy}>
                   <View style={libraryStyles.nameLine}><Text numberOfLines={1} style={libraryStyles.name}>{row.name}</Text><Text style={libraryStyles.badge}>{t(isBuiltin(row.id)?'Built-in':'Custom')}</Text></View>
                   {bot&&<Text numberOfLines={1} style={libraryStyles.role}>{row.title}</Text>}
@@ -499,7 +489,7 @@ export function TeamDefinitionLibrary({
             <Pressable accessibilityRole="button" accessibilityLabel={t('View definition')+': '+row.name} onPress={()=>setPreviewRow(row)}><Text numberOfLines={2} style={libraryStyles.description}>{bot?row.identity:row.instructions}</Text></Pressable>
             {!bot&&<View style={libraryStyles.cardBottom}>
               <Pressable accessibilityRole="button" accessibilityLabel={t('Members')+': '+row.name} style={libraryStyles.crew} onPress={()=>setPreviewRow(row)}>
-                <View style={libraryStyles.avatars}>{members.slice(0,4).map((member,index)=><View key={member.id} style={[libraryStyles.smallAvatar,index>0&&{marginLeft:-7}]}><DefinitionAvatar avatarId={member.avatarId} size={23}/></View>)}</View>
+                <View style={libraryStyles.avatars}>{members.slice(0,4).map((member,index)=><View key={member.id} style={[libraryStyles.smallAvatar,index>0&&{marginLeft:-7}]}><BotAvatar bot={member} size={28}/></View>)}</View>
                 <Text numberOfLines={1} style={libraryStyles.crewLabel}>{t('{count} members',{count:members.length})}</Text>
               </Pressable>
               <DefinitionAction label={t('Create team')} disabled={busy||!engineRef} loading={creatingId===row.id} onPress={()=>void create(row)}/>
@@ -513,12 +503,12 @@ export function TeamDefinitionLibrary({
       </SheetScroll>}</Sheet>}
       {previewRow&&<Sheet title={previewRow.name} onClose={()=>setPreviewRow(undefined)}>{dismiss=><SheetScroll>
         {'identity' in previewRow?<>
-          <View style={libraryStyles.previewIdentity}><DefinitionAvatar avatarId={previewRow.avatarId} size={64}/><Text style={libraryStyles.previewRole}>{previewRow.title}</Text></View>
+          <View style={libraryStyles.previewIdentity}><BotAvatar bot={previewRow} size={96} state="idle"/><Text style={libraryStyles.previewRole}>{previewRow.title}</Text></View>
           <Text style={libraryStyles.fullDescription}>{previewRow.identity}</Text>
           <Button label={t('Add Bot')} primary disabled={busy} onPress={()=>dismiss(()=>setAdding(previewRow))}/>
         </>:<>
           <Text style={libraryStyles.fullDescription}>{previewRow.instructions}</Text>
-          {previewRow.botDefinitionIds.map(id=>{const member=catalog.bots.find(row=>row.id===id);return member&&<View key={id} style={libraryStyles.previewMember}><DefinitionAvatar avatarId={member.avatarId}/><View style={{flex:1}}><Text style={libraryStyles.name}>{member.name}</Text><Text style={libraryStyles.role}>{member.title}</Text></View></View>})}
+          {previewRow.botDefinitionIds.map(id=>{const member=catalog.bots.find(row=>row.id===id);return member&&<View key={id} style={libraryStyles.previewMember}><BotAvatar bot={member} size={48}/><View style={{flex:1}}><Text style={libraryStyles.name}>{member.name}</Text><Text style={libraryStyles.role}>{member.title}</Text></View></View>})}
           <Button label={t('Create team')} primary disabled={busy||!engineRef} onPress={()=>dismiss(()=>void create(previewRow))}/>
         </>}
       </SheetScroll>}</Sheet>}
@@ -588,9 +578,6 @@ export function TeamDefinitionLibrary({
       )}
     </View>
   )
-}
-function DefinitionAvatar({avatarId,size=44}:{avatarId?:string;size?:number}) {
-  return <View style={[libraryStyles.avatar,{width:size,height:size,borderRadius:size*.32}]}><CompanionImage character={companionId(avatarId)} style={{width:'100%',height:'100%'}}/></View>
 }
 function DefinitionAction({label,disabled,loading,onPress,secondary=false}:{label:string;disabled?:boolean;loading?:boolean;onPress:()=>void;secondary?:boolean}) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled,busy:!!loading}} disabled={disabled} onPress={onPress} hitSlop={4} style={({pressed})=>[libraryStyles.action,secondary&&libraryStyles.secondaryAction,disabled&&{opacity:.4},pressed&&{opacity:.7}]}>{loading?<ActivityIndicator size="small" color={secondary?ink:'#fff'}/>:<>{secondary&&<Plus size={14} color={ink}/>}<Text style={[libraryStyles.actionLabel,secondary&&{color:ink}]}>{label}</Text></>}</Pressable>

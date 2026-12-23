@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowRight, Check, Network, Pause, Play, Sparkles, CircleAlert, UserRound, MessagesSquare, X } from 'lucide-react'
-import { CompanionImage } from '../companions/Companion'
-import { companionId } from '../companions/catalog'
+import { ArrowRight, Check, Network, Pause, Play, CircleAlert, UserRound, MessagesSquare, X } from 'lucide-react'
+import { BotAvatar } from './BotAvatar'
+import { botState } from '../bots/looks'
 import { actorState, actorStates, connectionPath, flowKinds, flowLayout } from './flow'
 import type { Bot, Run, TeamFlow as Flow } from './types'
 import './flow.css'
@@ -68,7 +68,7 @@ export function TeamFlow({ bots, runs, flow, mode, t, onClose }: Props) {
         {layout.nodes.map(node => {
           const status = states.get(node.id) ?? 'ready', label = name(node.id)
           return <div key={node.id} className={`team-flow-node node-${node.id === 'room' ? 'room' : node.id === 'coordinator' ? 'coordinator' : node.id === 'user' ? 'user' : 'bot'} state-${status}${node.id === 'room' && roomActive ? ' is-transferring' : ''}`} data-actor={node.id} style={{ left: `${node.x / 320 * 100}%`, top: `${node.y / layout.height * 100}%` }} title={node.id === 'room' || node.id === 'user' ? label : label + ' · ' + t(actorStates[status])}>
-            <div className="team-flow-avatar">{node.id === 'room' ? <MessagesSquare size={23} /> : node.id === 'coordinator' ? <Sparkles size={19} /> : node.id === 'user' ? <UserRound size={18} /> : <CompanionImage id={companionId(bots.find(b=>b.id===node.id)?.avatarId)} />}<i className="team-flow-node-dot" /></div>
+            <div className="team-flow-avatar">{node.id === 'room' ? <MessagesSquare size={23} /> : node.id === 'user' ? <UserRound size={18} /> : <BotAvatar bot={bots.find(b=>b.id===node.id)} state={motion ? botState(node.id, runs) : undefined} />}<i className="team-flow-node-dot" /></div>
             <span className="team-flow-node-name">{label}</span>{bots.find(b=>b.id===node.id)?.title&&<small className="team-flow-node-title">{bots.find(b=>b.id===node.id)?.title}</small>}
           </div>
         })}

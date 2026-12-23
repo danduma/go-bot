@@ -1,5 +1,4 @@
-import { CompanionImage, CompanionPicker } from './Companion'
-import { defaultCompanion } from '../../frontend/src/companions/catalog'
+import { ChiefSettings } from './Bit'
 import { ChatGPTConnection } from './ChatGPTConnection'
 import { saveChatGPT } from '../../frontend/src/settings/modelOAuth'
 import { ProtocolDropdown } from './ProtocolDropdown'
@@ -8,7 +7,7 @@ import { changeProtocolURL, modelProtocol, modelRequestURL, protocolNames, proto
 import { languages, useLocale } from './locale'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, Animated, Easing } from 'react-native'
-import { ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MonitorSmartphone, Moon, Pencil, Power, Puzzle, Search, Server, Settings2, Sparkles, UserRoundPen } from 'lucide-react-native'
+import { Bot, ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MonitorSmartphone, Moon, Pencil, Power, Puzzle, Search, Server, Settings2, Sparkles, UserRoundPen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { Tasks } from './Tasks'
@@ -22,6 +21,7 @@ import { Choices, Personality } from './board/Personality'
 import { chooseTheme, themeChoice } from './theme'
 import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, muted, Panel, s, Sheet, SheetScroll, useReducedMotion, wash, type PageChrome } from './ui'
 
+const userPicture = require('../../frontend/src/assets/companions/headphone-fluff/original.png')
 const providerLabels = { 'web-search': '网页搜索', 'image-generation': '图片生成' }
 const themes = { system: 'System', light: 'Light', dark: 'Dark' } as const
 export type Section = 'models' | ProviderPage | 'proactive'
@@ -60,7 +60,7 @@ export function Me({ api, cache, active, page, onPageChange, section, open, clos
   const header = <View style={me.profile}>
     {returnToChat && <View style={me.return}><IconButton label={t('返回聊天')} onPress={returnToChat}><ArrowLeft size={21} color={ink} /></IconButton></View>}
     <Pressable accessibilityRole="button" accessibilityLabel={t('更换头像')} onPress={() => setAvatarMenu(true)} style={({ pressed }) => [me.avatar, pressed && s.pressed]}>
-      {avatar ? <Image source={{ uri: avatar }} style={me.avatarImage} /> : <CompanionImage character={defaultCompanion} style={me.defaultAvatar} testID="default-user-avatar" />}
+      {avatar ? <Image source={{ uri: avatar }} style={me.avatarImage} /> : <Image source={userPicture} style={me.defaultAvatar} testID="default-user-avatar" />}
       <View style={me.edit}><Pencil size={16} color={ink} strokeWidth={1.6} /></View>
     </Pressable>
     <Text accessibilityRole="header" numberOfLines={2} style={me.account}>{account}</Text>
@@ -114,7 +114,7 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
 }) {
   const { t, language } = useLocale()
   const [languageOpen, setLanguageOpen] = useState(false)
-  const [companionOpen, setCompanionOpen] = useState(false)
+  const [chiefOpen, setChiefOpen] = useState(false)
   const [serverOpen, setServerOpen] = useState(false)
   const [appearanceOpen, setAppearanceOpen] = useState(false), [personalityOpen, setPersonalityOpen] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -136,11 +136,11 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
           ['proactive', 'Proactive assistance', Sparkles],
           ['personality', 'Personality and memory', UserRoundPen],
           ['image-generation', '图片生成', Drawing],
-          ['companion', 'Companion', Sparkles],
+          ['companion', 'Chief of staff', Bot],
           ['appearance', 'Appearance', Moon],
           ['language', '语言', Languages],
         ] as const).filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
-          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setCompanionOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : open(id)}
+          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setChiefOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : open(id)}
           style={[s.row, { minHeight: 60, gap: 14 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
           <Icon size={20} color={muted} strokeWidth={1.7} />
           <Text style={[s.body, { flex: 1 }]}>{t(label)}</Text>
@@ -174,7 +174,7 @@ function Settings({ api, section, open, close, exitAccount, chrome }: {
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
     {appearanceOpen && <Sheet title={t('Appearance')} onClose={() => setAppearanceOpen(false)}>{afterClose => <SheetScroll><Choices label={t('Appearance')} options={themes} value={themeChoice} onChange={next => afterClose(() => { if (next !== themeChoice) chooseTheme(next) })} /></SheetScroll>}</Sheet>}
     {personalityOpen && <Sheet title={t('Personality and memory')} onClose={() => setPersonalityOpen(false)}>{afterClose => <Personality api={api} close={() => afterClose(() => {})} />}</Sheet>}
-    {companionOpen && <Sheet title={t('Companion')} onClose={() => setCompanionOpen(false)}><SheetScroll><CompanionPicker /></SheetScroll></Sheet>}
+    {chiefOpen && <Sheet title={t('Chief of staff')} onClose={() => setChiefOpen(false)}><SheetScroll><ChiefSettings /></SheetScroll></Sheet>}
     {serverOpen && <Sheet title={t('服务器地址')} onClose={() => setServerOpen(false)} raised={62}><SheetScroll>
       <Panel><Text selectable style={s.body}>{api.profile.server}</Text></Panel>
     </SheetScroll></Sheet>}

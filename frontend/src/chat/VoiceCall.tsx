@@ -7,6 +7,8 @@ import { hush, say, spokenText, useListening } from './voice'
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking'
 const labels = { idle: 'Tap to talk', listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' } as const
 
+const poses = { idle: 'idle', listening: 'waiting', thinking: 'thinking', speaking: 'working' } as const
+
 /** A spoken conversation in the open chat: listen, send, read the answer, repeat. */
 export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; text: string }; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void }) {
   const { t, language } = useLocale()
@@ -38,7 +40,7 @@ export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; 
     say(text, language, () => { if (open.current) talk() })
   }, [busy, reply?.id])
   return <dialog ref={dialog} className="voice-call" aria-label={t('Talk to Kami')} onClose={close}>
-    <HarnessAvatar className="voice-avatar" />
+    <HarnessAvatar className="voice-avatar" size={200} state={poses[phase]} />
     <p className="voice-status" role="status">{t(labels[phase])}</p>
     <p className="voice-caption">{caption}</p>
     <div className="voice-buttons">

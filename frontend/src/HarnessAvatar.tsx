@@ -1,5 +1,7 @@
-import { CompanionImage } from './companions/Companion'
+import { ChiefBit } from './bots/Bit'
+import type { BotState } from './bots/bits'
 
-export function HarnessAvatar({ className }: { className: string }) {
-  return <CompanionImage className={className} />
+/** The main bot. It rests unless it is given something to do. */
+export function HarnessAvatar({ className, state, size }: { className: string; state?: BotState; size?: number }) {
+  return <ChiefBit className={className} state={state} size={size ?? 36} still={!state} />
 }

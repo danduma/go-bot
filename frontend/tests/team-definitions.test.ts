@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { encode } from '../src/bots/bits.ts'
+import { botLook } from '../src/bots/looks.ts'
 import { definitionMember, instanceBody, resolveTeamDefinition, saveTeamDefinition } from '../src/team/definitions.ts'
 
 const bot = { id: 'builtin:backend', name: 'Lin', title: 'Backend engineer', identity: 'Build services.' }
@@ -9,7 +11,7 @@ test('definition resolution copies identities and assigns distinct instance name
   assert.deepEqual(members.map(b => b.name), ['Lin', 'Lin 2'])
   members[0].identity = 'An instance edit'
   assert.equal(bot.identity, 'Build services.')
-  assert.deepEqual(instanceBody(definitionMember(bot, 'host')), { name: 'Lin', title: 'Backend engineer', identity: 'Build services.', avatarId: undefined, engineRef: 'host', originDefinitionId: bot.id })
+  assert.deepEqual(instanceBody(definitionMember(bot, 'host')), { name: 'Lin', title: 'Backend engineer', identity: 'Build services.', avatarId: encode(botLook(bot)), engineRef: 'host', originDefinitionId: bot.id })
   assert.throws(() => resolveTeamDefinition(team, { bots: [], teams: [] }, 'host'), /missing/)
 })
 test('nested Team and Bot definitions are sent as one library mutation without engine data', async () => {

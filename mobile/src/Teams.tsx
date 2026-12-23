@@ -12,12 +12,13 @@ import type { Preview } from './MessageMedia'
 import type { Block } from '../../frontend/src/chat/transcript'
 import {ImageViewer} from './ImageViewer'
 import {groupTimeline,type Presentation} from '../../frontend/src/team/presentations'
-import { CompanionImage } from './Companion'
-import { companionId } from '../../frontend/src/companions/catalog'
+import { BotAvatar } from './Bit'
+import { botState } from '../../frontend/src/bots/looks'
+import { RUN_STATE, type BotState } from '../../frontend/src/bots/bits'
 import { File } from 'expo-file-system'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react'
 import { ActivityIndicator, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
-import { ArrowLeft, Bot as BotIcon, Edit3, Plus, ArrowUp, Users, X, Network, Settings2, MoreHorizontal, MessageCircle, ChevronRight, UserRound, Sparkles } from 'lucide-react-native'
+import { ArrowLeft, Edit3, Plus, ArrowUp, Users, X, Network, Settings2, MoreHorizontal, MessageCircle, ChevronRight, UserRound } from 'lucide-react-native'
 import type { Controller } from './api'
 import { Button, Field, Hint, IconButton, Sheet, SheetScroll, ink, muted, line } from './ui'
 import { useLocale } from './locale'
@@ -173,9 +174,9 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
   }
   const privateRun = conversation?.kind === 'direct' ? [...runs].reverse().find(run => !terminal(run) && !['blocked', 'unknown'].includes(run.status)) : undefined
   const pendingQuestions = runs.filter(run => run.status === 'waiting_input').flatMap(run => (interactions[run.id] ?? []).map(item => ({ run, item })))
-  const avatar = (member: Bot | undefined) => member
-    ? <Pressable accessibilityRole="button" accessibilityLabel={t('Member actions') + ': ' + member.name} hitSlop={6} onPress={event => openMember(member.id, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })}><BotAvatar avatarId={member.avatarId} size={36} plain /></Pressable>
-    : <View style={styles.coordinatorAvatar}><Sparkles size={19} color="#626e6b" /></View>
+  const avatar = (member: Bot | undefined, state?: BotState) => member
+    ? <Pressable accessibilityRole="button" accessibilityLabel={t('Member actions') + ': ' + member.name} hitSlop={6} onPress={event => openMember(member.id, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })}><BotAvatar bot={member} state={state} /></Pressable>
+    : <BotAvatar state={state} />
   return <View style={[styles.root, { paddingBottom: bottomInset }]}>
     <View onLayout={event => setHeaderBottom(event.nativeEvent.layout.height)} style={[styles.header,{paddingTop:topInset+8,paddingLeft:68}]}>
       {conversation?.kind!=='group' && <IconButton label={t('Back')} onPress={back}><ArrowLeft size={21} color={ink}/></IconButton>}
@@ -208,7 +209,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
               }) }} results={{}} openImage={setPreview} onOpenSpace={() => {}} />}
         </MessageLayout>
       })}
-      {privateRun && <MessageIdentity avatar={avatar(bot)} status={privateRun.status === 'waiting_input' ? t('Waiting for input') : t('生成中') + '…'} />}
+      {privateRun && <MessageIdentity avatar={avatar(bot, active ? RUN_STATE[privateRun.status] : undefined)} status={privateRun.status === 'waiting_input' ? t('Waiting for input') : t('生成中') + '…'} />}
     </ScrollView></VideoViewport>
     {pendingQuestions.length > 0 && <ScrollView style={styles.notices} contentContainerStyle={styles.noticeList} keyboardShouldPersistTaps="handled">
       {pendingQuestions.map(({ run, item }) => <View key={run.id + ':' + item.id}>
@@ -217,7 +218,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
       </View>)}
     </ScrollView>}
     <View style={composerStyles.shell}>
-      {query && <View style={styles.mentionMenu}><Text style={styles.caption}>{t('Who should respond?')}</Text><ScrollView style={{ maxHeight: 200 }} keyboardShouldPersistTaps="always">{options.length ? options.map(option => <Pressable accessibilityRole="button" accessibilityLabel={option.name} key={option.id} style={styles.mentionOption} onPress={() => chooseMention(option)}><BotIcon size={18} color={ink} /><View style={{ flex: 1 }}><Text style={styles.mentionName}>{option.name}</Text><Text style={styles.caption} numberOfLines={1}>{option.description || t('No identity set')}</Text></View></Pressable>) : <Text style={styles.caption}>{t('No matching members')}</Text>}</ScrollView></View>}
+      {query && <View style={styles.mentionMenu}><Text style={styles.caption}>{t('Who should respond?')}</Text><ScrollView style={{ maxHeight: 200 }} keyboardShouldPersistTaps="always">{options.length ? options.map(option => <Pressable accessibilityRole="button" accessibilityLabel={option.name} key={option.id} style={styles.mentionOption} onPress={() => chooseMention(option)}><BotAvatar bot={view?.bots.find(row => row.id === option.id) ?? option} size={30} /><View style={{ flex: 1 }}><Text style={styles.mentionName}>{option.name}</Text><Text style={styles.caption} numberOfLines={1}>{option.description || t('No identity set')}</Text></View></Pressable>) : <Text style={styles.caption}>{t('No matching members')}</Text>}</ScrollView></View>}
       {conversation?.kind === 'group' && recipients.length > 0 && <Text style={styles.caption} numberOfLines={2}>{t('Responding') + ': ' + recipients.map(id => '@' + view?.bots.find(bot => bot.id === id)?.name).join(' ')}</Text>}
       <DraftAttachments items={uploads} remove={id => setUploads(old => old.filter(item => item.id !== id))} />
       <ChatComposer inputRef={input} accessibilityLabel={t('消息')} maxLength={524288} value={draft} onChangeText={setDraft}
@@ -246,7 +247,7 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
       </>}
     </View></>}
     {memberMenu && menuMember && <><Pressable accessibilityRole="button" accessibilityLabel={t('Close menu')} style={[StyleSheet.absoluteFill,{zIndex:30}]} onPress={()=>setMemberMenu(undefined)}/><View accessibilityRole="menu" accessibilityLabel={t('Member actions')+': '+menuMember.name} accessibilityViewIsModal style={[styles.actionsMenu,{zIndex:31,width:218,left:Math.max(12,Math.min(viewport.width-230,memberMenu.x+12)),right:undefined,top:Math.max(headerBottom+6,Math.min(viewport.height-bottomInset-250,memberMenu.y+12))}]}>
-      <View style={styles.menuIdentity}><BotAvatar avatarId={menuMember.avatarId}/><View style={{flex:1}}><Text style={styles.author} numberOfLines={1}>{menuMember.name}</Text><Text style={styles.caption} numberOfLines={1}>{menuMember.title}</Text></View></View>
+      <View style={styles.menuIdentity}><BotAvatar bot={menuMember}/><View style={{flex:1}}><Text style={styles.author} numberOfLines={1}>{menuMember.name}</Text><Text style={styles.caption} numberOfLines={1}>{menuMember.title}</Text></View></View>
       <MenuItem label={t('Private chat')} disabled={busy||!menuMember.active} icon={<MessageCircle size={17} color={ink}/>} onPress={()=>{setMemberMenu(undefined);privateChat(menuMember)}}/>
       <MenuItem label={t('Member profile')} icon={<UserRound size={17} color={ink}/>} onPress={()=>{setMemberMenu(undefined);setProfileId(menuMember.id)}}/>
       <MenuItem label={t('Edit Bot')} icon={<Edit3 size={17} color={ink}/>} onPress={()=>{setMemberMenu(undefined);setSetup({kind:'bot',team:view!.team,bot:menuMember})}}/>
@@ -254,17 +255,17 @@ export function Teams({ selection, onSelectTeam: setTeamId, api, watch, active, 
     {panel==='members' && view && <Sheet title={t('Members')} onClose={()=>setPanel(undefined)}>{dismiss=><SheetScroll>
       <View style={styles.sectionRow}><Text style={styles.caption}>{view.team.name} · {members.length} {t('members')}</Text><Button label={t('Add member')} onPress={()=>dismiss(()=>setSetup({kind:'add',team:view.team}))}><Plus size={16} color={ink}/></Button></View>
       <View style={styles.memberGrid}>
-        <View style={styles.memberCell}><View style={[styles.coordinatorAvatar,{width:52,height:52,borderRadius:18}]}><Sparkles size={25} color="#626e6b"/></View><Text style={styles.memberName}>{t('Coordinator')}</Text></View>
-        {members.map(member=><Pressable key={member.id} accessibilityRole="button" accessibilityLabel={t('Member actions')+': '+member.name} style={styles.memberCell} onPress={event=>{const point={x:event.nativeEvent.pageX,y:event.nativeEvent.pageY};dismiss(()=>openMember(member.id,point))}}><BotAvatar avatarId={member.avatarId} size={52}/><Text numberOfLines={1} style={styles.memberName}>{member.name}</Text><Text numberOfLines={2} style={[styles.caption,{textAlign:'center'}]}>{member.title}</Text></Pressable>)}
+        <View style={styles.memberCell}><BotAvatar size={60}/><Text style={styles.memberName}>{t('Coordinator')}</Text></View>
+        {members.map(member=><Pressable key={member.id} accessibilityRole="button" accessibilityLabel={t('Member actions')+': '+member.name} style={styles.memberCell} onPress={event=>{const point={x:event.nativeEvent.pageX,y:event.nativeEvent.pageY};dismiss(()=>openMember(member.id,point))}}><BotAvatar bot={member} size={60} state={botState(member.id, view.runs)}/><Text numberOfLines={1} style={styles.memberName}>{member.name}</Text><Text numberOfLines={2} style={[styles.caption,{textAlign:'center'}]}>{member.title}</Text></Pressable>)}
       </View>
     </SheetScroll>}</Sheet>}
     {panel==='chats' && view && <Sheet title={t('Private chats')} onClose={()=>setPanel(undefined)}>{dismiss=><SheetScroll>
-      {view.conversations.filter(row=>row.kind==='direct').map(row=>{const member=view.bots.find(b=>b.id===row.botId);return member&&<Pressable key={row.id} accessibilityRole="button" accessibilityLabel={member.name} style={styles.row} onPress={()=>dismiss(()=>selectConversation(row.id))}><BotAvatar avatarId={member.avatarId}/><View style={{flex:1}}><Text style={styles.rowText}>{member.name}</Text><Text style={styles.caption}>{member.title}</Text></View><ChevronRight size={17} color={muted}/></Pressable>})}
+      {view.conversations.filter(row=>row.kind==='direct').map(row=>{const member=view.bots.find(b=>b.id===row.botId);return member&&<Pressable key={row.id} accessibilityRole="button" accessibilityLabel={member.name} style={styles.row} onPress={()=>dismiss(()=>selectConversation(row.id))}><BotAvatar bot={member}/><View style={{flex:1}}><Text style={styles.rowText}>{member.name}</Text><Text style={styles.caption}>{member.title}</Text></View><ChevronRight size={17} color={muted}/></Pressable>})}
       {!view.conversations.some(row=>row.kind==='direct')&&<Text style={styles.caption}>{t('Choose a member to start a private chat.')}</Text>}
       <Button label={t('New private chat')} onPress={()=>dismiss(()=>setPanel('members'))}><Plus size={17} color={ink}/></Button>
     </SheetScroll>}</Sheet>}
     {profile && view && <Sheet title={t('Member profile')} onClose={()=>setProfileId('')}>{dismiss=><SheetScroll>
-      <View style={styles.profileHead}><BotAvatar avatarId={profile.avatarId} size={64}/><Text style={styles.heading}>{profile.name}</Text><Text style={styles.caption}>{profile.title}</Text></View>
+      <View style={styles.profileHead}><BotAvatar bot={profile} size={96} state={botState(profile.id, view.runs)}/><Text style={styles.heading}>{profile.name}</Text><Text style={styles.caption}>{profile.title}</Text></View>
       <Text style={styles.profileIdentity}>{profile.identity||t('No identity set')}</Text>
       <Button label={t('Private chat')} primary disabled={!profile.active} onPress={()=>dismiss(()=>privateChat(profile))}><MessageCircle size={17} color="#fff"/></Button>
       {view.conversations.some(row=>row.kind==='direct'&&row.botId===profile.id)&&<Button label={t('New private chat')} onPress={()=>dismiss(()=>void newPrivateChat(profile.id))}/>}
@@ -279,17 +280,12 @@ function MenuItem({label,icon,onPress,disabled=false}:{label:string;icon:React.R
   return <Pressable accessibilityRole="menuitem" accessibilityLabel={label} disabled={disabled} style={({pressed})=>[styles.actionItem,pressed&&{backgroundColor:'#f0f0f3'},disabled&&{opacity:.45}]} onPress={onPress}>{icon}<Text style={styles.actionText}>{label}</Text></Pressable>
 }
 
-export function BotAvatar({avatarId,size=34,plain=false}:{avatarId?:string;size?:number;plain?:boolean}={}) {
-  return <View style={[plain ? undefined : styles.avatar,{width:size,height:size}]} accessible={false}><CompanionImage character={companionId(avatarId)} style={{ width: '100%', height: '100%' }} /></View>
-}
-
 function MobileInteraction({ item, onAnswer }: { item: Interaction; onAnswer: (answers: Record<string, string[]>) => Promise<void> }) {
   const { t } = useLocale(), [answers, setAnswers] = useState<Record<string, string[]>>({}), [busy, setBusy] = useState(false), [error, setError] = useState(false)
   return <View style={styles.interaction}><Text style={styles.author}>{item.title}</Text>{!!item.detail && <Text style={styles.caption}>{item.detail}</Text>}{item.questions.map(q => <View key={q.id}><Text>{q.text}</Text>{q.options?.map(o => <Button key={o.label} label={(answers[q.id]?.includes(o.label) ? '✓ ' : '') + o.label} onPress={() => setAnswers(old => ({ ...old, [q.id]: q.multiple ? old[q.id]?.includes(o.label) ? old[q.id].filter(value => value !== o.label) : [...(old[q.id] ?? []), o.label] : [o.label] }))} />)}<Field label={t('Your answer')} value={(answers[q.id] ?? []).filter(value => !q.options?.some(o => o.label === value)).join('\n')} onChangeText={value => setAnswers(old => ({ ...old, [q.id]: [...(old[q.id] ?? []).filter(value => q.options?.some(o => o.label === value)), ...(value ? [value] : [])] }))} /></View>)}{error && <Hint error>{t('Could not send the answer.')}</Hint>}<Button label={t('Submit answer')} busy={busy} onPress={() => { setBusy(true); setError(false); void onAnswer(answers).catch(() => setError(true)).finally(() => setBusy(false)) }} /></View>
 }
 const styles = StyleSheet.create({
   headerTitle:{flex:1,minWidth:0,gap:2},
-  coordinatorAvatar:{width:36,height:36,borderRadius:18,backgroundColor:chatCardSurface.backgroundColor,alignItems:'center',justifyContent:'center'},
   menuIdentity:{flexDirection:'row',alignItems:'center',gap:9,padding:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:line,marginBottom:3},
   memberGrid:{flexDirection:'row',flexWrap:'wrap',paddingVertical:12,rowGap:20},memberCell:{width:'33.333%',alignItems:'center',gap:7,paddingHorizontal:6},memberName:{fontSize:14,fontWeight:'500',color:ink,maxWidth:'100%'},
   profileHead:{alignItems:'center',gap:10,paddingVertical:12},profileIdentity:{fontSize:14,lineHeight:22,color:ink},

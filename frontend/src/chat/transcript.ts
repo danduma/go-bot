@@ -118,6 +118,8 @@ export type Transcript = {
   messages: Message[]
   seenThrough: number
   activeTurn: number | null
+  /** The latest turn that ended as it should, not by an error or an interruption. */
+  completedTurn?: number
   // Announce an empty final model step only after the turn completes normally.
   emptyReplyTurn?: number
   draft: Attempt | null
@@ -243,6 +245,7 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       state = {
         ...state,
         activeTurn: state.activeTurn === turn ? null : state.activeTurn,
+        ...(reason?.kind === 'completed' && { completedTurn: turn }),
         emptyReplyTurn: emptyReply ? undefined : state.emptyReplyTurn,
         draft: state.draft && state.draft.turn === turn && event.seq > state.draft.startedAfterSeq ? null : state.draft,
       }

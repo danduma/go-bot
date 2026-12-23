@@ -1,4 +1,7 @@
-import { companions } from '../companions/catalog'
+import { LookField } from '../bots/LookPicker'
+import { botLook, defaultLook, keepLook } from '../bots/looks'
+import { encode } from '../bots/bits'
+import { BotAvatar } from './BotAvatar'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, Edit3, Plus, Trash2, X } from 'lucide-react'
 import type { TeamRequest, Team, Engine } from './types'
@@ -51,22 +54,14 @@ export function BotFields({
           onChange={(e) => onChange({ ...value, title: e.target.value })}
         />
       </label>
-      <label>
-        {t('Avatar')}
-        <select
-          value={value.avatarId ?? ''}
-          onChange={(e) =>
-            onChange({ ...value, avatarId: e.target.value || undefined })
-          }
-        >
-          <option value="">{t('Default avatar')}</option>
-          {companions.map((row) => (
-            <option key={row.id} value={row.id}>
-              {t(row.name)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <LookField
+        look={botLook(value)}
+        initial={defaultLook(value)}
+        onChange={(look) =>
+          onChange({ ...value, avatarId: look && encode(look) })
+        }
+        t={t}
+      />
       <label>
         {t('Identity')}
         <textarea
@@ -291,6 +286,7 @@ export function DefinitionEditor({
                 const member = available.bots.find((row) => row.id === id)
                 return (
                   <div key={index}>
+                    {member && <BotAvatar bot={member} />}
                     <span>
                       <strong>{member?.name}</strong>
                       <small>{member?.title}</small>
@@ -349,7 +345,7 @@ export function DefinitionEditor({
           t={t}
           onClose={() => setNewBot(false)}
           onSave={(b) => {
-            const row = { ...b, id: 'user:' + draftUUID() }
+            const row = { ...keepLook(b), id: 'user:' + draftUUID() }
             setTeam({
               ...team,
               botDefinitionIds: [...team.botDefinitionIds, row.id],
@@ -547,6 +543,7 @@ export function DefinitionLibrary({
           .map((row) => (
             <article key={row.id}>
               <small>{t(isBuiltin(row.id) ? 'Built-in' : 'Custom')}</small>
+              {'title' in row && <BotAvatar bot={row} size={72} />}
               <h2>{row.name}</h2>
               {'title' in row ? (
                 <>
@@ -557,11 +554,15 @@ export function DefinitionLibrary({
                 <>
                   <p>{row.instructions}</p>
                   <div className="definition-chips">
-                    {row.botDefinitionIds.map((id, i) => (
-                      <span key={i}>
-                        {catalog.bots.find((b) => b.id === id)?.title}
-                      </span>
-                    ))}
+                    {row.botDefinitionIds.map((id, i) => {
+                      const member = catalog.bots.find((b) => b.id === id)
+                      return (
+                        <span key={i}>
+                          {member && <BotAvatar bot={member} size={30} />}
+                          {member?.title}
+                        </span>
+                      )
+                    })}
                   </div>
                 </>
               )}
