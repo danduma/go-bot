@@ -50,7 +50,10 @@ type NativeRuntime struct {
 	TitleGenerator      sessiontitle.Generate
 	titles              *sessiontitle.Service
 
-	approvalAudience      func() bool
+	approvalAudience func() bool
+	// admission orders accepted input. It is taken before mu and held while a
+	// message waits for the Agent, so that streams and Stop never wait with it.
+	admission             sync.Mutex
 	mu                    sync.Mutex
 	stopMu                sync.Mutex
 	live                  *assembly.NativeLive
@@ -337,15 +340,19 @@ func (r *NativeRuntime) deliverJobCompletion(ctx context.Context, job jobs.Snaps
 	if err != nil {
 		return err
 	}
+	r.admission.Lock()
+	defer r.admission.Unlock()
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.stopping || r.fatalErr != nil || r.live == nil || ctx.Err() != nil {
+		r.mu.Unlock()
 		return nil // Disposal drops a producer notice with its worker.
 	}
-	if r.activeCancel != nil {
-		_, err = r.live.Agent.InjectMessage(ctx, message)
+	live, active := r.live, r.activeCancel != nil
+	r.mu.Unlock()
+	if active {
+		_, err = live.Agent.InjectMessage(ctx, message)
 	} else {
-		_, err = r.live.Agent.AcceptMessage(ctx, message)
+		_, err = live.Agent.AcceptMessage(ctx, message)
 	}
 	if err != nil {
 		return fmt.Errorf("persist background Job %s completion: %w", job.ID, err)
@@ -384,18 +391,33 @@ func (r *NativeRuntime) kick() {
 	}
 }
 
-func (r *NativeRuntime) SubmitText(ctx context.Context, content string) (string, error) {
+// admit reserves the next place in the inbox. Accepting input can wait for the
+// Agent to prepare a step, so the caller holds only admission meanwhile. Stop
+// waits for a reserved admission before it lets the driver finish.
+func (r *NativeRuntime) admit() (release func(), live *assembly.NativeLive, err error) {
+	r.admission.Lock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.live == nil || r.stopping || r.fatalErr != nil {
-		return "", errors.New("native worker is not ready")
+		r.admission.Unlock()
+		return nil, nil, errors.New("native worker is not ready")
 	}
 	select {
 	case <-r.done:
-		return "", errors.New("native worker has stopped")
+		r.admission.Unlock()
+		return nil, nil, errors.New("native worker has stopped")
 	default:
 	}
-	id, err := r.live.Agent.AcceptText(ctx, content)
+	return r.admission.Unlock, r.live, nil
+}
+
+func (r *NativeRuntime) SubmitText(ctx context.Context, content string) (string, error) {
+	release, live, err := r.admit()
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	id, err := live.Agent.AcceptText(ctx, content)
 	if err != nil {
 		return "", err
 	}
@@ -407,17 +429,12 @@ func (r *NativeRuntime) SubmitText(ctx context.Context, content string) (string,
 }
 
 func (r *NativeRuntime) SubmitMessage(ctx context.Context, message []byte) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.live == nil || r.stopping || r.fatalErr != nil {
-		return "", errors.New("native worker is not ready")
+	release, live, err := r.admit()
+	if err != nil {
+		return "", err
 	}
-	select {
-	case <-r.done:
-		return "", errors.New("native worker has stopped")
-	default:
-	}
-	id, err := r.live.Agent.AcceptMessage(ctx, message)
+	defer release()
+	id, err := live.Agent.AcceptMessage(ctx, message)
 	if err != nil {
 		return "", err
 	}
@@ -432,17 +449,12 @@ func (r *NativeRuntime) SubmitMessage(ctx context.Context, message []byte) (stri
 // DeliverMessage admits an external producer input at the next step boundary
 // and wakes an idle driver. Context persistence remains owned by NativeLoop.
 func (r *NativeRuntime) DeliverMessage(ctx context.Context, message []byte) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.live == nil || r.stopping || r.fatalErr != nil {
-		return "", errors.New("native worker is not ready")
+	release, live, err := r.admit()
+	if err != nil {
+		return "", err
 	}
-	select {
-	case <-r.done:
-		return "", errors.New("native worker has stopped")
-	default:
-	}
-	id, err := r.live.Agent.SteerMessage(ctx, message)
+	defer release()
+	id, err := live.Agent.SteerMessage(ctx, message)
 	if err != nil {
 		return "", err
 	}
@@ -856,9 +868,11 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 }
 
 // queueGoalContinuation runs only after the preceding turn and its log are
-// settled. Admission and human submission share r.mu; the NativeLoop claim
+// settled. Admission and human submission share r.admission; the NativeLoop claim
 // guard then resolves a human message that arrived behind a queued round.
 func (r *NativeRuntime) queueGoalContinuation(ctx context.Context) (bool, error) {
+	r.admission.Lock()
+	defer r.admission.Unlock()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopping || r.live == nil || r.live.Goals == nil || ctx.Err() != nil {
@@ -1115,8 +1129,17 @@ func (r *NativeRuntime) Stop(ctx context.Context) error {
 		r.mu.Unlock()
 		return r.finishClose(live)
 	}
-	if !r.stopping {
-		r.stopping = true
+	draining := !r.stopping
+	r.stopping = true
+	r.mu.Unlock()
+	// Input admitted before this point must reach the inbox before the driver
+	// drains it and before the Session closes.
+	if err := r.settleAdmission(ctx); err != nil {
+		r.Abort()
+		return err
+	}
+	r.mu.Lock()
+	if draining {
 		if r.live.Questions != nil && r.live.Questions.Disable() && r.activeCancel != nil {
 			r.activeCancel(context.Canceled)
 		}
@@ -1143,12 +1166,34 @@ func (r *NativeRuntime) Stop(ctx context.Context) error {
 	return r.finishClose(live)
 }
 
+func (r *NativeRuntime) settleAdmission(ctx context.Context) error {
+	if r.admission.TryLock() {
+		r.admission.Unlock()
+		return nil
+	}
+	settled := make(chan struct{})
+	go func() {
+		r.admission.Lock()
+		defer r.admission.Unlock()
+		close(settled)
+	}()
+	select {
+	case <-settled:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Dispose is factory-owner teardown, rather than the UI's draining Stop.
 // Upstream clears a ready machine's inbox on disposal, but failed/unpublished
 // creation retains accepted input for recovery. Stop still drains every writer
 // and resource; cancellation alone never transfers ownership of them.
 func (r *NativeRuntime) Dispose(ctx context.Context) error {
 	r.Abort()
+	if err := r.settleAdmission(ctx); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	live, ready, compactDone := r.live, r.done != nil, r.compactDone
 	r.mu.Unlock()
