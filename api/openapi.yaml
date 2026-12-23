@@ -1376,6 +1376,167 @@ paths:
           description: State conflict
         '503':
           description: Service unavailable
+  /v1/channels:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List chat services, connected bots and known chats
+      operationId: listChannels
+      responses:
+        '200':
+          description: Services, bots and chats
+          content:
+            application/json:
+              schema: {type: object, required: [services, connections, channels], properties: {services: {type: array, items: {type: object, additionalProperties: true}}, connections: {type: array, items: {$ref: '#/components/schemas/ChannelConnection'}}, channels: {type: array, items: {$ref: '#/components/schemas/Channel'}}}}
+  /v1/channels/connections:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Connect a bot
+      operationId: addChannelConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChannelConnectionInput'}
+      responses:
+        '201':
+          description: Connected bot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChannelConnection'}
+        '400': {description: Invalid request, with a readable message}
+  /v1/channels/connections/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change a bot
+      operationId: updateChannelConnection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChannelConnectionInput'}
+      responses:
+        '200':
+          description: Changed bot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChannelConnection'}
+        '400': {description: Invalid request, with a readable message}
+        '404': {description: Not found}
+    delete:
+      summary: Remove a bot with its chats and files
+      operationId: removeChannelConnection
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+  /v1/channels/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change what Kami does in one chat
+      operationId: updateChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChannelInput'}
+      responses:
+        '200':
+          description: Changed chat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Channel'}
+        '400': {description: Invalid request, with a readable message}
+        '404': {description: Not found}
+    delete:
+      summary: Delete the messages, instructions and files of one chat
+      operationId: removeChannel
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+  /v1/channels/{id}/messages:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Page stored messages of one chat
+      operationId: listChannelMessages
+      parameters:
+      - {name: before, in: query, description: Return messages before this sequence number, schema: {type: integer}}
+      responses:
+        '200':
+          description: Up to 50 messages
+          content:
+            application/json:
+              schema: {type: object, properties: {messages: {type: array, nullable: true, items: {type: object, additionalProperties: true}}}}
+        '404': {description: Not found}
+  /v1/connectors:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List connectable services and connected accounts
+      operationId: listConnectors
+      responses:
+        '200':
+          description: Services, OAuth redirect address and accounts
+          content:
+            application/json:
+              schema: {type: object, required: [services, redirect, connections], properties: {services: {type: array, items: {type: object, additionalProperties: true}}, redirect: {type: string}, connections: {type: array, items: {$ref: '#/components/schemas/Connector'}}}}
+    post:
+      summary: Connect an account
+      operationId: addConnector
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectorInput'}
+      responses:
+        '201':
+          description: Connected account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Connector'}
+        '400': {description: Invalid request, with a readable message}
+  /v1/connectors/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Change an account
+      operationId: updateConnector
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectorInput'}
+      responses:
+        '200':
+          description: Changed account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Connector'}
+        '400': {description: Invalid request, with a readable message}
+        '404': {description: Not found}
+    delete:
+      summary: Remove the sign-in and the searchable copy
+      operationId: removeConnector
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
+  /v1/connectors/{id}/sync:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Start reading an account now
+      operationId: syncConnector
+      responses:
+        '202': {description: Started}
+        '404': {description: Not found}
   /v1/capabilities:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -3265,6 +3426,100 @@ components:
         type: string
         pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
   schemas:
+    ChannelConnection:
+      type: object
+      description: One bot on one chat service. Tokens are never returned.
+      required: [id, service, name, persona, enabled, guests, status]
+      properties:
+        id: {type: string}
+        service: {type: string, enum: [telegram, slack, discord]}
+        name: {type: string}
+        persona: {type: string}
+        enabled: {type: boolean}
+        guests: {type: boolean, description: Other people may write to the bot privately}
+        ownerId: {type: string}
+        ownerName: {type: string}
+        pairCode: {type: string, description: Sent to the bot privately to prove who the owner is}
+        status: {type: string}
+        error: {type: string}
+        username: {type: string}
+        warning: {type: string}
+        createdAt: {type: string, format: date-time}
+    ChannelConnectionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        service: {type: string, enum: [telegram, slack, discord], description: Only when connecting}
+        name: {type: string, maxLength: 80}
+        persona: {type: string}
+        enabled: {type: boolean}
+        guests: {type: boolean}
+        tokens: {type: object, writeOnly: true, additionalProperties: {type: string}}
+        unpair: {type: boolean}
+    ChannelGrants:
+      type: object
+      properties:
+        memory: {type: boolean}
+        computer: {type: boolean}
+        connectors: {type: array, items: {type: string}, description: IDs of connected accounts}
+    Channel:
+      type: object
+      required: [id, connectionId, kind, name, status, instructions, reply, grants]
+      properties:
+        id: {type: string}
+        connectionId: {type: string}
+        chat: {type: string}
+        kind: {type: string, enum: [private, group]}
+        name: {type: string}
+        topic: {type: string}
+        owner: {type: boolean}
+        status: {type: string, enum: [pending, active, muted]}
+        instructions: {type: string}
+        reply: {type: string, enum: [mentions, all, owner]}
+        grants: {$ref: '#/components/schemas/ChannelGrants'}
+        askedAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        lastAt: {type: string, format: date-time}
+    ChannelInput:
+      type: object
+      additionalProperties: false
+      properties:
+        instructions: {type: string}
+        status: {type: string, enum: [active, muted]}
+        reply: {type: string, enum: [mentions, all, owner]}
+        grants: {$ref: '#/components/schemas/ChannelGrants'}
+    Connector:
+      type: object
+      description: One connected account. Secrets are never returned.
+      required: [id, service, method, name, access, index, shell, status]
+      properties:
+        id: {type: string}
+        service: {type: string}
+        method: {type: string, enum: [signin, app, token]}
+        name: {type: string}
+        account: {type: string}
+        url: {type: string}
+        values: {type: object, additionalProperties: {type: string}}
+        access: {type: string, enum: [read, ask, write]}
+        index: {type: array, items: {type: string}}
+        shell: {type: boolean}
+        status: {type: string, enum: [connected, connecting, signin, failed]}
+        error: {type: string}
+        syncing: {type: boolean}
+        tools: {type: integer}
+        indexed: {type: array, items: {type: object, additionalProperties: true}}
+    ConnectorInput:
+      type: object
+      additionalProperties: false
+      properties:
+        service: {type: string, description: Only when connecting; custom takes an MCP server address}
+        method: {type: string, enum: [signin, app, token]}
+        name: {type: string, maxLength: 60}
+        url: {type: string}
+        values: {type: object, writeOnly: true, additionalProperties: {type: string}}
+        access: {type: string, enum: [read, ask, write]}
+        index: {type: array, items: {type: string}}
+        shell: {type: boolean}
     TeamSummary:
       type: object
       required: [id, name, createdAt, archived]

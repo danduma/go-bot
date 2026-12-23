@@ -266,6 +266,9 @@ OfficeCLI 提供 11 个原始 Skills，agent-browser 提供官方发现 Skill；
 `/root/harness/.dsh/plugins/profile/node_modules/` 的对应包内，不再复制到用户 Skill 目录。
 停用会撤销 Skills，保留已安装的 CLI。模型先看到名称和摘要，再按需加载正文。
 
+Kami 还可以作为你的助理加入 [Telegram、Slack 和 Discord 聊天](docs/channels.md)，并[连接你的账户](docs/connections.md)，
+如 Google、Microsoft 365、Dropbox、GitHub、Linear、Trello 和 Notion。两者都在「设置」中配置。
+
 插件市场还提供 **Gemini API CLI**。安装并启用后，在「账号与授权 → 配置 API Key」
 填写从 [Google AI Studio](https://aistudio.google.com/apikey) 获取的密钥，Agent 即可通过
 官方 `gemini-api` 命令生成媒体、分析文件和开展研究。密钥保存在 CLI 默认的

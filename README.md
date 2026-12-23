@@ -286,6 +286,11 @@ software. The model discovers Skill names/descriptions and loads instructions on
 Kami creates pictures through a signed-in Codex CLI when you run its
 [image bridge](docs/providers.md#with-the-codex-cli).
 
+Kami can also join [Telegram, Slack and Discord chats](docs/channels.md) as your
+assistant, and [connect to your accounts](docs/connections.md) such as Google,
+Microsoft 365, Dropbox, GitHub, Linear, Trello and Notion. Set up both in
+**Settings**.
+
 **Gemini API CLI** is also available in the plugin market. Install and enable it,
 then choose **Accounts and authorization → Configure API Key** and enter a key from
 [Google AI Studio](https://aistudio.google.com/apikey). The Agent can use the

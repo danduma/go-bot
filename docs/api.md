@@ -203,6 +203,32 @@ API keys as credentials records for each capability and account. It rebuilds the
 selected provider when settings or referenced credentials change. Controller
 proxies requests without persisting keys. Public responses omit keys.
 
+## Channels and connections
+
+[Channels](channels.md) are chats on other services. [Connections](connections.md)
+are the owner's accounts. Both belong to the running Host. Responses never contain
+tokens or other secrets.
+
+| Method/path | Purpose |
+| --- | --- |
+| GET /v1/channels | Available services with setup steps, connected bots and known chats |
+| POST /v1/channels/connections | Connect a bot with `{service, tokens}` |
+| PATCH /v1/channels/connections/{id} | Change `name`, `persona`, `enabled`, `guests` or `tokens`; `{"unpair":true}` issues a new pairing code |
+| DELETE /v1/channels/connections/{id} | Remove a bot with its chats and files |
+| PATCH /v1/channels/{id} | Change `instructions`, `status`, `reply` or `grants` of one chat |
+| DELETE /v1/channels/{id} | Delete one chat's messages, instructions and files |
+| GET /v1/channels/{id}/messages?before= | Up to 50 stored messages before a sequence number |
+| GET /v1/connectors | Available services, the OAuth redirect address and connected accounts |
+| POST /v1/connectors | Connect an account with `{service, method, values, access}`; `service: "custom"` takes `name` and `url` of an MCP server |
+| PATCH /v1/connectors/{id} | Change `name`, `values`, `access`, `index` or `shell` |
+| DELETE /v1/connectors/{id} | Remove the sign-in and the searchable copy |
+| POST /v1/connectors/{id}/sync | Start reading the account now |
+
+A connection with `method: "app"` signs in through
+`/v1/host/extensions/authorization` with the key `connector/{id}`. One with
+`method: "signin"` signs in through `/v1/host/mcp/servers/{id}/authorize`. A
+rejected change returns 400 with a readable `message`.
+
 ## Plugins
 
 The Host account.json `plugins` field contains only per-package selections:

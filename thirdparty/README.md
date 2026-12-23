@@ -9,6 +9,9 @@ and APIs. It is not a dependency cache or a copy of vendor repositories.
 - deepseek: the dedicated Search API HTTP request/response layer.
 - zhipu, doubao, tavily, brave, firecrawl, keenable, specstream: official search API request/response wrappers;
   Brave uses its LLM Context endpoint. Provider policy remains in providers/web.
+- telegram, slack, discord: bot protocols used by `internal/channels`.
+- accounts: the catalogue of connectable services with their OAuth, HTTP access,
+  listing and text extraction. Storage and policy remain in `internal/connectors`.
 
 Actual libraries are resolved by go.mod/go.sum. Capability decisions, instance
 lifecycles, provider selection and Agent execution belong to their respective

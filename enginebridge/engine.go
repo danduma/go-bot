@@ -123,6 +123,9 @@ type Author struct {
 	ID    string `json:"id,omitempty"`
 	Kind  string `json:"kind"`
 	Label string `json:"label"`
+	// Source and Role identify a person who wrote through another chat service.
+	Source string `json:"source,omitempty"`
+	Role   string `json:"role,omitempty"`
 }
 type Observation struct {
 	At        string   `json:"at,omitempty"`

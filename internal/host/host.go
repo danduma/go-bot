@@ -31,7 +31,9 @@ import (
 	"kami/harness/tools"
 	"kami/internal/authorization"
 	"kami/internal/board"
+	"kami/internal/channels"
 	"kami/internal/config"
+	"kami/internal/connectors"
 	"kami/internal/credentials"
 	"kami/internal/durablefs"
 	"kami/internal/engineadapters/nativehost"
@@ -97,8 +99,17 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return err
 	}
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}
-	builder.SessionEnvironment = metadata.Environment
+	var connectorRef atomic.Pointer[connectors.Service]
+	builder.SessionEnvironment = func(id string) []string {
+		environment := metadata.Environment(id)
+		record, err := metadata.Read(id)
+		if service := connectorRef.Load(); service != nil && err == nil && record.OwnerScope == "personal" {
+			environment = append(environment, service.Environment()...)
+		}
+		return environment
+	}
 	var coordinatorRef atomic.Pointer[coordinatorHosts]
+	var channelRef atomic.Pointer[channelHosts]
 	search := &hostWebSearch{defaultFactory: newSearchProvider}
 	imageGeneration := &hostImageGeneration{}
 	dshHome := filepath.Join(root, skills.UserDSHHomeDir)
@@ -185,6 +196,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	capabilitiesChanged := func() { native.WakeSessions(); noteBackgroundChange() }
 	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged})
 	defer mcpManager.Close()
+	connectorService, err := connectors.Open(runCtx, connectors.Options{
+		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged,
+	})
+	if err != nil {
+		return fmt.Errorf("open connectors: %w", err)
+	}
+	connectorRef.Store(connectorService)
+	defer connectorService.Close()
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
 		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/kami/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
@@ -421,7 +440,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			runtime.TitleGenerator = nil
 		}
 		if personal {
-			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) { return pages.Tools(), nil }
+			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
+				tools := pages.Tools()
+				if hosts := channelRef.Load(); hosts != nil {
+					tools = append(tools, hosts.service.OwnerTools()...)
+				}
+				tools = append(tools, connectorService.Tools(connectors.Scope{All: true, Unattended: preset == proactive.PresetID, Workspace: workspace})...)
+				return tools, nil
+			}
 		}
 		return runtime, nil
 	}
@@ -467,6 +493,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			native.WakeSessions()
 			if coordinator := coordinatorRef.Load(); coordinator != nil {
 				coordinator.Wake()
+			}
+			if hosts := channelRef.Load(); hosts != nil {
+				hosts.Wake()
 			}
 			native.Schedule.NotifyModelChange()
 			if err := background.service.ModelChanged(); err != nil {
@@ -546,6 +575,21 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	coordinators := &coordinatorHosts{userID: c.Host.AccountID, root: teamStore.Root(), workspaceRoot: filepath.Join(root, "workspaces", "teams"), build: buildRuntime, metadata: metadata, files: files, images: images, prepare: models.reserve, removeSettings: models.forget, claim: claims.Acquire}
 	coordinatorRef.Store(coordinators)
 	defer coordinators.Close()
+	channelAgents := &channelHosts{engines: map[string]*nativehost.Engine{}, userID: c.Host.AccountID, root: filepath.Join(dshHome, "channels"), workspaceRoot: filepath.Join(root, "workspaces", "channels"), presets: presets, build: buildRuntime, metadata: metadata, files: files, images: images, prepare: models.reserve, removeSettings: models.forget, claim: claims.Acquire}
+	channelService, err := channels.Open(runCtx, channels.Options{
+		Path: filepath.Join(dshHome, "channels", "channels.sqlite"), Credentials: credentialStore, Attachments: inputattachments.Store{Files: files, Images: images},
+		Open: channelAgents.Open, Forget: channelAgents.Forget, ReadFile: readChannelFile,
+		NotifyMain: notifyMain(native, func() string { return account.Snapshot().MainSessionID }),
+	})
+	if err != nil {
+		return fmt.Errorf("open channels: %w", err)
+	}
+	channelAgents.service = channelService
+	channelAgents.tools = func(ch channels.Channel, workspace string) []agent.Tool {
+		return connectorService.Tools(channelScope(ch, workspace))
+	}
+	channelRef.Store(channelAgents)
+	defer func() { _ = channelService.Close(); channelAgents.Close() }()
 	bridge, err := enginebridge.NewRegistry(&nativehost.Engine{ID: "native-default", JournalRoot: sessionLogRoot(root), DeleteSessionSettings: models.forget, Host: native, Metadata: metadata, Files: files, Images: images, PrepareSession: models.reserve})
 	if err != nil {
 		return err
@@ -581,7 +625,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return err
 	}
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
-		ExtraActivity: coordinators.Activity,
+		ExtraActivity: func() (sessionformat.ActivitySnapshot, error) {
+			activity, err := coordinators.Activity()
+			other, e := channelAgents.Activity()
+			activity.Idle = activity.Idle && other.Idle
+			if other.Since.After(activity.Since) {
+				activity.Since = other.Since
+			}
+			return activity, errors.Join(err, e)
+		},
 		PresentationSessions: func() map[string]httpapi.NativePresentationRuntime {
 			return nativePresentationSources(root, native, coordinators)
 		},
@@ -631,6 +683,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}})
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
+	channelHTTP, connectorHTTP := channelService.Handler(), connectorService.Handler()
+	if err := connectorService.Start(); err != nil {
+		return fmt.Errorf("start connectors: %w", err)
+	}
+	if err := channelService.Start(); err != nil {
+		return fmt.Errorf("start channels: %w", err)
+	}
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/host/plugins/prepare":
@@ -669,6 +728,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			}
 			if r.URL.Path == "/v1/teams" || strings.HasPrefix(r.URL.Path, "/v1/teams/") {
 				teamHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == channels.Path || strings.HasPrefix(r.URL.Path, channels.Path+"/") {
+				channelHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == connectors.Path || strings.HasPrefix(r.URL.Path, connectors.Path+"/") {
+				connectorHTTP.ServeHTTP(w, r)
 				return
 			}
 			if r.URL.Path == spacemarket.Path || strings.HasPrefix(r.URL.Path, spacemarket.Path+"/") {

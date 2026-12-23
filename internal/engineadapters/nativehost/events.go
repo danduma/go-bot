@@ -113,6 +113,9 @@ func (s *session) PendingInteractions(ctx context.Context, ref enginebridge.RunR
 			v.Detail = p.Approval.Reason + "\n" + p.Approval.Detail
 		}
 		for _, q := range p.Questions {
+			if p.Approval == nil && q.Detail != "" {
+				v.Detail = strings.TrimSpace(v.Detail + "\n\n" + q.Detail)
+			}
 			options := []enginebridge.InteractionOption{}
 			for _, o := range q.Options {
 				options = append(options, enginebridge.InteractionOption{Label: o.Label, Description: o.Description})
