@@ -37,6 +37,33 @@ type SurfaceState struct {
 	nodes        []uint64
 	replacements []SurfaceReplacement
 	projected    map[uint64]json.RawMessage
+	messages     map[uint64]surfaceMessage
+}
+
+// surfaceMessage is the message inside one stored event. Events never change,
+// and an Agent step reads the whole surface several times, so each message is
+// decoded once and then copied. The event bytes identify the event, because a
+// rejected append can reuse its sequence.
+type surfaceMessage struct {
+	data    json.RawMessage
+	message json.RawMessage
+	include bool
+}
+
+func (s *SurfaceState) message(seq uint64) (json.RawMessage, bool, error) {
+	data := s.events[seq].Data
+	if cached, found := s.messages[seq]; found && len(cached.data) == len(data) && len(data) > 0 && &cached.data[0] == &data[0] {
+		return bytes.Clone(cached.message), cached.include, nil
+	}
+	message, include, err := eventMessage(s.events[seq])
+	if err != nil {
+		return nil, false, err
+	}
+	if s.messages == nil || len(s.messages) > 2*len(s.nodes)+64 {
+		s.messages = make(map[uint64]surfaceMessage, len(s.nodes))
+	}
+	s.messages[seq] = surfaceMessage{data: data, message: message, include: include}
+	return bytes.Clone(message), include, nil
 }
 
 func NewSurfaceState(seed []Event) (*SurfaceState, error) {
@@ -129,7 +156,7 @@ func (s *SurfaceState) snapshot(includeReplacements bool) (Surface, error) {
 		}
 	}
 	for _, seq := range s.nodes {
-		message, include, err := eventMessage(s.events[seq])
+		message, include, err := s.message(seq)
 		if err != nil {
 			return Surface{}, err
 		}

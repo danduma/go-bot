@@ -37,6 +37,39 @@ type nativeSurfacePrice struct {
 // current execution world's readable-path handle instead, so price that text
 // for pressure and retention while keeping the fixed price for shadow claims.
 func nativeSurfacePrices(surface sessionformat.Surface, resolveFile NativeFilePathResolver) ([]nativeSurfacePrice, error) {
+	return nativePriceCache(nil).surfacePrices(surface, resolveFile)
+}
+
+// nativePriceCache keeps the fixed estimate of each message, which every step
+// needs for the whole context. File text depends on the current saved copies
+// and is priced again each time.
+type nativePriceCache map[uint64]nativePricedMessage
+
+type nativePricedMessage struct {
+	raw       json.RawMessage
+	heuristic int
+	files     bool
+}
+
+func (c nativePriceCache) price(seq uint64, message json.RawMessage) (nativePricedMessage, error) {
+	if cached, found := c[seq]; found && bytes.Equal(cached.raw, message) {
+		return cached, nil
+	}
+	heuristic, err := estimateNativeMessage(message)
+	if err != nil {
+		return nativePricedMessage{}, err
+	}
+	priced := nativePricedMessage{raw: message, heuristic: heuristic, files: bytes.Contains(message, []byte(`"file"`))}
+	if c != nil {
+		c[seq] = priced
+	}
+	return priced, nil
+}
+
+func (c nativePriceCache) surfacePrices(surface sessionformat.Surface, resolveFile NativeFilePathResolver) ([]nativeSurfacePrice, error) {
+	if len(c) > 2*len(surface.Nodes)+64 {
+		clear(c)
+	}
 	if len(surface.Messages) != len(surface.MessageSeqs) {
 		return nil, errors.New("native surface lost message sequence mapping")
 	}
@@ -50,15 +83,17 @@ func nativeSurfacePrices(surface sessionformat.Surface, resolveFile NativeFilePa
 		if !found {
 			return nil, errors.New("native surface message is outside the current surface")
 		}
-		heuristic, err := estimateNativeMessage(message)
+		priced, err := c.price(surface.MessageSeqs[index], message)
 		if err != nil {
 			return nil, err
 		}
-		delta, err := nativeFileProjectionDelta(message, resolveFile)
-		if err != nil {
-			return nil, err
+		delta := 0
+		if priced.files {
+			if delta, err = nativeFileProjectionDelta(message, resolveFile); err != nil {
+				return nil, err
+			}
 		}
-		prices[position] = nativeSurfacePrice{heuristic: heuristic, request: heuristic + delta}
+		prices[position] = nativeSurfacePrice{heuristic: priced.heuristic, request: priced.heuristic + delta}
 	}
 	return prices, nil
 }
@@ -125,7 +160,16 @@ func nativeFileBlocksDelta(blocks []json.RawMessage, resolveFile NativeFilePathR
 // surface nodes. DeepSeek's token meter adds their canonical request-header
 // JSON price once, outside the per-message prices.
 func nativeRequestTokens(surface sessionformat.Surface, tools []ToolSpec, resolveFile NativeFilePathResolver) (int, error) {
-	prices, err := nativeSurfacePrices(surface, resolveFile)
+	messageTokens, err := nativePriceCache(nil).messageTokens(surface, resolveFile)
+	if err != nil {
+		return 0, err
+	}
+	toolTokens, err := nativeToolTokens(tools)
+	return messageTokens + toolTokens, err
+}
+
+func (c nativePriceCache) messageTokens(surface sessionformat.Surface, resolveFile NativeFilePathResolver) (int, error) {
+	prices, err := c.surfacePrices(surface, resolveFile)
 	if err != nil {
 		return 0, err
 	}
@@ -133,8 +177,7 @@ func nativeRequestTokens(surface sessionformat.Surface, tools []ToolSpec, resolv
 	for _, price := range prices {
 		total += price.request
 	}
-	toolTokens, err := nativeToolTokens(tools)
-	return total + toolTokens, err
+	return total, nil
 }
 
 func nativeToolTokens(tools []ToolSpec) (int, error) {
@@ -202,10 +245,18 @@ func nativePriceJSON(value any) ([]byte, error) {
 // estimated anchored request. Reprice both surfaces with the current file
 // resolver so changed saved-copy availability produces a signed delta.
 func (a *NativeLoop) nativeMeasuredRequestTokens(surface sessionformat.Surface) (int, error) {
-	estimated, err := nativeRequestTokens(surface, a.toolSpecs, a.filePath)
+	if a.prices == nil {
+		a.prices = nativePriceCache{}
+	}
+	toolTokens, err := nativeToolTokens(a.toolSpecs)
 	if err != nil {
 		return 0, err
 	}
+	messageTokens, err := a.prices.messageTokens(surface, a.filePath)
+	if err != nil {
+		return 0, err
+	}
+	estimated := messageTokens + toolTokens
 	anchor, err := a.latestNativePressureAnchor()
 	if err != nil {
 		return 0, err
@@ -228,7 +279,7 @@ func (a *NativeLoop) nativeMeasuredRequestTokens(surface sessionformat.Surface) 
 		}
 		providerTotal += amount
 	}
-	beforeTokens, err := nativeRequestTokens(anchor.before, nil, a.filePath)
+	beforeTokens, err := a.prices.messageTokens(anchor.before, a.filePath)
 	if err != nil {
 		return 0, err
 	}
@@ -244,10 +295,6 @@ func (a *NativeLoop) nativeMeasuredRequestTokens(surface sessionformat.Surface) 
 		if err != nil {
 			return 0, err
 		}
-	}
-	toolTokens, err := nativeToolTokens(a.toolSpecs)
-	if err != nil {
-		return 0, err
 	}
 	anchoredSurface := beforeTokens + assistantTokens
 	if providerTotal < int64(toolTokens+anchoredSurface) {

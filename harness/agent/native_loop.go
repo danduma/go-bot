@@ -65,6 +65,7 @@ type NativeLoop struct {
 	requestLogged             bool
 	loggedTools               []ToolSpec
 	modelProjection           map[uint64]nativeModelCacheEntry
+	prices                    nativePriceCache
 	retryPolicy               nativeRetryPolicy
 	filePath                  NativeFilePathResolver
 	goalClaim                 func(json.RawMessage, sessionformat.InboxState) (bool, error)
