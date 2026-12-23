@@ -104,3 +104,43 @@ func TestRequestHeaderFollowsToolChanges(t *testing.T) {
 		t.Fatalf("changed tools logged headers %v", got)
 	}
 }
+
+func TestRepeatedMessageIDIsAcceptedOnce(t *testing.T) {
+	model := &nativeAnswerModel{}
+	loop, live := preparationLoop(t, "repeated-message", model)
+	message, err := json.Marshal(nativeTextMessage("message-1", "user", map[string]any{"kind": "user"}, "hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	accept := func() {
+		t.Helper()
+		if id, err := loop.AcceptMessage(t.Context(), message); err != nil || id != "message-1" {
+			t.Fatalf("accept = %q, %v", id, err)
+		}
+	}
+	accept()
+	accept()
+	if waiting := len(live.Inbox().NextTurn); waiting != 1 {
+		t.Fatalf("%d copies are waiting", waiting)
+	}
+	if _, _, err := loop.RunNext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	accept()
+	if ran, _, err := loop.RunNext(t.Context()); ran || err != nil || model.calls != 1 {
+		t.Fatalf("repeated message ran again: %v, %v, %d calls", ran, err, model.calls)
+	}
+	// A canceled message never ran, so sending it again must work.
+	second, _ := json.Marshal(nativeTextMessage("message-2", "user", map[string]any{"kind": "user"}, "again"))
+	for range 2 {
+		if _, err := loop.AcceptMessage(t.Context(), second); err != nil {
+			t.Fatal(err)
+		}
+		if len(live.Inbox().NextTurn) != 1 {
+			t.Fatal("a canceled message was not accepted again")
+		}
+		if err := loop.CancelPending(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

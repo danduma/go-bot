@@ -320,6 +320,17 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_client_time_zone"})
 		return
 	}
+	// A client may choose the ID, so that it can show the message at once and
+	// repeat the request when the answer was lost.
+	messageID := uuid.NewString()
+	if chosen, present := c.GetQuery("id"); present {
+		parsed, err := uuid.Parse(chosen)
+		if err != nil || parsed.String() != chosen {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_message"})
+			return
+		}
+		messageID = chosen
+	}
 	mediaType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	var content string
 	var files []attachments.FileRef
@@ -413,7 +424,6 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_message"})
 		return
 	}
-	messageID := uuid.NewString()
 	source := map[string]any{"kind": "user", "rpcId": messageID}
 	if clientTimeZone != "" {
 		source["clientTimeZone"] = clientTimeZone

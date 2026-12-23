@@ -349,8 +349,9 @@ func NewNativeLoop(s *sessionformat.LiveSession, model Model, provider, modelID,
 }
 
 // AcceptMessage persists a complete native user message before execution.
-// HTTP multipart admission can pass its text and attachment blocks together;
-// there is no idempotency key or separate upload operation here.
+// HTTP multipart admission can pass its text and attachment blocks together.
+// Accepting the same message ID again changes nothing, so a sender that never
+// saw the answer can repeat the request.
 func (a *NativeLoop) AcceptMessage(ctx context.Context, message json.RawMessage) (string, error) {
 	return a.appendInboxMessage(ctx, "next-turn", message)
 }
@@ -434,6 +435,9 @@ func (a *NativeLoop) appendInboxMessage(ctx context.Context, target string, mess
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
+	}
+	if a.session.MessageAccepted(identity.ID) {
+		return identity.ID, nil
 	}
 	inbox := a.session.Inbox()
 	start := len(inbox.NextTurn)

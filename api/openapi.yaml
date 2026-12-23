@@ -2527,6 +2527,13 @@ paths:
         required: true
         schema:
           type: string
+      - name: id
+        in: query
+        required: false
+        description: Message ID chosen by the client. Sending the same ID again does not add a second message.
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:

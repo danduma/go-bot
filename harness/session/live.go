@@ -1,10 +1,12 @@
 package sessionformat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -307,6 +309,25 @@ func (s *LiveSession) ModelSurface() (Surface, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.surface.ModelSnapshot()
+}
+
+// MessageAccepted reports whether a user message with this ID is waiting in the
+// inbox or already part of the conversation. A canceled message is neither.
+func (s *LiveSession) MessageAccepted(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches := func(message json.RawMessage) bool {
+		var identity struct {
+			ID string `json:"id"`
+		}
+		return bytes.Contains(message, []byte(id)) && json.Unmarshal(message, &identity) == nil && identity.ID == id
+	}
+	if slices.ContainsFunc(s.inbox.NextTurn, matches) || slices.ContainsFunc(s.inbox.NextStep, matches) {
+		return true
+	}
+	return slices.ContainsFunc(s.events, func(event Event) bool {
+		return event.Type == "user/message" && matches(event.Data)
+	})
 }
 
 func (s *LiveSession) Inbox() InboxState {

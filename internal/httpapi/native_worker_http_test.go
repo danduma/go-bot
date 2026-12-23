@@ -724,3 +724,21 @@ func TestNativeWorkerHTTPReplaysActiveAssistantBaselineWithoutReasoningText(t *t
 		t.Fatalf("active baseline or suffix differs: %v", seen)
 	}
 }
+
+func TestNativeWorkerHTTPUsesTheClientMessageID(t *testing.T) {
+	const id = "0e8a6b52-7c1f-4a57-9d7e-3f1a2b4c5d6e"
+	for query, status := range map[string]int{"?id=" + id: http.StatusAccepted, "?id=": http.StatusBadRequest, "?id=not-an-id": http.StatusBadRequest, "?id=" + strings.ToUpper(id): http.StatusBadRequest} {
+		worker := &nativeHTTPWorker{done: make(chan struct{})}
+		handler := NewNativeWorkerHTTP(worker, assembly.NativeRuntimeIdentity{SessionID: "root", Workspace: t.TempDir()}, NativeWorkerHTTPOptions{})
+		request := httptest.NewRequest(http.MethodPost, "/v1/sessions/root/messages"+query, strings.NewReader(`{"content":"hello"}`))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != status || (len(worker.messages) == 1) != (status == http.StatusAccepted) {
+			t.Fatalf("%q = %d %s", query, response.Code, response.Body.String())
+		}
+		if status == http.StatusAccepted && !strings.Contains(string(worker.messages[0]), `"id":"`+id+`"`) {
+			t.Fatalf("message ID was replaced: %s", worker.messages[0])
+		}
+	}
+}
