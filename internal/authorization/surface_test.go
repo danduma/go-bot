@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 func TestSurfaceResumesMultiplePromptsWithoutOwningClientConnection(t *testing.T) {

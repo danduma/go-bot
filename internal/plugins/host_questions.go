@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
+	"kami/harness/agent"
+	"kami/harness/interaction"
 )
 
 func (r *hostBridge) questionCall(ctx context.Context, owner, token string, raw json.RawMessage) (any, error) {

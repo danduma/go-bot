@@ -1,7 +1,7 @@
 package plugins
 
 import (
-	"go-bot/harness/agentpreset"
+	"kami/harness/agentpreset"
 )
 
 // PresetCatalog inspects active Go registrations without contacting Node.

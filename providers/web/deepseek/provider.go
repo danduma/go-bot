@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	api "go-bot/thirdparty/deepseek"
-	"go-bot/web"
+	api "kami/thirdparty/deepseek"
+	"kami/web"
 )
 
 const ID = "deepseek"

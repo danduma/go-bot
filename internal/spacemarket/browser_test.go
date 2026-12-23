@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/testsupport/spacemarketfixture"
+	"kami/internal/testsupport/spacemarketfixture"
 )
 
 func TestPublicSpaceMarketBrowser(t *testing.T) {

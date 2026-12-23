@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"sync"
 
-	"go-bot/harness/content"
-	"go-bot/internal/providersettings"
-	imageproviders "go-bot/providers/image"
+	"kami/harness/content"
+	"kami/internal/providersettings"
+	imageproviders "kami/providers/image"
 )
 
 type hostImageGeneration struct {

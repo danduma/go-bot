@@ -11,7 +11,7 @@ import (
 )
 
 func TestSpaceMediaLive(t *testing.T) {
-	address := os.Getenv("GO_BOT_SPACE_MEDIA_LIVE")
+	address := os.Getenv("KAMI_SPACE_MEDIA_LIVE")
 	if address == "" {
 		t.Skip("isolated native QA listener")
 	}
@@ -21,7 +21,7 @@ func TestSpaceMediaLive(t *testing.T) {
 		t.Fatal(e)
 	}
 	cfg, _ := json.Marshal(map[string]string{"spaceId": v.ID, "uploadPath": filepath.Join(root, "upload.png"), "backend": "http://" + listener.Addr().String()})
-	if output := os.Getenv("GO_BOT_SPACE_MEDIA_CONFIG"); output != "" {
+	if output := os.Getenv("KAMI_SPACE_MEDIA_CONFIG"); output != "" {
 		if e = os.WriteFile(output, cfg, 0600); e != nil {
 			t.Fatal(e)
 		}

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	teamcli "go-bot/internal/team/cli"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/protocol"
-	"go-bot/internal/team/service"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	teamcli "kami/internal/team/cli"
+	"kami/internal/team/domain"
+	"kami/internal/team/protocol"
+	"kami/internal/team/service"
+	"kami/internal/team/store/files"
 )
 
 var installedCLI = flag.String("cli-binary", "", "existing standalone CLI binary for container integration")
@@ -73,8 +73,8 @@ func TestCLIUsesBotIDAndTrackedUserQuestions(t *testing.T) {
 	botID := "coordinator:" + st.Team.ID
 	executable := *installedCLI
 	if executable == "" {
-		executable = filepath.Join(t.TempDir(), "go-bot")
-		build := exec.CommandContext(t.Context(), "go", "build", "-o", executable, "./cmd/go-bot")
+		executable = filepath.Join(t.TempDir(), "kami")
+		build := exec.CommandContext(t.Context(), "go", "build", "-o", executable, "./cmd/kami")
 		build.Dir = filepath.Join("..", "..", "..")
 		if output, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("build standalone CLI: %v\n%s", err, output)

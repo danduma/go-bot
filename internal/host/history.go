@@ -4,9 +4,9 @@ import (
 	"context"
 	"os"
 
-	"go-bot/harness/session"
-	"go-bot/harness/sessionsearch"
-	"go-bot/internal/hostruntime"
+	"kami/harness/session"
+	"kami/harness/sessionsearch"
+	"kami/internal/hostruntime"
 )
 
 func historySnapshot(host *hostruntime.NativeHost) func(context.Context, string, sessionsearch.Cursor) (sessionsearch.Snapshot, error) {

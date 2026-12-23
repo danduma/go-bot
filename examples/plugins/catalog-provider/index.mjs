@@ -6,7 +6,7 @@ export const name = 'example-catalog-provider'
 export const Config = {
   '~standard': {
     version: 1,
-    vendor: 'go-bot-example',
+    vendor: 'kami-example',
     validate(input) {
       const value = input ?? {}
       if (!value || typeof value !== 'object' || Array.isArray(value) ||

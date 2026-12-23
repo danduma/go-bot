@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
-	"go-bot/harness/workflow"
-	"go-bot/internal/modelsettings"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/session"
+	"kami/harness/workflow"
+	"kami/internal/modelsettings"
 )
 
 func countSettlements(tree *nativeTreeStore, child string) int {

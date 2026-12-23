@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"errors"
-	"go-bot/enginebridge"
-	"go-bot/internal/inputattachments"
 	"io"
+	"kami/enginebridge"
+	"kami/internal/inputattachments"
 	"mime"
 	"net/http"
 	"path/filepath"

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go-bot/web"
+	"kami/web"
 )
 
 type Client struct {

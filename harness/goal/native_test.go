@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 type nativeJournal struct{ events []sessionformat.Event }

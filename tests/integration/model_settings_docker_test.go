@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/internal/modelsettings"
+	"kami/internal/config"
+	"kami/internal/modelsettings"
 )
 
 func TestDockerModelSettingsSwitchBetweenTurns(t *testing.T) {

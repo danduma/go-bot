@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
 	"golang.org/x/oauth2"
+	"kami/internal/credentials"
 )
 
 // MCP interprets its own opaque payload. The built-in Go credential service

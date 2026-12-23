@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 func TestPluginStreamUsesNotificationsAndHostSource(t *testing.T) {

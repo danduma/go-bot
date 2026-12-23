@@ -3,8 +3,8 @@ package plugins
 import (
 	"encoding/json"
 	"errors"
-	"go-bot/plugin"
 	"io"
+	"kami/plugin"
 	"net/http"
 	"strings"
 )

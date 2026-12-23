@@ -298,7 +298,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
 
   return (
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
-      <WorkspaceHeader title={isMain ? 'Main chat' : 'Go Bot Chat'} actions={headerActions} start={<>
+      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} actions={headerActions} start={<>
         <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>
         <ModelPicker generating={activeTurn !== null} userId={userId} id={id} settingsVersion={settingsVersion} onSettings={onSettings} onSaving={setModelSaving} />
         {id && <PermissionPicker key={id} userId={userId} sessionId={id} streamState={transcript.permission}

@@ -3,9 +3,9 @@ package accountsettings
 import (
 	"encoding/json"
 	"errors"
-	"go-bot/internal/config"
-	"go-bot/internal/modelsettings"
 	"io"
+	"kami/internal/config"
+	"kami/internal/modelsettings"
 	"net/http"
 	"net/url"
 	"strings"

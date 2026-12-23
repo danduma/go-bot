@@ -4,8 +4,8 @@ module.exports = {
   packagerConfig: {
     asar: true,
     ...(process.env.ELECTRON_ZIP_DIR ? { electronZipDir: process.env.ELECTRON_ZIP_DIR } : {}),
-    executableName: 'go-bot',
-    appBundleId: 'io.go-bot.desktop',
+    executableName: 'kami',
+    appBundleId: 'io.kami.desktop',
     icon: require('node:path').join(__dirname, 'assets/icon'),
     appCategoryType: 'public.app-category.productivity',
     // Sign the App here. release:mac notarizes the final DMG once, including its
@@ -15,8 +15,8 @@ module.exports = {
   },
   makers: [
     { name: '@electron-forge/maker-zip', platforms: ['darwin'] },
-    { name: '@electron-forge/maker-squirrel', config: { name: 'go_bot' } },
-    { name: '@electron-forge/maker-deb', config: { options: { maintainer: 'Go Bot contributors', homepage: 'https://github.com/xyc999-ai/go-bot' } } },
+    { name: '@electron-forge/maker-squirrel', config: { name: 'kami' } },
+    { name: '@electron-forge/maker-deb', config: { options: { maintainer: 'Kami contributors', homepage: 'https://github.com/danduma/kami' } } },
     { name: '@electron-forge/maker-rpm', config: {} },
   ],
 }

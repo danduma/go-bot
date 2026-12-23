@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
+	"kami/internal/config"
 )
 
 // Check production initialization only: no model calls or generated UI.
@@ -31,7 +31,7 @@ func TestDockerSpaceDesignReferencesInitialization(t *testing.T) {
 	}
 	check := `
 const fs=require('fs'),p=require('path'),assert=require('assert');
-const source='/usr/share/go-bot/design/awesome-design-md';
+const source='/usr/share/kami/design/awesome-design-md';
 function files(dir,prefix='') { return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(p.join(dir,e.name),prefix+e.name+'/'):[prefix+e.name]).sort(); }
 const names=files(source);
 assert(names.includes('README.md') && names.includes('LICENSE'));

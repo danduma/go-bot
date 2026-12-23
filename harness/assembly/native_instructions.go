@@ -13,8 +13,8 @@ import (
 	"strings"
 	"syscall"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/instructionrender"
+	"kami/harness/agent"
+	"kami/internal/instructionrender"
 )
 
 // Match the standard DeepSeek preset's rendered budget and source-read cap.

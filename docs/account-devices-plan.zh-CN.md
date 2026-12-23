@@ -4,13 +4,13 @@
 
 移动端设备页显示同一账号下的手机、平板和桌面电脑。Web 不上报设备身份、不登记在线状态，也不产生设备租约；聊天事件流、消息同步和重连保持原样。设备页没有左滑删除、手动删除或远程退出功能，保留已断开的原生设备历史。
 
-手机和平板使用 `expo-device` 的 `modelName`，例如 iPhone 13 mini。无法取得机型时退回 iPhone、iPad 或 Android。桌面端显示系统电脑名称，不添加 Go Bot 前缀：macOS 优先读取 `scutil --get ComputerName`，Windows/Linux 使用系统 hostname；名称不可读时退回系统通用名称。系统读取在 Electron 主进程完成，macOS 查询有超时限制，不让渲染进程访问任意系统命令。电脑名称在桌面客户端启动时读取，改名后重启客户端生效。
+手机和平板使用 `expo-device` 的 `modelName`，例如 iPhone 13 mini。无法取得机型时退回 iPhone、iPad 或 Android。桌面端显示系统电脑名称，不添加 Kami 前缀：macOS 优先读取 `scutil --get ComputerName`，Windows/Linux 使用系统 hostname；名称不可读时退回系统通用名称。系统读取在 Electron 主进程完成，macOS 查询有超时限制，不让渲染进程访问任意系统命令。电脑名称在桌面客户端启动时读取，改名后重启客户端生效。
 
 客户端不再生成或保存随机安装 ID，不使用 IDFV、序列号、UDID 或 MAC 地址。旧手机 `client-identity.txt` 不再读取或更新；桌面配置中的旧 `clientId` 在启动时移除，其他偏好不变。
 
 ## 身份分组与当前设备
 
-原生客户端在现有 SSE 请求头 `X-Go-Bot-Client` 中上报：
+原生客户端在现有 SSE 请求头 `X-Kami-Client` 中上报：
 
 ```json
 {"type":"mobile","platform":"ios","model":"iPhone 13 mini"}
@@ -37,7 +37,7 @@ Controller 只在上游成功返回 HTTP 200 `text/event-stream` 后登记原生
 - 旧 Web 客户端继续正常聊天；即使发送旧身份请求头，Controller 也不登记或续期。
 - 设备列表读取或在线记录更新时，事务清除已有 Web 记录。
 - 已有明确名称的原生安装记录按新规则合并，保留全部独立连接租约和最大的最近在线时间。
-- 旧 iPhone 记录只有随机 ID、没有具体机型，保留为历史记录，不猜测与新机型的对应关系。旧桌面通用名称去掉 Go Bot 前缀显示。
+- 旧 iPhone 记录只有随机 ID、没有具体机型，保留为历史记录，不猜测与新机型的对应关系。旧桌面通用名称去掉 Kami 前缀显示。
 - 旧原生客户端可以继续发送安装 ID；有名称时按名称分组，没有名称时暂时沿用旧 ID。更新后的客户端不发送安装 ID。
 - 先升级 Controller，再安装新原生客户端。旧 Controller 要求安装 ID，无法接受新客户端只含类型、平台和名称的请求头，会返回 HTTP 400。
 

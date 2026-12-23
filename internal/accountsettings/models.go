@@ -3,9 +3,9 @@ package accountsettings
 import (
 	"context"
 	"github.com/google/uuid"
-	"go-bot/internal/modelauth"
-	"go-bot/internal/modelsettings"
-	"go-bot/internal/providersettings"
+	"kami/internal/modelauth"
+	"kami/internal/modelsettings"
+	"kami/internal/providersettings"
 )
 
 // ModelSnapshot resolves secrets only for runtime/API processing, never for

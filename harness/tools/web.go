@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/webmarkdown"
-	"go-bot/web"
+	"kami/harness/agent"
+	"kami/internal/webmarkdown"
+	"kami/web"
 )
 
 const (

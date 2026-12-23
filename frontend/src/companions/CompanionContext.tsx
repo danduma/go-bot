@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { companionId, defaultCompanion, type CompanionId } from './catalog'
 
-const preferenceKey = 'go-bot.companion'
+const preferenceKey = 'kami.companion'
 const Context = createContext({ id: defaultCompanion, select: (_id: CompanionId) => {} })
 
 export function CompanionProvider({ children }: { children: ReactNode }) {

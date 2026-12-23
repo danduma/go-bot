@@ -96,13 +96,13 @@ def main():
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="compose-smoke-", dir=work) as directory:
         profile = Path(directory) / ".env"
-        profile_text = ("HOST_IMAGE=" + os.environ.get("HARNESS_TEST_HOST_IMAGE", "ghcr.io/xyc999-ai/go-bot-host:latest") + "\n"
+        profile_text = ("HOST_IMAGE=" + os.environ.get("HARNESS_TEST_HOST_IMAGE", "ghcr.io/danduma/kami-host:latest") + "\n"
                         "ALIBABA_CLOUD_ACCESS_KEY_SECRET=literal$not_interpolated #fixture=1\n")
         profile.write_text(profile_text)
         profile.chmod(0o600)
         market = ThreadingHTTPServer(("0.0.0.0", 0), SmokePluginCatalog)
         threading.Thread(target=market.serve_forever, daemon=True).start()
-        controller_image = os.environ.get("HARNESS_TEST_CONTROLLER_IMAGE", "ghcr.io/xyc999-ai/go-bot-controller:latest")
+        controller_image = os.environ.get("HARNESS_TEST_CONTROLLER_IMAGE", "ghcr.io/danduma/kami-controller:latest")
         controller_command = ["serve", "--env-file", "/config/deployment.env", "--config", "/runtime.yaml",
                               "--plugin-catalog", f"http://host.docker.internal:{market.server_port}/catalog.json"]
         ports = Path(directory) / "ports.yaml"
@@ -115,8 +115,8 @@ def main():
             '  redis:\n'
             '    ports: !override ["127.0.0.1::6379"]\n'
         )
-        env = dict(os.environ, GO_BOT_ENV_FILE=str(profile),
-                   GO_BOT_CONFIG_FILE=str(ROOT / "configs/default.yaml"))
+        env = dict(os.environ, KAMI_ENV_FILE=str(profile),
+                   KAMI_CONFIG_FILE=str(ROOT / "configs/default.yaml"))
         alice, bob = (f"{PROJECT}-{name}" for name in ("alice", "bob"))
         names = {}
         sessions = {}
@@ -152,7 +152,7 @@ def main():
             BASE = "http://" + compose("port", "controller", "8080")
             wait_for(lambda: call("GET", "/readyz", expected=200) is None)
             assert profile.read_text() == profile_text
-            assert "Go Bot" in call("GET", "/")
+            assert "Kami" in call("GET", "/")
             assert redis("DBSIZE") == "0"
             call("POST", "/v1/host/start", "unknown", expected=404)
 
@@ -171,7 +171,7 @@ def main():
                 assert call("POST", "/v1/host/start", account) == {"mainSessionId": main_sessions[account]}
                 state = call("GET", "/v1/host", account)
                 assert state["status"] == "ready"
-                names[account] = f"go-bot-{state['hostId']}"
+                names[account] = f"kami-{state['hostId']}"
                 initial = account_settings(account)
                 assert initial["profile"] == {"userId": account}
                 assert initial["mainSessionId"] == main_sessions[account]
@@ -298,7 +298,7 @@ def main():
                 assert call("POST", "/v1/host/start", account) == {"mainSessionId": main_sessions[account]}
                 replacement = record(account)
                 assert replacement["hostId"] != host_id
-                names[account] = f"go-bot-{replacement['hostId']}"
+                names[account] = f"kami-{replacement['hostId']}"
                 assert saved_settings(account) == settings_before[account]
                 assert credentials(account) == credentials_before[account]
                 selection = call("GET", f"/v1/sessions/{sessions[account]}/model", account)["selection"]
@@ -319,11 +319,11 @@ def main():
                         continue
                     host_id = saved.get("hostId")
                     if host_id:
-                        names[account] = f"go-bot-{host_id}"
+                        names[account] = f"kami-{host_id}"
             for name in names.values():
                 subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
             for account in (alice, bob):
-                subprocess.run(["docker", "volume", "rm", f"go-bot-{account}-data"], capture_output=True, check=False)
+                subprocess.run(["docker", "volume", "rm", f"kami-{account}-data"], capture_output=True, check=False)
             compose("down", "--volumes", "--remove-orphans")
             market.shutdown()
             market.server_close()

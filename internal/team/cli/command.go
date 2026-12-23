@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/protocol"
+	"kami/internal/team/domain"
+	"kami/internal/team/protocol"
 )
 
 // Run executes Team client commands. It never starts or imports the Host.
@@ -58,7 +58,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if f.NArg() != 0 {
-		fmt.Fprintln(stderr, "unexpected arguments; read go-bot team skills get team-collaboration")
+		fmt.Fprintln(stderr, "unexpected arguments; read kami team skills get team-collaboration")
 		return 2
 	}
 	values := []string{*text, *textFile, *question, *questionFile}
@@ -109,7 +109,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	botID := os.Getenv(protocol.BotIDEnvironment)
 	if botID == "" {
-		fmt.Fprintln(stderr, "GO_BOT_ID is required for Team commands")
+		fmt.Fprintln(stderr, "KAMI_ID is required for Team commands")
 		return 1
 	}
 	request := protocol.Request{Version: 1, BotID: botID, Command: args[0], To: *to, Text: body, ID: *id, ReplyTo: *replyTo, Options: ParseOptions(*options), After: domain.Sequence(seq), Limit: *limit, Peek: *peek, Wait: *wait, TimeoutMS: *timeout}

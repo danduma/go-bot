@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 	_ "modernc.org/sqlite"
 )
 

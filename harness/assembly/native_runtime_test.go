@@ -13,13 +13,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
-	"go-bot/harness/permission"
-	"go-bot/harness/plan"
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/interaction"
+	"kami/harness/permission"
+	"kami/harness/plan"
+	"kami/harness/schedule"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 type nativeMemoryStorage struct {

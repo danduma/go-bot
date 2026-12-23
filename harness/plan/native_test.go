@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 type planJournal struct{ events []sessionformat.Event }

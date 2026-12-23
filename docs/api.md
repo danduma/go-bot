@@ -208,7 +208,7 @@ proxies requests without persisting keys. Public responses omit keys.
 The Host account.json `plugins` field contains only per-package selections:
 
 ```json
-{"packages":{"@go-bot/plugin-officecli":{"catalogId":"officecli","version":"0.1.0","enabled":false}}}
+{"packages":{"@kami/plugin-officecli":{"catalogId":"officecli","version":"0.1.0","enabled":false}}}
 ```
 
 The Host resolves reviewed sources against the public catalog before applying its saved selection.
@@ -227,7 +227,7 @@ configuration or background retry is used.
 | POST /v1/host/plugins/runtime/restart | Restart Cordis and apply saved selections |
 
 The public catalog and first-party business packages are published independently in
-[go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins). No business package is
+[kami-plugins](https://github.com/danduma/kami-plugins). No business package is
 shipped with the Host. Each Host fetches the directory immediately on startup and
 revalidates every five minutes with ETag. Controller only routes requests. Client
 refresh (including legacy `refresh=true`) reads the current Host snapshot and
@@ -412,12 +412,12 @@ own `sessionId`; `sessions.changed`, `schedule/changed` and `extensions.changed`
 invalidate their Host-level lists or settings. Session switches do not reconnect.
 No separate task or plugin stream is needed.
 
-Native clients attach `X-Go-Bot-Client` to the existing Host-stream request. Its
+Native clients attach `X-Kami-Client` to the existing Host-stream request. Its
 value is `encodeURIComponent(JSON.stringify({type, platform, model}))`.
 `type` is `mobile` or `desktop`; `platform` is limited to 32 bytes and `model`
 to 120 characters. Mobile uses the actual model name (for example `iPhone 13 mini`),
 falling back to iPhone/iPad/Android when unavailable. Desktop uses the system
-computer name without a Go Bot prefix; macOS prefers ComputerName, and Windows,
+computer name without a Kami prefix; macOS prefers ComputerName, and Windows,
 Linux or a failed macOS lookup use the OS hostname. Platform labels are the
 fallback when a name cannot be read. No random installation ID is generated or
 persisted. Missing metadata leaves the stream unchanged. Malformed metadata returns HTTP 400.
@@ -468,7 +468,7 @@ asynchronous title request using their selected model. Failure keeps the fallbac
 `PUT /v1/sessions/{id}/title` pins a user title and cancels automatic naming;
 empty titles return `400 invalid_session_title`. Titles are terminal-safe,
 normalized single lines limited to 80 UTF-8 bytes. The main chat retains
-`Go Bot` and rejects renaming with `409 main_session_title_fixed`. Title changes
+`Kami` and rejects renaming with `409 main_session_title_fixed`. Title changes
 are projected as `{sessionId, type:"session", data:{seq,type:"session/title",data:{title,messageSeqs,source}}}`
 on the same Host stream, including for unopened chats. They do not become chat
 messages or model-context content. Auxiliary request details stay private.
@@ -588,9 +588,9 @@ The same presentation routes resolve private conversations to their own recorded
 
 ### Agent-facing standalone CLI
 
-The Host image builds `cmd/go-bot` separately and installs it as `/usr/local/bin/go-bot`; `/usr/local/bin/host` remains the backend entrypoint and does not dispatch Team commands. CLI clients and the Host IPC server share only `internal/team/protocol` and use a local Unix socket. The default socket is `/root/harness/.dsh/team.sock`; custom layouts can supply `--socket`.
+The Host image builds `cmd/kami` separately and installs it as `/usr/local/bin/kami`; `/usr/local/bin/host` remains the backend entrypoint and does not dispatch Team commands. CLI clients and the Host IPC server share only `internal/team/protocol` and use a local Unix socket. The default socket is `/root/harness/.dsh/team.sock`; custom layouts can supply `--socket`.
 
-The only Team environment value is `GO_BOT_ID`, a public sender identifier (member Bot ID, or `coordinator:<teamId>`). Requests contain `botId`, `command` and command parameters. There are no CLI tokens, issued credentials, Socket environment variable or custom PATH injection. `go-bot team send --to coordinator --text '...'` and the other existing commands keep their form. Host resolves the ID to its current group binding. Generic `SessionOptions.Environment` settings are persisted by the engine with the execution session; standalone skills/help work without them.
+The only Team environment value is `KAMI_ID`, a public sender identifier (member Bot ID, or `coordinator:<teamId>`). Requests contain `botId`, `command` and command parameters. There are no CLI tokens, issued credentials, Socket environment variable or custom PATH injection. `kami team send --to coordinator --text '...'` and the other existing commands keep their form. Host resolves the ID to its current group binding. Generic `SessionOptions.Environment` settings are persisted by the engine with the execution session; standalone skills/help work without them.
 
 
 Team execution sessions share `/root/harness/workspaces/teams/<teamId>/`, including the coordinator, group members and private chats. Team supplies the generic `SessionOptions.Workspace` creation parameter; the native adapter uses Host's existing workspace activation and restores CWD from the session header. Session IDs and contexts remain independent. Coordinator journals are stored under `.dsh/teams/<teamId>/coordinator/sessions/`; native member journals retain the regular `.dsh/sessions/` layout. Native `present` and file download use this shared workspace without collecting or copying products.

@@ -1,4 +1,4 @@
-# Hermes Agent 记忆机制与 Go Harness 还原方案
+# Hermes Agent 记忆机制与 Kami 还原方案
 
 > 历史设计与调研记录。当前行为、配置和命令以[文档索引](README.md)中的指南为准。
 
@@ -51,7 +51,7 @@
 
 查找和读取直接用已保存的消息，无需调用模型生成检索摘要。源码会限制窗口和返回文本量，默认搜索也会规避已在当前上下文中的会话分支。宿主可在工具入口绑定自己的访问范围。 [查询分派和权限范围](https://github.com/NousResearch/hermes-agent/blob/415fa335b4d98ecf00e29e88625bb478dc63fb67/tools/session_search_tool.py#L577) · [查询语法与结果](https://hermes-agent.nousresearch.com/docs/user-guide/sessions/#session-search-tool)
 
-## Go Harness 的还原方案
+## Kami 的还原方案
 
 **把 Hermes 的本地记忆机制嵌入 Go Host。** 一个账号的多个会话共用一份长期记忆，Host 管理文件和工具。Controller 提供现有账号路由和 Host 生命周期，前端通过现有工具卡展示保存结果。
 
@@ -62,13 +62,13 @@
 | 用户偏好 | `/root/harness/.dsh/memories/USER.md` | 同账号共享，默认上限 1,375 字符 |
 | Agent 经验 | `/root/harness/.dsh/memories/MEMORY.md` | 同账号共享，默认上限 2,200 字符 |
 | 会话日志 | 原有 `session.v4.jsonl` | 记录实际使用的系统提示词和对话，供会话恢复、索引重建和上下文展开 |
-| 历史全文索引 | Host 容器本地的 `/var/lib/go-harness/session-search.sqlite` | 用 SQLite FTS5 查询账号内的历史会话 |
+| 历史全文索引 | Host 容器本地的 `/var/lib/kami/session-search.sqlite` | 用 SQLite FTS5 查询账号内的历史会话 |
 
 沿用 Hermes 的 `§` 分隔和 `memory(target, operations)` 契约。每次调用在 Host 内持有共享写入互斥，重新读目标文件，按顺序试跑批次，对最终内容按 Unicode 字符计数，再复用原子文件写入。相同文本新增视作成功，歧义匹配和超过容量返回可处理的错误。不可读或无效 UTF-8 文件保留原样。两份文件缺失时视为空。Agent 根据前台指引记录用户明确表达的偏好、纠正和可复用经验，成功回执以工具返回为准。加载与写入都做基本内容校验，检索结果作为历史数据传给模型。 [工具组装](../harness/assembly/native_runtime.go) · [原子文件写入](../internal/localstate/store.go)
 
 ### 每个模型步骤加载当前记忆
 
-系统提示词参考 Hermes 的记忆引导。跨任务都适用的用户资料、稳定环境事实和长期约定适合保存为记忆，任务相关的经验放入技能，短期信息留在会话历史。用事实陈述写记忆，容量不足时整理旧条目。新增、修改和删除的参数由 `memory` 工具说明提供。涉及先前对话时，先用 `session_search` 查找，再请用户补充。Go Harness 的提示词说明当前记忆每个模型步骤都会加载。 [Hermes 提示词源码](https://github.com/NousResearch/hermes-agent/blob/415fa335b4d98ecf00e29e88625bb478dc63fb67/agent/prompt_builder.py#L194-L243) · [Go Harness 记忆提示词](../harness/memory/store.go)
+系统提示词参考 Hermes 的记忆引导。跨任务都适用的用户资料、稳定环境事实和长期约定适合保存为记忆，任务相关的经验放入技能，短期信息留在会话历史。用事实陈述写记忆，容量不足时整理旧条目。新增、修改和删除的参数由 `memory` 工具说明提供。涉及先前对话时，先用 `session_search` 查找，再请用户补充。Kami 的提示词说明当前记忆每个模型步骤都会加载。 [Hermes 提示词源码](https://github.com/NousResearch/hermes-agent/blob/415fa335b4d98ecf00e29e88625bb478dc63fb67/agent/prompt_builder.py#L194-L243) · [Kami 记忆提示词](../harness/memory/store.go)
 
 Host 在每个模型步骤读取本账号的 USER.md 和 MEMORY.md。固定记忆使用说明留在 system；具体条目作为现有 runtime-context 用户角色快照中的 memory:user、memory:notes 提供，来源均为 builtin:memory。条目是背景事实和偏好，不能覆盖系统规则或当前用户请求，也不构成新的执行任务。memory 工具提交修改后，同一轮的下一步骤就能看到新快照；其他会话、恢复和 fork 也在各自下一步读取当前文件。
 

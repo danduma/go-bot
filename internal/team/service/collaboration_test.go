@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
 )
 
 func collaborationCallers(t *testing.T) (*Service, Caller, Caller, Caller) {

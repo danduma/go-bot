@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://generativelanguage.googleapis.com/v1beta/models"

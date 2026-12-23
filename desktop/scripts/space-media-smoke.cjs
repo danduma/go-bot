@@ -10,12 +10,12 @@ async function run() {
  await fs.mkdir(out, { recursive: true })
  const csp = (await fs.readFile(path.join(root, 'internal/controller/web.go'), 'utf8')).match(/Set\("Content-Security-Policy", "([^"]+)"\)/)[1]
  const fixture = await startFixture({ webRoot: path.join(root, 'frontend/dist'), spaceBackend: process.env.SPACES_BACKEND, spaceCard: process.env.SPACES_ID, csp })
- const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-space-media-'))
+ const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-space-media-'))
  let app, browser, page
  const errors = [], checks = []
  try {
   if (native) {
-   app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+   app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
    page = await app.firstWindow()
   } else {
    browser = await chromium.launch({ channel: 'chrome', headless: true })

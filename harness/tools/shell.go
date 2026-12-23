@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/jobs"
-	"go-bot/harness/permission"
+	"kami/harness/agent"
+	"kami/harness/jobs"
+	"kami/harness/permission"
 )
 
 type ShellResult struct {

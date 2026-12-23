@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"strings"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 type HTTPError struct {

@@ -16,7 +16,7 @@ async function run() {
     let installed = 'one', operation
     const space = { id: 'space-one', title: 'Trip planner', type: 'travel', projectPath: '/workspaces/spaces/space-one', published: true, pinned: false, updatedAt: '2026-12-01T00:00:00Z' }
     const market = () => ({
-      catalog: [{ id: 'trip', name: { en: 'Trip planner' }, summary: { en: 'Your itinerary' }, description: { en: 'Plan a trip.' }, maintainer: 'Go Bot', license: 'MIT', sourceUrl: 'https://example.com', packageId: 'two', packageUrl: '', size: 2048, screenshots: [] }],
+      catalog: [{ id: 'trip', name: { en: 'Trip planner' }, summary: { en: 'Your itinerary' }, description: { en: 'Plan a trip.' }, maintainer: 'Kami', license: 'MIT', sourceUrl: 'https://example.com', packageId: 'two', packageUrl: '', size: 2048, screenshots: [] }],
       installations: { trip: { spaceId: space.id, catalogUrl: '', packageId: installed, packageUrl: '', installedAt: '' } }, operations: operation ? { trip: operation } : {},
     })
     await page.route('**/v1/spaces**', route => {

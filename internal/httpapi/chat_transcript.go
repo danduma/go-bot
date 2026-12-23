@@ -13,14 +13,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/harness/attachments"
-	"go-bot/harness/content"
-	"go-bot/harness/interaction"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/thirdparty/llm"
+	"kami/harness/agent"
+	"kami/harness/attachments"
+	"kami/harness/content"
+	"kami/harness/interaction"
+	"kami/harness/permission"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/thirdparty/llm"
 )
 
 type chatBlock struct {

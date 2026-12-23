@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/tools"
-	"go-bot/web"
+	"kami/harness/tools"
+	"kami/web"
 )
 
 const specstreamFixture = `{"data":{"sources":[{"url":"javascript:invalid","title":"Bad"},{"title":"No address","snippet":"Skipped"},{"url":"https://example.com/report","title":"Fixture","snippet":"Relevant source text","published":"2026-11-01","highlights":["Not used"]},{"url":"https://example.com/highlights","title":"Highlights","snippet":"","published":null,"highlights":["First part.","Second part."]},{"url":"https://example.com/overflow"}],"query":"fixture query"}}`

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/internal/controller"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/internal/config"
+	"kami/internal/controller"
+	dockerapi "kami/thirdparty/docker"
 )
 
 func TestDockerClientPresenceUsesOnlyTheUserHash(t *testing.T) {

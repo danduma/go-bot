@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 func timeContextEvents(t *testing.T, events []sessionformat.Event) []sessionformat.Event {

@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"sync"
 
-	"go-bot/internal/providersettings"
-	webproviders "go-bot/providers/web"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	webproviders "kami/providers/web"
+	"kami/web"
 )
 
 type hostWebSearch struct {

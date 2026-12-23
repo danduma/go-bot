@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/attachments"
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
-	"go-bot/thirdparty/llm"
+	"kami/harness/attachments"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
+	"kami/thirdparty/llm"
 )
 
 type nativeTestJournal struct {

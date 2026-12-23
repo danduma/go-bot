@@ -6,9 +6,9 @@ import (
 	"log"
 	"sync"
 
-	"go-bot/harness/assembly"
-	"go-bot/harness/interaction"
-	"go-bot/harness/session"
+	"kami/harness/assembly"
+	"kami/harness/interaction"
+	"kami/harness/session"
 )
 
 type hostSessionOperation struct {

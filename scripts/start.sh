@@ -75,7 +75,7 @@ profile_dir="$(cd "$(dirname "$profile")" && pwd)"
 profile_name="$(basename "$profile")"
 profile="$profile_dir/$profile_name"
 config_file="$(cd "$(dirname "$config_file")" && pwd)/$(basename "$config_file")"
-export GO_BOT_ENV_FILE="$profile" GO_BOT_CONFIG_FILE="$config_file"
+export KAMI_ENV_FILE="$profile" KAMI_CONFIG_FILE="$config_file"
 compose=(docker compose --env-file /dev/null)
 docker info >/dev/null
 controller_image="$("${compose[@]}" config controller | awk '
@@ -130,7 +130,7 @@ published_port="${published##*:}"
 if command -v curl >/dev/null 2>&1; then
   for ((attempt = 0; attempt < 30; attempt++)); do
     if curl --fail --silent --max-time 2 "http://127.0.0.1:$published_port/readyz" >/dev/null; then
-      echo "Go Bot is ready at http://localhost:$published_port"
+      echo "Kami is ready at http://localhost:$published_port"
       exit 0
     fi
     sleep 1

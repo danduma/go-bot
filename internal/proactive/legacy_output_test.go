@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/tools"
+	"kami/harness/agent"
+	"kami/harness/tools"
 )
 
 // legacyOutput exists only in tests to create authentic old-format journals and

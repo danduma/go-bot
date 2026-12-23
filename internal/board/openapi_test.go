@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/memory"
 	"gopkg.in/yaml.v3"
+	"kami/harness/memory"
 )
 
 func TestEveryDocumentedRouteExists(t *testing.T) {

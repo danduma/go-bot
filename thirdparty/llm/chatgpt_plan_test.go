@@ -19,7 +19,7 @@ func TestChatGPTPlanCompleteConsumesStreamAndAdaptsRequest(t *testing.T) {
 			t.Error("plan request options")
 		}
 		input := body["input"].([]any)
-		if input[0].(map[string]any)["role"] != "developer" || input[1].(map[string]any)["encrypted_content"] != "opaque" || input[2].(map[string]any)["namespace"] != "gobot" {
+		if input[0].(map[string]any)["role"] != "developer" || input[1].(map[string]any)["encrypted_content"] != "opaque" || input[2].(map[string]any)["namespace"] != "kami" {
 			t.Error("plan replay lost system, reasoning, or namespace")
 		}
 		if body["tools"].([]any)[0].(map[string]any)["type"] != "namespace" {

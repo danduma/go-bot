@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/session"
+	"kami/harness/agentpreset"
+	"kami/harness/session"
 )
 
 // SelectAgentPreset coordinates with admission and the driver before the first

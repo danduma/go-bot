@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 // executeNativeStepTools owns the upstream ordered prepare / overlapping

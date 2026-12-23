@@ -39,7 +39,7 @@ flowchart LR
 
 例如，前端创建 `alice` 后打开账号，Controller 此时才分配 `hostId`。释放实例后再次打开账号会启动新实例，聊天入口和外部存储仍按 `alice` 定位。若使用容器可写层，释放实例也会释放其中的数据。
 
-`userId` 使用 1 至 64 位小写字母、数字、下划线和连字符，首位为字母或数字。Docker 容器以 `hostId` 命名，ECI 用 `hostId` 标签查找。NAS 按 `userId` 分配目录，例如 `/go-harness/alice`。 [ECI 创建参数与 ClientToken](https://www.alibabacloud.com/help/en/eci/developer-reference/api-eci-2018-08-08-createcontainergroup)
+`userId` 使用 1 至 64 位小写字母、数字、下划线和连字符，首位为字母或数字。Docker 容器以 `hostId` 命名，ECI 用 `hostId` 标签查找。NAS 按 `userId` 分配目录，例如 `/kami/alice`。 [ECI 创建参数与 ClientToken](https://www.alibabacloud.com/help/en/eci/developer-reference/api-eci-2018-08-08-createcontainergroup)
 
 ## Redis 键与字段
 

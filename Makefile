@@ -1,11 +1,11 @@
-HOST_IMAGE ?= ghcr.io/xyc999-ai/go-bot-host:latest
-CONTROLLER_IMAGE ?= ghcr.io/xyc999-ai/go-bot-controller:latest
+HOST_IMAGE ?= ghcr.io/danduma/kami-host:latest
+CONTROLLER_IMAGE ?= ghcr.io/danduma/kami-controller:latest
 .PHONY: build build-web image image-controller test race vet run check
 build:
 	mkdir -p bin
 	go build -trimpath -o bin/controller ./cmd/controller
 	go build -trimpath -o bin/host ./cmd/host
-	go build -trimpath -o bin/go-bot ./cmd/go-bot
+	go build -trimpath -o bin/kami ./cmd/kami
 	go build -trimpath -o bin/buildeci ./cmd/buildeci
 build-web:
 	npm --prefix frontend ci --prefer-offline

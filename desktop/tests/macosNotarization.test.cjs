@@ -9,7 +9,7 @@ const id = '12345678-1234-1234-1234-123456789abc'
 const credentials = { appleApiKey: '/test/not-a-real-key.p8', appleApiKeyId: 'EXAMPLEKEY' }
 
 async function fixture(t, status, logAvailable = true) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-notary-test-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-notary-test-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const file = path.join(dir, 'release.dmg')
   await fs.writeFile(file, 'DMG fixture')

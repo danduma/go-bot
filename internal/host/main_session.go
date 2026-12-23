@@ -8,11 +8,11 @@ import (
 	"os"
 	"time"
 
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
-	"go-bot/internal/clientlocale"
-	"go-bot/internal/durablefs"
+	"kami/harness/agentpreset"
+	"kami/harness/assembly"
+	"kami/harness/session"
+	"kami/internal/clientlocale"
+	"kami/internal/durablefs"
 )
 
 func mainWelcome(locale string) string {
@@ -32,7 +32,7 @@ func ensureMainJournal(ctx context.Context, root, id, locale string, claim sessi
 	store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: claim}
 	now := time.Now().UnixMilli()
 	message, err := json.Marshal(map[string]any{"stream": []any{}, "message": map[string]any{
-		"id": uuid.NewString(), "role": "assistant", "source": map[string]string{"kind": "go-bot/welcome"}, "content": []map[string]string{{"type": "text", "text": mainWelcome(locale)}},
+		"id": uuid.NewString(), "role": "assistant", "source": map[string]string{"kind": "kami/welcome"}, "content": []map[string]string{{"type": "text", "text": mainWelcome(locale)}},
 	}})
 	if err != nil {
 		return err
@@ -43,7 +43,7 @@ func ensureMainJournal(ctx context.Context, root, id, locale string, claim sessi
 	}
 	header := sessionformat.Header{Type: "session", Version: sessionformat.Version, ID: id, CreatedAt: now, CWD: workspace, AgentPreset: preset}
 	system, err := json.Marshal(map[string]any{"message": map[string]any{
-		"id": uuid.NewString(), "role": "system", "source": map[string]string{"kind": "go-bot/initial-system"},
+		"id": uuid.NewString(), "role": "system", "source": map[string]string{"kind": "kami/initial-system"},
 		"content": []map[string]string{{"type": "text", "text": assembly.DefaultCoreSystemPrompt}},
 	}})
 	if err != nil {

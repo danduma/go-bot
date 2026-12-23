@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/assets"
-	"go-bot/internal/spaces"
+	"kami/internal/accountsettings"
+	"kami/internal/assets"
+	"kami/internal/spaces"
 )
 
 type Operation struct {
@@ -167,7 +167,7 @@ func (w progressWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 func (s *Service) install(ctx context.Context, e Entry, language string, update bool) error {
-	dir, err := os.MkdirTemp("", "go-bot-space-install-")
+	dir, err := os.MkdirTemp("", "kami-space-install-")
 	if err != nil {
 		return err
 	}

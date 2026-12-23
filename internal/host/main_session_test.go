@@ -3,9 +3,9 @@ package host
 import (
 	"context"
 	"encoding/json"
-	"go-bot/internal/clientlocale"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/httpapi"
+	"kami/internal/clientlocale"
+	"kami/internal/hostruntime"
+	"kami/internal/httpapi"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 func TestMainWelcomeUsesChosenLanguageOnlyWhenCreated(t *testing.T) {
@@ -76,7 +76,7 @@ func TestMainJournalWithoutModelIsAtomicAndReused(t *testing.T) {
 	if err := json.Unmarshal(artifact.Events[1].Data, &data); err != nil {
 		t.Fatal(err)
 	}
-	if data.Message.ID == "" || !strings.Contains(data.Message.Content[0].Text, "你好，我是 Go Bot") {
+	if data.Message.ID == "" || !strings.Contains(data.Message.Content[0].Text, "你好，我是 Kami") {
 		t.Fatalf("welcome: %+v", data)
 	}
 	path, _ := store.Path(id)
@@ -105,7 +105,7 @@ func TestMainWelcomeAppearsInColdTranscriptWithoutAgent(t *testing.T) {
 	handler := httpapi.NewNativeHostHTTP(host, httpapi.NativeWorkerHTTPOptions{})
 	out := httptest.NewRecorder()
 	handler.ServeHTTP(out, httptest.NewRequest("GET", "/v1/sessions/"+id+"/transcript", nil))
-	if out.Code != 200 || !strings.Contains(out.Body.String(), "Hi, I'm Go Bot") || !strings.Contains(out.Body.String(), "blocks") {
+	if out.Code != 200 || !strings.Contains(out.Body.String(), "Hi, I'm Kami") || !strings.Contains(out.Body.String(), "blocks") {
 		t.Fatalf("cold transcript: %d %s", out.Code, out.Body)
 	}
 	if err := host.ArchiveSession(t.Context(), id); err != hostruntime.ErrMainSessionArchive {

@@ -18,7 +18,7 @@ async function run() {
     if (native) {
       app = await _electron.launch({
         args: [path.join(root, 'desktop')],
-        env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: origin }
+        env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: origin }
       })
       page = await app.firstWindow()
     } else {
@@ -34,7 +34,7 @@ async function run() {
     })
     if (native) {
       await page.evaluate(() => {
-        localStorage.setItem('go-bot.desktop-language', 'en')
+        localStorage.setItem('kami.desktop-language', 'en')
       })
       await page.reload()
     }
@@ -67,7 +67,7 @@ async function run() {
     const before = await fetch(process.env.SPACES_BACKEND + '/v1/spaces/' + process.env.SPACES_ID + '/data').then((r) => r.json())
     await frame
       .locator('body')
-      .evaluate(() => parent.postMessage({ channel: 'go-bot-space', id: 'forged', method: 'shell', args: { command: 'whoami' } }, '*'))
+      .evaluate(() => parent.postMessage({ channel: 'kami-space', id: 'forged', method: 'shell', args: { command: 'whoami' } }, '*'))
     if (!native) {
       await page.setViewportSize({ width: 390, height: 844 })
       await frame.getByRole('heading', { name: 'My checklist' }).waitFor()

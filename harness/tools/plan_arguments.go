@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 func exitPlanModeSpec() agent.ToolSpec {

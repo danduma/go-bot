@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/config"
-	spaceapi "go-bot/internal/spacemarket/protocol"
+	"kami/internal/config"
+	spaceapi "kami/internal/spacemarket/protocol"
 )
 
 func TestSpaceMarketOnlyProxiesToAccountHost(t *testing.T) {
@@ -36,7 +36,7 @@ func TestSpaceMarketOnlyProxiesToAccountHost(t *testing.T) {
 			t.Fatal(w.Code, w.Body)
 		}
 	}
-	if calls != 3 || m.spec("alice", Account{}).Environment["GO_BOT_SPACE_CATALOG_URL"] != m.SpaceCatalogURL {
+	if calls != 3 || m.spec("alice", Account{}).Environment["KAMI_SPACE_CATALOG_URL"] != m.SpaceCatalogURL {
 		t.Fatal(calls, "catalog config not forwarded")
 	}
 	for _, r := range []struct{ method, path, account string }{

@@ -4,7 +4,7 @@
 
 ## 提示词与能力
 
-`go-bot-proactive` 使用非空 Persona.Prefix 替换默认核心职责，Complete=false；通用工具说明、Skills、记忆、会话检索、插件贡献和运行上下文继续使用现有装配机制。完整职责原文见 `internal/proactive/composition.go`。
+`kami-proactive` 使用非空 Persona.Prefix 替换默认核心职责，Complete=false；通用工具说明、Skills、记忆、会话检索、插件贡献和运行上下文继续使用现有装配机制。完整职责原文见 `internal/proactive/composition.go`。
 
 Space 是持续维护的成果之一。Agent 根据各个 Space 的用途、已有内容和用户意图判断变化是否影响它，读取当前状态并更新需要更新的数据或内容。无需为 Space 增加独立 Agent、自动目录注入或维护事项库。
 

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/content"
+	"kami/harness/content"
 )
 
 func TestGenerate(t *testing.T) {

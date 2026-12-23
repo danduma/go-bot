@@ -3,11 +3,11 @@
 package protocol
 
 import (
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
 )
 
-const BotIDEnvironment = "GO_BOT_ID"
+const BotIDEnvironment = "KAMI_ID"
 
 const DefaultSocket = "/root/harness/.dsh/team.sock"
 

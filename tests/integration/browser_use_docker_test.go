@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/plugin"
+	"kami/internal/config"
+	"kami/plugin"
 )
 
 func TestDockerBrowserSkillIsolatedSessionsAndLivePluginStream(t *testing.T) {
@@ -291,10 +291,10 @@ printf "fresh browser session"
 			if err != nil {
 				t.Fatal(err)
 			}
-			manager.Exec(t, ctx, "node", "-e", "require('fs').writeFileSync(process.argv[1],process.argv[2])", "/root/harness/.dsh/plugins/profile/node_modules/@go-bot/plugin-agent-browser/src/"+name, string(data))
+			manager.Exec(t, ctx, "node", "-e", "require('fs').writeFileSync(process.argv[1],process.argv[2])", "/root/harness/.dsh/plugins/profile/node_modules/@kami/plugin-agent-browser/src/"+name, string(data))
 		}
 	}
-	request("PUT", "/v1/settings/plugins/packages/%40go-bot%2Fplugin-agent-browser", `{"enabled":true}`, 200).Body.Close()
+	request("PUT", "/v1/settings/plugins/packages/%40kami%2Fplugin-agent-browser", `{"enabled":true}`, 200).Body.Close()
 
 	live := request("GET", "/v1/host/stream", "", 200)
 	defer live.Body.Close()
@@ -379,7 +379,7 @@ printf "fresh browser session"
 	send(second, "Browser after restart", after)
 	send(newSession(), "Built-in image generation disabled", "")
 	if os.Getenv("HARNESS_TEST_BROWSER_PLUGIN_SOURCE") != "" {
-		request("PUT", "/v1/settings/plugins/packages/%40go-bot%2Fplugin-agent-browser", `{"enabled":false}`, 200).Body.Close()
+		request("PUT", "/v1/settings/plugins/packages/%40kami%2Fplugin-agent-browser", `{"enabled":false}`, 200).Body.Close()
 		manager.Exec(t, ctx, "node", "-e", `const fs=require('fs');const deadline=Date.now()+10000;const timer=setInterval(()=>{if(!fs.readdirSync('/tmp/agent-browser').some(dir=>fs.existsSync('/tmp/agent-browser/'+dir+'/shared.pid'))){clearInterval(timer)}else if(Date.now()>deadline){process.exit(1)}},100)`)
 	}
 }

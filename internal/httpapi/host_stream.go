@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	teamservice "go-bot/internal/team/service"
-	"go-bot/plugin"
+	"kami/harness/permission"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	teamservice "kami/internal/team/service"
+	"kami/plugin"
 )
 
 // Host events multiplex personal chat projections and public Team events.

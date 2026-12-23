@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 var quotedRoom = regexp.MustCompile(`(?s)<quoted_room_history>.*?(?:</quoted_room_history>|$)`)

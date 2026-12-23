@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/web/internal/standard"
-	api "go-bot/thirdparty/keenable"
-	"go-bot/thirdparty/providerhttp"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	"kami/providers/web/internal/standard"
+	api "kami/thirdparty/keenable"
+	"kami/thirdparty/providerhttp"
+	"kami/web"
 )
 
 const ID = "keenable"

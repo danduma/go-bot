@@ -6,9 +6,9 @@ its exact message ID. Ending a turn without answering leaves it pending; the
 service does not fabricate an answer or send an automatic no-reply notice.
 
 ```sh
-go-bot team ask --to coordinator --question 'Should this include Mobile?'
-go-bot team ask --to bot:<member-id> --question-file ./question.txt
-go-bot team reply --id <question-id> --text 'Yes, include Mobile.'
+kami team ask --to coordinator --question 'Should this include Mobile?'
+kami team ask --to bot:<member-id> --question-file ./question.txt
+kami team reply --id <question-id> --text 'Yes, include Mobile.'
 ```
 
 An ask returns a Question whose `id` is the original question message ID and
@@ -20,7 +20,7 @@ name a recipient explicitly.
 Only the coordinator can ask the user:
 
 ```sh
-go-bot team ask --to user --question 'Which platform?' --options 'Web,Mobile,Both'
+kami team ask --to user --question 'Which platform?' --options 'Web,Mobile,Both'
 ```
 
 This publishes a question card. The user answers through that card. `--options`
@@ -32,10 +32,10 @@ ask the coordinator instead.
 
 ```sh
 # Read current state; this does not send another question.
-go-bot team ask --id <question-id>
+kami team ask --id <question-id>
 
 # Bounded wait for the same question; it also does not send again.
-go-bot team ask --resume <question-id> --timeout-ms 30000
+kami team ask --resume <question-id> --timeout-ms 30000
 ```
 
 Only the asker can inspect or resume a Question with these commands. `--wait`

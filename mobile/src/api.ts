@@ -60,12 +60,12 @@ export class Controller {
   mainSessionId = ''
   constructor(readonly profile: Profile) {}
 
-  get headers() { return { 'X-User-ID': this.profile.account, 'X-Go-Bot-Controller-Origin': new URL(this.profile.server).origin } }
+  get headers() { return { 'X-User-ID': this.profile.account, 'X-Kami-Controller-Origin': new URL(this.profile.server).origin } }
 
   async response(path: string, init?: RequestInit, timeout?: number) {
     const headers = new Headers(init?.headers)
     headers.set('X-User-ID', this.profile.account)
-    headers.set('X-Go-Bot-Controller-Origin', new URL(this.profile.server).origin)
+    headers.set('X-Kami-Controller-Origin', new URL(this.profile.server).origin)
     const deadline = timeout && !init?.signal ? new AbortController() : undefined
     const timer = deadline ? setTimeout(() => deadline.abort(), timeout) : undefined
     const response = await fetch(this.profile.server + path, {
@@ -94,7 +94,7 @@ export class Controller {
     }
     try {
       const host = await this.request<{ status: string }>('/v1/host')
-      if (typeof host?.status !== 'string') throw new Error('这个地址未返回 Go Bot 账号数据。')
+      if (typeof host?.status !== 'string') throw new Error('这个地址未返回 Kami 账号数据。')
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) throw new Error('找不到这个账号。请检查账号名，或用下方入口创建。')
       throw error

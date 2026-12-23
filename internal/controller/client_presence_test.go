@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
+	"kami/internal/config"
 )
 
 func (s *memoryStore) UpdateClientPresence(_ context.Context, id string, u ClientUpdate) error {

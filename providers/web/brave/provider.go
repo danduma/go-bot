@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/web/internal/standard"
-	api "go-bot/thirdparty/brave"
-	"go-bot/thirdparty/providerhttp"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	"kami/providers/web/internal/standard"
+	api "kami/thirdparty/brave"
+	"kami/thirdparty/providerhttp"
+	"kami/web"
 )
 
 const ID = "brave"

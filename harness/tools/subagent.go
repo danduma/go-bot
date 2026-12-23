@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 // ChildCoordinator is implemented by the owning worker process. A child is

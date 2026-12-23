@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"go-bot/harness/interaction"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/interaction"
+	sessionformat "kami/harness/session"
+	"kami/internal/modeldata"
 	"sync"
 )
 

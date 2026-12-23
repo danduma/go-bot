@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/protocol"
-	"go-bot/internal/team/service"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/protocol"
+	"kami/internal/team/service"
 )
 
 type Server struct {

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
 )
 
 // messageTurn follows the claimed input, rather than the most recent unrelated turn.

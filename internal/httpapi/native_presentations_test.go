@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"go-bot/harness/session"
+	"kami/harness/session"
 	"net/http/httptest"
 	"os"
 	"path/filepath"

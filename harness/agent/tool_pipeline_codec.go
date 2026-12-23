@@ -3,8 +3,8 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
+	"kami/harness/content"
+	"kami/internal/modeldata"
 	"strings"
 )
 

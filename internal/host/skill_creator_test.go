@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
+	"kami/harness/skills"
+	"kami/harness/tools"
 )
 
 func TestSkillCreatorSeedsDiscoverableBundleAndPreservesUserChanges(t *testing.T) {

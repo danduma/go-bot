@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://api.specstream.ai/v1/web-search"

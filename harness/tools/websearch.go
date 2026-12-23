@@ -10,8 +10,8 @@ import (
 	"time"
 
 	whatwg "github.com/nlnwa/whatwg-url/url"
-	"go-bot/harness/agent"
-	"go-bot/web"
+	"kami/harness/agent"
+	"kami/web"
 )
 
 type WebSearcher interface {

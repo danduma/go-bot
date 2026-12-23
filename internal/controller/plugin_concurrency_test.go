@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/plugin"
+	"kami/internal/config"
+	"kami/plugin"
 )
 
 func TestSlowPluginInstallDoesNotBlockAccountRequests(t *testing.T) {

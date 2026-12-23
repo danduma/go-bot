@@ -28,7 +28,7 @@ export function SpaceDocument({ id, title, html, request, readOnly = false }: {
   }, [id, request, readOnly, media])
   useEffect(() => {
     window.addEventListener('message', receive)
-    const pause = () => frame.current?.contentWindow?.postMessage({ channel: 'go-bot-space-pause' }, '*')
+    const pause = () => frame.current?.contentWindow?.postMessage({ channel: 'kami-space-pause' }, '*')
     window.addEventListener('blur', pause)
     return () => { window.removeEventListener('message', receive); window.removeEventListener('blur', pause) }
   }, [receive])

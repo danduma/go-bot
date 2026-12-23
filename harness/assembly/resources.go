@@ -2,10 +2,10 @@ package assembly
 
 import (
 	"context"
-	"go-bot/harness/agent"
-	"go-bot/harness/jobs"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
+	"kami/harness/agent"
+	"kami/harness/jobs"
+	"kami/harness/skills"
+	"kami/harness/tools"
 )
 
 // Resources are the native Session's container-local tools and Skill catalog.

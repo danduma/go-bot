@@ -18,10 +18,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
-	"go-bot/internal/team/domain"
 	"golang.org/x/sys/unix"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
+	"kami/internal/team/domain"
 )
 
 var ErrNotFound = errors.New("team not found")

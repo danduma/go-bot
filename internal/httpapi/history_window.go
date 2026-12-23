@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strconv"
 
-	"go-bot/harness/interaction"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/harness/interaction"
+	"kami/harness/permission"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 type historyWindowRuntime interface {

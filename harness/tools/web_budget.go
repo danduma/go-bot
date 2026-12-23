@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"go-bot/web"
+	"kami/web"
 )
 
 // These budgets belong to one live Go Assembly. Container web calls are

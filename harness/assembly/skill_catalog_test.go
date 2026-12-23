@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/internal/testsupport/session"
 )
 
 type skillCatalogModel struct{ calls [][]agent.Message }

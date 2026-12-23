@@ -15,8 +15,8 @@ import (
 	"net/http"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/internal/providersettings"
+	"kami/harness/content"
+	"kami/internal/providersettings"
 )
 
 const (

@@ -3,9 +3,9 @@ package inputattachments
 import (
 	"bytes"
 	"context"
-	"go-bot/enginebridge"
-	"go-bot/harness/attachments"
 	"io"
+	"kami/enginebridge"
+	"kami/harness/attachments"
 	"testing"
 )
 

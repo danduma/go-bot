@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
+	"kami/harness/agent"
+	"kami/harness/content"
 )
 
 // ImageGenerator keeps provider credentials and accounting outside the tool.

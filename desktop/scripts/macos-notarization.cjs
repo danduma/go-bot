@@ -39,9 +39,9 @@ function waitTool(args) {
 }
 
 async function notarizeDmg(file, credentials, recordFile, options = {}) {
-  const timeoutMinutes = Number(options.timeoutMinutes ?? process.env.GOBOT_NOTARIZATION_TIMEOUT_MINUTES ?? 90)
+  const timeoutMinutes = Number(options.timeoutMinutes ?? process.env.KAMI_NOTARIZATION_TIMEOUT_MINUTES ?? 90)
   if (!Number.isInteger(timeoutMinutes) || timeoutMinutes < 1 || timeoutMinutes > 110) {
-    throw new Error('GOBOT_NOTARIZATION_TIMEOUT_MINUTES must be an integer between 1 and 110')
+    throw new Error('KAMI_NOTARIZATION_TIMEOUT_MINUTES must be an integer between 1 and 110')
   }
   const json = options.jsonTool || jsonTool
   const wait = options.waitTool || waitTool

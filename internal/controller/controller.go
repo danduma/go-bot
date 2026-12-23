@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/extensions/catalog"
-	"go-bot/internal/config"
-	spaceapi "go-bot/internal/spacemarket/protocol"
-	dock "go-bot/providers/runtime/docker"
-	cloud "go-bot/providers/runtime/eci"
-	"go-bot/runtime"
-	"go-bot/thirdparty/aliyun"
+	"kami/extensions/catalog"
+	"kami/internal/config"
+	spaceapi "kami/internal/spacemarket/protocol"
+	dock "kami/providers/runtime/docker"
+	cloud "kami/providers/runtime/eci"
+	"kami/runtime"
+	"kami/thirdparty/aliyun"
 )
 
 const (
@@ -85,10 +85,10 @@ func (m *Manager) spec(id string, record Account) runtime.Spec {
 	c := m.Config
 	environment := c.HostEnvironment(id, record.HostID, record.HostToken)
 	if m.PluginCatalogURL != "" {
-		environment["GO_BOT_PLUGIN_CATALOG_URL"] = m.PluginCatalogURL
+		environment["KAMI_PLUGIN_CATALOG_URL"] = m.PluginCatalogURL
 	}
 	if m.SpaceCatalogURL != "" {
-		environment["GO_BOT_SPACE_CATALOG_URL"] = m.SpaceCatalogURL
+		environment["KAMI_SPACE_CATALOG_URL"] = m.SpaceCatalogURL
 	}
 	spec := runtime.Spec{
 		DeploymentID: id, RunID: record.HostID,
@@ -111,7 +111,7 @@ func (m *Manager) spec(id string, record Account) runtime.Spec {
 	}
 	if c.Storage.Type == "nas" {
 		spec.Storage.MountTarget = c.Storage.NASMountTarget
-		spec.Storage.Path = "/go-bot/" + id
+		spec.Storage.Path = "/kami/" + id
 	}
 	return spec
 }

@@ -8,9 +8,9 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/content"
+	"kami/internal/modeldata"
 )
 
 type ImageWriter interface {

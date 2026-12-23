@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/thirdparty/llm"
+	"kami/thirdparty/llm"
 )
 
 func TestChatGPTPlanReplaySurvivesHistoryAndIsConnectionBound(t *testing.T) {
@@ -20,7 +20,7 @@ func TestChatGPTPlanReplaySurvivesHistoryAndIsConnectionBound(t *testing.T) {
 		input := body["input"].([]any)
 		if calls == 1 {
 			raw, _ := json.Marshal(input)
-			if !strings.Contains(string(raw), `"encrypted_content":"opaque"`) || !strings.Contains(string(raw), `"namespace":"gobot"`) {
+			if !strings.Contains(string(raw), `"encrypted_content":"opaque"`) || !strings.Contains(string(raw), `"namespace":"kami"`) {
 				t.Error("harness dropped provider replay before the next tool step")
 			}
 		}
@@ -30,7 +30,7 @@ func TestChatGPTPlanReplaySurvivesHistoryAndIsConnectionBound(t *testing.T) {
 				t.Error("opaque replay crossed the selected model boundary")
 			}
 		}
-		output := `[{"type":"reasoning","id":"reason","summary":[],"encrypted_content":"opaque"},{"type":"function_call","namespace":"gobot","name":"verify","call_id":"call","arguments":"{}"}]`
+		output := `[{"type":"reasoning","id":"reason","summary":[],"encrypted_content":"opaque"},{"type":"function_call","namespace":"kami","name":"verify","call_id":"call","arguments":"{}"}]`
 		if calls > 0 {
 			output = `[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}]`
 		}

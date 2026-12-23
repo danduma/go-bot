@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 func TestNewPackageInstallationKeepsExistingCordisToolsAvailable(t *testing.T) {
@@ -19,7 +19,7 @@ func TestNewPackageInstallationKeepsExistingCordisToolsAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
-		"package.json": `{"name":"fixture","version":"0.1.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`,
+		"package.json": `{"name":"fixture","version":"0.1.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`,
 		"index.mjs":    `export const inject=['host'];export async function apply(ctx){await ctx.host.tools.register({name:'echo',description:'Existing working tool',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'ready'}]}}})}`,
 	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0600); err != nil {

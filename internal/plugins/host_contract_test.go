@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
-	"go-bot/internal/proactive"
+	"kami/internal/credentials"
+	"kami/internal/proactive"
 )
 
 func TestPluginNotifyCarriesFactsAndHostOwnedSource(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"go-bot/extensions/catalog"
+	"kami/extensions/catalog"
 )
 
 // Asset elements cannot send X-User-ID. This route only validates account

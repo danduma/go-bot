@@ -2,7 +2,7 @@ package agent
 
 import (
 	"context"
-	"go-bot/harness/interaction"
+	"kami/harness/interaction"
 )
 
 type toolPositionKey struct{}

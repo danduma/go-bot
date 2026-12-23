@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 // A presentation-only projection: neither private mail bodies nor engine

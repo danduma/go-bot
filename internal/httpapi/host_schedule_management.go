@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/harness/schedule"
+	"kami/harness/schedule"
 )
 
 const hostSchedulePath = "/v1/host/schedules"

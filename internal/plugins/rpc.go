@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 const maxFrame = 16 << 20

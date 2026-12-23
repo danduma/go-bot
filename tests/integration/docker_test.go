@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
-	"go-bot/internal/config"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/harness/session"
+	"kami/internal/config"
+	dockerapi "kami/thirdparty/docker"
 )
 
 func TestDockerHostConversationRecoveryAndFiles(t *testing.T) {
@@ -81,7 +81,7 @@ func TestDockerHostConversationRecoveryAndFiles(t *testing.T) {
 	defer cancel()
 	c := dockerFixtureConfig()
 	baseImage := c.Runtime.Image
-	c.Runtime.Image = "go-bot/host-upgrade-test:" + uuid.NewString()
+	c.Runtime.Image = "kami/host-upgrade-test:" + uuid.NewString()
 	docker := dockerapi.Client{}
 	if _, err := docker.Run(ctx, nil, "image", "tag", baseImage, c.Runtime.Image); err != nil {
 		t.Fatal(err)
@@ -186,9 +186,9 @@ func TestDockerHostConversationRecoveryAndFiles(t *testing.T) {
 		test "$HOME" = /root && test "$DSH_HOME" = /root/harness/.dsh
 		test "$DSH_AGENTS_HOME" = /root/harness/.agents && test "$PWD" = /root/harness
 		for bundle in officecli officecli-docx officecli-xlsx officecli-pptx officecli-academic-paper officecli-data-dashboard officecli-financial-model officecli-pitch-deck officecli-word-form morph-ppt morph-ppt-3d; do
-		  test -s "$DSH_HOME/plugins/profile/node_modules/@go-bot/plugin-officecli/skills/$bundle/SKILL.md"
+		  test -s "$DSH_HOME/plugins/profile/node_modules/@kami/plugin-officecli/skills/$bundle/SKILL.md"
 		done
-		test -s "$DSH_HOME/plugins/profile/node_modules/@go-bot/plugin-officecli/skills/morph-ppt/reference/styles/INDEX.md"
+		test -s "$DSH_HOME/plugins/profile/node_modules/@kami/plugin-officecli/skills/morph-ppt/reference/styles/INDEX.md"
 		test -s "$DSH_HOME/skills/skill-creator/agents/openai.yaml"
 		test -s "$DSH_HOME/skills/skill-creator/LICENSE.txt"
 		python "$DSH_HOME/skills/skill-creator/scripts/quick_validate.py" "$DSH_HOME/skills/skill-creator"

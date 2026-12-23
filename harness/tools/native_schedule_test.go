@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/schedule"
+	"kami/harness/schedule"
 )
 
 type scheduleToolStore struct {

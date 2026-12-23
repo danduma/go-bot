@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"go-bot/harness/agentpreset"
+	"kami/harness/agentpreset"
 )
 
 type SubagentPresetSelection struct {

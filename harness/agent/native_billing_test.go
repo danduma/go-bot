@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	sessionformat "go-bot/harness/session"
-	"go-bot/thirdparty/llm"
+	sessionformat "kami/harness/session"
+	"kami/thirdparty/llm"
 )
 
 func TestNativeModelBillingFailureReachesTurnEndWithoutRetry(t *testing.T) {

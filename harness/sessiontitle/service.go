@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/agent"
-	session "go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	session "kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 const Provider = "session-title-first-prompt-llm"

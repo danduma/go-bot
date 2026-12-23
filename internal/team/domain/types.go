@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"go-bot/enginebridge"
+	"kami/enginebridge"
 )
 
 // CoordinatorID is an application actor, never a member or an engine kind.

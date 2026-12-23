@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
+	"kami/internal/config"
 )
 
 func TestControllerOnlyRoutesPluginAssetsToTheAccountHost(t *testing.T) {

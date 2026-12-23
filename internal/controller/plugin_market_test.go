@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/config"
-	"go-bot/plugin"
+	"kami/internal/config"
+	"kami/plugin"
 )
 
 func TestControllerOnlyProxiesPluginListAndOperations(t *testing.T) {
@@ -36,7 +36,7 @@ func TestControllerOnlyProxiesPluginListAndOperations(t *testing.T) {
 		t.Fatal(calls)
 	}
 	spec := manager.spec("alice", Account{})
-	if spec.Environment["GO_BOT_PLUGIN_CATALOG_URL"] != manager.PluginCatalogURL {
+	if spec.Environment["KAMI_PLUGIN_CATALOG_URL"] != manager.PluginCatalogURL {
 		t.Fatal("catalog deployment URL was not passed to Host")
 	}
 	if out := controllerCall(manager, "PUT", "/internal/host/plugins/catalog", "alice", `[]`); out.Code != 404 {

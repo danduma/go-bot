@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"go-bot/harness/output"
-	"go-bot/internal/modeldata"
+	"kami/harness/output"
+	"kami/internal/modeldata"
 )
 
 // The output policy is selected and any Job limit captured in PreExecute.

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
-	session "go-bot/harness/session"
+	session "kami/harness/session"
 )
 
 type Mode string

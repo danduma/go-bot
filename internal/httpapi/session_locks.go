@@ -64,7 +64,7 @@ func receiveUpload(w http.ResponseWriter, r *http.Request) (func(), error) {
 	if mediaType != "multipart/form-data" || r.ContentLength > maxCreatorInputRequestBytes {
 		return func() {}, nil // The message handler rejects an oversized request.
 	}
-	file, err := os.CreateTemp("", "go-bot-upload-")
+	file, err := os.CreateTemp("", "kami-upload-")
 	if err != nil {
 		return nil, err
 	}

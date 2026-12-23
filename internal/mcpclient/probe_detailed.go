@@ -7,7 +7,7 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 type probeSpec struct {

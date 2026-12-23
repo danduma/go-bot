@@ -14,7 +14,7 @@ test('the account survives a reload until it is left', () => {
   assert.equal(savedAccount(), 'daily-bot')
   saveAccount()
   assert.equal(savedAccount(), undefined)
-  values.set('go-bot.web-account', '../Not Valid')
+  values.set('kami.web-account', '../Not Valid')
   assert.equal(savedAccount(), undefined)
 })
 

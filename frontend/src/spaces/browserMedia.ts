@@ -26,7 +26,7 @@ export class BrowserSpaceMedia implements SpaceMediaTransport {
   retry(id: string, key: string) { return this.request<SpaceAsset>(assetPath(id, key) + '/retry', { method: 'POST' }) }
   private database() {
     return this.db ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open('go-bot-space-media', 1)
+      const open = indexedDB.open('kami-space-media', 1)
       open.onupgradeneeded = () => open.result.createObjectStore('thumbnails')
       open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error)
     })

@@ -7,11 +7,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/web/internal/standard"
-	"go-bot/thirdparty/providerhttp"
-	api "go-bot/thirdparty/zhipu"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	"kami/providers/web/internal/standard"
+	"kami/thirdparty/providerhttp"
+	api "kami/thirdparty/zhipu"
+	"kami/web"
 )
 
 const ID = "zhipu"

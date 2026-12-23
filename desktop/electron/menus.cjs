@@ -4,11 +4,11 @@ function menuTemplate(language, platform, newChat, releases) {
   const role = (name, key) => ({ role: name, label: label(key) })
   const mac = platform === 'darwin'
   return [
-    ...(mac ? [{ label: 'Go Bot', submenu: [
-      role('about', 'About Go Bot'), { type: 'separator' },
+    ...(mac ? [{ label: 'Kami', submenu: [
+      role('about', 'About Kami'), { type: 'separator' },
       { ...role('services', 'Services'), submenu: [] }, { type: 'separator' },
-      role('hide', 'Hide Go Bot'), role('hideOthers', 'Hide Others'), role('unhide', 'Show All'),
-      { type: 'separator' }, role('quit', 'Quit Go Bot'),
+      role('hide', 'Hide Kami'), role('hideOthers', 'Hide Others'), role('unhide', 'Show All'),
+      { type: 'separator' }, role('quit', 'Quit Kami'),
     ] }] : []),
     { label: label('File'), submenu: [
       { label: label('New Chat'), accelerator: 'CmdOrCtrl+N', click: newChat },
@@ -28,6 +28,6 @@ function menuTemplate(language, platform, newChat, releases) {
   ]
 }
 function trayTemplate(language, show) {
-  return [{ label: nativeText(language, 'Open Go Bot'), click: show }, { type: 'separator' }, { role: 'quit', label: nativeText(language, 'Quit') }]
+  return [{ label: nativeText(language, 'Open Kami'), click: show }, { type: 'separator' }, { role: 'quit', label: nativeText(language, 'Quit') }]
 }
 module.exports = { menuTemplate, trayTemplate }

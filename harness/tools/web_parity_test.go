@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"go-bot/web"
+	"kami/web"
 )
 
 func TestPinnedDeepSeekWebParity(t *testing.T) {

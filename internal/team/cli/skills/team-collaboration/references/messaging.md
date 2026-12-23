@@ -1,10 +1,10 @@
 # Address participants and exchange internal messages
 
 ```sh
-go-bot team members --json
-go-bot team send --to coordinator --text 'The interface does not support pagination.'
-go-bot team send --to bot:<member-id> --text-file ./brief.txt
-go-bot team reply --id <incoming-message-id> --text-file ./result.txt
+kami team members --json
+kami team send --to coordinator --text 'The interface does not support pagination.'
+kami team send --to bot:<member-id> --text-file ./brief.txt
+kami team reply --id <incoming-message-id> --text-file ./result.txt
 ```
 
 `members` returns `self`, `coordinator`, current `members`, `teamId`
@@ -28,7 +28,7 @@ can reply. A reply to ordinary mail can provide an initial substantive answer
 and later results. A reply to an ask records its answer and closes that
 question; a second answer to that question returns `already_answered`.
 
-Use `ask` when you need tracked question state; see `go-bot team skills get team-collaboration --reference questions`.
+Use `ask` when you need tracked question state; see `kami team skills get team-collaboration --reference questions`.
 Neither `send` nor `reply` publishes its body in the public group. Use `post`
 for public speech. A final response cannot substitute for an internal reply.
 

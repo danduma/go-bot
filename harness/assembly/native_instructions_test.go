@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/session"
-	"go-bot/internal/instructionrender"
+	"kami/harness/agent"
+	"kami/harness/session"
+	"kami/internal/instructionrender"
 )
 
 func TestNativeWorkspaceReplacementBaselineRecordsOnlyRenderedFiles(t *testing.T) {

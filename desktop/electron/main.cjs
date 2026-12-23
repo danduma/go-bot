@@ -6,8 +6,8 @@ const { isLanguage, resolveLanguage, nativeText } = require('./locale.cjs')
 
 // Installer lifecycle events must not create a window or launch an Agent.
 const installerStartup = require('./installer.cjs').installerStartup()
-if (process.env.GOBOT_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.GOBOT_DESKTOP_USER_DATA))
-protocol.registerSchemesAsPrivileged([{ scheme: 'gobot', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
+if (process.env.KAMI_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.KAMI_DESKTOP_USER_DATA))
+protocol.registerSchemesAsPrivileged([{ scheme: 'kami', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
 
 const oauth = require('./oauth-loopback.cjs').createLoopbackReceiver({ openExternal: url => shell.openExternal(url) })
 let win, windowContents, tray, config = {}, quitting = false
@@ -20,7 +20,7 @@ async function loadConfig() {
   try { config = JSON.parse(fs.readFileSync(configFile(), 'utf8')) } catch { config = {} }
   // The installed client always targets the local Controller; the environment
   // override is used by isolated native integration tests. Old preferences expire.
-  controller = controllerURL(process.env.GOBOT_DESKTOP_CONTROLLER || 'http://127.0.0.1:8080')
+  controller = controllerURL(process.env.KAMI_DESKTOP_CONTROLLER || 'http://127.0.0.1:8080')
   delete config.controller
   delete config.keepInTray
   const { computerName, desktopIdentity } = require('./client-identity.cjs')
@@ -47,7 +47,7 @@ function syncTray() {
   if (process.platform === 'darwin') return // macOS restores the window from its Dock icon.
   if (!tray) {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '../dist/tray.png')).resize({ width: 18, height: 18 }))
-    tray.setToolTip('Go Bot')
+    tray.setToolTip('Kami')
     tray.on('click', show)
 
   }
@@ -55,7 +55,7 @@ function syncTray() {
 }
 
 function updateMenus() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(language, process.platform, () => command({ type: 'new-chat' }), () => openExternal('https://github.com/xyc999-ai/go-bot/releases'))))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(language, process.platform, () => command({ type: 'new-chat' }), () => openExternal('https://github.com/danduma/kami/releases'))))
   syncTray()
 }
 
@@ -76,7 +76,7 @@ function setupIPC() {
     if (notifications.size > 200) notifications.clear()
     notifications.set(key, Date.now())
     const texts = { approval: 'A chat needs your approval', question: 'A chat has a question', completed: 'A reply is ready' }
-    const notice = new Notification({ title: 'Go Bot', body: nativeText(language, texts[value.kind]) })
+    const notice = new Notification({ title: 'Kami', body: nativeText(language, texts[value.kind]) })
     notice.on('click', () => command({ type: 'navigate', path: '/chat/' + value.sessionId }))
     notice.show(); return true
   })
@@ -89,7 +89,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 960, minWidth: 960, minHeight: 680,
     ...(usableBounds ? bounds : {}),
-    title: 'Go Bot', icon: path.join(__dirname, '../assets/icon.png'), backgroundColor: '#ffffff', show: false,
+    title: 'Kami', icon: path.join(__dirname, '../assets/icon.png'), backgroundColor: '#ffffff', show: false,
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 12 } } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, backgroundThrottling: false },
   })
@@ -124,8 +124,8 @@ else {
     ses.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
     ses.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write')
     // All remote data passes through the fixed Controller gateway. Remote HTML never executes.
-    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['gobot:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents }))
-    protocol.handle('gobot', gateway({ root: path.join(__dirname, '../dist'), getController: () => controller, fetchImpl: (...args) => net.fetch(...args) }))
+    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['kami:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents }))
+    protocol.handle('kami', gateway({ root: path.join(__dirname, '../dist'), getController: () => controller, fetchImpl: (...args) => net.fetch(...args) }))
     setupIPC(); createWindow(); syncTray()
     updateMenus()
     powerMonitor.on('resume', () => win?.webContents.send('desktop:command', { type: 'resume' }))

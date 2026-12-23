@@ -12,7 +12,7 @@
 | [HTTP API](api.md) · [OpenAPI](../api/openapi.yaml) | Accounts, sessions, streaming, files, permissions and plugins |
 | [Architecture](architecture.md) | Controller, Redis, Host, Go composition and storage |
 | [Extending capabilities](providers.md) | Model, runtime, search and tool adapters |
-| [Team CLI collaboration](../internal/team/cli/skills/team-collaboration/SKILL.md) | Built-in agent guide: role recipes, messaging, questions, public replies and error handling; also available through `go-bot team skills get team-collaboration` |
+| [Team CLI collaboration](../internal/team/cli/skills/team-collaboration/SKILL.md) | Built-in agent guide: role recipes, messaging, questions, public replies and error handling; also available through `kami team skills get team-collaboration` |
 | [Plugin accounts](plugin-account-setup.md) · [Google application setup](google-workspace-app-setup.md) | Configure plugin services and OAuth applications |
 | [Upstream compatibility](compatibility.md) | Session format, behavior references and fixture verification |
 | [Contributing](../CONTRIBUTING.md) | Source development and verification |

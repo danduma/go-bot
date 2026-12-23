@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/internal/spacemarket/protocol"
+	"kami/internal/spacemarket/protocol"
 )
 
 const DefaultURL = protocol.DefaultURL

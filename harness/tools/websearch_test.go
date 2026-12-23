@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"go-bot/web"
+	"kami/web"
 	"strings"
 	"sync"
 	"testing"

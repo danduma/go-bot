@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/tools"
-	"go-bot/web"
+	"kami/harness/tools"
+	"kami/web"
 )
 
 const firecrawlFixture = `{"success":true,"data":{"web":[{"url":"javascript:invalid"},{"url":"https://example.com/report","title":"Fixture","description":"Relevant source text","position":1,"markdown":"Do not forward page content"},{"url":"https://example.com/overflow"}]},"creditsUsed":2}`
@@ -25,7 +25,7 @@ func checkFirecrawlRequest(t *testing.T, r *http.Request, count int) {
 		return
 	}
 	sources, _ := body["sources"].([]any)
-	if r.Header.Get("Authorization") != "Bearer fixture-secret" || body["query"] != "fixture query" || body["limit"] != float64(count) || len(sources) != 1 || sources[0] != "web" || body["origin"] != "go-bot" || len(body) != 4 {
+	if r.Header.Get("Authorization") != "Bearer fixture-secret" || body["query"] != "fixture query" || body["limit"] != float64(count) || len(sources) != 1 || sources[0] != "web" || body["origin"] != "kami" || len(body) != 4 {
 		t.Errorf("incorrect Firecrawl search request: %+v", body)
 	}
 	if strings.Contains(string(mustJSON(t, body)), "fixture-secret") {

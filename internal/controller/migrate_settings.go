@@ -15,15 +15,15 @@ import (
 	"strings"
 
 	"github.com/redis/go-redis/v9"
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/config"
-	dock "go-bot/providers/runtime/docker"
+	"kami/internal/accountsettings"
+	"kami/internal/config"
+	dock "kami/providers/runtime/docker"
 )
 
 type MigrationOptions struct {
 	User       string
 	All, Apply bool
-	NASRoot    string // Existing mount of the deployment's /go-bot account root.
+	NASRoot    string // Existing mount of the deployment's /kami account root.
 	Output     io.Writer
 }
 
@@ -143,7 +143,7 @@ func (s *RedisStore) migrateUser(ctx context.Context, c config.Config, user stri
 		}
 	} else if c.Storage.Type == "nas" {
 		if !filepath.IsAbs(options.NASRoot) {
-			return result, errors.New("NAS migration requires --nas-root pointing to the existing /go-bot mount")
+			return result, errors.New("NAS migration requires --nas-root pointing to the existing /kami mount")
 		}
 		result, err = accountsettings.Migrate(ctx, filepath.Join(options.NASRoot, user, ".dsh"), user, fields, apply)
 		if err != nil {

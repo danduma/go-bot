@@ -7,7 +7,7 @@ const { macReleaseConfig, skipNonCodeResource } = require('../scripts/macos-rele
 const { verifyIdentity } = require('../scripts/verify-macos-release.cjs')
 
 const env = {
-  GOBOT_DESKTOP_RELEASE: '1', APPLE_TEAM_ID: 'ABCDEFGHIJ',
+  KAMI_DESKTOP_RELEASE: '1', APPLE_TEAM_ID: 'ABCDEFGHIJ',
   APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (ABCDEFGHIJ)',
   APPLE_API_KEY: __filename, APPLE_API_KEY_ID: 'EXAMPLEKEY',
 }
@@ -34,7 +34,7 @@ test('personal keys omit the issuer while team keys include it', () => {
 })
 
 test('Mach-O code is signed regardless of its extension; binary resources are only sealed', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'go-bot-signing-test-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kami-signing-test-'))
   try {
     assert.equal(skipNonCodeResource(dir), false)
     for (const magic of ['feedface', 'cefaedfe', 'feedfacf', 'cffaedfe', 'cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca']) {

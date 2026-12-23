@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/jobs"
+	"kami/harness/jobs"
 )
 
 type shellResultStub struct{ result ShellResult }

@@ -1,5 +1,5 @@
 import React, {useEffect,useState} from 'react'
-import {space,SpaceImage,SpaceFile,SpaceVideo} from '@go-bot/spaces'
+import {space,SpaceImage,SpaceFile,SpaceVideo} from '@kami/spaces'
 import cover from './assets/cover.png'
 import clip from './assets/clip.mp4'
 import notice from './assets/notice.txt'

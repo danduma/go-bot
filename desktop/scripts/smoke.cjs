@@ -7,7 +7,7 @@ const { startFixture } = require('./controller-fixture.cjs')
 
 async function run() {
   const fixture = await startFixture()
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-desktop-smoke-'))
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-desktop-smoke-'))
   const output = path.resolve(process.env.DESKTOP_QA_OUTPUT || 'test-results/desktop')
   await fs.mkdir(output, { recursive: true })
   let app, page
@@ -15,7 +15,7 @@ async function run() {
   try {
     app = await _electron.launch({
       ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [] } : { args: [path.resolve('.')] }),
-      env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin },
+      env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin },
     })
     page = await app.firstWindow(); page.setDefaultTimeout(15000)
     page.on('pageerror', error => errors.push(error.message))
@@ -26,14 +26,14 @@ async function run() {
     await page.locator('input[autocomplete=username]').waitFor()
     assert.equal(await page.locator('input[type=url], input[type=checkbox]').count(), 0)
     await page.screenshot({ path: path.join(output, 'login.png'), scale: 'css' })
-    await page.evaluate(() => { localStorage.setItem('go-bot.desktop-language', 'en') }); await page.reload()
+    await page.evaluate(() => { localStorage.setItem('kami.desktop-language', 'en') }); await page.reload()
     await page.locator('.language-picker select').selectOption('zh-CN')
     await page.waitForTimeout(150)
-    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Go Bot')), ['文件', '编辑', '视图', '窗口', '帮助'])
+    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami')), ['文件', '编辑', '视图', '窗口', '帮助'])
     assert.equal(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find(item => item.label === '编辑').submenu.items.find(item => item.role === 'copy').label), '复制')
     await page.locator('.language-picker select').selectOption('en')
     await page.waitForTimeout(150)
-    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Go Bot')), ['File', 'Edit', 'View', 'Window', 'Help'])
+    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami')), ['File', 'Edit', 'View', 'Window', 'Help'])
     await page.locator('input[autocomplete=username]').fill('desktop-fixture')
     await page.locator('button.account-submit').click()
     await page.getByText('desktop-plan.txt', { exact: true }).waitFor()
@@ -56,7 +56,7 @@ async function run() {
     assert.equal(fixture.streamCount, 1, 'navigation does not reconnect SSE')
     await page.getByRole('button', { name: 'Chats', exact: true }).click()
     await page.getByRole('button', { name: 'Actions for Project notes', exact: true }).waitFor()
-    assert.equal(await page.locator('.chat-row').filter({ hasText: 'Go Bot' }).getByRole('button').count(), 1, 'main chat has no rename/delete action')
+    assert.equal(await page.locator('.chat-row').filter({ hasText: 'Kami' }).getByRole('button').count(), 1, 'main chat has no rename/delete action')
     await require('./sidebar-check.cjs').verifySidebar(page)
     await page.getByRole('button', { name: 'Actions for Project notes', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Rename chat', exact: true }).click()
@@ -98,14 +98,14 @@ async function run() {
     fixture.disconnect()
     await page.waitForTimeout(1300)
     assert.ok(fixture.streamCount > oldCount, 'stream reconnects after interruption')
-    const identities = fixture.records.filter(record => record.path === '/v1/host/stream').map(record => JSON.parse(decodeURIComponent(record.headers['x-go-bot-client'])))
+    const identities = fixture.records.filter(record => record.path === '/v1/host/stream').map(record => JSON.parse(decodeURIComponent(record.headers['x-kami-client'])))
     assert.ok(identities.length >= 2)
     assert.ok(identities.every(identity => identity.type === 'desktop' && identity.model && !('id' in identity) && identity.model === identities[0].model))
     const saved = JSON.parse(await fs.readFile(path.join(profile, 'desktop.json'), 'utf8'))
     assert.equal(saved.clientId, undefined)
     const api = fixture.records.filter(record => record.path.startsWith('/v1/') && record.path !== '/v1/capabilities')
     assert.ok(api.every(record => record.headers['x-user-id'] === 'desktop-fixture'))
-    assert.ok(api.every(record => record.headers['x-go-bot-controller-origin'] === fixture.origin), 'all OAuth origins refer to the Controller')
+    assert.ok(api.every(record => record.headers['x-kami-controller-origin'] === fixture.origin), 'all OAuth origins refer to the Controller')
     const isolation = await app.evaluate(({ BrowserWindow }) => { const settings = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { sandbox: settings.sandbox, contextIsolation: settings.contextIsolation, nodeIntegration: settings.nodeIntegration } })
     assert.deepEqual(isolation, { sandbox: true, contextIsolation: true, nodeIntegration: false })
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined')
@@ -125,7 +125,7 @@ async function run() {
     await fs.writeFile(path.join(profile, 'desktop.json'), JSON.stringify({ ...legacy, controller: 'https://previous.example.com', keepInTray: false }))
     app = await _electron.launch({
       ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [] } : { args: [path.resolve('.')] }),
-      env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: '' },
+      env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: '' },
     })
     page = await app.firstWindow()
     await page.locator('input[autocomplete=username]').waitFor()

@@ -3,8 +3,8 @@ package keenable
 import (
 	"testing"
 
-	api "go-bot/thirdparty/keenable"
-	"go-bot/web"
+	api "kami/thirdparty/keenable"
+	"kami/web"
 )
 
 func TestNewPicksTheEndpointByKey(t *testing.T) {

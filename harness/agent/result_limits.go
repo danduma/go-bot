@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/internal/modeldata"
+	"kami/internal/modeldata"
 )
 
 const (

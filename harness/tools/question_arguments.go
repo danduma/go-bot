@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
+	"kami/harness/agent"
+	"kami/harness/interaction"
 )
 
 type askQuestionArgs struct {

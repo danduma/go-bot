@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/internal/providersettings"
-	"go-bot/providers/image/internal/payload"
-	"go-bot/thirdparty/gemini"
-	"go-bot/thirdparty/providerhttp"
+	"kami/harness/content"
+	"kami/internal/providersettings"
+	"kami/providers/image/internal/payload"
+	"kami/thirdparty/gemini"
+	"kami/thirdparty/providerhttp"
 )
 
 const ID = "nanobanana"

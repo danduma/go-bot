@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 const validResult = `{"workSummary":"Checked the available information.","nextCheck":{"at":"2026-11-22T09:30:00+08:00","reason":"Review the expected publication."},"notify":null}`

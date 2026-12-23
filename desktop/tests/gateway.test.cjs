@@ -11,7 +11,7 @@ test('cancelling a forwarded event stream aborts the upstream request and releas
     upstreamSignal = options.signal
     return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(': ready\n\n')) }, cancel() { cancelled = true } }), { headers: { 'Content-Type': 'text/event-stream' } })
   } })
-  const response = await run(new Request('gobot://desktop/v1/teams/team/events'))
+  const response = await run(new Request('kami://desktop/v1/teams/team/events'))
   const reader = response.body.getReader()
   assert.equal(new TextDecoder().decode((await reader.read()).value), ': ready\n\n')
   await reader.cancel()
@@ -26,7 +26,7 @@ test('renderer request cancellation reaches an upstream request still opening', 
     upstreamSignal = options.signal
     return new Promise((_resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}))
   } })
-  const pending = run(new Request('gobot://desktop/v1/teams/team/events',{signal:abort.signal}))
+  const pending = run(new Request('kami://desktop/v1/teams/team/events',{signal:abort.signal}))
   abort.abort()
   await assert.rejects(pending,{name:'AbortError'})
   assert.equal(upstreamSignal.aborted,true)
@@ -40,18 +40,18 @@ test('Controller configuration accepts an origin and rejects credentials, remote
 
 test('external navigation permits only browser links, never file or application protocols', () => {
   assert.equal(externalURL('https://example.com/login'), 'https://example.com/login')
-  for (const url of ['file:///etc/passwd', 'gobot://desktop/', 'javascript:alert(1)', 'https://user:password@example.com']) assert.equal(externalURL(url), undefined)
+  for (const url of ['file:///etc/passwd', 'kami://desktop/', 'javascript:alert(1)', 'https://user:password@example.com']) assert.equal(externalURL(url), undefined)
 })
 
 test('gateway forwards multipart data, scopes headers and uses the Controller origin for OAuth', async () => {
   const form = new FormData(); form.set('content', 'hello'); form.set('files', new Blob(['attachment']), 'note.txt')
-  const input = new Request('gobot://desktop/v1/sessions/id/messages', { method: 'POST', body: form, headers: { 'X-User-ID': 'alice', Cookie: 'private=1', Authorization: 'untrusted', 'X-Go-Bot-Controller-Origin': 'gobot://desktop' } })
+  const input = new Request('kami://desktop/v1/sessions/id/messages', { method: 'POST', body: form, headers: { 'X-User-ID': 'alice', Cookie: 'private=1', Authorization: 'untrusted', 'X-Kami-Controller-Origin': 'kami://desktop' } })
   let called = false
   const run = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async (url, options) => {
     called = true
     assert.equal(url, 'https://controller.example/v1/sessions/id/messages')
     assert.equal(options.headers.get('origin'), 'https://controller.example')
-    assert.equal(options.headers.get('x-go-bot-controller-origin'), 'https://controller.example')
+    assert.equal(options.headers.get('x-kami-controller-origin'), 'https://controller.example')
     assert.equal(options.headers.get('x-user-id'), 'alice')
     assert.equal(options.headers.has('cookie'), false)
     assert.equal(options.headers.has('authorization'), false)
@@ -69,7 +69,7 @@ test('SSE reaches the renderer before upstream closes, preserving cancellation',
   const abort = new AbortController()
   const body = new ReadableStream({ start(controller) { upstream = controller; controller.enqueue(new TextEncoder().encode('event: host\ndata: {}\n\n')) } })
   const run = gateway({ root: '/unused', getController: () => 'http://localhost:8080', fetchImpl: async (_url, options) => { receivedSignal = options.signal; return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }) } })
-  const input = new Request('gobot://desktop/v1/host/stream?cursors=%7B%7D', { signal: abort.signal })
+  const input = new Request('kami://desktop/v1/host/stream?cursors=%7B%7D', { signal: abort.signal })
   const result = await run(input)
   assert.match(result.headers.get('content-type'), /text\/event-stream/)
   const reader = result.body.getReader()
@@ -83,24 +83,24 @@ test('redirects cannot send account headers to a second origin', async () => {
     assert.equal(options.redirect, 'manual')
     return new Response(null, { status: 302, headers: { Location: 'https://another.example/' } })
   } })
-  assert.equal((await run(new Request('gobot://desktop/v1/accounts'))).status, 502)
+  assert.equal((await run(new Request('kami://desktop/v1/accounts'))).status, 502)
 })
 
 test('local protocol serves nested app routes and enforces asset boundaries and CSP', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'gobot-gateway-'))
+  const root = await mkdtemp(join(tmpdir(), 'kami-gateway-'))
   try {
-    await writeFile(join(root, 'index.html'), '<main>Go Bot</main>')
+    await writeFile(join(root, 'index.html'), '<main>Kami</main>')
     const run = gateway({ root, getController: () => undefined })
     for (const route of ['/', '/tasks', '/plugins', '/settings/models', '/settings/companion', '/settings/personality', '/feed', '/ideas', '/goals', '/library', '/chat/00000000-0000-0000-0000-000000000000']) {
-      const response = await run(new Request('gobot://desktop' + route))
+      const response = await run(new Request('kami://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)
-      assert.match(await response.text(), /Go Bot/)
+      assert.match(await response.text(), /Kami/)
     }
-    assert.equal((await run(new Request('gobot://wrong/index.html'))).status, 403)
-    assert.equal((await run(new Request('gobot://desktop/assets/missing.js'))).status, 404)
-    assert.equal((await run(new Request('gobot://desktop/%2e%2e%2fpackage.json'))).status, 403)
-    assert.equal((await run(new Request('gobot://desktop/v1/accounts'))).status, 503)
+    assert.equal((await run(new Request('kami://wrong/index.html'))).status, 403)
+    assert.equal((await run(new Request('kami://desktop/assets/missing.js'))).status, 404)
+    assert.equal((await run(new Request('kami://desktop/%2e%2e%2fpackage.json'))).status, 403)
+    assert.equal((await run(new Request('kami://desktop/v1/accounts'))).status, 503)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
@@ -111,23 +111,23 @@ test('plugin assets stream from the Controller with HEAD and byte ranges', async
     assert.equal(options.method, 'GET')
     return new Response('data', { status: 206, headers: { 'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-3/10', 'Accept-Ranges': 'bytes' } })
   } })
-  const response = await run(new Request('gobot://desktop/assets/plugins/office/1.0.0/tutorial.mp4', { headers: { Range: 'bytes=0-3' } }))
+  const response = await run(new Request('kami://desktop/assets/plugins/office/1.0.0/tutorial.mp4', { headers: { Range: 'bytes=0-3' } }))
   assert.equal(response.status, 206)
   assert.equal(response.headers.get('content-range'), 'bytes 0-3/10')
   assert.equal(await response.text(), 'data')
-  assert.equal((await run(new Request('gobot://desktop/assets/plugins/office/icon.svg', { method: 'POST' }))).status, 405)
+  assert.equal((await run(new Request('kami://desktop/assets/plugins/office/icon.svg', { method: 'POST' }))).status, 405)
   const head = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async (_url, options) => {
     assert.equal(options.method, 'HEAD'); return new Response(null, { headers: { 'Content-Type': 'image/svg+xml' } })
   } })
-  assert.equal((await head(new Request('gobot://desktop/assets/plugins/office/icon.svg', { method: 'HEAD' }))).headers.get('content-type'), 'image/svg+xml')
+  assert.equal((await head(new Request('kami://desktop/assets/plugins/office/icon.svg', { method: 'HEAD' }))).headers.get('content-type'), 'image/svg+xml')
 })
 
 test('computer name reaches the Controller stream unchanged', async () => {
   const value = encodeURIComponent(JSON.stringify({ type: 'desktop', platform: 'darwin', model: 'xyc的MacBook Air' }))
   const run = gateway({ root: '/unused', getController: () => 'http://localhost:8080', fetchImpl: async (_url, options) => {
-    assert.equal(options.headers.get('x-go-bot-client'), value); return new Response(': ready\n\n')
+    assert.equal(options.headers.get('x-kami-client'), value); return new Response(': ready\n\n')
   } })
-  assert.equal((await run(new Request('gobot://desktop/v1/host/stream', { headers: { 'X-Go-Bot-Client': value } }))).status, 200)
+  assert.equal((await run(new Request('kami://desktop/v1/host/stream', { headers: { 'X-Kami-Client': value } }))).status, 200)
 })
 
 test('Space documents retain Host isolation and worker resources do not inherit a document policy', async () => {
@@ -139,10 +139,10 @@ test('Space documents retain Host isolation and worker resources do not inherit 
     } })
   } })
   for (const file of ['index.html', 'active.svg']) {
-    const response = await run(new Request('gobot://desktop/v1/spaces/owned/app/alice/' + file))
+    const response = await run(new Request('kami://desktop/v1/spaces/owned/app/alice/' + file))
     assert.equal(response.headers.get('content-security-policy'), "sandbox; default-src 'none'")
   }
-  const worker = await run(new Request('gobot://desktop/v1/spaces/owned/app/alice/worker.mjs'))
+  const worker = await run(new Request('kami://desktop/v1/spaces/owned/app/alice/worker.mjs'))
   assert.equal(worker.headers.has('content-security-policy'), false)
   assert.equal(worker.headers.get('x-content-type-options'), 'nosniff')
 })

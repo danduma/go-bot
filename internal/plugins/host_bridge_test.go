@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/internal/modeldata"
 )
 
 func TestHostBridgeRealNodeDirectToolAndNativeCordisDisposal(t *testing.T) {
@@ -39,7 +39,7 @@ func TestHostBridgeRealNodeDirectToolAndNativeCordisDisposal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
-		"package.json": `{"name":"example-mail","version":"0.1.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`,
+		"package.json": `{"name":"example-mail","version":"0.1.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`,
 		"index.mjs":    `export const name='mail';export const inject=['host'];export async function apply(ctx){await ctx.host.tools.register({name:'echo',description:'Echo credential presence',inputSchema:{type:'object'},async execute(args,call){const key=await ctx.host.credentials.get('mailbox');return{content:[{type:'text',text:call.sessionId+':'+(key.key?'configured':'missing')}]}}})}`,
 	} {
 		if err = os.WriteFile(filepath.Join(root, name), []byte(text), 0600); err != nil {
@@ -95,7 +95,7 @@ func bridgeFixture(t *testing.T, source string, configure ...func(*RuntimeConfig
 	if err = os.MkdirAll(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for name, data := range map[string]string{"package.json": `{"name":"fixture","version":"0.1.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`, "index.mjs": source} {
+	for name, data := range map[string]string{"package.json": `{"name":"fixture","version":"0.1.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`, "index.mjs": source} {
 		if err = os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}

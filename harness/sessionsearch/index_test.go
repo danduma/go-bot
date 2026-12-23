@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 const (

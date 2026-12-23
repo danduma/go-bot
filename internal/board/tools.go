@@ -7,7 +7,7 @@ import (
 	"errors"
 	"io"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 type tool struct {

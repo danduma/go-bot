@@ -1,4 +1,4 @@
-package com.gobot.oauth
+package com.kami.oauth
 
 import android.content.Intent
 import android.net.Uri
@@ -19,7 +19,7 @@ class OAuthLoopbackModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   private var receiver: Receiver? = null
   override fun definition() = ModuleDefinition {
-    Name("GoBotOAuthLoopback")
+    Name("KamiOAuthLoopback")
     AsyncFunction("open") { id: String, config: Map<String, String>, promise: Promise ->
       main.post {
         if (receiver != null) promise.reject("RECEIVER_BUSY", "RECEIVER_BUSY", null)
@@ -65,7 +65,7 @@ class OAuthLoopbackModule : Module() {
               socket.use { receive(it) }; clients.remove(socket)
             } catch (_: Exception) { if (!closed.get()) continue }
           }
-        }, "GoBotOAuthReceiver").start()
+        }, "KamiOAuthReceiver").start()
         main.postDelayed(expiry, 15 * 60 * 1000L)
         val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
         val intent = tab.intent
@@ -93,7 +93,7 @@ class OAuthLoopbackModule : Module() {
         if (value.encodedPath == (redirect.encodedPath?.ifEmpty { "/" } ?: "/") && value.fragment == null && value.getQueryParameters("state") == listOf(config["state"]) &&
           ((codes.size == 1 && codes[0].isNotEmpty() && errors.isEmpty()) || (errors.size == 1 && errors[0].isNotEmpty() && codes.isEmpty())) && consumed.compareAndSet(false, true)) callback = value.toString()
       }
-      val body = "<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><title>Go Bot</title><p>" + (if (callback != null) "Authorization received. Return to Go Bot." else "This request does not match the active authorization.") + "</p>"
+      val body = "<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><title>Kami</title><p>" + (if (callback != null) "Authorization received. Return to Kami." else "This request does not match the active authorization.") + "</p>"
       val response = "HTTP/1.1 ${if (callback != null) "200 OK" else "400 Bad Request"}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\n\r\n$body"
       try { socket.getOutputStream().write(response.toByteArray()); socket.getOutputStream().flush() }
       finally {

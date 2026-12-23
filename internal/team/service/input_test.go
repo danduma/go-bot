@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 func TestGroupMessagesKeepMentionsAndReferencesDoNotRepeatBody(t *testing.T) {

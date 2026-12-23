@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/internal/durablefs"
 	"gopkg.in/yaml.v3"
+	"kami/internal/durablefs"
 )
 
 const Filename = ".credentials.yaml"
@@ -296,7 +296,7 @@ func (s *Store) SetProvided(values map[string]string) {
 	s.publish(update)
 }
 
-// Lookup also supports existing Go Bot credential-reference aliases. Standard
+// Lookup also supports existing Kami credential-reference aliases. Standard
 // resolve/describe validates the upstream POSIX reference grammar at the RPC
 // adapter; aliases never become entries in the upstream-format document.
 func (s *Store) Lookup(ref string) (*Resolved, error) {

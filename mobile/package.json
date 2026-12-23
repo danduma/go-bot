@@ -1,5 +1,5 @@
 {
-  "name": "go-bot-mobile",
+  "name": "kami-mobile",
   "version": "0.0.13",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",

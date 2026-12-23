@@ -8,7 +8,7 @@ const { startFixture } = require('./controller-fixture.cjs')
 async function run() {
   const web = Boolean(process.env.WEB_REFERENCE_DIST)
   const fixture = await startFixture({ videos: true, webRoot: process.env.WEB_REFERENCE_DIST })
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-video-'))
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-video-'))
   const output = path.resolve(process.env.DESKTOP_QA_OUTPUT || 'test-results/video')
   await fs.mkdir(output, { recursive: true })
   let app, browser, page
@@ -20,7 +20,7 @@ async function run() {
     } else {
       app = await _electron.launch({
         ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: process.env.DESKTOP_EXECUTABLE, args: [] } : { args: [path.resolve('.')] }),
-        env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin },
+        env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin },
       })
       page = await app.firstWindow()
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 998))
@@ -28,7 +28,7 @@ async function run() {
     page.setDefaultTimeout(15000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.locator('input[autocomplete=username]').waitFor()
-    await page.evaluate(key => localStorage.setItem(key, 'en'), web ? 'go-bot.web-language' : 'go-bot.desktop-language')
+    await page.evaluate(key => localStorage.setItem(key, 'en'), web ? 'kami.web-language' : 'kami.desktop-language')
     await page.reload()
     await page.locator('input[autocomplete=username]').fill('desktop-fixture')
     await page.locator('button.account-submit').click()

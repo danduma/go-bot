@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
-	"go-bot/internal/modelauth"
-	"go-bot/internal/modelsettings"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/credentials"
+	"kami/internal/modelauth"
+	"kami/internal/modelsettings"
+	"kami/thirdparty/openaioauth"
 )
 
 func TestSoleChatGPTConnectionDefaultsAfterSelectingModel(t *testing.T) {

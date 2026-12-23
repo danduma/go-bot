@@ -10,7 +10,7 @@ import (
 	"path"
 	"strings"
 
-	"go-bot/harness/content"
+	"kami/harness/content"
 )
 
 const objectRoot = "attachments/v1/objects/"

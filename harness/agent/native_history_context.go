@@ -3,7 +3,7 @@ package agent
 import (
 	"encoding/json"
 
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 // ProjectHistoryContext uses the normal model-message projection on a detached,

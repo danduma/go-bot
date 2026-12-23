@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Adapted for Go Bot frontmatter and file limits. See ../UPSTREAM.md.
+# Adapted for Kami frontmatter and file limits. See ../UPSTREAM.md.
 """
 Quick validation script for skills - minimal version
 """
@@ -24,7 +24,7 @@ def validate_skill(skill_path):
     try:
         data = skill_md.read_bytes()
         if len(data) > 256 * 1024:
-            return False, "SKILL.md exceeds Go Bot's 256 KiB limit"
+            return False, "SKILL.md exceeds Kami's 256 KiB limit"
         content = data.decode("utf-8").replace("\r\n", "\n")
     except (OSError, UnicodeError) as error:
         return False, f"Cannot read UTF-8 SKILL.md: {error}"

@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go-bot/internal/assets"
+	"kami/internal/assets"
 )
 
 func TestLatestScreenshotsUseOneTemporaryBundleWithoutApplicationDownload(t *testing.T) {

@@ -7,19 +7,19 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/protocol"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/protocol"
+	"kami/internal/team/store/files"
 )
 
 const collaborationRules = `Follow your assigned identity above. The Team-provided roster identifies you as self. When you choose to report results to the coordinator, use reply or send; use peer addressing when collaboration calls for it. Identity descriptions do not grant tools or permissions.
-Read go-bot team skills get team-collaboration once per session. For your role, read the same skill with --reference coordinator or --reference member. Other references: questions, public, inbox, troubleshooting. These CLI skills are available to both roles without a connection or an engine-native skill tool.
-Use go-bot team members --json to read the current roster and stable bot IDs.
-Use go-bot team send --to bot:<id>|coordinator --text '...' for an instruction or report.
-Use go-bot team ask --to coordinator|bot:<id> --question '...' when you need an answer; it returns pending, so end your turn and resume when mail arrives. Use reply --id <message-id> --text '...' to answer mail, including questions. Do not treat a final assistant response as a reply to internal mail.
-Use go-bot team inbox --id <message-id> --json to find internal correspondence. Full new mail is pushed to this engine; do not poll check.
-Use go-bot team post --text '...' to speak publicly. Internal mail and execution history are separate from the public room. There is no history command. Do not acknowledge mail or send thanks; answer with substantive information only.
+Read kami team skills get team-collaboration once per session. For your role, read the same skill with --reference coordinator or --reference member. Other references: questions, public, inbox, troubleshooting. These CLI skills are available to both roles without a connection or an engine-native skill tool.
+Use kami team members --json to read the current roster and stable bot IDs.
+Use kami team send --to bot:<id>|coordinator --text '...' for an instruction or report.
+Use kami team ask --to coordinator|bot:<id> --question '...' when you need an answer; it returns pending, so end your turn and resume when mail arrives. Use reply --id <message-id> --text '...' to answer mail, including questions. Do not treat a final assistant response as a reply to internal mail.
+Use kami team inbox --id <message-id> --json to find internal correspondence. Full new mail is pushed to this engine; do not poll check.
+Use kami team post --text '...' to speak publicly. Internal mail and execution history are separate from the public room. There is no history command. Do not acknowledge mail or send thanks; answer with substantive information only.
 Mentioning @Name in a final response asks that member to continue. CLI messages and final-response mentions are independent: a previous CLI message does not suppress a final mention.`
 
 // Complete context belongs to Team. Engines receive one opaque text and never

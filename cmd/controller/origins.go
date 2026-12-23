@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"go-bot/internal/controller"
+	"kami/internal/controller"
 )
 
 // allowedOrigins reads CONTROLLER_ALLOWED_ORIGINS from the process, then from

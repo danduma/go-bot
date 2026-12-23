@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 type oauthDiscoveryBarrier struct {

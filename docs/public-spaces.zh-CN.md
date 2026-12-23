@@ -1,6 +1,6 @@
 # 公共 Space 市场
 
-公共应用在独立仓库 [go-bot-spaces](https://github.com/xyc999-ai/go-bot-spaces)
+公共应用在独立仓库 [kami-spaces](https://github.com/danduma/kami-spaces)
 维护源码、发布配置和 Release。Host 负责目录、展示资源、下载、安装和持久化安装来源；
 Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状态。
 
@@ -15,7 +15,7 @@ Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状
 单项只构建该项目，其他项目的安装包和截图从上一份发布复制，首次需先发布 `all`。
 一次发布只生成一个 Release，包含所有应用安装包、统一的 `assets.zip` 和完整目录。
 全部附件上传完成后才公开并设为 latest；失败不会公开半份目录。推送 `publish/<标签>`
-也可触发全量构建发布。构建环境使用固定 Go Bot 提交中的 SDK/共享依赖。
+也可触发全量构建发布。构建环境使用固定 Kami 提交中的 SDK/共享依赖。
 安装包用源码提交标识定位，不引入普通 Space 的应用版本、历史、候选发布或回滚。
 
 ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整静态构建产物）两个
@@ -52,12 +52,12 @@ Host 启动读取目录，以 ETag 每五分钟刷新，保留上一次有效快
 - `POST /v1/spaces/market/{公共 ID}/update`：`{language}`，返回 202；进度与安装相同。
 - `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 读取已声明截图的本地缓存，保留 HEAD、Range、ETag。
 
-Controller 的 `--space-catalog` 配置以 `GO_BOT_SPACE_CATALOG_URL` 传给 Host，默认指向公共
+Controller 的 `--space-catalog` 配置以 `KAMI_SPACE_CATALOG_URL` 传给 Host，默认指向公共
 仓库 `releases/latest/download/catalog.json`。Controller 不获取、缓存或合并目录。截图元素使用受限的 userId
 查询参数进行账号路由，普通目录和安装接口仍使用账号请求头。
 
 市场截图统一放在 `assets.zip` 的 `<公共 ID>/<文件名>` 下。Host 首次需要图片时按需下载，
-解压缓存到容器临时目录 `/tmp/go-bot/assets/spaces/<资源包地址哈希>/`，并丢弃 ZIP。
+解压缓存到容器临时目录 `/tmp/kami/assets/spaces/<资源包地址哈希>/`，并丢弃 ZIP。
 同时请求不同图片共用一次下载；目录切换后清理不再引用的缓存，缓存丢失自动重新获取。
 这些文件不属于账号持久化数据，不写 SQLite，也不放入用户源码或应用发布目录。
 

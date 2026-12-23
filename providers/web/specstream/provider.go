@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/web/internal/standard"
-	"go-bot/thirdparty/providerhttp"
-	api "go-bot/thirdparty/specstream"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	"kami/providers/web/internal/standard"
+	"kami/thirdparty/providerhttp"
+	api "kami/thirdparty/specstream"
+	"kami/web"
 )
 
 const ID = "specstream"

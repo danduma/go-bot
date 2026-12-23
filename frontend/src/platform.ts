@@ -19,7 +19,7 @@ export type Platform = {
 
 export const platform: Platform = {
   desktop: false,
-  storage: 'go-bot.web',
+  storage: 'kami.web',
   origin: () => typeof window === 'undefined' ? '' : window.location.origin,
   streamHeaders: () => ({}),
 }

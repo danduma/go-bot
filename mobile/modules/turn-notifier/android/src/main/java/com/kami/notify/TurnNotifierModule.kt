@@ -1,4 +1,4 @@
-package com.gobot.notify
+package com.kami.notify
 
 import android.content.Context
 import android.content.Intent
@@ -10,7 +10,7 @@ class TurnNotifierModule : Module() {
   private val context: Context get() = requireNotNull(appContext.reactContext)
 
   override fun definition() = ModuleDefinition {
-    Name("GoBotTurnNotifier")
+    Name("KamiTurnNotifier")
     // Returns false when Android refuses to start work from the background.
     Function("working") { title: String, text: String ->
       try {
@@ -21,7 +21,7 @@ class TurnNotifierModule : Module() {
     }
     Function("show") { key: String, title: String, text: String -> Notifications.reply(context, key, title, text) }
     Function("clear") { Notifications.clearReplies(context) }
-    // Messages Go Bot sends on its own are looked up while the app is closed.
+    // Messages Kami sends on its own are looked up while the app is closed.
     Function("watch") { server: String, account: String -> NoticeWorker.watch(context, server, account) }
     Function("noticed") { seq: Double -> NoticeWorker.remember(context, seq.toLong()) }
     Function("stopWatching") { NoticeWorker.stop(context) }

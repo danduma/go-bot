@@ -8,14 +8,14 @@ const { startFixture } = require('./controller-fixture.cjs')
 async function run() {
   if (!process.env.WEB_REFERENCE_DIST) throw new Error('Set WEB_REFERENCE_DIST to an independently built Web dist directory.')
   const fixture = await startFixture({ webRoot: path.resolve(process.env.WEB_REFERENCE_DIST) })
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-parity-'))
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-parity-'))
   const output = path.resolve(process.env.DESKTOP_QA_OUTPUT || 'test-results/visual')
   await fs.mkdir(output, { recursive: true })
   let browser, app
   try {
     browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), headless: true })
     const web = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'en-US' })
-    app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+    app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
     const desktop = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 998))
     await desktop.waitForTimeout(500)
@@ -26,7 +26,7 @@ async function run() {
     for (const [name, page] of [['web', web], ['desktop', desktop]]) {
       page.setDefaultTimeout(15000)
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.evaluate(prefix => localStorage.setItem(prefix + '-language', 'en'), 'go-bot.' + (name === 'web' ? 'web' : 'desktop'))
+      await page.evaluate(prefix => localStorage.setItem(prefix + '-language', 'en'), 'kami.' + (name === 'web' ? 'web' : 'desktop'))
       await page.reload()
       const capture = async state => {
         await page.mouse.move(1400, 940)

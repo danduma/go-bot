@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
 )
 
 func TestTeamFlowExposesDirectionsWithoutBodiesOrPrivateChats(t *testing.T) {

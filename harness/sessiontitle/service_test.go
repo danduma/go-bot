@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	session "go-bot/harness/session"
+	"kami/harness/agent"
+	session "kami/harness/session"
 )
 
 type journal struct{}

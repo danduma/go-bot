@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 func validateHostStream(row *hostContribution) error {

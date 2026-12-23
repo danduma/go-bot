@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"go-bot/plugin"
+	"kami/plugin"
 	"regexp"
 )
 
@@ -26,7 +26,7 @@ func compileSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft2020)
 	c.UseLoader(denySchemaLoader{})
-	const url = "https://go-bot.invalid/plugin-schema.json"
+	const url = "https://kami.invalid/plugin-schema.json"
 	if err := c.AddResource(url, value); err != nil {
 		return nil, err
 	}

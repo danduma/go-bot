@@ -40,9 +40,9 @@ function createLoopbackReceiver({ openExternal, timeoutMs = 300000 }) {
       const handle = (req, res) => {
         const url = !consumed && req.method === 'GET' && callbackURL(req.url, req.headers.host, req.headers.origin, config)
         if (url) consumed = true
-        const body = url ? 'Authorization received. You can return to Go Bot.' : 'This request does not match the active authorization.'
+        const body = url ? 'Authorization received. You can return to Kami.' : 'This request does not match the active authorization.'
         res.writeHead(url ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'", 'Connection': 'close' })
-        res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Go Bot</title><p>' + body + '</p>', () => { if (url) finish(undefined, url) })
+        res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Kami</title><p>' + body + '</p>', () => { if (url) finish(undefined, url) })
       }
       const hosts = config.redirect.hostname === 'localhost' ? ['127.0.0.1', '::1'] : [config.redirect.hostname.replace(/^\[|\]$/g, '')]
       Promise.all(hosts.map(host => new Promise((ready, fail) => {

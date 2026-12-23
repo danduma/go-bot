@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://api.firecrawl.dev/v2/search"
@@ -30,7 +30,7 @@ func Search(ctx context.Context, client *http.Client, endpoint, key, query strin
 		Limit   int      `json:"limit"`
 		Sources []string `json:"sources"`
 		Origin  string   `json:"origin"`
-	}{Query: query, Limit: count, Sources: []string{"web"}, Origin: "go-bot"}
+	}{Query: query, Limit: count, Sources: []string{"web"}, Origin: "kami"}
 	var output Response
 	status, err := providerhttp.Post(ctx, client, endpoint, "Authorization", "Bearer "+key, input, &output, 4<<20)
 	return output, status, err

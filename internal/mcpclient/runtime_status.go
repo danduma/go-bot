@@ -3,7 +3,7 @@ package mcpclient
 import (
 	"strings"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func (c *Connection) authorizationFailure() error {

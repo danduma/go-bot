@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/assembly"
+	"kami/harness/assembly"
 )
 
 func TestCancelMessagePreservesOtherConversationInput(t *testing.T) {

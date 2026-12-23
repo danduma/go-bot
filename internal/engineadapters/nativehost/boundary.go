@@ -3,7 +3,7 @@ package nativehost
 import (
 	"context"
 
-	"go-bot/enginebridge"
+	"kami/enginebridge"
 )
 
 var _ enginebridge.BoundarySession = (*session)(nil)

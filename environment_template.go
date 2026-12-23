@@ -1,4 +1,4 @@
-package gobot
+package kami
 
 import _ "embed"
 

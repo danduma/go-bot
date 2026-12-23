@@ -2,7 +2,7 @@ package tools
 
 import (
 	"context"
-	"go-bot/harness/output"
+	"kami/harness/output"
 	"log/slog"
 )
 

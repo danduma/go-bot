@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/tools"
-	"go-bot/web"
+	"kami/harness/tools"
+	"kami/web"
 )
 
 func TestDeepSeekProviderUsesSearchAPI(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
+	"kami/harness/permission"
+	"kami/harness/session"
 )
 
 // NativeSessionMeta mirrors the creation-only metadata accepted by upstream's

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func TestProbeDoesNotPublishToolsOrReplaceManagedGeneration(t *testing.T) {

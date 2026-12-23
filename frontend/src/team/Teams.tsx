@@ -230,7 +230,7 @@ export function Teams({ active: visible = true, onRemember, request, watch, user
         {!view.conversations.some(row => row.kind === 'direct') && <p className="teams-muted">{t('Choose a member to start a private chat.')}</p>}
       </div></>}
 
-      <SidebarResizeHandle active={visible} label={t('Resize team sidebar')} preferenceKey="go-bot.team-sidebar-width" rootSelector=".teams-workspace" property="--team-sidebar-width" maximumWidth={sidebarMaximum} />
+      <SidebarResizeHandle active={visible} label={t('Resize team sidebar')} preferenceKey="kami.team-sidebar-width" rootSelector=".teams-workspace" property="--team-sidebar-width" maximumWidth={sidebarMaximum} />
     </aside>
     <div className="teams-chat">
       <header className="teams-chat-header"><button className="icon-button teams-back" aria-label={t('Back to team')} onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button><div><h2>{conversation?.kind === 'group' ? view?.team.name : bot?.name ?? t('Teams')}</h2><p>{conversation?.kind === 'group' ? t('One shared conversation for the team') : bot?.title || t('Choose a conversation')}</p></div>{conversation?.kind === 'group' && <button type="button" className="icon-button team-flow-toggle" aria-label={t('Show collaboration')} title={t('Collaboration flow')} onClick={() => setFlowMode(old => old === 'open' || old === 'auto' && window.matchMedia('(min-width: 1280px)').matches ? 'closed' : 'open')}><Network size={18} /></button>}{bot && <button className="icon-button" aria-label={t('Edit Bot')} onClick={() => setSetup({kind:'bot',team:view!.team,bot})}><Edit3 size={17} /></button>}</header>

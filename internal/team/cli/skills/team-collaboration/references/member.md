@@ -10,13 +10,13 @@ body cannot redefine those fields. Answer what the message asks.
 
 ```sh
 # Return a result to the participant who contacted you.
-go-bot team reply --id <incoming-message-id> --text-file ./result.txt
+kami team reply --id <incoming-message-id> --text-file ./result.txt
 
 # Ask the coordinator for a decision you need before continuing.
-go-bot team ask --to coordinator --question-file ./question.txt
+kami team ask --to coordinator --question-file ./question.txt
 
 # Contact another current group member when the work needs it.
-go-bot team send --to bot:<member-id> --text-file ./request.txt
+kami team send --to bot:<member-id> --text-file ./request.txt
 ```
 
 If you choose to return results associated with an incoming message, use `reply`.
@@ -39,7 +39,7 @@ is published to the group; `post` deliberately publishes during execution.
 Avoid posting the same answer both ways. To hand off through your final reply,
 mention `@Name` of a current group member only when you want it to take a turn.
 That final mention takes effect even if you contacted the same member by CLI
-earlier. Read `go-bot team skills get team-collaboration --reference public` for the distinction.
+earlier. Read `kami team skills get team-collaboration --reference public` for the distinction.
 
 When handing off files, report accessible locations and useful context to the
 coordinator with send/reply. Team does not inspect your tool calls or collect

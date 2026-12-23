@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/tools"
-	"go-bot/web"
+	"kami/harness/tools"
+	"kami/web"
 )
 
 const tavilyFixture = `{"results":[{"url":"javascript:invalid"},{"title":"Fixture","url":"https://example.com/report","content":"Relevant source text","published_date":"2026-11-18"},{"url":"https://example.com/overflow"}],"answer":"Do not forward generated answers","raw_content":"Do not forward raw HTML"}`

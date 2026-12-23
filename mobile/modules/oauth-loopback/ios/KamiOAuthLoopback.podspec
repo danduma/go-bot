@@ -1,11 +1,11 @@
 Pod::Spec.new do |s|
-  s.name = 'GoBotOAuthLoopback'
+  s.name = 'KamiOAuthLoopback'
   s.version = '1.0.0'
   s.summary = 'Transient loopback OAuth receiver'
   s.description = s.summary
   s.license = 'MIT'
-  s.author = 'Go Bot contributors'
-  s.homepage = 'https://github.com/xyc999-ai/go-bot'
+  s.author = 'Kami contributors'
+  s.homepage = 'https://github.com/danduma/kami'
   s.platforms = { :ios => '16.4' }
   s.source = { :git => s.homepage }
   s.static_framework = true

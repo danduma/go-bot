@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/publicnet"
-	"go-bot/web"
+	"kami/internal/publicnet"
+	"kami/web"
 )
 
 type fetchDialFunc func(context.Context, string, string) (net.Conn, error)

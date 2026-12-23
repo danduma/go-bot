@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/interaction"
-	"go-bot/internal/config"
+	"kami/harness/interaction"
+	"kami/internal/config"
 )
 
 func TestDockerHostStreamMultiplexesNewSessionsAndApprovalReconnect(t *testing.T) {

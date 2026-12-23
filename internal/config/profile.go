@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"go-bot/internal/localstate"
+	"kami/internal/localstate"
 )
 
 func privateProfilePath(path string) (string, error) {

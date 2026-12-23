@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/extensions/catalog"
-	"go-bot/internal/plugins"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/internal/plugins"
+	"kami/plugin"
 )
 
 type lifecycleFixture struct {
@@ -55,8 +55,8 @@ func (f *lifecycleFixture) release(t *testing.T, version string) catalog.Entry {
 		t.Fatal(err)
 	}
 	paths, _ := json.Marshal([]string{f.dependency, f.block, f.started, f.fail, f.counter})
-	scripts := map[string]string{"postinstall": "node install.mjs", "go-bot:check": "node check.mjs"}
-	manifest, _ := json.Marshal(map[string]any{"name": "@fixture/local", "version": version, "type": "module", "exports": "./index.mjs", "goBot": map[string]string{"api": "1"}, "scripts": scripts})
+	scripts := map[string]string{"postinstall": "node install.mjs", "kami:check": "node check.mjs"}
+	manifest, _ := json.Marshal(map[string]any{"name": "@fixture/local", "version": version, "type": "module", "exports": "./index.mjs", "kami": map[string]string{"api": "1"}, "scripts": scripts})
 	files := map[string]string{
 		"package.json": string(manifest),
 		"index.mjs":    `import fs from 'node:fs';export const inject=['host'];export async function apply(ctx){if(fs.existsSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-failed")) + `))throw new Error('remote authorization unavailable');if(fs.existsSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-hangs")) + `)){fs.writeFileSync(` + fmt.Sprintf("%q", filepath.Join(f.directory, "activation-started")) + `,'');await new Promise(()=>{})}await ctx.host.tools.register({name:'ping',description:'Local',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'ready'}]}}})}`,

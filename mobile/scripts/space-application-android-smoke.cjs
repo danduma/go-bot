@@ -49,23 +49,23 @@ async function main() {
     adb('reverse', 'tcp:8081', 'tcp:8093')
     adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     try {
-      adb('uninstall', 'com.gobot.mobile')
+      adb('uninstall', 'com.kami.mobile')
     } catch {}
     adb('install', '-r', path.join(root, 'mobile/android/app/build/outputs/apk/debug/app-debug.apk'))
-    adb('shell', 'pm', 'clear', 'com.gobot.mobile')
-    adb('shell', 'run-as', 'com.gobot.mobile', 'mkdir', '-p', 'shared_prefs', 'files')
+    adb('shell', 'pm', 'clear', 'com.kami.mobile')
+    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'shared_prefs', 'files')
     execFileSync(
       adbPath,
-      ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > shared_prefs/com.gobot.mobile_preferences.xml'"],
+      ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > shared_prefs/com.kami.mobile_preferences.xml'"],
       { input: '<?xml version="1.0" encoding="utf-8"?><map><string name="debug_http_host">localhost:8081</string></map>', timeout: 10000 }
     )
     for (const [name, contents] of Object.entries({
       'controller-profile.json': JSON.stringify({server:fixture.origin.replace('127.0.0.1','10.0.2.2'),account:'desktop-fixture',autoConnect:true}),
       'ui-language.txt':'en',
     })) {
-      execFileSync(adbPath, ['-s',serial,'shell','run-as','com.gobot.mobile','sh','-c',"'cat > files/"+name+"'"],{input:contents,timeout:10000})
+      execFileSync(adbPath, ['-s',serial,'shell','run-as','com.kami.mobile','sh','-c',"'cat > files/"+name+"'"],{input:contents,timeout:10000})
     }
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await wait(1500)
     for (let i = 0; i < 3; i++) {
       const permission = nodes().find((n) => n['resource-id']?.includes('permission_allow') && n.clickable === 'true')
@@ -74,8 +74,8 @@ async function main() {
       adb('shell', 'input', 'tap', String((b[0] + b[2]) >> 1), String((b[1] + b[3]) >> 1))
       await wait(500)
     }
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find(['Open chats','Open chat list','workspace-menu-button'],120000)
     await tap('Open chats','Open chat list','workspace-menu-button')
     console.log('Android: connected to isolated fixture')
@@ -102,7 +102,7 @@ async function main() {
     console.error(JSON.stringify(nodes().filter(n=>n.text||n['content-desc']),null,2).slice(0,18000))
     throw error
   } finally {
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
     await fixture.close()
   }
 }

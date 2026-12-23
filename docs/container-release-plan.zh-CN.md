@@ -6,15 +6,15 @@
 
 Controller、Host 分别构建和发布，保留 `build/Dockerfile.controller`、`build/Dockerfile.host`。Redis 使用官方镜像。
 
-两种应用镜像分别发布为 GitHub Container Registry（GHCR）的两个公共容器包：go-bot-controller、go-bot-host；冒号后的标签表达版本。代码仍在现有 go-bot GitHub 仓库中，不需要另外创建两个源码仓库。[GHCR 官方说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+两种应用镜像分别发布为 GitHub Container Registry（GHCR）的两个公共容器包：kami-controller、kami-host；冒号后的标签表达版本。代码仍在现有 Kami GitHub 仓库中，不需要另外创建两个源码仓库。[GHCR 官方说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
 | 镜像示例 | 包含内容 |
 | --- | --- |
-| `ghcr.io/xyc999-ai/go-bot-controller:latest` | Controller、内嵌 Web、buildeci、Docker CLI |
-| `ghcr.io/xyc999-ai/go-bot-host:latest` | Go Harness Host、Node/Python/Chromium、Office/PDF 基础环境和插件资源 |
+| `ghcr.io/danduma/kami-controller:latest` | Controller、内嵌 Web、buildeci、Docker CLI |
+| `ghcr.io/danduma/kami-host:latest` | Kami Host、Node/Python/Chromium、Office/PDF 基础环境和插件资源 |
 | `redis:8-alpine` | 官方 Redis |
 
-使用当前 GitHub 账号 xyc999-ai 作为 namespace。首批镜像采用项目当前 v0.0.1 版本；新工作流需要先从审查后的源码手动发布该版本，再开放安装入口，不重打已有 Git 标签。
+使用当前 GitHub 账号 danduma 作为 namespace。首批镜像采用项目当前 v0.0.1 版本；新工作流需要先从审查后的源码手动发布该版本，再开放安装入口，不重打已有 Git 标签。
 
 按当前 GitHub 官方政策，公共 Packages 免费，GHCR 容器镜像的存储与带宽当前也免费；这不包含阿里云资源费用，也不能把它理解为所有 GitHub Actions 资源都无限免费。[GitHub 计费说明](https://docs.github.com/en/billing/concepts/product-billing/github-packages)
 
@@ -29,19 +29,19 @@ Docker 模式下 Controller 通过宿主机 Docker socket 管理平级 Host 容�
 普通 install.sh 只负责本地 Docker 安装，不包含 ECI 参数、云资源检查或镜像缓存制作。Quickstart 从 main 分支的脚本开始；URL 要在脚本合入 main 后才可使用：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xyc999-ai/go-bot/main/scripts/install.sh | bash
-cd go-bot
+curl -fsSL https://raw.githubusercontent.com/danduma/kami/main/scripts/install.sh | bash
+cd kami
 docker compose up -d
 ```
 
-脚本默认准备当前目录下的 `go-bot/`，也允许指定 `--dir`。安装结束只完成准备，不自动启动服务、不创建用户 Host。用户直接执行 docker compose up -d，启动 Controller 和 Redis，然后打开 `http://localhost:8080` 使用 Web。该路径不调用仓库中的 start.sh，也不将其放入用户安装目录；配置校验由 Controller 启动入口负责。
+脚本默认准备当前目录下的 `kami/`，也允许指定 `--dir`。安装结束只完成准备，不自动启动服务、不创建用户 Host。用户直接执行 docker compose up -d，启动 Controller 和 Redis，然后打开 `http://localhost:8080` 使用 Web。该路径不调用仓库中的 start.sh，也不将其放入用户安装目录；配置校验由 Controller 启动入口负责。
 
 脚本不下载整个源码仓库，也不拉取镜像包的全部标签。它直接下载仓库已有的部署文件，并准备所选版本、目标架构需要的镜像，不维护另一份安装专用 Compose。
 
 ## 3. 本地会生成什么
 
 ```text
-go-bot/
+kami/
 ├── compose.yaml
 ├── .env.example
 ├── .env
@@ -74,7 +74,7 @@ install.sh 与 start.sh 是独立脚本，不互相调用，也不依赖对方�
 | scripts/start.sh（修改） | 保留仓库中的显式初始化、配置文件选择、覆盖校验、Compose 启动与就绪检查；初始化使用更新后的 .env.example；假设所需镜像已在本地，删除所有拉取及构建分支，包括无 Go 时构建 Controller 的回退，不依赖 install.sh |
 | .env.example（修改） | 更新 HOST_IMAGE 为实际发布的 GHCR 引用及中英文注释；删除旧本地构建标签的默认描述；注释分别说明安装器和仓库启动脚本各自的使用方式，空白凭证规则保持不变 |
 
-仓库 start.sh --init-env 可以保留此前明确生成 .env 和 .env.eci 的能力；普通 install.sh 只创建 .env。这是两个入口各自的行为，不要求为了安装器改变内部初始化命令的用途。start.sh 中 ECI 初始化的镜像引用也必须同步修正，不能继续硬编码旧的 go-bot/host:eci。
+仓库 start.sh --init-env 可以保留此前明确生成 .env 和 .env.eci 的能力；普通 install.sh 只创建 .env。这是两个入口各自的行为，不要求为了安装器改变内部初始化命令的用途。start.sh 中 ECI 初始化的镜像引用也必须同步修正，不能继续硬编码旧的 kami/host:eci。
 
 共用的 compose.yaml 同步改成公共 image 引用并去掉 build，继续读取 .env 与 configs/default.yaml。源码目录执行 start.sh 与安装目录直接执行 Compose，最终使用同一份 Compose 和 Controller 配置检查规则。
 
@@ -84,15 +84,15 @@ install.sh 与 start.sh 是独立脚本，不互相调用，也不依赖对方�
 
 ```dotenv
 HARNESS_RUNTIME=docker
-HOST_IMAGE=ghcr.io/xyc999-ai/go-bot-host:latest
+HOST_IMAGE=ghcr.io/danduma/kami-host:latest
 HARNESS_STORAGE=container
 ```
 
-落地时同时调整仓库 .env.example 中的 HOST_IMAGE 及中英文注释、Go 默认镜像和相关启动检查，使其引用同一已发布 GHCR Host 版本，不再默认使用 go-bot/host:local。现有 ECI 初始化中硬编码 go-bot/host:eci 的替换也要更新：公共缓存路径使用同版本多架构公共引用；buildeci 不再承担自定义构建和推送。
+落地时同时调整仓库 .env.example 中的 HOST_IMAGE 及中英文注释、Go 默认镜像和相关启动检查，使其引用同一已发布 GHCR Host 版本，不再默认使用 kami/host:local。现有 ECI 初始化中硬编码 kami/host:eci 的替换也要更新：公共缓存路径使用同版本多架构公共引用；buildeci 不再承担自定义构建和推送。
 
-改为 GHCR 后必须保留 ghcr.io/ 前缀，例如 ghcr.io/xyc999-ai/go-bot-host:latest；省略 registry 会指向 Docker Hub。即使镜像已经拉到本地，配置仍使用该完整引用，安装器不再生成另一套本地别名。此前省略 docker.io/ 的约定只适用于 Docker Hub。
+改为 GHCR 后必须保留 ghcr.io/ 前缀，例如 ghcr.io/danduma/kami-host:latest；省略 registry 会指向 Docker Hub。即使镜像已经拉到本地，配置仍使用该完整引用，安装器不再生成另一套本地别名。此前省略 docker.io/ 的约定只适用于 Docker Hub。
 
-不采用旧方案中的 `GO_BOT_IMAGE`，继续使用已有 `HOST_IMAGE`。Controller 和 Host 的默认引用均使用 latest；安装器分别准备配置所选镜像，不新增必须填写的 Controller 镜像环境变量。
+不采用旧方案中的 `KAMI_IMAGE`，继续使用已有 `HOST_IMAGE`。Controller 和 Host 的默认引用均使用 latest；安装器分别准备配置所选镜像，不新增必须填写的 Controller 镜像环境变量。
 
 其余基础配置保留在下载的 configs/default.yaml 中，用户无需编辑就能启动。它仍由 Compose 挂载并通过 --config 读取，仓库启动和安装目录启动使用相同逻辑。Go 内置默认值继续保留，但不因此删除现有 YAML 文件依赖。
 
@@ -124,7 +124,7 @@ Controller 自身启动时仍执行完整配置检查，因此即使跳过安装
 
 Controller 的 Config.Load 按默认值 → 调优与 env 文件 → 显式进程部署环境变量的顺序合并配置，启动入口随后执行完整校验。覆盖值只保存在本次进程内存中，不保存回 .env，不改变其权限。删除旧的 prepare-env 工具及其构建、调用入口。
 
-仓库和安装目录共用的 Compose 只将所选 env 文件只读绑定到 /config/deployment.env，将 configs/default.yaml 只读绑定到 /runtime.yaml。不绑定配置目录或源码目录。GO_BOT_ENV_FILE 可选择其他私有配置，默认 ./.env；GO_BOT_CONFIG_FILE 可选择调优文件。
+仓库和安装目录共用的 Compose 只将所选 env 文件只读绑定到 /config/deployment.env，将 configs/default.yaml 只读绑定到 /runtime.yaml。不绑定配置目录或源码目录。KAMI_ENV_FILE 可选择其他私有配置，默认 ./.env；KAMI_CONFIG_FILE 可选择调优文件。
 
 共用 Compose 固定提供 REDIS_ADDR 和 CONTROLLER_CONTAINER，不将 env 文件整体重新注入进程环境。自定义 Compose override 或 docker run -e 可以提供显式部署覆盖。start.sh 将宿主进程中实际存在的已知部署变量同时用于校验和本次 Compose 启动；临时 override 只包含变量名、不包含凭证值，并在脚本结束时删除。install.sh 只初始化缺失文件并准备镜像，不保存 shell 覆盖。
 
@@ -146,7 +146,7 @@ main 的安装入口启用前必须完成两种角色、两种架构的首次发
 
 GitHub Actions 使用自动生成的 GITHUB_TOKEN 发布，并给构建任务配置 contents: read、packages: write；无需再为发布镜像维护 Docker Hub 账号、Docker Hub 推送令牌或长期个人 PAT。安装脚本分发不依赖 Release 附件任务。[GitHub 官方发布流程](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
 
-两种镜像均关联现有 xyc999-ai/go-bot 代码仓库，并设置源码、版本、revision、MIT License 等 OCI 标签。
+两种镜像均关联现有 danduma/kami 代码仓库，并设置源码、版本、revision、MIT License 等 OCI 标签。
 
 首次发布的容器包默认是 private，源码仓库 public 不代表容器包自动 public。首发时必须将两个包的可见性明确设为 public，再从没有登录 GHCR 的环境验证拉取成功；之后才向用户发布安装入口。[GHCR 可见性与关联规则](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 

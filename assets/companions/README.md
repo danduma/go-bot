@@ -1,4 +1,4 @@
-# Go Bot companions
+# Kami companions
 
 Eight user-selected characters, each with exactly four square transparent PNG
 masters: `original`, `thinking`, `working`, `daydreaming`. The default is the third
@@ -32,4 +32,4 @@ an ellipsis and size naturally to their translated text.
 The implementation and acceptance plan is in
 `docs/companion-avatars-plan.zh-CN.md`. Generation prompts, supplied references and
 visual review sheets are preserved under
-`output/brand/go-bot/companion-prototypes-28/`.
+`output/brand/kami/companion-prototypes-28/`.

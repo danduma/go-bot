@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 type nativePressureModel struct {

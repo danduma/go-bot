@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
+	"kami/harness/schedule"
+	"kami/harness/session"
 )
 
 // ValidateScheduleDestination checks a stored top-level Session without

@@ -28,7 +28,7 @@ export function BoardView({ client, page, ask }: { client: BoardClient; page: Bo
         : <button type="button" className="icon-button" aria-label={t('Update now')} title={t('Update now')} onClick={() => void state.refresh()}><RefreshCw size={17} /></button>)}
     </header>
     {error && <p className="feedback" role="alert">{t(error)}</p>}
-    {written && off && <div className="board-notice"><p>{t('Go Bot writes this page while proactive assistance is on.')}</p><button type="button" className="primary-button" onClick={() => void state.turnOn()}>{t('Turn on')}</button></div>}
+    {written && off && <div className="board-notice"><p>{t('Kami writes this page while proactive assistance is on.')}</p><button type="button" className="primary-button" onClick={() => void state.turnOn()}>{t('Turn on')}</button></div>}
     {!loaded ? !error && <LoaderCircle className="spinner board-loading" /> : page === 'feed' ? <Feed state={loaded} ask={ask} /> : page === 'ideas' ? <Ideas state={loaded} ask={ask} />
       : page === 'goals' ? <Goals state={loaded} ask={ask} /> : <Library source={client.media} media={loaded.board.media} />}
   </div>
@@ -55,7 +55,7 @@ function Feed({ state: { board, calls, change, refresh }, ask }: PageProps) {
       <Sparkles size={17} aria-hidden="true" /><input aria-label={t('What do you want in your feed?')} placeholder={t('What do you want in your feed?')} value={brief} maxLength={2000} onChange={event => setBrief(event.target.value)} />
       {brief.trim() !== board.feedBrief && <button type="submit" className="text-button">{t('Save')}</button>}
     </form>
-    {!board.feed.length && <p className="board-empty">{t('Nothing here yet. Go Bot adds posts each morning.')}</p>}
+    {!board.feed.length && <p className="board-empty">{t('Nothing here yet. Kami adds posts each morning.')}</p>}
     {board.feed.map(post => <article key={post.id} className="board-post">
       <p className="board-meta">{[post.emoji, post.topic, new Date(post.createdAt).toLocaleString(language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join('  ')}</p>
       <h2>{post.title}</h2>
@@ -73,7 +73,7 @@ function Feed({ state: { board, calls, change, refresh }, ask }: PageProps) {
 
 function Ideas({ state: { board, calls, change }, ask }: PageProps) {
   const { t } = useLocale()
-  if (!board.ideas.length) return <p className="board-empty">{t('No ideas yet. Go Bot suggests things based on your chats and goals.')}</p>
+  if (!board.ideas.length) return <p className="board-empty">{t('No ideas yet. Kami suggests things based on your chats and goals.')}</p>
   return <>{ideaSections(board.ideas).map(section => <section key={section.title}><h2>{section.title}</h2>
     <ul className="board-list">{section.items.map(idea => <li key={idea.id}>
       <button type="button" className="board-idea" title={t('Do it')} onClick={() => ask(idea.prompt, true)}><span className="board-emoji" aria-hidden="true">{idea.emoji || '💡'}</span><span><strong>{idea.title}</strong><small>{idea.detail}</small></span></button>
@@ -108,7 +108,7 @@ function Goals({ state: { board, calls, change, load }, ask }: PageProps) {
   </li>
   return <>
     <h2 className="board-tracking"><span aria-hidden="true" />{t('Tracking')}</h2>
-    {open.length ? <ul className="board-list">{(all ? open : open.slice(0, 5)).map(row)}</ul> : <p className="board-empty">{t('No goals yet. Pick a category or tell Go Bot in chat.')}</p>}
+    {open.length ? <ul className="board-list">{(all ? open : open.slice(0, 5)).map(row)}</ul> : <p className="board-empty">{t('No goals yet. Pick a category or tell Kami in chat.')}</p>}
     {open.length > 5 && <button type="button" className="text-button" onClick={() => setAll(!all)}>{t(all ? 'Show less' : 'Show more')}</button>}
     <h2>{t('Create a goal')}</h2>
     <div className="board-categories">{goalCategories.map(({ id, label }) => { const Icon = categoryIcons[id]; return <button key={id} type="button" onClick={() => setEditing({ category: id })}><Icon size={20} strokeWidth={1.7} /><span>{t(label)}</span><Plus size={17} /></button> })}</div>

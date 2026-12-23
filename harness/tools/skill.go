@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/skills"
+	"kami/harness/agent"
+	"kami/harness/skills"
 )
 
 type Skill struct {

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/thirdparty/aliyun"
 	"gopkg.in/yaml.v3"
+	"kami/internal/config"
+	"kami/thirdparty/aliyun"
 )
 
 type options struct {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/interaction"
+	"kami/enginebridge"
+	"kami/harness/interaction"
 )
 
 func (s *session) Subscribe(ctx context.Context, ref enginebridge.RunRef) (enginebridge.Subscription, error) {

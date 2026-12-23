@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/content"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type normalizedProbe struct{ failure bool }

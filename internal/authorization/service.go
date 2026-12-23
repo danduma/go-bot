@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 type Error struct{ Code, Message string }

@@ -1,9 +1,9 @@
 {
-  "name": "go-bot-desktop",
-  "productName": "Go Bot",
+  "name": "kami-desktop",
+  "productName": "Kami",
   "version": "0.0.13",
-  "description": "Go Bot desktop client",
-  "author": "Go Bot contributors",
+  "description": "Kami desktop client",
+  "author": "Kami contributors",
   "license": "MIT",
   "private": true,
   "main": "electron/main.cjs",

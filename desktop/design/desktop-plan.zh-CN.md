@@ -1,4 +1,4 @@
-# Go Bot 桌面端设计与实现
+# Kami 桌面端设计与实现
 
 日期：2026-11-25。
 
@@ -42,7 +42,7 @@ Web 和桌面工作区使用相同可视尺寸。窗口受当前显示器工作�
 
 ## 网络、授权和系统能力
 
-- 本地安全协议 `gobot://desktop` 加载打包页面和资源；聊天等 History 路径有
+- 本地安全协议 `kami://desktop` 加载打包页面和资源；聊天等 History 路径有
   明确的 SPA 回退，不使用 `file://`，也不加载远程网页作为应用代码。
 - `/v1/` 由主进程代理到用户选择的单一 Controller 源。普通请求、multipart
   附件、二进制下载和 SSE 共用入口。SSE 转发 Response 流，不等待响应结束。
@@ -98,7 +98,7 @@ Forge 配置 macOS ZIP、Windows Squirrel、Linux deb/rpm；保留签名、公�
 - 普通会话菜单增加重命名及输入校验，主会话改为固定图钉标识，不允许重命名
   或删除。`session/title` 事件刷新列表，包括从未打开的会话。
 - 设备识别已于 2026-11-27 调整：主进程读取系统电脑名称，SSE 使用
-  `X-Go-Bot-Client` 上报 `desktop`、平台和电脑名称，不添加 Go Bot 前缀。
+  `X-Kami-Client` 上报 `desktop`、平台和电脑名称，不添加 Kami 前缀。
   macOS 优先使用系统 ComputerName，Windows/Linux 使用 hostname；同名同平台
   桌面客户端合并记录。删除旧配置中的随机 clientId，不再生成或保存安装标识。
 - 插件市场手动刷新使用 `refresh=true`；后台状态刷新保持普通请求。
@@ -201,7 +201,7 @@ API 密钥认证公证服务。个人 API 密钥要求 Xcode 26 及以上，省�
 推送代码、PR 和版本标签均不自动启动客户端发布构建。在 Actions 选择 Client release，点击
 Run workflow，选择构建分支并填写自定义 Tag；无需提前创建 Tag。正式发布工作流保持一次运行完成，使用独立 macOS arm64、Intel runner
 和 Windows x64 runner，并行构建 Android ARM64 签名 APK（各客户端统一版本）；Windows 按用户要求不配置签名。版本从 `desktop/package.json` 读取并核对移动端和 Web 一致，Tag 不与版本绑定；
-不存在的 Tag 在创建草稿 Release 时使用本次构建提交。Release 标题为 `Go Bot v<版本>`。全部产物验证后才创建/更新草稿
+不存在的 Tag 在创建草稿 Release 时使用本次构建提交。Release 标题为 `Kami v<版本>`。全部产物验证后才创建/更新草稿
 Release，不覆盖已发布版本。macOS 需要四个仓库 Secrets、团队/签名身份变量，
 通过终端配置脚本隐藏输入 `.p12` 保护密码。Android 另需四个签名 Secrets 和
 证书指纹变量，配置见移动端 README。证书私钥不写入源码或应用资源。

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go-bot/harness/session"
-	"go-bot/internal/sessionmeta"
+	"kami/harness/session"
+	"kami/internal/sessionmeta"
 )
 
 func TestHostListsOnlyActivatedTopLevelSessionsWithPages(t *testing.T) {

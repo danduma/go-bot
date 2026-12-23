@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/assembly"
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
-	"go-bot/plugin"
+	"kami/harness/assembly"
+	"kami/harness/schedule"
+	"kami/harness/session"
+	"kami/plugin"
 )
 
 var (

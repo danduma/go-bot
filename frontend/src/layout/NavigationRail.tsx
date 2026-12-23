@@ -38,7 +38,7 @@ export function NavigationRail(props: Props) {
   const minor = (id: string) => ['library', 'spaces', 'tasks', 'plugins', 'files'].includes(id)
   const unavailable = (id: string) => !props.ready && id !== 'chats' && id !== 'plugins'
   return <nav className="navigation-rail" aria-label={t('Main navigation')}>
-    <button className="rail-brand" type="button" aria-label={t('Open chats')} title="Go Bot" onClick={props.onChats}><HarnessAvatar className="rail-logo" /></button>
+    <button className="rail-brand" type="button" aria-label={t('Open chats')} title="Kami" onClick={props.onChats}><HarnessAvatar className="rail-logo" /></button>
     <div className="rail-links">{items.map(({ id, label, Icon, run }) => <button key={id} type="button" className={'rail-button' + (minor(id) ? ' rail-minor' : '')} onClick={run}
       disabled={unavailable(id)} aria-label={t(label)} title={t(label)}
       aria-current={id !== 'files' && (props.section === id || props.page === id) ? 'page' : undefined}

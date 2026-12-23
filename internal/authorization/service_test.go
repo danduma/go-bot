@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 func fixture(t *testing.T) (*Service, *credentials.Store) {

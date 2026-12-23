@@ -6,9 +6,9 @@ import (
 	"errors"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
-	"go-bot/harness/plan"
+	"kami/harness/agent"
+	"kami/harness/interaction"
+	"kami/harness/plan"
 )
 
 // NativeAskUserQuestion uses the upstream timed tool shape. The v4 log

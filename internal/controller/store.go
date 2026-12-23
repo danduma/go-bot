@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go-bot/internal/accountsettings"
+	"kami/internal/accountsettings"
 
 	"github.com/redis/go-redis/v9"
 )

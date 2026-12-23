@@ -4,13 +4,13 @@ Build an ordinary browser app in its projectPath under `/root/harness/workspaces
 
 ## Development environment
 
-Host has shared dependencies under `/usr/share/go-bot/spaces/node_modules`: React/ReactDOM 19.3.1, Three.js 0.187.0 (r187), Vite, TypeScript, corresponding type declarations, and @go-bot/spaces. They are available through the ordinary ancestor node_modules in `/root/harness/workspaces/spaces/`, so all Space projects can import react, three and @go-bot/spaces without installing them again. Vite/tsc binaries are on PATH. Declare project dependencies normally; local node_modules naturally overrides the shared installation. Other libraries can be installed with ordinary package tools. This is an available environment, not a required framework or template.
+Host has shared dependencies under `/usr/share/kami/spaces/node_modules`: React/ReactDOM 19.3.1, Three.js 0.187.0 (r187), Vite, TypeScript, corresponding type declarations, and @kami/spaces. They are available through the ordinary ancestor node_modules in `/root/harness/workspaces/spaces/`, so all Space projects can import react, three and @kami/spaces without installing them again. Vite/tsc binaries are on PATH. Declare project dependencies normally; local node_modules naturally overrides the shared installation. Other libraries can be installed with ordinary package tools. This is an available environment, not a required framework or template.
 
 The deployed app runs under a Space-specific URL prefix. Produce relative asset URLs (for Vite, `vite build --base=./`) so modules, CSS, fonts, videos and model sidecars stay within the app. Include resources addressed by dynamically constructed paths with the build tool's normal copy/public-file mechanism. Runtime code cannot read the Host workspace or load external scripts.
 
 Three.js uses normal imports: `import * as THREE from 'three'`, with optional `three/addons/...` modules such as OrbitControls or GLTFLoader. Models/textures/decoder files are normal app resources. Use the build tool to include them. Adapt canvas size to its container; limit device pixel ratio where appropriate. Pause animations when hidden and dispose renderers, geometries, materials and textures on unmount. Check WebGL availability and provide a useful fallback. Mobile pointer/touch controls must not rely on hover.
 
-The Host injects the Space runtime before application scripts. With a bundler, import `{space, SpaceImage, SpaceVideo, SpaceFile}` from `@go-bot/spaces`; plain JavaScript can use `window.goBotSpace`. The React package is optional. Browser SDK calls are scoped by the enclosing client to the current Space, not by page-supplied account/Space identifiers.
+The Host injects the Space runtime before application scripts. With a bundler, import `{space, SpaceImage, SpaceVideo, SpaceFile}` from `@kami/spaces`; plain JavaScript can use `window.kamiSpace`. The React package is optional. Browser SDK calls are scoped by the enclosing client to the current Space, not by page-supplied account/Space identifiers.
 
 ## Agent tool
 
@@ -40,7 +40,7 @@ Business data is a flexible JSON object, at most 2 MiB before internal compressi
 SDK uploads follow a fixed platform flow. The generated page owns its buttons and business meaning; SDK owns file selection, upload, storage and returned references. Uploads never change the application directory and never invoke an Agent by themselves.
 
 ```tsx
-import {space, SpaceImage} from '@go-bot/spaces'
+import {space, SpaceImage} from '@kami/spaces'
 const reference = await space.assets.pick({kind:'image'}) // image | video | file
 if (reference) {
   const next = {...draft, cover:reference}

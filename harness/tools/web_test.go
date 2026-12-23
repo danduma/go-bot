@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go-bot/internal/webmarkdown"
-	"go-bot/web"
+	"kami/internal/webmarkdown"
+	"kami/web"
 )
 
 type fakeWebFetcher struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 func (m *Manager) authorizationHTTP(w http.ResponseWriter, r *http.Request, id string) {

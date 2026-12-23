@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/modeldata"
-	"go-bot/plugin"
+	"kami/harness/agent"
+	"kami/harness/interaction"
+	sessionformat "kami/harness/session"
+	"kami/internal/modeldata"
+	"kami/plugin"
 )
 
 func TestHostBridgeToolBusinessApprovalUsesGoOutcome(t *testing.T) {

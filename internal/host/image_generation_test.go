@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/image/nanobanana"
-	"go-bot/providers/image/openai"
+	"kami/internal/providersettings"
+	"kami/providers/image/nanobanana"
+	"kami/providers/image/openai"
 )
 
 func TestImageSettingsReplaceAndClearActiveGenerator(t *testing.T) {

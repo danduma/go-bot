@@ -1,1 +1,1 @@
-{"platforms":["apple","android"],"apple":{"modules":["OAuthLoopbackModule"]},"android":{"modules":["com.gobot.oauth.OAuthLoopbackModule"]}}
+{"platforms":["apple","android"],"apple":{"modules":["OAuthLoopbackModule"]},"android":{"modules":["com.kami.oauth.OAuthLoopbackModule"]}}

@@ -1,9 +1,9 @@
 package accountsettings
 
 import (
-	"go-bot/internal/providersettings"
-	imageproviders "go-bot/providers/image"
-	webproviders "go-bot/providers/web"
+	"kami/internal/providersettings"
+	imageproviders "kami/providers/image"
+	webproviders "kami/providers/web"
 	"net/http"
 	"slices"
 	"strings"

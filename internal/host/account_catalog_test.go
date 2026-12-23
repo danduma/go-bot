@@ -2,9 +2,9 @@ package host
 
 import (
 	"encoding/json"
-	"go-bot/extensions/catalog"
-	"go-bot/internal/accountsettings"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/internal/accountsettings"
+	"kami/plugin"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,7 +13,7 @@ import (
 func testPluginCatalog() []catalog.Entry {
 	entries := []catalog.Entry{}
 	for _, id := range []string{"agent-browser", "officecli"} {
-		name := "@go-bot/plugin-" + id
+		name := "@kami/plugin-" + id
 		entries = append(entries, catalog.Entry{DefaultEnabled: true, AssetBase: "https://plugins.example/" + id + "-v0.1.0/", CatalogEntry: plugin.CatalogEntry{ID: id, Package: name, Name: id, Version: "0.1.0", Description: plugin.Localized{EN: id, ZH: id}, Icon: catalog.AssetPrefix + id + "/icon.png", License: "MIT", Maintainer: "Fixture"}, Source: plugin.Source{Type: "registry", Spec: name + "@0.1.0"}})
 	}
 	return entries
@@ -74,7 +74,7 @@ func TestHostScheduledCatalogPreservesSelectedReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resolved.Packages) != 2 || resolved.Packages["@go-bot/plugin-agent-browser"].Source.Spec != "@go-bot/plugin-agent-browser@0.2.0" {
+	if len(resolved.Packages) != 2 || resolved.Packages["@kami/plugin-agent-browser"].Source.Spec != "@kami/plugin-agent-browser@0.2.0" {
 		t.Fatal("missing packages must resolve the latest release for recovery", resolved)
 	}
 	for _, entry := range view.Catalog {

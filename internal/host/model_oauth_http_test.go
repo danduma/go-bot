@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
-	"go-bot/harness/agent"
-	"go-bot/internal/modelsettings"
 	"io"
+	"kami/harness/agent"
+	"kami/internal/modelsettings"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/internal/modelauth"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/internal/modelauth"
+	"kami/thirdparty/openaioauth"
 )
 
 func modelOAuthTestHTTP(t *testing.T, remote *openaioauth.Client) *hostAccountHTTP {

@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"go-bot/harness/tools"
+	"kami/harness/tools"
 )
 
 func (Executor) Run(context.Context, string, string, int) (tools.ShellResult, error) {

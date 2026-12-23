@@ -20,9 +20,9 @@ export function Personality({ calls }: { calls: BoardCalls }) {
       event.preventDefault(); setBusy(true); setStatus('')
       savePersonality(calls, page).then(({ merged, ...next }) => { setPage(next); setStatus(merged ? mergedNotice : 'Saved') }, () => setStatus('Could not save. Try again.')).finally(() => setBusy(false))
     }}><fieldset disabled={busy}>
-      <label>{t('Personality')}<textarea rows={4} maxLength={4000} placeholder={t('Describe how Go Bot should sound.')} value={form.personality} onChange={event => edit({ personality: event.target.value })} /></label>
+      <label>{t('Personality')}<textarea rows={4} maxLength={4000} placeholder={t('Describe how Kami should sound.')} value={form.personality} onChange={event => edit({ personality: event.target.value })} /></label>
       <div className="board-field"><span>{t('Check-ins')}</span><div className="board-chips" role="radiogroup" aria-label={t('Check-ins')}>{(Object.keys(checkInLabels) as CheckIns[]).map(id => <button key={id} type="button" role="radio" aria-checked={form.checkIns === id} onClick={() => edit({ checkIns: id })}>{t(checkInLabels[id])}</button>)}</div></div>
-      <p className="model-muted">{t('What Go Bot remembers. One fact per paragraph.')}</p>
+      <p className="model-muted">{t('What Kami remembers. One fact per paragraph.')}</p>
       <label>{t('About you')}<textarea rows={6} value={form.user} onChange={event => edit({ user: event.target.value })} /></label>
       <label>{t('Notes')}<textarea rows={6} value={form.notes} onChange={event => edit({ notes: event.target.value })} /></label>
       <button type="submit" className="primary-button">{t('Save')}</button>

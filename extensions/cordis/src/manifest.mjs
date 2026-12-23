@@ -9,7 +9,7 @@ export async function readManifest(directory, name, { checkCompatibility = true 
   const root = await realpath(join(directory, 'node_modules', name))
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   if (manifest.name !== name) throw new RuntimeError('INVALID_PACKAGE', 'Installed package name does not match')
-  if (checkCompatibility && manifest.goBot?.api !== '1') throw new RuntimeError('INCOMPATIBLE_PLUGIN', 'A plugin must declare goBot.api "1"')
+  if (checkCompatibility && manifest.kami?.api !== '1') throw new RuntimeError('INCOMPATIBLE_PLUGIN', 'A plugin must declare kami.api "1"')
   const exports = manifest.exports?.['.'] ?? manifest.exports
   const target = typeof exports === 'string' ? exports : exports?.import ?? exports?.default ?? manifest.main ?? './index.js'
   if (typeof target !== 'string' || isAbsolute(target)) throw new RuntimeError('INVALID_PACKAGE', 'A JavaScript module entry is required')

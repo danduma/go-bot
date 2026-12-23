@@ -2,7 +2,7 @@ import { Service } from '@deepseek-ai/cordis'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { RuntimeError } from './errors.mjs'
 
-const invocation = Symbol('go-bot.invocation')
+const invocation = Symbol('kami.invocation')
 const callbackContext = new AsyncLocalStorage()
 const lifetimes = new WeakMap()
 const fail = (code, message) => { throw new RuntimeError(code, message) }

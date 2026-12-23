@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
+	"kami/enginebridge"
 )
 
 func testBot(name string) Bot {

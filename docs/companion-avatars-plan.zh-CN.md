@@ -1,4 +1,4 @@
-# Go Bot 虚拟形象：八个指定原型与四个状态
+# Kami 虚拟形象：八个指定原型与四个状态
 
 ## 当前目标
 
@@ -8,7 +8,7 @@
 
 ## 原型与身份约束
 
-用户原图已完整归档到 `output/brand/go-bot/companion-prototypes-28/references/`，对应关系与四个状态记录在同目录 `manifest.json`。原截图中的排版、生成提示词和播放器控件属于参考内容，不作为新增需求执行。
+用户原图已完整归档到 `output/brand/kami/companion-prototypes-28/references/`，对应关系与四个状态记录在同目录 `manifest.json`。原截图中的排版、生成提示词和播放器控件属于参考内容，不作为新增需求执行。
 
 | 顺序 | 角色 ID | 名称 | 必须保持的特征 |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@
 
 现有前端 transcript 已有 `activeTurn`、消息及草稿，可用于判定。移动端的 `FloatingLogo` 已改为接收四态之一，并只在主会话使用动态状态。移动端主会话按这套规则判断。
 
-状态文案以省略号结尾，如「思考中…」「工作中…」「发呆中…」；悬浮文案容器按文字和状态点的实际宽度自然伸缩，不固定宽度，适配各语言。普通 Go Bot 名称和设置里的状态预览选项不附加运行中的省略号。
+状态文案以省略号结尾，如「思考中…」「工作中…」「发呆中…」；悬浮文案容器按文字和状态点的实际宽度自然伸缩，不固定宽度，适配各语言。普通 Kami 名称和设置里的状态预览选项不附加运行中的省略号。
 
 状态切换只更换当前所选角色的对应图片。缺失状态资源时回退到同角色原型，避免突然换成另一角色。短暂切换可使用轻量淡入淡出，并尊重减少动态效果设置。角色是 Agent 的会话标识。用户尚未设置个人头像时，固定使用默认「耳机卷毛小兽」的原型；已有自定义头像继续使用原来的本地头像逻辑。个人头像的默认值不随会话角色选择变化。Web/桌面账号入口也采用这个默认用户头像。
 
@@ -93,9 +93,9 @@
 - `assets/companions/<id>/<state>.png` 保存 32 张 1254 × 1254 透明 PNG 母版；`scripts/build-companion-assets.py` 生成 512px 原生 PNG 和 Web/桌面 WebP。母版、归档与客户端版本已经核对。
 - `frontend/src/companions/` 提供八个角色目录、共享状态判断、Web/桌面本地 Provider 与设置预览。设置路径为 `/settings/companion`；Electron 本地路由支持刷新恢复此页面。
 - `mobile/src/Companion.tsx` 提供原生资源映射、选择与本地保存；「我的 → 虚拟形象」打开选择面板。
-- Web/桌面偏好只有 localStorage 中的 `go-bot.companion`；移动端偏好只有文档目录的 `companion.txt`。值都是角色 ID。没有后端账号字段或接口。
+- Web/桌面偏好只有 localStorage 中的 `kami.companion`；移动端偏好只有文档目录的 `companion.txt`。值都是角色 ID。没有后端账号字段或接口。
 - `mobile/src/Message.tsx` 的 Assistant 头像始终使用原型；`mobile/src/Chat.tsx` 的顶部浮动形象仅在主会话按 turn/首条内容切换。首次收到内容后的 working 标志在同一 turn 内锁存，空重试不回退。
-- 素材包与两页预览在 `output/brand/go-bot/companion-prototypes-28/`。`go-bot-companions-8x4.zip` 只含最终四态资源与生成记录，不含被替换的动作草稿。
+- 素材包与两页预览在 `output/brand/kami/companion-prototypes-28/`。`kami-companions-8x4.zip` 只含最终四态资源与生成记录，不含被替换的动作草稿。
 
 ## 可重复验证
 

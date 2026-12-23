@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 )
 
 // A shared ancestor node_modules uses normal Node/bundler resolution for every

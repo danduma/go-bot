@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/inputattachments"
-	"go-bot/internal/team/definitions"
-	"go-bot/internal/team/domain"
-	teamservice "go-bot/internal/team/service"
-	teamfiles "go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/inputattachments"
+	"kami/internal/team/definitions"
+	"kami/internal/team/domain"
+	teamservice "kami/internal/team/service"
+	teamfiles "kami/internal/team/store/files"
 )
 
 type teamRunView struct {

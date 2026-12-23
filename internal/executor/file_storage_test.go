@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 func TestNativeFileStorageRestoresParentChildAndGrandchild(t *testing.T) {

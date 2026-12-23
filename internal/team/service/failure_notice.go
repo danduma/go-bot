@@ -1,7 +1,7 @@
 package service
 
 import (
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 // Notify the sender of actual execution trouble, without calling it a reply

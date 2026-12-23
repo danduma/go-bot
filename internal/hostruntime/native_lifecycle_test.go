@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
-	"go-bot/internal/executor"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/permission"
+	"kami/harness/session"
+	"kami/internal/executor"
+	"kami/internal/modeldata"
 )
 
 type lifecycleBuilder struct {

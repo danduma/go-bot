@@ -11,8 +11,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
 )
 
 const (
@@ -181,7 +181,7 @@ func proactiveConversationActivity(events []sessionformat.Event) int64 {
 			}
 		case "assistant/message", "tool/result":
 			var data struct{ Message json.RawMessage }
-			if json.Unmarshal(raw, &data) != nil || json.Unmarshal(data.Message, &message) != nil || message.Source.Kind == "go-bot/welcome" {
+			if json.Unmarshal(raw, &data) != nil || json.Unmarshal(data.Message, &message) != nil || message.Source.Kind == "kami/welcome" {
 				continue
 			}
 		default:

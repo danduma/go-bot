@@ -1,5 +1,5 @@
 {
-  "name": "@go-bot/spaces",
+  "name": "@kami/spaces",
   "private": true,
   "type": "module",
   "exports": {

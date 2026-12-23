@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 type Storage interface {
@@ -307,7 +307,7 @@ func (s *Service) apply(completed Completed) error {
 		next.Progress = append(next.Progress, Progress{ID: "legacy-next-check", At: completed.LegacyResult.NextCheck.At, Purpose: completed.LegacyResult.NextCheck.Reason})
 		if completed.LegacyResult.Notify != nil {
 			next.DeliveryTurn = completed.Turn
-			next.DeliveryMessageID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("go-bot/proactive/%s/%d", next.SessionID, completed.Turn))).String()
+			next.DeliveryMessageID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("kami/proactive/%s/%d", next.SessionID, completed.Turn))).String()
 		}
 	}
 	next.CompletedTurn, next.LastCompletedAt, next.LastError = completed.Turn, completed.CompletedAt, ""

@@ -18,8 +18,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
 	"golang.org/x/oauth2"
+	mcpconfig "kami/mcp"
 )
 
 const RequestTimeout = 60 * time.Second
@@ -196,7 +196,7 @@ func Connect(ctx context.Context, name string, config mcpconfig.Server, options 
 		default:
 		}
 	}
-	client := sdk.NewClient(&sdk.Implementation{Name: "go-bot", Version: "0.0.1"}, &sdk.ClientOptions{
+	client := sdk.NewClient(&sdk.Implementation{Name: "kami", Version: "0.0.1"}, &sdk.ClientOptions{
 		Logger:                     slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Capabilities:               &sdk.ClientCapabilities{},
 		ToolListChangedHandler:     func(context.Context, *sdk.ToolListChangedRequest) { changed() },

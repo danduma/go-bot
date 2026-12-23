@@ -54,11 +54,11 @@ def main():
         log = stage / "pulls"
         env = dict(os.environ, PATH=str(wrapper) + os.pathsep + os.environ["PATH"],
                    REAL_DOCKER=real_docker, PULL_LOG=str(log),
-                   GO_BOT_INSTALL_SOURCE=f"http://127.0.0.1:{server.server_port}")
+                   KAMI_INSTALL_SOURCE=f"http://127.0.0.1:{server.server_port}")
         for line in (ROOT / ".env.example").read_text().splitlines():
             if line and not line.startswith("#"):
                 env.pop(line.split("=", 1)[0], None)
-        for key in ("GO_BOT_ENV_FILE", "GO_BOT_CONFIG_FILE", "COMPOSE_FILE", "COMPOSE_PROJECT_NAME"):
+        for key in ("KAMI_ENV_FILE", "KAMI_CONFIG_FILE", "COMPOSE_FILE", "COMPOSE_PROJECT_NAME"):
             env.pop(key, None)
 
         def run(script, *args, expected=0, overrides=None):
@@ -78,7 +78,7 @@ def main():
             assert not (installed / ".env.eci").exists() and not (installed / "start.sh").exists()
             assert not (installed / "scripts/start.sh").exists()
             pulls = log.read_text().splitlines()
-            assert len(pulls) == 3 and any("go-bot-host:" in image for image in pulls)
+            assert len(pulls) == 3 and any("kami-host:" in image for image in pulls)
             # Preserve user tuning and literal credentials, including '$' and spaces.
             profile = installed / ".env"
             text = profile.read_text().replace("ALIBABA_CLOUD_ACCESS_KEY_SECRET=", "ALIBABA_CLOUD_ACCESS_KEY_SECRET=fixture$literal #value=1")
@@ -94,7 +94,7 @@ def main():
 
             broken = stage / "incomplete"
             run(ROOT / "scripts/install.sh", "--dir", str(broken), expected=1,
-                overrides={"GO_BOT_INSTALL_SOURCE": env["GO_BOT_INSTALL_SOURCE"] + "/missing"})
+                overrides={"KAMI_INSTALL_SOURCE": env["KAMI_INSTALL_SOURCE"] + "/missing"})
             assert not (broken / ".env").exists()
 
             # The independent source launcher initializes without install.sh,
@@ -105,7 +105,7 @@ def main():
             private = source / ".env"
             private.write_text(private.read_text().replace(
                 next(line for line in private.read_text().splitlines() if line.startswith("HOST_IMAGE=")),
-                "HOST_IMAGE=go-bot/missing-installer-test:never"))
+                "HOST_IMAGE=kami/missing-installer-test:never"))
             before = log.read_text()
             result = run(source / "scripts/start.sh", expected=1)
             assert "Host image is missing" in result.stderr
@@ -113,7 +113,7 @@ def main():
             run(source / "scripts/start.sh", "--init-env")
             eci = (source / ".env.eci").read_text()
             assert "HARNESS_RUNTIME=eci" in eci
-            assert "HOST_IMAGE=ghcr.io/xyc999-ai/go-bot-host:latest" in eci
+            assert "HOST_IMAGE=ghcr.io/danduma/kami-host:latest" in eci
             # Both entry paths boot actual Controller/Redis containers on isolated
             # random ports. The installed directory has no source, Go or start.sh.
             ports = stage / "ports.yaml"
@@ -139,7 +139,7 @@ def main():
                     address = subprocess.check_output([*compose, "port", "controller", "8080"],
                                                       env=launch_env, text=True).strip()
                     with urllib.request.urlopen("http://" + address, timeout=10) as response:
-                        assert b"Go Bot" in response.read()
+                        assert b"Kami" in response.read()
                     saved = (deployment / ".env").read_text()
                     assert (deployment / ".env").stat().st_uid == original_owner
                     assert (deployment / ".env").read_bytes() == profile_before_start, "startup modified the deployment profile"

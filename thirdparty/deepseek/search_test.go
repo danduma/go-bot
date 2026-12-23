@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go-bot/web"
+	"kami/web"
 )
 
 func TestSearchUsesDedicatedEndpointAndStructuredResults(t *testing.T) {

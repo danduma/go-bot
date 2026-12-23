@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/internal/providersettings"
-	"go-bot/providers/image/internal/payload"
-	"go-bot/thirdparty/openaiimage"
-	"go-bot/thirdparty/providerhttp"
+	"kami/harness/content"
+	"kami/internal/providersettings"
+	"kami/providers/image/internal/payload"
+	"kami/thirdparty/openaiimage"
+	"kami/thirdparty/providerhttp"
 )
 
 const ID = "openai"

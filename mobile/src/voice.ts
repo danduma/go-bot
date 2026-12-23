@@ -13,7 +13,7 @@ export function useListening(language: string, listener: Listener) {
   useSpeechRecognitionEvent('result', event => { if (owner.current) current.current.onText(event.results[0]?.transcript ?? '', event.isFinal) })
   useSpeechRecognitionEvent('error', event => {
     if (!owner.current || ['aborted', 'no-speech', 'speech-timeout'].includes(event.error)) return
-    current.current.onProblem(event.error === 'not-allowed' ? 'Allow microphone access to talk to Go Bot.' : 'Voice is not available on this device.')
+    current.current.onProblem(event.error === 'not-allowed' ? 'Allow microphone access to talk to Kami.' : 'Voice is not available on this device.')
   })
   useSpeechRecognitionEvent('end', () => { if (!owner.current) return; owner.current = false; setListening(false); current.current.onEnd() })
   async function start() {
@@ -21,7 +21,7 @@ export function useListening(language: string, listener: Listener) {
     const own = ++attempt.current
     try {
       if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) { current.current.onProblem('Voice is not available on this device.'); return }
-      if (!(await ExpoSpeechRecognitionModule.requestPermissionsAsync()).granted) { current.current.onProblem('Allow microphone access to talk to Go Bot.'); return }
+      if (!(await ExpoSpeechRecognitionModule.requestPermissionsAsync()).granted) { current.current.onProblem('Allow microphone access to talk to Kami.'); return }
       if (own !== attempt.current) return
       owner.current = true; setListening(true)
       ExpoSpeechRecognitionModule.start({ lang: language, interimResults: true, continuous: false, addsPunctuation: true })

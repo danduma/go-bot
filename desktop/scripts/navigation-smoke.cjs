@@ -12,14 +12,14 @@ async function run() {
   const native = process.env.NAVIGATION_NATIVE_DESKTOP === '1', mode = native ? 'desktop' : 'web', errors = [], checks = []
   try {
     if (native) {
-      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
       page = await app.firstWindow()
     } else {
       browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' })
       page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'en-US' })
       await page.goto(fixture.origin)
     }
-    if (native) { await page.evaluate(() => localStorage.setItem('go-bot.desktop-language','en')); await page.reload(); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280,900)) }
+    if (native) { await page.evaluate(() => localStorage.setItem('kami.desktop-language','en')); await page.reload(); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280,900)) }
     page.setDefaultTimeout(15000)
     console.log(mode, 'opened connection screen')
     page.on('pageerror', error => errors.push(error.message))

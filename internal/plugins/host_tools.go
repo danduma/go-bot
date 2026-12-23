@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/content"
+	"kami/internal/modeldata"
 )
 
 var hostToolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)

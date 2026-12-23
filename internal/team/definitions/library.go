@@ -15,10 +15,10 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
 	"golang.org/x/sys/unix"
+	"kami/enginebridge"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 //go:embed builtin/bots/*.json builtin/teams/*.json

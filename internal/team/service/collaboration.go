@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/protocol"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/protocol"
+	"kami/internal/team/store/files"
 )
 
 // Caller identifies a current execution binding for in-process Team operations.

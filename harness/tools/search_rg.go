@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/output"
+	"kami/harness/agent"
+	"kami/harness/output"
 )
 
 const (

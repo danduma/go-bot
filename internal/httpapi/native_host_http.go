@@ -9,12 +9,12 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/harness/content"
-	"go-bot/harness/permission"
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/plugin"
+	"kami/harness/content"
+	"kami/harness/permission"
+	"kami/harness/schedule"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/plugin"
 
 	"github.com/google/uuid"
 )
@@ -97,7 +97,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			for i := range listed.Sessions {
 				listed.Sessions[i].IsMain = host.IsMainSession(listed.Sessions[i].SessionID)
 				if listed.Sessions[i].IsMain {
-					listed.Sessions[i].Title = "Go Bot"
+					listed.Sessions[i].Title = "Kami"
 				}
 			}
 			_ = json.NewEncoder(w).Encode(listed)

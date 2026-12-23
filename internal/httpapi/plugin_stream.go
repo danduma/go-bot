@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"go-bot/internal/hostruntime"
+	"kami/internal/hostruntime"
 	"net/http"
 	"time"
 )

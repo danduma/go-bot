@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"go-bot/internal/cli"
+	"kami/internal/cli"
 	"os"
 	"os/signal"
 	"syscall"

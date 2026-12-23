@@ -12,7 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 )
 
 const maxScheduleDocumentBytes = 64 << 20

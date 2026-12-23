@@ -3,7 +3,7 @@ export function mediaDocument(html: string, config?: SpaceMediaConfig) {
   if (!config) return html
   const account = new URLSearchParams(config.query).get('userId') ?? '-'
   const appBase = config.baseURL.replace(/\/assets\/$/, '/app/' + encodeURIComponent(account) + '/')
-  const setup = '<script>window.__goBotSpaceMedia=' + JSON.stringify(config).replace(/</g, '\\u003c') + ';</script>'
+  const setup = '<script>window.__kamiSpaceMedia=' + JSON.stringify(config).replace(/</g, '\\u003c') + ';</script>'
   // Contain the application at the frame/SDK boundary. Local buffers and normal
   // JS/WASM execution are application capabilities, not additional Host access.
   const policy = [

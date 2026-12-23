@@ -2,7 +2,7 @@ package plugin
 
 const AuthorizationPath = "/v1/host/extensions/authorization"
 const AuthorizationCallbackPath = "/v1/plugins/authorization/callback/"
-const AuthorizationCallbackHeader = "X-Go-Bot-Authorization-Callback"
+const AuthorizationCallbackHeader = "X-Kami-Authorization-Callback"
 
 type AuthorizationStart struct {
 	Key    string `json:"key"`

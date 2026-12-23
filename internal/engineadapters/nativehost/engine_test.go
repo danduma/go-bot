@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/attachments"
-	sessionformat "go-bot/harness/session"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
-	"go-bot/internal/executor"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modeldata"
-	"go-bot/internal/sessionmeta"
+	"kami/enginebridge"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/attachments"
+	sessionformat "kami/harness/session"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
+	"kami/internal/executor"
+	"kami/internal/hostruntime"
+	"kami/internal/modeldata"
+	"kami/internal/sessionmeta"
 )
 
 func textInput(text string) enginebridge.Input {
@@ -342,7 +342,7 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 func TestSessionEnvironmentIsDurableAndIndependentFromInstructions(t *testing.T) {
 	root := t.TempDir()
 	e := testEngine(t, root, &recordingModel{})
-	session, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team", Context: enginebridge.SessionContext{Text: "First"}, Environment: map[string]string{"GO_BOT_ID": "member-id"}})
+	session, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team", Context: enginebridge.SessionContext{Text: "First"}, Environment: map[string]string{"KAMI_ID": "member-id"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func TestSessionEnvironmentIsDurableAndIndependentFromInstructions(t *testing.T)
 	ref := session.Ref()
 	id, _ := NativeSessionID(ref)
 	record, err := e.Metadata.Read(id)
-	if err != nil || record.Environment["GO_BOT_ID"] != "member-id" || len(record.Environment) != 1 {
+	if err != nil || record.Environment["KAMI_ID"] != "member-id" || len(record.Environment) != 1 {
 		t.Fatal(record, err)
 	}
 	if err := e.Host.Close(t.Context()); err != nil {
@@ -363,7 +363,7 @@ func TestSessionEnvironmentIsDurableAndIndependentFromInstructions(t *testing.T)
 		t.Fatal(err)
 	}
 	environment := restarted.Metadata.Environment(id)
-	if len(environment) != 1 || environment[0] != "GO_BOT_ID=member-id" {
+	if len(environment) != 1 || environment[0] != "KAMI_ID=member-id" {
 		t.Fatal(environment)
 	}
 }

@@ -34,7 +34,7 @@ export function BoardScreen({ api, page, active, topInset, bottomInset, ask }: P
           : <IconButton label={t('Update now')} onPress={() => void state.refresh()}><RefreshCw size={19} color={muted} /></IconButton>)}
       </View>
       <Hint error>{t(error)}</Hint>
-      {written && off && <View style={styles.notice}><Text style={s.body}>{t('Go Bot writes this page while proactive assistance is on.')}</Text>
+      {written && off && <View style={styles.notice}><Text style={s.body}>{t('Kami writes this page while proactive assistance is on.')}</Text>
         <Button primary label={t('Turn on')} onPress={() => void state.turnOn()} /></View>}
   </>
   return <View style={{ flex: 1, backgroundColor: '#fff' }}>
@@ -62,7 +62,7 @@ function Feed({ state: { board, calls, change, load, refresh }, ask }: { state: 
     <Pressable accessibilityRole="button" onPress={() => setBrief(board!.feedBrief)} style={({ pressed }) => [styles.brief, pressed && s.pressed]}>
       <Sparkles size={18} color={muted} /><Text numberOfLines={2} style={[s.body, { flex: 1 }, !board!.feedBrief && { color: muted }]}>{board!.feedBrief || t('What do you want in your feed?')}</Text>
     </Pressable>
-    {!board!.feed.length && <Empty>{t('Nothing here yet. Go Bot adds posts each morning.')}</Empty>}
+    {!board!.feed.length && <Empty>{t('Nothing here yet. Kami adds posts each morning.')}</Empty>}
     {board!.feed.map((post, index) => <View key={post.id} style={{ gap: 10 }}>
       {index > 0 && <Line />}
       <Text style={s.meta}>{[post.emoji, post.topic, new Date(post.createdAt).toLocaleDateString(language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join('  ')}</Text>
@@ -87,7 +87,7 @@ function Feed({ state: { board, calls, change, load, refresh }, ask }: { state: 
 
 function Ideas({ state: { board, calls, change }, ask }: { state: BoardState; ask: Props['ask'] }) {
   const { t } = useLocale()
-  if (!board!.ideas.length) return <Empty>{t('No ideas yet. Go Bot suggests things based on your chats and goals.')}</Empty>
+  if (!board!.ideas.length) return <Empty>{t('No ideas yet. Kami suggests things based on your chats and goals.')}</Empty>
   return <>{ideaSections(board!.ideas).map(section => <View key={section.title} style={{ gap: 16 }}>
     <Text accessibilityRole="header" style={styles.section}>{section.title}</Text>
     {section.items.map((idea, index) => <View key={idea.id} style={{ gap: 16 }}>
@@ -122,7 +122,7 @@ function Goals({ state: { board, calls, change, load }, ask }: { state: BoardSta
   return <>
     <View style={[s.row, { minHeight: 44 }]}><View style={styles.tracking}><View style={styles.dot} /></View><Text style={[styles.itemTitle, { flex: 1, color: success }]}>{t('Tracking')}</Text>
       <IconButton label={t('Create a goal')} onPress={() => setEditing({ category: 'other' })}><Plus size={22} color={muted} /></IconButton></View>
-    {!open.length && <Empty>{t('No goals yet. Pick a category or tell Go Bot in chat.')}</Empty>}
+    {!open.length && <Empty>{t('No goals yet. Pick a category or tell Kami in chat.')}</Empty>}
     {(all ? open : open.slice(0, 5)).map(row)}
     {open.length > 5 && <Pressable accessibilityRole="button" onPress={() => setAll(!all)} style={styles.more}><Text style={s.caption}>{t(all ? 'Show less' : 'Show more')}</Text></Pressable>}
     <Line />
@@ -192,7 +192,7 @@ function Library({ api, state: { board, error }, top, inset, refresher }: { api:
         </>}
       </View>}
       renderItem={({ item, index }) => <Pressable accessibilityRole="imagebutton" accessibilityLabel={item.prompt}
-        onPress={() => setPreview({ uri: api.profile.server + mediaPath(item.id), headers: api.headers, name: 'go-bot-' + (media.length - index) + '.png' })}>
+        onPress={() => setPreview({ uri: api.profile.server + mediaPath(item.id), headers: api.headers, name: 'kami-' + (media.length - index) + '.png' })}>
         <Image source={{ uri: api.profile.server + mediaPath(item.id, true), headers: api.headers }} style={{ width: size, height: size, borderRadius: 14, backgroundColor: wash }} /></Pressable>} />
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
   </>

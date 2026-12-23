@@ -1,5 +1,5 @@
 {
-  "name": "go-bot-cordis-runtime",
+  "name": "kami-cordis-runtime",
   "private": true,
   "type": "module",
   "engines": {

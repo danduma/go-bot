@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
-	mcpconfig "go-bot/mcp"
+	"kami/internal/credentials"
+	mcpconfig "kami/mcp"
 )
 
 // This optional differential test uses the actual pinned upstream source and
 // SDK to refresh Go-written records against a real local OAuth server. Ordinary
 // Go tests need neither npm installation nor network access to a model service.
 func TestOAuthRecordsInteroperateWithPinnedUpstream(t *testing.T) {
-	module := os.Getenv("GO_BOT_UPSTREAM_MCP_OAUTH_MODULE")
+	module := os.Getenv("KAMI_UPSTREAM_MCP_OAUTH_MODULE")
 	if module == "" {
-		t.Skip("set GO_BOT_UPSTREAM_MCP_OAUTH_MODULE to the compiled pinned upstream oauth-credentials module")
+		t.Skip("set KAMI_UPSTREAM_MCP_OAUTH_MODULE to the compiled pinned upstream oauth-credentials module")
 	}
 	for _, scenario := range []struct {
 		name, clientID string

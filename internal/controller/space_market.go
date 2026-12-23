@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	spaceapi "go-bot/internal/spacemarket/protocol"
+	spaceapi "kami/internal/spacemarket/protocol"
 )
 
 // Images cannot set account headers. Query routing is confined to market

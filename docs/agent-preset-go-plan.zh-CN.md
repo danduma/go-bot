@@ -8,7 +8,7 @@
 
 `agentPreset` 在初始提交 `b4373b1` 中已经是 v4 Session Header 的字段。原有创建、恢复、Fork 和 Schedule 会保存或传递该值，但普通 Host 按固定 Go 工厂装配，没有按 ID 解析不同定义的通用服务。Schedule 还原方案也明确记录过“Go 的 Agent 运行组合固定”。
 
-实施前主动服务增加了 `NativeComposition`，支持基础提示词替换、工具过滤和一致的 Skill 可见视图；后台通过专用入口使用固定的 `go-bot-proactive` 组合。它实现了真实的差异装配，但不是完整的 Preset 注册、绑定和选择体系。当时普通 Host 只接受默认/standard，后台组合由内部入口单独处理。本轮已删除这一固定装配入口，统一经 Registry/Binding 解析；以下表格记录实施前差距。
+实施前主动服务增加了 `NativeComposition`，支持基础提示词替换、工具过滤和一致的 Skill 可见视图；后台通过专用入口使用固定的 `kami-proactive` 组合。它实现了真实的差异装配，但不是完整的 Preset 注册、绑定和选择体系。当时普通 Host 只接受默认/standard，后台组合由内部入口单独处理。本轮已删除这一固定装配入口，统一经 Registry/Binding 解析；以下表格记录实施前差距。
 
 | 能力 | 实施前情况 | 本轮补齐的内容 |
 | --- | --- | --- |
@@ -290,7 +290,7 @@ Preset 选择不自动安装/启用插件，不为每个 Agent 复制一套 Cord
 | 定义 | 身份与能力规则 | 使用入口 |
 | --- | --- | --- |
 | `standard` | 普通身份、当前全部可用工具、全部适用 Skill 和原有上下文贡献；每 step 正常更新记忆和插件能力 | 普通创建、主会话及缺省的正常会话；不改变现有消息和欢迎语 |
-| `go-bot-proactive` | 后台身份替换基础身份，继续保留普通工具说明、记忆和适用插件提示；排除下列清单，其余当前可用工具/Skill 继承；不采用 complete | 仅 Go 主动服务的可信内部入口；沿用原 Session ID、历史、唤醒与投递 |
+| `kami-proactive` | 后台身份替换基础身份，继续保留普通工具说明、记忆和适用插件提示；排除下列清单，其余当前可用工具/Skill 继承；不采用 complete | 仅 Go 主动服务的可信内部入口；沿用原 Session ID、历史、唤醒与投递 |
 
 后台排除清单按本次最终决定固定为：
 
@@ -374,7 +374,7 @@ Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器�
 
 本轮已完成纯 Go `agentpreset` 模块及所有既有 Agent 入口的接入。Registry 保留不可变定义引用；各 Agent 的工具实例、问答、MCP 按需加载视图和结构化结果捕获仍独立创建。现有 Agent 保留其已绑定定义，新激活/冷恢复使用 Registry 当前定义；Fork 继承父 Agent 本次绑定。
 
-普通与主会话没有执行机制上的区别：都使用 `standard`。主会话只是账号固定的 `mainSessionId` 和相应产品规则；与普通会话采用相同的 System 装配规则，不注入主会话身份提示，也不新增主会话专用 Preset。后台个人 Agent 使用同一 Registry 的 `go-bot-proactive`，通过 background_progress 安排后续工作，通过 send_to_main 联系主会话，并正常结束。主会话和普通会话不会因后台排除规则失去工具。
+普通与主会话没有执行机制上的区别：都使用 `standard`。主会话只是账号固定的 `mainSessionId` 和相应产品规则；与普通会话采用相同的 System 装配规则，不注入主会话身份提示，也不新增主会话专用 Preset。后台个人 Agent 使用同一 Registry 的 `kami-proactive`，通过 background_progress 安排后续工作，通过 send_to_main 联系主会话，并正常结束。主会话和普通会话不会因后台排除规则失去工具。
 
 ### 13.1 实际入口
 

@@ -36,7 +36,7 @@ export const MessageView = memo(function MessageView({ generating = false, ...pr
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
   return <MessageLayout user={user} identity={<MessageIdentity
-    avatar={<CompanionImage style={styles.avatar} accessibilityLabel="Go Bot" testID="assistant-companion-original" />}
+    avatar={<CompanionImage style={styles.avatar} accessibilityLabel="Kami" testID="assistant-companion-original" />}
     status={generating ? t('生成中') + '…' : undefined} />}>
     <MessageContent {...props} />
   </MessageLayout>

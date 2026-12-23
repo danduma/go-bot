@@ -2,10 +2,10 @@ plugins {
   id 'com.android.library'
   id 'expo-module-gradle-plugin'
 }
-group = 'com.gobot.notify'
+group = 'com.kami.notify'
 version = '1.0.0'
 android {
-  namespace 'com.gobot.notify'
+  namespace 'com.kami.notify'
   defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
 }
 

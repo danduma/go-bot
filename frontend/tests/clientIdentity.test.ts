@@ -19,7 +19,7 @@ test('native identity survives the header encoding and missing model has a usabl
  assert.equal(clientDisplayName(identity), '测试手机')
  assert.equal(clientDisplayName({ type: 'mobile', platform: 'ios' }), 'iPhone')
  assert.equal(clientDisplayName({ type: 'desktop', platform: 'darwin', model: 'xyc的MacBook Air' }), 'xyc的MacBook Air')
- assert.equal(clientDisplayName({ type: 'desktop', platform: 'darwin', model: 'Go Bot · macOS' }), 'macOS')
+ assert.equal(clientDisplayName({ type: 'desktop', platform: 'darwin', model: 'Kami · macOS' }), 'macOS')
  const time = new Date(2026, 10, 26, 4, 5).getTime()
  assert.equal(clientLastSeen(time, 'zh-CN'), '11月26日 04:05')
  assert.equal(clientLastSeen(time, 'en'), 'Nov 26, 04:05')

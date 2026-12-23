@@ -45,7 +45,7 @@ async function prepareBrowser(){
 }
 async function run(){
  fs.mkdirSync(out,{recursive:true});assert.ok(serial.startsWith('emulator-'),'dedicated QA emulator required')
- adb('shell','pm','clear','com.gobot.mobile');adb('shell','am','start','-n','com.gobot.mobile/.MainActivity')
+ adb('shell','pm','clear','com.kami.mobile');adb('shell','am','start','-n','com.kami.mobile/.MainActivity')
  await find(['Connect','连接']);const fields=nodes().filter(n=>n.class==='android.widget.EditText');assert.equal(fields.length,2)
  press(fields[0]);adb('shell','input','text','http://10.0.2.2:8096');press(fields[1]);adb('shell','input','text','model-oauth-android');adb('shell','input','keyevent','4');await tap('Connect','连接')
  await tap('Me','我的');await tap('Settings','设置');await tap('Models','模型')

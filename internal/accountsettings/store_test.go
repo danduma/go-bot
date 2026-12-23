@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
-	"go-bot/internal/modelsettings"
-	"go-bot/plugin"
+	"kami/internal/credentials"
+	"kami/internal/modelsettings"
+	"kami/plugin"
 )
 
 func testStore(t *testing.T) (*Store, *credentials.Store) {

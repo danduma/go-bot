@@ -3,9 +3,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"go-bot/enginebridge"
-	"go-bot/internal/team/protocol"
 	"io"
+	"kami/enginebridge"
+	"kami/internal/team/protocol"
 	"net"
 	"strings"
 )

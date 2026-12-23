@@ -51,7 +51,7 @@ async function desktopSignIn(page, origin) {
  const dialog = page.getByRole('dialog')
  await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).waitFor()
  await dialog.getByRole('button', { name: 'Continue in browser', exact: true }).click()
- await dialog.getByText('Complete authorization in your browser. Go Bot will receive the result automatically.').waitFor()
+ await dialog.getByText('Complete authorization in your browser. Kami will receive the result automatically.').waitFor()
  let attempt; for (let i = 0; i < 30 && !(attempt = await pending(origin)); i++) await new Promise(resolve => setTimeout(resolve, 100))
  assert.ok(attempt)
  await new Promise((resolve, reject) => http.get(callback(attempt), res => { res.resume(); res.on('end', resolve) }).on('error', reject))
@@ -60,10 +60,10 @@ async function desktopSignIn(page, origin) {
 }
 async function run() {
  const output = path.resolve('../test-results/model-oauth'); await fs.mkdir(output, { recursive: true })
- const fixture = await startModelOAuthFixture({ host: process.env.MODEL_OAUTH_HOST, webRoot: path.resolve('../frontend/dist') }), profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-model-oauth-'))
+ const fixture = await startModelOAuthFixture({ host: process.env.MODEL_OAUTH_HOST, webRoot: path.resolve('../frontend/dist') }), profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-model-oauth-'))
  let app, browser, page
  try {
-  app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+  app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
   page = await app.firstWindow(); const desktopID = await prepare(page, fixture.origin)
   await app.evaluate(({ shell }) => { global.modelOAuthOpened = []; shell.openExternal = async url => { global.modelOAuthOpened.push(url) } })
   await desktopSignIn(page, fixture.origin)

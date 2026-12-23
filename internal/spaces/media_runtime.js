@@ -1,5 +1,5 @@
 ;(()=>{
-const space=window.goBotSpace, config=window.__goBotSpaceMedia||{};
+const space=window.kamiSpace, config=window.__kamiSpaceMedia||{};
 const labels=config.labels||{}, text=(key)=>labels[key]||key;
 const keyOf=ref=>{
  let value=typeof ref==='string'?ref:ref?.assetId;
@@ -52,5 +52,5 @@ document.addEventListener('play',event=>{
 const pause=()=>document.querySelectorAll('video,audio').forEach(node=>node.pause());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pagehide',pause);
-window.addEventListener('message',event=>{if(event.source===window.parent&&event.data?.channel==='go-bot-space-pause')pause()});
+window.addEventListener('message',event=>{if(event.source===window.parent&&event.data?.channel==='kami-space-pause')pause()});
 })();

@@ -1,6 +1,6 @@
 import React from 'react';
 const {useEffect,useState}=React;
-export const space=window.goBotSpace;
+export const space=window.kamiSpace;
 function assetKey(asset){return space.assets.key(asset)}
 function useAsset(asset){
  const key=assetKey(asset),[record,setRecord]=useState(null),[error,setError]=useState(false),[version,setVersion]=useState(0);

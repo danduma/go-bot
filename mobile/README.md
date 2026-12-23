@@ -1,6 +1,6 @@
-# go-bot 移动端
+# Kami 移动端
 
-Expo SDK 58 / React Native 项目，运行在 iOS 和 Android 上。用同一个账号连接 `go-bot` Controller，即可打开会话、查看 Host 文件和定时任务，并配置模型、网页搜索和图片生成。
+Expo SDK 58 / React Native 项目，运行在 iOS 和 Android 上。用同一个账号连接 `kami` Controller，即可打开会话、查看 Host 文件和定时任务，并配置模型、网页搜索和图片生成。
 
 ## 本地运行
 
@@ -18,7 +18,7 @@ npm run android
 
 ### 重新生成工程和打包
 
-在 `mobile/` 运行 `npx expo prebuild --clean`，从 Expo 配置重新生成 Android 和 iOS 工程。两端的应用 ID 都是 `com.gobot.mobile`。原生配置应写入 `app.json`，这样重新生成时会保留 Android Release 的 R8 设置和连接配置。
+在 `mobile/` 运行 `npx expo prebuild --clean`，从 Expo 配置重新生成 Android 和 iOS 工程。两端的应用 ID 都是 `com.kami.mobile`。原生配置应写入 `app.json`，这样重新生成时会保留 Android Release 的 R8 设置和连接配置。
 
 在 `android/` 运行 `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` 可生成 ARM64 Release APK。发布时用 Android SDK 的 `zipalign -P 16` 对齐、再用 `apksigner` 签名，最后验证签名和对齐。发布密钥保存在项目的本地忽略目录 `.local/signing/android/`，不能提交到 Git。
 
@@ -41,8 +41,8 @@ Expo Prebuild 会将 `expo.version` 同步到 iOS 展示版本和 Android `versi
 将 `android.versionCode` 和 `ios.buildNumber` 写入对应工程，但不会自动递增构建号。
 两端构建号不要求相同；iOS 同一展示版本再次上传 TestFlight / App Store 时应
 使用新的构建号，Android 升级应增加 `versionCode`。构建号与统一展示版本分开管理。
-项目包名分别是 `go-bot-desktop`、`go-bot-mobile`、`go-bot-web`。
-Release 标题自动生成为 `Go Bot v<版本>`，例如 `Go Bot v0.0.4`，与手动输入的 Tag 独立。
+项目包名分别是 `kami-desktop`、`kami-mobile`、`kami-web`。
+Release 标题自动生成为 `Kami v<版本>`，例如 `Kami v0.0.4`，与手动输入的 Tag 独立。
 
 CI 使用 Node 24、JDK 17、Android SDK 37 / Build Tools 37.0.0 和
 React Native 0.88 对应的 NDK 27.1.12297006。先运行类型检查和测试，执行
@@ -67,7 +67,7 @@ Release APK。`with-unsigned-android-release` 插件确保 Release 不使用 Exp
 SHA256 替代证书指纹。缺少配置、证书不匹配或签名/对齐失败时，本次 Release 组装失败。
 签名文件只在签名步骤写入，临时 keystore 在 always-run 清理步骤删除，不上传为产物。
 
-产物为 `go-bot-<Android版本>-android-arm64.apk` 和对应的 `.verification.json`，
+产物为 `kami-<Android版本>-android-arm64.apk` 和对应的 `.verification.json`，
 与桌面安装包一起附在草稿 Release 中，统一的 `SHA256SUMS` 包含所有产物。
 安装 APK 时允许浏览器或文件管理器安装来自此来源的应用；安装后在 App 中填写
 手机可访问的 Controller 地址。当前不生成 AAB、不上传 Google Play，也不构建 iOS。
@@ -114,13 +114,13 @@ with these plugin versions so they can render the new callback prompt. The local
 For local regressions, build the simulator app and run
 `node mobile/scripts/oauth-ios-smoke.cjs` from the repository root. Set
 `OAUTH_IOS_APP` if the `.app` lives elsewhere. This uses a booted **QA simulator**,
-sets its Go Bot connection to a synthetic local fixture, and requires CocoaPods'
+sets its Kami connection to a synthetic local fixture, and requires CocoaPods'
 `xcodeproj` gem (`OAUTH_RUBY`/`OAUTH_GEM_HOME` can select its Ruby installation).
 No personal account or model is used.
 
 For Android, install the built APK on a dedicated emulator and run the local
 fixture with `node desktop/scripts/oauth-loopback-fixture.cjs`, then
 `node mobile/scripts/oauth-android-smoke.cjs`. The Android script intentionally
-clears Go Bot's data on the selected QA emulator (`OAUTH_ANDROID_SERIAL`, default
+clears Kami's data on the selected QA emulator (`OAUTH_ANDROID_SERIAL`, default
 `emulator-5580`); it refuses a physical-device serial. Both flows cover automatic
 submission, browser cancellation, retry and a root-path callback used by GWS.

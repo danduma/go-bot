@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"go-bot/internal/modeldata"
+	"kami/internal/modeldata"
 )
 
 // RepeatReminderConfig follows DeepSeek Harness's repeat-tool-reminder: exact

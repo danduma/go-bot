@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"go-bot/harness/skills"
-	"go-bot/internal/durablefs"
+	"kami/harness/skills"
+	"kami/internal/durablefs"
 )
 
 //go:embed skills/skill-creator

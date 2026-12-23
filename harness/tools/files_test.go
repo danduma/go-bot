@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/agentfs"
+	"kami/harness/agent"
+	"kami/internal/agentfs"
 )
 
 type failingMutationView struct {

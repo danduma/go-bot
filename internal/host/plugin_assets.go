@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/extensions/catalog"
-	"go-bot/internal/assets"
+	"kami/extensions/catalog"
+	"kami/internal/assets"
 )
 
 // Resources are available before installation. Clients can select only an

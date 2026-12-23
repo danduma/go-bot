@@ -1,5 +1,5 @@
 {
-  "name": "go-bot-space-runtime",
+  "name": "kami-space-runtime",
   "private": true,
   "version": "1.0.0",
   "dependencies": {
@@ -11,6 +11,6 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.187.0",
-    "@go-bot/spaces": "file:./sdk"
+    "@kami/spaces": "file:./sdk"
   }
 }

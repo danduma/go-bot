@@ -5,7 +5,7 @@ export function browserSpaceStorage(account: string): SpaceStorage {
   let connection: Promise<IDBDatabase> | undefined
   function database() {
     return connection ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open('go-bot-spaces', 1)
+      const request = indexedDB.open('kami-spaces', 1)
       request.onupgradeneeded = () => request.result.createObjectStore('views')
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)

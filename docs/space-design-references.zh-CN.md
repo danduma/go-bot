@@ -5,7 +5,7 @@ Host 镜像构建时，Dockerfile 的独立 `design-references` 阶段通过 Git
 镜像只复制原始 README.md、LICENSE 和 design-md/，统一放在：
 
 ```text
-/usr/share/go-bot/design/awesome-design-md/
+/usr/share/kami/design/awesome-design-md/
 ```
 
 Standard 通过 space-builder 获知上述通用目录，并按需读取原始文档。资料不再复制到独立 Agent 或每个会话的工作目录。运行时不联网拉取；Host 下次构建时更新镜像资料。

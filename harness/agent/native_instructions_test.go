@@ -7,8 +7,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 type nativeInstructionModel struct{ observed [][]Message }

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"go-bot/internal/modeldata"
+	"kami/internal/modeldata"
 )
 
 const (

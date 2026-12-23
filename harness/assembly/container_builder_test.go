@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
+	"kami/internal/testsupport/session"
 )
 
 // containerTestBuilder exercises the container Assembly contract without

@@ -10,7 +10,7 @@ test('packaged native menu and tray dictionaries agree with renderer languages',
     const menu = menuTemplate(id, 'darwin', () => {}, () => {})
     assert.equal(menu[1].label, translate(id, 'File'))
     assert.equal(menu[2].submenu.find((item: { role?: string }) => item.role === 'copy').label, translate(id, 'Copy'))
-    assert.equal(trayTemplate(id, () => {})[0].label, translate(id, 'Open Go Bot'))
+    assert.equal(trayTemplate(id, () => {})[0].label, translate(id, 'Open Kami'))
     assert.equal(locale.nativeText(id, 'A reply is ready'), translate(id, 'A reply is ready'))
   }
 })

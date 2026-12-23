@@ -9,8 +9,8 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/skills"
+	"kami/harness/agent"
+	"kami/harness/skills"
 )
 
 type serverView struct {

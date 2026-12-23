@@ -1,4 +1,4 @@
-package com.gobot.notify
+package com.kami.notify
 
 import android.app.Activity
 import android.content.Context

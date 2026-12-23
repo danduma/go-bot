@@ -57,7 +57,7 @@ async function requireSuccess(response: Response) {
 function controllerHeaders(input?: HeadersInit, userId?: string) {
   const headers = new Headers(input)
   if (userId) headers.set('X-User-ID', userId)
-  if (platform.origin()) headers.set('X-Go-Bot-Controller-Origin', platform.origin())
+  if (platform.origin()) headers.set('X-Kami-Controller-Origin', platform.origin())
   return headers
 }
 

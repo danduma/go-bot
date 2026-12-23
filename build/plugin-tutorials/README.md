@@ -13,7 +13,7 @@ and `captions: {"en": [title, body], "zh-CN": [title, body]}`.
 ```sh
 python3 build/plugin-tutorials/render.py .cache/tutorial-recipe.json \
   --language en --font /path/to/a/unicode-font.ttf \
-  --output ../go-bot-plugins/plugins/x/assets/account-setup.en.mp4
+  --output ../kami-plugins/plugins/x/assets/account-setup.en.mp4
 ```
 
 Requires Pillow and ffmpeg with libx264. Review extracted full-page and zoomed
@@ -27,4 +27,4 @@ The last scene shows the current console restriction on downloading old secrets;
 it reminds users to keep the JSON at creation time. It does not fabricate a
 post-creation download screen or generate another application for the recording.
 
-Business plugin sources and published tutorial assets live in the sibling [plugin repository](https://github.com/xyc999-ai/go-bot-plugins). Run the capture helper from the main repository and select that output path.
+Business plugin sources and published tutorial assets live in the sibling [plugin repository](https://github.com/danduma/kami-plugins). Run the capture helper from the main repository and select that output path.

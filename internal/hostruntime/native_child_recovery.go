@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"log"
 
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
+	"kami/harness/assembly"
+	"kami/harness/session"
 )
 
 // reportStoppedChildren tells a resumed parent about background children that

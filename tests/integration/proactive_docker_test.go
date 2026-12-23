@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/config"
-	"go-bot/internal/proactive"
+	sessionformat "kami/harness/session"
+	"kami/internal/config"
+	"kami/internal/proactive"
 )
 
 func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {

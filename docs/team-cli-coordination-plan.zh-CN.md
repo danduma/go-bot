@@ -70,7 +70,7 @@ Team T / 群聊 G
 
 ## 4. CLI：通信命令与协作 Skill
 
-CLI 由独立的 `cmd/go-bot` 编译，镜像安装为 `/usr/local/bin/go-bot`。Host 保持独立入口，二者通过本地 Socket 通信。CLI 解析独立于 AgentLoop。
+CLI 由独立的 `cmd/kami` 编译，镜像安装为 `/usr/local/bin/kami`。Host 保持独立入口，二者通过本地 Socket 通信。CLI 解析独立于 AgentLoop。
 
 | 命令 | 职责 | 是否启动 Agent |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ CLI 由独立的 `cmd/go-bot` 编译，镜像安装为 `/usr/local/bin/go-bot`�
 ### 4.1 成员发现
 
 ```sh
-go-bot team members --json
+kami team members --json
 ```
 
 结果包含 teamId、conversationId、self、coordinator、members；成员包含稳定 ID、名称、title 和用户身份字符串，仅列当前有效成员；self 的身份已在说明正文给出，不在成员表重复。身份描述不能证明其实际工具能力。工具能力仍由引擎决定。
@@ -94,8 +94,8 @@ go-bot team members --json
 ### 4.2 send：普通内部消息
 
 ```sh
-go-bot team send --to bot:bot-a --text-file ./brief.txt --json
-go-bot team send --to coordinator --text '现有接口有一项限制，请结合处理。' --json
+kami team send --to bot:bot-a --text-file ./brief.txt --json
+kami team send --to coordinator --text '现有接口有一项限制，请结合处理。' --json
 ```
 
 `--to` 使用 `coordinator` 或 `bot:<稳定ID>`，发送者由真实会话身份确定。未知、歧义、失效成员明确报错。正文支持 text 或 text-file，二者互斥。
@@ -107,10 +107,10 @@ go-bot team send --to coordinator --text '现有接口有一项限制，请结�
 ### 4.3 ask：问题与答案状态
 
 ```sh
-go-bot team ask --to coordinator --question '是否只需要覆盖 Web？' --json
-go-bot team ask --to bot:bot-b --question '接口是否支持分页？' --json
-go-bot team ask --to user --question '需要覆盖哪些平台？' --options 'Web,移动端,两者' --json
-go-bot team ask --resume msg-question-1 --wait --timeout-ms 30000 --json
+kami team ask --to coordinator --question '是否只需要覆盖 Web？' --json
+kami team ask --to bot:bot-b --question '接口是否支持分页？' --json
+kami team ask --to user --question '需要覆盖哪些平台？' --options 'Web,移动端,两者' --json
+kami team ask --resume msg-question-1 --wait --timeout-ms 30000 --json
 ```
 
 ask 创建一封问题信件和关联的 Question，questionId 使用原问题消息 ID。Question 保存 asker、recipient、question、可选 options、state、answerMessageId、来源及绑定 epoch。它不包含任务分解、执行目标状态或依赖图。
@@ -126,8 +126,8 @@ Question 状态为 pending、answered、cancelled。只允许指定回答者或�
 ### 4.4 reply：关联原消息
 
 ```sh
-go-bot team reply --id msg-question-1 --text '是，只覆盖 Web，请继续。' --json
-go-bot team reply --id msg-brief-1 --text-file ./result.txt --json
+kami team reply --id msg-question-1 --text '是，只覆盖 Web，请继续。' --json
+kami team reply --id msg-brief-1 --text-file ./result.txt --json
 ```
 
 服务端读取原消息、校验回答权限并确定收件人，保存真实作者和 replyTo。原消息是普通 send 时，reply 是普通回信，可以继续往返或分次报告；原消息是 ask 时，reply 走 Question 回答事务并更新 answered。
@@ -139,11 +139,11 @@ go-bot team reply --id msg-brief-1 --text-file ./result.txt --json
 ### 4.5 check 和 inbox：领取与查询
 
 ```sh
-go-bot team check --json
-go-bot team check --wait --timeout-ms 30000 --json
-go-bot team check --peek --json
-go-bot team inbox --after 12 --limit 20 --json
-go-bot team inbox --id msg-question-1 --json
+kami team check --json
+kami team check --wait --timeout-ms 30000 --json
+kami team check --peek --json
+kami team inbox --after 12 --limit 20 --json
+kami team inbox --id msg-question-1 --json
 ```
 
 check 默认领取最早的待处理 FIFO 批次，领取及交付标记由服务端事务更新；--peek 只看不领；--wait 等新信或超时。每封信自带 ID、真实作者和关联信息，不要求模型猜测整批消息的父关系。
@@ -157,7 +157,7 @@ check 响应断开可能导致消息交付不明，不能宣称模型已读，�
 ### 4.6 post：公开发言
 
 ```sh
-go-bot team post --text-file ./answer.txt --reply-to public-msg-9 --json
+kami team post --text-file ./answer.txt --reply-to public-msg-9 --json
 ```
 
 作者由调用身份确定，不提供可伪造 author/botId。reply-to 只关联公开消息，不唤醒作者。公开序号和内部邮箱序号分别管理。
@@ -170,7 +170,7 @@ CLI 不提供 history；公开背景自动增量进入引擎，用户通过前�
 
 ```text
 Agent 的现有 Shell 工具
-  → go-bot team 命令（子进程）
+  → kami team 命令（子进程）
   → 当前 Host 的本地 IPC 入口
   → TeamService 的 Go 方法
   → 协调者运行时 / enginebridge / Team 文件存储
@@ -180,11 +180,11 @@ Go 模块之间继续直接调用，不绕 HTTP。CLI 是独立子进程，无�
 
 CLI 不直接写 Team 日志，也不直接调用底层引擎。服务端持有已有 Team 文件锁并统一完成写入、校验、排队、发布和事件通知。
 
-CLI 是 `cmd/go-bot` 编译出的独立可执行文件，镜像构建时与 Host 分别编译并安装到 `/usr/local/bin/go-bot` 和 `/usr/local/bin/host`。Host 不包含 Team CLI 分流，不创建软链接，不额外修改 PATH。`make build` 也分别生成 `bin/go-bot` 与 `bin/host`。
+CLI 是 `cmd/kami` 编译出的独立可执行文件，镜像构建时与 Host 分别编译并安装到 `/usr/local/bin/kami` 和 `/usr/local/bin/host`。Host 不包含 Team CLI 分流，不创建软链接，不额外修改 PATH。`make build` 也分别生成 `bin/kami` 与 `bin/host`。
 
-会话执行环境只提供 `GO_BOT_ID`。普通成员使用其全局唯一 Bot ID；协调者使用 `coordinator:<teamId>` 这一唯一标识，CLI 的目标地址仍写 `coordinator`。CLI 从该普通标识构造请求，Host 查找成员当前群聊绑定；不签发或验证 Token，也不维护凭证表。Bot ID 用于本地路由，成员是否存在、群聊是否可用和业务动作是否允许仍由 TeamService 检查。
+会话执行环境只提供 `KAMI_ID`。普通成员使用其全局唯一 Bot ID；协调者使用 `coordinator:<teamId>` 这一唯一标识，CLI 的目标地址仍写 `coordinator`。CLI 从该普通标识构造请求，Host 查找成员当前群聊绑定；不签发或验证 Token，也不维护凭证表。Bot ID 用于本地路由，成员是否存在、群聊是否可用和业务动作是否允许仍由 TeamService 检查。
 
-Socket 默认地址为 `/root/harness/.dsh/team.sock`，CLI 和镜像内 Host 使用同一路径；自定义数据目录时可使用 `--socket <path>`，Team 在完整基础说明中提供该参数。没有 Socket 环境变量。调用形式保持 `go-bot team send --to coordinator --text '...'`，无需用户或模型补 Team、群聊和发信人的命令参数。
+Socket 默认地址为 `/root/harness/.dsh/team.sock`，CLI 和镜像内 Host 使用同一路径；自定义数据目录时可使用 `--socket <path>`，Team 在完整基础说明中提供该参数。没有 Socket 环境变量。调用形式保持 `kami team send --to coordinator --text '...'`，无需用户或模型补 Team、群聊和发信人的命令参数。
 
 `SessionOptions.Environment` 是通用的进程设置，由 Native 适配器随会话元数据持久化。Host 装配执行器时读取本地元数据，供 Shell 继承；不会回调 Team 或修改 Host 进程的全局环境。基础说明仍是 Team 组织的一整份 `SessionContext.Text`。恢复前安装最新说明，环境设置随底层会话恢复，不再存在 Client/ConfigureClient/会话令牌注册表。私聊不注入群聊 Bot ID。
 
@@ -380,17 +380,17 @@ Native Host 的 Team 协调者与成员复用账号模型路由，包括已授�
 
 Team 层一次性生成完整会话说明，包含用户定义的身份与名称、基础协作规则和 Skill 入口、当前 self/协调者/成员名单。它通过通用 `SessionContext{Text}` 整体交给引擎，不拆成身份与 Guidance，不让引擎拼接业务内容。首次创建放在 `SessionOptions.Context`，保存相关信息时主动调用通用上下文更新接口；已有会话随即更新，未创建会话的 Bot 在首次执行时使用最新版。
 
-Native Host 适配器的 `UpdateContext` 保存完整文本；Host 的 ContextSource 只读取本地 SessionContext.Text，由原生 runtime-context 机制在下一模型步骤消费，不回调 Team，不合并各部分。进程设置通过通用的 `SessionOptions.Environment` 在创建时传入并由引擎持久化，只包含当前群聊的 `GO_BOT_ID`。恢复通过 `ResumeConfigured` 在引擎启动驱动前装入最新完整说明，环境由底层会话恢复。私聊的完整说明只包含自身身份与私聊范围，不带群成员或群协作 CLI 规则。
+Native Host 适配器的 `UpdateContext` 保存完整文本；Host 的 ContextSource 只读取本地 SessionContext.Text，由原生 runtime-context 机制在下一模型步骤消费，不回调 Team，不合并各部分。进程设置通过通用的 `SessionOptions.Environment` 在创建时传入并由引擎持久化，只包含当前群聊的 `KAMI_ID`。恢复通过 `ResumeConfigured` 在引擎启动驱动前装入最新完整说明，环境由底层会话恢复。私聊的完整说明只包含自身身份与私聊范围，不带群成员或群协作 CLI 规则。
 
 普通消息、运行状态和 Team 事务序号不进入这份说明，也不触发配置推送。上下文不再带名为 rosterRevision 的总事务计数。保存后向各已存在会话独立推送，不新建未执行成员的会话、不提交消息；同一会话的配置安装串行化，避免并发保存用旧内容覆盖新内容。
 
 详细协作文档按 Orca 的 Skill Guide 方式组织，由 Team CLI 独立提供：
 
 ```sh
-go-bot team skills get team-collaboration
-go-bot team skills get team-collaboration --reference coordinator
-go-bot team skills get team-collaboration --reference member
-go-bot team skills get team-collaboration --reference questions
+kami team skills get team-collaboration
+kami team skills get team-collaboration --reference coordinator
+kami team skills get team-collaboration --reference member
+kami team skills get team-collaboration --reference questions
 ```
 
 主文件采用 SKILL.md 的 name/description 元数据与正文，references 包含 coordinator、member、messaging、questions、inbox、public、troubleshooting。协调者和普通成员均可用自身 Shell 读取，不依赖引擎原生 Skill 工具或目录。Skill 内容编入同一可执行文件，读取不连接 Socket、不校验 Token、不打开引擎或改写 Team 数据。业务命令返回 JSON，Skill 返回 Markdown；普通 --help 只解释参数和文档入口，不承载另一套详细文档命令。
@@ -428,9 +428,9 @@ Bot 最终回复的 @ 由后端解析，按群成员名称匹配稳定 ID；解�
 
 ## 19. 独立 CLI 二进制与单一 Bot ID
 
-入口分别为 `cmd/go-bot` 与 `cmd/host`；Team 客户端在 `internal/team/cli`，服务端在 `internal/team/ipc`，共享请求类型在 `internal/team/protocol`。CLI 不依赖 Host 启动、TeamService 或业务存储，Host 不导入 CLI 客户端；依赖检查固定这些边界。
+入口分别为 `cmd/kami` 与 `cmd/host`；Team 客户端在 `internal/team/cli`，服务端在 `internal/team/ipc`，共享请求类型在 `internal/team/protocol`。CLI 不依赖 Host 启动、TeamService 或业务存储，Host 不导入 CLI 客户端；依赖检查固定这些边界。
 
-IPC 请求携带 `botId`、`command` 与该命令参数，例如 `{version:1,botId:"成员ID",command:"send",to:"coordinator",text:"检查完成"}`。单一 `GO_BOT_ID` 不是 Token。Socket 默认使用约定地址，执行文件通过镜像的系统 PATH 查找。独立 CLI 的 Skill 文档和 help 不需要 Bot ID 或正在运行的 Host。
+IPC 请求携带 `botId`、`command` 与该命令参数，例如 `{version:1,botId:"成员ID",command:"send",to:"coordinator",text:"检查完成"}`。单一 `KAMI_ID` 不是 Token。Socket 默认使用约定地址，执行文件通过镜像的系统 PATH 查找。独立 CLI 的 Skill 文档和 help 不需要 Bot ID 或正在运行的 Host。
 
 
 ## 20. Team 共享工作区

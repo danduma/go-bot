@@ -12,7 +12,7 @@ async function run(){
  let browser,app,page
  const errors=[],checks=[]
  try{
-  if(native){app=await _electron.launch({args:[path.join(root,'desktop')],env:{...process.env,GOBOT_DESKTOP_USER_DATA:profile,GOBOT_DESKTOP_CONTROLLER:fixture.origin}});page=await app.firstWindow()}
+  if(native){app=await _electron.launch({args:[path.join(root,'desktop')],env:{...process.env,KAMI_DESKTOP_USER_DATA:profile,KAMI_DESKTOP_CONTROLLER:fixture.origin}});page=await app.firstWindow()}
   else{browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});page=await browser.newPage({viewport:{width:390,height:844}});await page.goto(fixture.origin)}
   page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')console.error('browser:',m.text())})
   await page.locator('.language-picker select').selectOption('en');await page.getByLabel('Account name',{exact:true}).fill('desktop-fixture');await page.getByRole('button',{name:'Open account',exact:true}).click()

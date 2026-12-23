@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/memory"
-	"go-bot/harness/plan"
-	"go-bot/harness/session"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/memory"
+	"kami/harness/plan"
+	"kami/harness/session"
+	"kami/harness/skills"
+	"kami/harness/tools"
 )
 
 type NativePresetToolProvider func(context.Context, NativeRuntimeIdentity, *sessionformat.LiveSession, Resources) ([]agent.Tool, error)

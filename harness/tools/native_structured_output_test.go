@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type structuredResultModel struct{ calls int }

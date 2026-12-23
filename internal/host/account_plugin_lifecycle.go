@@ -3,9 +3,9 @@ package host
 import (
 	"context"
 	"errors"
-	"go-bot/extensions/catalog"
-	"go-bot/internal/accountsettings"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/internal/accountsettings"
+	"kami/plugin"
 	"net/http"
 	"sort"
 	"time"

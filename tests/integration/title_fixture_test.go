@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/sessiontitle"
+	"kami/harness/sessiontitle"
 )
 
 // Auxiliary naming must not consume a deterministic fixture's next Agent

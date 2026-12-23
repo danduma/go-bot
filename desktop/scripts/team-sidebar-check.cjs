@@ -40,7 +40,7 @@ async function verifyTeamSidebar(page) {
   assert.equal(Math.round((await metrics()).width), 264)
   await handle.press('ArrowRight')
   assert.equal(Math.round((await metrics()).width), 280)
-  assert.equal(await page.evaluate(() => localStorage.getItem('go-bot.team-sidebar-width')), '280')
+  assert.equal(await page.evaluate(() => localStorage.getItem('kami.team-sidebar-width')), '280')
   assert.equal(await page.evaluate(() => document.body.classList.contains('sidebar-resizing')), false)
   assert.equal(await members.getAttribute('aria-expanded'), 'true')
   const list = page.locator('.team-member-definition').first()

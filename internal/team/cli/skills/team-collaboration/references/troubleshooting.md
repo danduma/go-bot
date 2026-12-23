@@ -5,7 +5,7 @@ return JSON on stdout when successful; service failures return a JSON error
 on stderr and a nonzero exit code. Argument and connection errors can be
 plain text. Skill retrieval prints local Markdown and needs no connection.
 
-- Missing identity: group commands read `GO_BOT_ID` from their shell. It is a
+- Missing identity: group commands read `KAMI_ID` from their shell. It is a
   plain sender identifier, not a token. Run from the group's execution session.
 - The standalone CLI is installed on the system PATH. It connects to the local
   Host's default socket; use `--socket` only if your session instructions give
@@ -32,7 +32,7 @@ do not mean you should send the question again.
 To read the relevant instructions without contacting the host:
 
 ```sh
-go-bot team skills get team-collaboration
-go-bot team skills get team-collaboration --reference questions
-go-bot team skills get team-collaboration --reference messaging
+kami team skills get team-collaboration
+kami team skills get team-collaboration --reference questions
+kami team skills get team-collaboration --reference messaging
 ```

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/config"
-	"go-bot/internal/localstate"
-	"go-bot/thirdparty/aliyun"
+	"kami/internal/config"
+	"kami/internal/localstate"
+	"kami/thirdparty/aliyun"
 )
 
 type cacheAPI interface {
@@ -64,7 +64,7 @@ func execute(ctx context.Context, o options, root, name string, api cacheAPI, in
 	defer cancel()
 	if op.CacheID == "" {
 		req.ClientToken = op.Token
-		req.Name = "go-bot-" + op.Token[:8]
+		req.Name = "kami-" + op.Token[:8]
 		id, err := api.CreateImageCache(ctx, req)
 		if err != nil {
 			return result{}, err

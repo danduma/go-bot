@@ -17,9 +17,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"go-bot/internal/credentials"
-	mcpconfig "go-bot/mcp"
 	"golang.org/x/oauth2"
+	"kami/internal/credentials"
+	mcpconfig "kami/mcp"
 )
 
 func TestMCPUsesSharedGoCredentialsAndLeavesOtherPluginRecordsIntact(t *testing.T) {

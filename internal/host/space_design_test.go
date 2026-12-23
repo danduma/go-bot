@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/assembly"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/executor"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/assembly"
+	sessionformat "kami/harness/session"
+	"kami/internal/executor"
+	"kami/internal/modeldata"
 )
 
 type spacePresetModelFunc func(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error)

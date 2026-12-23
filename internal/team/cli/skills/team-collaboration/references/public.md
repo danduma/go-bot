@@ -4,8 +4,8 @@ Internal `send`, `ask` between agents, and `reply` are not public group posts.
 Publish deliberately when the user should see something:
 
 ```sh
-go-bot team post --text-file ./answer.txt
-go-bot team post --text 'The review is complete.' --reply-to <public-message-id>
+kami team post --text-file ./answer.txt
+kami team post --text 'The review is complete.' --reply-to <public-message-id>
 ```
 
 Incoming group messages retain their original text, author and mention facts.

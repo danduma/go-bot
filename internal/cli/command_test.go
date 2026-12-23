@@ -7,7 +7,7 @@ import (
 )
 
 func TestStandaloneCLIHelpAndSkillsNeedNoHost(t *testing.T) {
-	t.Setenv("GO_BOT_ID", "")
+	t.Setenv("KAMI_ID", "")
 	for _, args := range [][]string{{"--help"}, {"team", "--help"}, {"team", "skills", "get", "team-collaboration"}, {"team", "skills", "get", "team-collaboration", "--reference", "coordinator"}} {
 		var out, stderr bytes.Buffer
 		if code := Run(t.Context(), args, &out, &stderr); code != 0 || stderr.Len() != 0 || out.Len() == 0 {

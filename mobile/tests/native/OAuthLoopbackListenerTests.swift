@@ -10,7 +10,7 @@ final class OAuthLoopbackListenerTests: XCTestCase {
   func start(port: UInt16 = 0) throws -> NWListener {
     let listener = try OAuthLoopbackTransport.makeListener(port: port) { connection in
       connection.start(queue: self.queue)
-      connection.send(content: Data("gobot-loopback-test".utf8), completion: .contentProcessed { _ in connection.cancel() })
+      connection.send(content: Data("kami-loopback-test".utf8), completion: .contentProcessed { _ in connection.cancel() })
     }
     let ready = expectation(description: "listener ready")
     listener.stateUpdateHandler = { state in
@@ -77,7 +77,7 @@ final class OAuthLoopbackListenerTests: XCTestCase {
       if poll(&event, 1, 2000) > 0 {
         var bytes = [UInt8](repeating: 0, count: 128)
         let count = recv(descriptor, &bytes, bytes.count, 0)
-        answered = count > 0 && String(decoding: bytes.prefix(max(0, count)), as: UTF8.self) == "gobot-loopback-test"
+        answered = count > 0 && String(decoding: bytes.prefix(max(0, count)), as: UTF8.self) == "kami-loopback-test"
       }
     }
     XCTAssertEqual(answered, succeeds, "Unexpected listener response at \(host):\(port)")

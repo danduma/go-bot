@@ -54,7 +54,7 @@ export class SessionBrowserState {
   }
   receive(input: unknown) {
     const stream = object(input)
-    if (!stream || stream.channel !== 'browser' || !['agent-browser', '@go-bot/plugin-agent-browser'].includes(String(stream.plugin)) || typeof stream.instanceId !== 'string') return
+    if (!stream || stream.channel !== 'browser' || !['agent-browser', '@kami/plugin-agent-browser'].includes(String(stream.plugin)) || typeof stream.instanceId !== 'string') return
     const message = object(stream.message)
     if (!message) return
     const instanceId = stream.instanceId

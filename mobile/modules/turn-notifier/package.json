@@ -1,5 +1,5 @@
 {
-  "name": "go-bot-turn-notifier",
+  "name": "kami-turn-notifier",
   "version": "1.0.0",
   "private": true,
   "description": "Background reply notifications for Android",

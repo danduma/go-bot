@@ -12,10 +12,10 @@ import (
 	"regexp"
 	"strings"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
-const DefaultURL = "https://github.com/xyc999-ai/go-bot-plugins/releases/latest/download/catalog.json"
+const DefaultURL = "https://github.com/danduma/kami-plugins/releases/latest/download/catalog.json"
 const AssetPrefix = "/assets/plugins/"
 
 type Entry struct {

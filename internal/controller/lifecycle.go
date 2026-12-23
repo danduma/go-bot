@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"go-bot/runtime"
+	"kami/runtime"
 )
 
 type HostStatus struct {

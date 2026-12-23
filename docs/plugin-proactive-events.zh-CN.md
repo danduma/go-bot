@@ -15,7 +15,7 @@
 
 ## 插件范围
 
-业务实现位于相邻 go-bot-plugins 仓库，不随本次修改其他插件。
+业务实现位于相邻 kami-plugins 仓库，不随本次修改其他插件。
 
 GitHub 注册 `pull_request_events` 工具，支持 watch/unwatch/list，针对明确的 github.com PR URL 运行 `gh event listen --follow`，覆盖上游支持的评审、状态、head、冲突和检查完成事件。每个插件激活期最多二十个监听；上游事件 ID 在运行期去重。未接入全账号通知、Issue 或其他事件；不做轮询替代。停用或断开账号会结束监听。
 

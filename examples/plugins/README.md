@@ -1,6 +1,6 @@
 # Plugin examples
 
-These examples use the new Host Bridge SDK (`goBot.api: "1"`). They run as
+These examples use the new Host Bridge SDK (`kami.api: "1"`). They run as
 trusted JavaScript packages in Cordis. Go owns all Harness core execution.
 
 - **typescript-tool**: a text/JSON tool, compiled to JavaScript. Install the local
@@ -23,17 +23,17 @@ with no instance or arbitrary-config form:
 ```json
 {
   "packages": {
-    "@go-bot-example/catalog-provider": {
+    "@kami-example/catalog-provider": {
       "source": { "type": "directory", "spec": "/opt/examples/catalog-provider" }
     },
-    "@go-bot-example/catalog-tools": {
+    "@kami-example/catalog-tools": {
       "source": { "type": "directory", "spec": "/opt/examples/catalog-tools" }
     }
   },
   "instances": [
-    { "id": "catalog", "package": "@go-bot-example/catalog-provider", "enabled": true,
+    { "id": "catalog", "package": "@kami-example/catalog-provider", "enabled": true,
       "config": { "entries": { "support": "Contact the support team" } } },
-    { "id": "lookup", "package": "@go-bot-example/catalog-tools", "enabled": true,
+    { "id": "lookup", "package": "@kami-example/catalog-tools", "enabled": true,
       "config": { "toolName": "catalog_lookup", "prefix": "" } }
   ]
 }

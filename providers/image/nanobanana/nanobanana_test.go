@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"go-bot/harness/content"
-	"go-bot/thirdparty/gemini"
+	"kami/harness/content"
+	"kami/thirdparty/gemini"
 )
 
 func TestGenerate(t *testing.T) {

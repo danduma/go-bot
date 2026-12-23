@@ -1,6 +1,6 @@
 package proactive
 
-import "go-bot/internal/proactivesettings"
+import "kami/internal/proactivesettings"
 
 const SettingsPath = proactivesettings.SettingsPath
 const InternalPath = proactivesettings.InternalPath

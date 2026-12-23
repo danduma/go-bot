@@ -20,9 +20,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/interaction"
-	"go-bot/internal/config"
-	"go-bot/plugin"
+	"kami/harness/interaction"
+	"kami/internal/config"
+	"kami/plugin"
 )
 
 // Opt-in production Host evaluation. Standard directly builds and verifies
@@ -122,7 +122,7 @@ func TestDockerSpaceStandardRealModel(t *testing.T) {
 		if result, err := command.CombinedOutput(); err != nil {
 			t.Fatalf("restore evidence: %s %v", result, err)
 		}
-		volume := "go-bot-" + manager.account + "-data"
+		volume := "kami-" + manager.account + "-data"
 		file, err := os.Open(archive)
 		if err != nil {
 			t.Fatal(err)
@@ -168,7 +168,7 @@ func TestDockerSpaceStandardRealModel(t *testing.T) {
 		}
 	}
 	call("POST", "/v1/settings/plugins/packages", map[string]any{"pluginId": "agent-browser"}, 200)
-	call("PUT", "/v1/settings/plugins/packages/%40go-bot%2Fplugin-agent-browser", map[string]any{"enabled": true}, 200)
+	call("PUT", "/v1/settings/plugins/packages/%40kami%2Fplugin-agent-browser", map[string]any{"enabled": true}, 200)
 	// References come from the Host image shared directory. The evaluation
 	// does not install or inject design Skills.
 	var space struct {

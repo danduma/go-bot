@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/attachments"
-	"go-bot/harness/schedule"
-	"go-bot/internal/config"
-	"go-bot/internal/modelsettings"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/harness/attachments"
+	"kami/harness/schedule"
+	"kami/internal/config"
+	"kami/internal/modelsettings"
+	dockerapi "kami/thirdparty/docker"
 )
 
 func TestDockerRestoresScheduleAndHostAttachments(t *testing.T) {

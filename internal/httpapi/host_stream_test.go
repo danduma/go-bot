@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/plugin"
+	"kami/harness/agent"
+	"kami/harness/interaction"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/plugin"
 )
 
 func TestHostStreamPublishesExtensionInvalidationWithoutASession(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 const separator = "\n§\n"

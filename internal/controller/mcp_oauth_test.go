@@ -16,11 +16,11 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"go-bot/internal/config"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/httpapi"
-	"go-bot/internal/mcpclient"
-	mcpconfig "go-bot/mcp"
+	"kami/internal/config"
+	"kami/internal/hostruntime"
+	"kami/internal/httpapi"
+	"kami/internal/mcpclient"
+	mcpconfig "kami/mcp"
 )
 
 func TestMCPOAuthRedirectUsesActualHostWithoutTrustingForwardedDestination(t *testing.T) {

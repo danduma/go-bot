@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
+	"kami/harness/agent"
+	"kami/harness/content"
 )
 
 const maxReadImageSourceBytes = 20 << 20

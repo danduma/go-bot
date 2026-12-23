@@ -38,7 +38,7 @@ async function tap(label) {
 }
 const screenshot = name => fs.writeFileSync(path.join(out, name + '.png'), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p']))
 function writeLocal(name, content) {
-  execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > files/" + name + "'"], { input: content })
+  execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/" + name + "'"], { input: content })
 }
 async function run() {
   fs.mkdirSync(out, { recursive: true })
@@ -49,22 +49,22 @@ async function run() {
   const control = type => new Promise(resolve => { fixture.once('message', resolve); fixture.send({ type }) })
   const checks = []
   try {
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
-    adb('shell', 'run-as', 'com.gobot.mobile', 'mkdir', '-p', 'files')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
+    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'files')
     writeLocal('controller-profile.json', JSON.stringify({ server: origin.replace('127.0.0.1', '10.0.2.2'), account: 'marlo', autoConnect: true }))
     writeLocal('ui-language.txt', 'en')
     writeLocal('companion.txt', 'invalid-value')
     for (const permission of ['android.permission.POST_NOTIFICATIONS', 'android.permission.ACCESS_LOCAL_NETWORK']) {
-      try { adb('shell', 'pm', 'grant', 'com.gobot.mobile', permission) } catch {}
+      try { adb('shell', 'pm', 'grant', 'com.kami.mobile', permission) } catch {}
     }
     adb('logcat', '-c')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find('floating-companion-daydreaming')
-    const idleBounds = rect(await find('Go Bot · Daydreaming…'))
+    const idleBounds = rect(await find('Kami · Daydreaming…'))
     screenshot('android-main-idle')
     checks.push('Main chat starts daydreaming; invalid local choice uses default third character')
     await control('start'); await find('floating-companion-thinking')
-    const thinkingBounds = rect(await find('Go Bot · Thinking…'))
+    const thinkingBounds = rect(await find('Kami · Thinking…'))
     assert(idleBounds[2] - idleBounds[0] > thinkingBounds[2] - thinkingBounds[0], 'Floating state label expands and shrinks with its content')
     screenshot('android-thinking')
     checks.push('New turn with empty Assistant stream stays thinking despite historical replies; labels use ellipses and fit their content')
@@ -82,7 +82,7 @@ async function run() {
     for (const label of ['Original', 'Thinking', 'Working', 'Daydreaming']) await tap(label)
     await tap('Orange cat')
     await find('Orange cat', n => n.selected === 'true')
-    assert.equal(adb('shell', 'run-as', 'com.gobot.mobile', 'cat', 'files/companion.txt').trim(), 'orange-cat')
+    assert.equal(adb('shell', 'run-as', 'com.kami.mobile', 'cat', 'files/companion.txt').trim(), 'orange-cat')
     screenshot('android-settings-selected')
     // Scroll the actual selector to inspect the lower four cards as well.
     adb('shell', 'input', 'swipe', '280', '1800', '280', '550', '450'); await wait(400)
@@ -90,10 +90,10 @@ async function run() {
     screenshot('android-settings-lower')
     checks.push('Native selector exposes all eight roles and four state previews; selection writes only a local ID')
     await tap('Close')
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find('floating-companion-daydreaming')
-    assert.equal(adb('shell', 'run-as', 'com.gobot.mobile', 'cat', 'files/companion.txt').trim(), 'orange-cat')
+    assert.equal(adb('shell', 'run-as', 'com.kami.mobile', 'cat', 'files/companion.txt').trim(), 'orange-cat')
     screenshot('android-selection-restored')
     checks.push('Selected character survives native force-stop and restart')
     await tap('Open chat list'); await tap('Project notes')
@@ -101,9 +101,9 @@ async function run() {
     await control('ordinary'); await find('Ordinary chat is working.')
     await find('floating-companion-original'); await find('assistant-companion-original'); screenshot('android-ordinary-original')
     checks.push('Ordinary chat floating avatar remains original during an active turn')
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
     writeLocal('ui-language.txt', 'zh-CN')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find('floating-companion-daydreaming')
     await tap('我的'); await tap('设置'); await tap('虚拟形象')
     await tap('耳机卷毛小兽'); await find('耳机卷毛小兽', n => n.selected === 'true')

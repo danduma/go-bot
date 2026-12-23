@@ -16,9 +16,9 @@ async function run() {
   const errors=[]
   try {
     if(native) {
-      app=await _electron.launch({args:[path.join(root,'desktop')],env:{...process.env,GOBOT_DESKTOP_USER_DATA:profile,GOBOT_DESKTOP_CONTROLLER:fixture.origin}})
+      app=await _electron.launch({args:[path.join(root,'desktop')],env:{...process.env,KAMI_DESKTOP_USER_DATA:profile,KAMI_DESKTOP_CONTROLLER:fixture.origin}})
       page=await app.firstWindow()
-      await page.evaluate(()=>localStorage.setItem('go-bot.desktop-language','en'));await page.reload()
+      await page.evaluate(()=>localStorage.setItem('kami.desktop-language','en'));await page.reload()
     } else {
       browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
       page=await browser.newPage({viewport:{width:1300,height:900},locale:'en-US'});await page.goto(fixture.origin)
@@ -34,13 +34,13 @@ async function run() {
     await page.locator('.navigation-rail').getByRole('button',{name:'Chats',exact:true}).click()
     await page.locator('.chat-link').filter({hasText:'Project notes'}).click()
     await page.waitForFunction(()=>document.querySelector('#message')?.value==='')
-    await page.locator('.chat-link').filter({hasText:'Go Bot'}).click()
+    await page.locator('.chat-link').filter({hasText:'Kami'}).click()
     await page.waitForFunction(()=>document.querySelector('#message')?.value==='An unfinished thought')
     await page.locator('.draft-files').getByText('notes.txt',{exact:true}).waitFor()
     await box.fill('');await page.getByRole('button',{name:'Remove notes.txt',exact:true}).click()
     // A message on its way stays unsendable when its chat is reopened, and leaves the box once it arrives.
     const chat=name=>page.locator('.chat-link').filter({hasText:name}), send=page.getByRole('button',{name:'Send message',exact:true})
-    const leaveAndReturn=async()=>{await chat('Project notes').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='');await chat('Go Bot').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='Only once')}
+    const leaveAndReturn=async()=>{await chat('Project notes').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='');await chat('Kami').click();await page.waitForFunction(()=>document.querySelector('#message')?.value==='Only once')}
     let posts=0,answer
     fixture.beforeMessage=()=>{posts++;return new Promise(resolve=>{answer=resolve})}
     await box.fill('Only once')

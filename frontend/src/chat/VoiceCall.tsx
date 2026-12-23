@@ -37,7 +37,7 @@ export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; 
     setCaption(text); setPhase('speaking')
     say(text, language, () => { if (open.current) talk() })
   }, [busy, reply?.id])
-  return <dialog ref={dialog} className="voice-call" aria-label={t('Talk to Go Bot')} onClose={close}>
+  return <dialog ref={dialog} className="voice-call" aria-label={t('Talk to Kami')} onClose={close}>
     <HarnessAvatar className="voice-avatar" />
     <p className="voice-status" role="status">{t(labels[phase])}</p>
     <p className="voice-caption">{caption}</p>

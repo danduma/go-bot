@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"go-bot/harness/content"
-	"go-bot/internal/providersettings"
-	"go-bot/providers/image/nanobanana"
-	"go-bot/providers/image/openai"
-	"go-bot/providers/image/seedream"
+	"kami/harness/content"
+	"kami/internal/providersettings"
+	"kami/providers/image/nanobanana"
+	"kami/providers/image/openai"
+	"kami/providers/image/seedream"
 )
 
 const Default = seedream.ID

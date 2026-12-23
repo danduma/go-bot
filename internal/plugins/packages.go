@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 type Packages struct {

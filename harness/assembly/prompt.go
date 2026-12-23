@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 // DefaultCoreSystemPrompt is stable across sessions and turns. The Assembly adds

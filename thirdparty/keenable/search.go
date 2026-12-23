@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 // Endpoint is the keyed search API. PublicEndpoint serves the same search
@@ -16,7 +16,7 @@ const (
 )
 
 // AppTitle names the calling app; the keyless endpoint requires it.
-const AppTitle = "Go Bot"
+const AppTitle = "Kami"
 
 type Result struct {
 	Title   string `json:"title"`

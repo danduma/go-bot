@@ -45,7 +45,7 @@ function currentRoute(): AppRoute {
 }
 
 function settingsNavigationAllowed(resume: () => void) {
-  return window.dispatchEvent(new CustomEvent('go-bot:settings-navigation', { cancelable: true, detail: { resume } }))
+  return window.dispatchEvent(new CustomEvent('kami:settings-navigation', { cancelable: true, detail: { resume } }))
 }
 
 function currentSession() {
@@ -497,7 +497,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
         onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSwitch={onExit} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
-      <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
+      <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Kami', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
         error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={() => { void start().catch(() => {}) }} onChoose={id => choose(id)}
         onDelete={remove} onRename={async (row, title) => {

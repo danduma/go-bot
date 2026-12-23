@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/workflow"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/workflow"
+	"kami/internal/testsupport/session"
 )
 
 func capacityWorker(t *testing.T, model agent.Model) (*NativeRuntime, *nativeTreeStore) {

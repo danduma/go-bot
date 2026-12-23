@@ -6,11 +6,11 @@ const http = require('node:http')
 const { _electron } = require('playwright')
 const { startOAuthFixture } = require('./oauth-loopback-fixture.cjs')
 async function run() {
- const fixture = await startOAuthFixture(), profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-oauth-smoke-'))
+ const fixture = await startOAuthFixture(), profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-oauth-smoke-'))
  const output = path.resolve('../test-results/oauth'); await fs.mkdir(output, { recursive: true })
  let app, page
  try {
-  app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+  app = await _electron.launch({ args: [path.resolve('.')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
   page = await app.firstWindow(); page.setDefaultTimeout(15000)
   await page.locator('input[autocomplete=username]').waitFor()
   await page.locator('.language-picker select').selectOption('en')

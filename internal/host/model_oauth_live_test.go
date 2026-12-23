@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/credentials"
+	"kami/thirdparty/openaioauth"
 )
 
 func TestModelOAuthLive(t *testing.T) {
-	address := os.Getenv("GO_BOT_MODEL_OAUTH_LIVE")
+	address := os.Getenv("KAMI_MODEL_OAUTH_LIVE")
 	if address == "" {
-		t.Skip("manual OpenAI sign-in requires GO_BOT_MODEL_OAUTH_LIVE")
+		t.Skip("manual OpenAI sign-in requires KAMI_MODEL_OAUTH_LIVE")
 	}
 	var remote *openaioauth.Client
-	if os.Getenv("GO_BOT_MODEL_OAUTH_FIXTURE") == "1" {
+	if os.Getenv("KAMI_MODEL_OAUTH_FIXTURE") == "1" {
 		remote = fakeModelOAuthProvider(t)
 	}
 	h, secrets := newModelOAuthFixture(t, remote)

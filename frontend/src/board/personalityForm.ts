@@ -38,4 +38,4 @@ export async function savePersonality(calls: Pick<BoardCalls, 'configure' | 'sav
     return { saved: { ...next, ...latest }, form: { ...form, user: mergeFacts(saved.user, form.user, latest.user), notes: mergeFacts(saved.notes, form.notes, latest.notes) }, merged: true }
   }
 }
-export const mergedNotice = 'Go Bot remembered more while you were editing. It is now in the text. Save again to keep your changes.'
+export const mergedNotice = 'Kami remembered more while you were editing. It is now in the text. Save again to keep your changes.'

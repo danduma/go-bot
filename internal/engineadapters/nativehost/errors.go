@@ -6,9 +6,9 @@ import (
 	"net"
 	"os"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/modelsettings"
-	"go-bot/thirdparty/llm"
+	"kami/enginebridge"
+	"kami/internal/modelsettings"
+	"kami/thirdparty/llm"
 )
 
 // Diagnostics deliberately exclude raw errors: provider bodies and filesystem

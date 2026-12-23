@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/session"
+	"kami/harness/agent"
+	"kami/harness/session"
 )
 
 // NativeTodoWrite writes the released todo/write event to the owning v4

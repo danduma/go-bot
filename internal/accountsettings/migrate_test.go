@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
-	"go-bot/internal/localstate"
-	"go-bot/internal/modelsettings"
+	"kami/internal/credentials"
+	"kami/internal/localstate"
+	"kami/internal/modelsettings"
 )
 
 func legacyFixture(t *testing.T) (string, map[string]string, string, string) {

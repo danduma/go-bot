@@ -1,5 +1,5 @@
 {
-  "name": "@go-bot-example/typescript-tool",
+  "name": "@kami-example/typescript-tool",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -12,11 +12,11 @@
     "build": "tsc"
   },
   "devDependencies": {
-    "@go-bot/plugin-sdk": "file:../../../extensions/sdk",
+    "@kami/plugin-sdk": "file:../../../extensions/sdk",
     "@types/node": "24.10.0",
     "typescript": "7.0.2"
   },
-  "goBot": {
+  "kami": {
     "api": "1"
   }
 }

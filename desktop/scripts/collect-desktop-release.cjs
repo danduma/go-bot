@@ -20,16 +20,16 @@ async function collectArtifacts(directory, version, teamId, android) {
     throw new Error('Release collection requires a valid version and APPLE_TEAM_ID')
   }
   if (!android || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(android.version || '') ||
-      !Number.isSafeInteger(android.versionCode) || android.versionCode < 1 || android.packageName !== 'com.gobot.mobile') {
+      !Number.isSafeInteger(android.versionCode) || android.versionCode < 1 || android.packageName !== 'com.kami.mobile') {
     throw new Error('Release collection requires valid Android metadata')
   }
   if (android.version !== version) throw new Error('All client release versions must match')
   const androidDigest = certificateDigest(android.certificateSha256)
-  const androidBase = `go-bot-${android.version}-android-arm64`
+  const androidBase = `kami-${android.version}-android-arm64`
   const expected = ['arm64', 'x64'].flatMap(arch => {
-    const base = `go-bot-${version}-macos-${arch}`
+    const base = `kami-${version}-macos-${arch}`
     return [`${base}.dmg`, `${base}.zip`, `${base}.sha256`, `${base}.verification.json`]
-  }).concat(`go-bot-${version}-windows-x64-setup.exe`, `${androidBase}.apk`, `${androidBase}.verification.json`).sort()
+  }).concat(`kami-${version}-windows-x64-setup.exe`, `${androidBase}.apk`, `${androidBase}.verification.json`).sort()
   const actual = (await fs.readdir(directory)).filter(name => name !== 'SHA256SUMS').sort()
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error('Missing or unexpected release artifacts')
   const hashes = new Map()
@@ -39,7 +39,7 @@ async function collectArtifacts(directory, version, teamId, android) {
     hashes.set(name, await hashFile(file))
   }
   for (const arch of ['arm64', 'x64']) {
-    const base = `go-bot-${version}-macos-${arch}`
+    const base = `kami-${version}-macos-${arch}`
     const report = JSON.parse(await fs.readFile(path.join(directory, `${base}.verification.json`), 'utf8'))
     if (report.version !== version || report.platform !== 'darwin' || report.arch !== arch || report.teamId !== teamId ||
         report.notarization?.container !== 'dmg' || report.notarization?.status !== 'Accepted' ||
@@ -66,16 +66,16 @@ async function collectArtifacts(directory, version, teamId, android) {
     throw new Error('Invalid Android verification report or APK hash mismatch')
   }
   await fs.writeFile(path.join(directory, 'SHA256SUMS'), expected.map(name => `${hashes.get(name)}  ${name}\n`).join(''))
-  return `Go Bot v${version}\n\n` +
+  return `Kami v${version}\n\n` +
     `- Android ARM64: signed APK for direct installation. Allow installation from your browser/file manager when prompted. Existing installations require the same signing key and a compatible versionCode. Connect to a reachable Controller address in the app.\n` +
-    '- macOS: Developer ID signed and Apple notarized. Choose arm64 for Apple Silicon or x64 for Intel. Open the DMG and drag Go Bot into Applications.\n' +
+    '- macOS: Developer ID signed and Apple notarized. Choose arm64 for Apple Silicon or x64 for Intel. Open the DMG and drag Kami into Applications.\n' +
     '- Windows x64: unsigned installer. Windows may show an unknown publisher or SmartScreen warning; managed devices may block installation.\n' +
-    '- Start the local Go Bot Controller at http://127.0.0.1:8080 before opening the desktop client. The installer does not include the Controller.\n' +
-    '- Closing the window keeps Go Bot running. Use Quit / Command+Q to exit.\n' +
+    '- Start the local Kami Controller at http://127.0.0.1:8080 before opening the desktop client. The installer does not include the Controller.\n' +
+    '- Closing the window keeps Kami running. Use Quit / Command+Q to exit.\n' +
     '- SHA256SUMS contains checksums for all release assets. macOS and Android verification reports are included.\n\n' +
     'macOS 安装包已签名并通过 Apple 公证，arm64 适用于 Apple Silicon，x64 适用于 Intel。Windows 安装包未签名，系统可能显示未知发布者或拦截提示。\n\n' +
     `Android ${android.version}（versionCode ${android.versionCode}）为 ARM64 签名 APK，允许下载来源安装后即可安装；覆盖升级需使用相同签名密钥及兼容的 versionCode。在手机 App 中填写可访问的 Controller 地址。\n\n` +
-    '桌面端需要预先启动本机 8080 端口的 Go Bot Controller。关闭窗口后继续后台运行，通过应用菜单主动退出。\n'
+    '桌面端需要预先启动本机 8080 端口的 Kami Controller。关闭窗口后继续后台运行，通过应用菜单主动退出。\n'
 }
 
 module.exports = { collectArtifacts, macChecks, hashFile }

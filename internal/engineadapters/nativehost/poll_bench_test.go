@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	modeldata "go-bot/internal/testsupport/session"
+	"kami/enginebridge"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	sessionformat "kami/harness/session"
+	"kami/internal/hostruntime"
+	modeldata "kami/internal/testsupport/session"
 )
 
 // longSession opens a session with a long journal and one turn that waits.

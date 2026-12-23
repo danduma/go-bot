@@ -26,9 +26,9 @@ async function run() {
   const errors = [], mode = native ? 'desktop' : 'web'
   try {
     if (native) {
-      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: path.join(temp, 'profile'), GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: path.join(temp, 'profile'), KAMI_DESKTOP_CONTROLLER: fixture.origin } })
       page = await app.firstWindow(); await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.setContentSize(1360, 900); window.setFocusable(false) })
-      await page.evaluate(() => localStorage.setItem('go-bot.desktop-language', 'en')); await page.reload()
+      await page.evaluate(() => localStorage.setItem('kami.desktop-language', 'en')); await page.reload()
     } else {
       browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true })
       page = await browser.newPage({ viewport: { width: 1360, height: 900 }, locale: 'en-US' }); await page.goto(fixture.origin)

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/internal/modeldata"
 )
 
 type hostBodyKey struct{}

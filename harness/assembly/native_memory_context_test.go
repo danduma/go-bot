@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/memory"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/memory"
 )
 
 func TestMemoryRuntimeContextFollowsPresetIndependentlyOfToolAndSystem(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 type nativeTodoJournal struct{ events []sessionformat.Event }

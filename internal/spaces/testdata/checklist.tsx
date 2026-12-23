@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { space } from '@go-bot/spaces'
+import { space } from '@kami/spaces'
 
 type Item = { id: string; title: string; done: boolean }
 type Snapshot = { value: { items?: Item[] }; updatedAt: string }

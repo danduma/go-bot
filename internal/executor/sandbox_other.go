@@ -5,8 +5,8 @@ package executor
 import (
 	"context"
 
-	"go-bot/harness/permission"
-	"go-bot/internal/agentfs"
+	"kami/harness/permission"
+	"kami/internal/agentfs"
 )
 
 func probeSandbox(context.Context) error {

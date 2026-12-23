@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/agent"
-	"go-bot/internal/modeldata"
+	"kami/enginebridge"
+	"kami/harness/agent"
+	"kami/internal/modeldata"
 )
 
 type presentingModel struct{ path string }

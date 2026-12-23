@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 // State notifications are bounded, coalesced observations. They never hold up

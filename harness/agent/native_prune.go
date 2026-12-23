@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-bot/harness/session"
+	"kami/harness/session"
 	"unicode/utf16"
 )
 

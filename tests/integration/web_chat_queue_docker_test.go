@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
+	"kami/internal/config"
 )
 
 func TestDockerWebChatQueueAndQuestions(t *testing.T) {

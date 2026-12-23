@@ -12,13 +12,13 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modelauth"
-	"go-bot/internal/modelsettings"
-	"go-bot/plugin"
+	"kami/internal/accountsettings"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/internal/hostruntime"
+	"kami/internal/modelauth"
+	"kami/internal/modelsettings"
+	"kami/plugin"
 )
 
 func openAccountSettings(ctx context.Context, home, userID string, secrets *credentials.Store) (*accountsettings.Store, bool, error) {

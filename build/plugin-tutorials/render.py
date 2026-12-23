@@ -27,7 +27,7 @@ def wrap(draw, text, font, width):
 
 
 def render(recipe, language, output, font_path):
-    with tempfile.TemporaryDirectory(prefix='go-bot-tutorial-') as temp:
+    with tempfile.TemporaryDirectory(prefix='kami-tutorial-') as temp:
         work=Path(temp);clips=[]
         for index,scene in enumerate(recipe['scenes']):
             picture=Image.open(scene['image']).convert('RGB')

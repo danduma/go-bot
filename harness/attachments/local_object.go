@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 )
 
 // LocalObjectAPI persists immutable image bytes in the current Host's

@@ -1,5 +1,5 @@
-import { HostError } from '@go-bot/plugin-sdk'
-import type { Context, ToolDefinition } from '@go-bot/plugin-sdk'
+import { HostError } from '@kami/plugin-sdk'
+import type { Context, ToolDefinition } from '@kami/plugin-sdk'
 
 async function contracts(ctx: Context) {
   const definition: ToolDefinition = {

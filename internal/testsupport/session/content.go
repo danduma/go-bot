@@ -1,6 +1,6 @@
 package session
 
-import "go-bot/harness/content"
+import "kami/harness/content"
 
 // Retired single-Session code keeps aliases while production callers move to
 // the independent ServerAgents content package.

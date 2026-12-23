@@ -1,6 +1,6 @@
 {
-  "name": "Go Bot",
-  "short_name": "Go Bot",
+  "name": "Kami",
+  "short_name": "Kami",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

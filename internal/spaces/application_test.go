@@ -53,7 +53,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 		}
 	}
 	app, err := s.Application(ctx, v.ID)
-	if err != nil || !strings.Contains(app.HTML, "goBotSpace") || !strings.Contains(app.HTML, "./code/main.js") {
+	if err != nil || !strings.Contains(app.HTML, "kamiSpace") || !strings.Contains(app.HTML, "./code/main.js") {
 		t.Fatal(app, err)
 	}
 	page, err := s.Assets(ctx, v.ID, 0)

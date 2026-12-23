@@ -11,7 +11,7 @@ async function run() {
   const root = path.resolve(__dirname, '..')
   const output = path.resolve(process.env.LOCALE_QA_OUTPUT || path.join(root, '../.local/client-locales'))
   const fixture = await startFixture({ webRoot: path.join(root, '../frontend/dist') })
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-locales-'))
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-locales-'))
   let browser, app
   const errors = []
   const watch = page => { page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message)) }
@@ -68,7 +68,7 @@ async function run() {
     const launchDesktop = async () => {
       app = await _electron.launch({
         ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [root] } : { args: [root] }),
-        env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin },
+        env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin },
       })
       const page = await app.firstWindow(); watch(page)
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 998))
@@ -87,7 +87,7 @@ async function run() {
         await page.getByRole('heading', { name: translate(id, 'Models'), exact: true }).waitFor()
         if (name === 'desktop') {
           await page.waitForTimeout(75)
-          const file = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find(item => item.label !== 'Go Bot').label)
+          const file = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find(item => item.label !== 'Kami').label)
           assert.equal(file, translate(id, 'File'))
         }
         await screenshot(page, name + '-settings-' + id)

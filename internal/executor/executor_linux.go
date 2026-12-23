@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/permission"
-	"go-bot/harness/tools"
+	"kami/harness/agent"
+	"kami/harness/permission"
+	"kami/harness/tools"
 )
 
 const shellTerminationGrace = 2 * time.Second

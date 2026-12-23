@@ -12,7 +12,7 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func waitRuntimeStatus(t *testing.T, manager *Manager, state string) mcpconfig.ManagedServerStatus {

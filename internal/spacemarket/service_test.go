@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/spaces"
-	"go-bot/plugin"
+	"kami/internal/accountsettings"
+	"kami/internal/spaces"
+	"kami/plugin"
 )
 
 func zipBytes(t *testing.T, files map[string]string) []byte {

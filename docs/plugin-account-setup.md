@@ -38,9 +38,9 @@ after the Host container is replaced. Redis and chat history do not store it.
 ## X
 
 Your X Developer App supplies the Client ID, permissions and billing identity.
-Go Bot, through xurl, is the software client performing authorization; you do not
+Kami, through xurl, is the software client performing authorization; you do not
 need Cursor or Grok. Their callback addresses in the X docs are examples for
-those products, not addresses to use with Go Bot.
+those products, not addresses to use with Kami.
 
 1. Open the [X Developer Console](https://developer.x.com/), create an app and
    enable OAuth 2.0 user authentication. Select the app permissions you need.
@@ -50,7 +50,7 @@ those products, not addresses to use with Go Bot.
    If you use a **Web App / confidential client**, obtain its **Client Secret**
    as well; this application type requires it.
    **Website URL** is the application's homepage, for example
-   `https://github.com/xyc999-ai/go-bot`. It introduces the app; it is not the
+   `https://github.com/danduma/kami`. It introduces the app; it is not the
    Controller address or OAuth callback and does not need another deployed server.
 3. Install and enable X in the plugin market. Open **Accounts and authorization** and
    use the authorization-method selector. Keep the default **Native App (no Client
@@ -92,7 +92,7 @@ plugin's default permission request.
 1. Follow [Google application setup](google-workspace-app-setup.md) to create your
    Cloud project, enable the APIs you need, configure the audience and download
    a **Desktop app** OAuth client JSON. While testing, add your Google email as
-   a test user. This is not the Go Bot account name.
+   a test user. This is not the Kami account name.
 2. Install and enable Google Workspace. Open **Accounts and authorization → Connect
    Google account**. On Web, select the downloaded JSON file; it is parsed and submitted automatically.
    On mobile, paste the JSON in the protected input. It is saved

@@ -1,7 +1,7 @@
 # Reviewed remote plugin market
 
 Each account Host reads the latest publication's
-[`catalog.json`](https://github.com/xyc999-ai/go-bot-plugins/releases/latest/download/catalog.json).
+[`catalog.json`](https://github.com/danduma/kami-plugins/releases/latest/download/catalog.json).
 Controller only routes account requests to that Host. It never fetches or caches
 market data. Business packages remain independent of Host/Controller images.
 
@@ -30,7 +30,7 @@ per plugin; it is not a historical-version lookup service.
 `assets.zip` groups icons and tutorial videos/posters under `<plugin-id>/<file>`.
 Catalog entries reference the immutable Release archive through `assetsUrl`.
 On the first declared resource request the Host downloads and safely extracts that
-archive under `/tmp/go-bot/assets/plugins/<archive-url-hash>/`. Concurrent requests
+archive under `/tmp/kami/assets/plugins/<archive-url-hash>/`. Concurrent requests
 share one download. The ZIP is discarded after extraction; obsolete bundles are
 removed when the current market is read for assets. This is disposable container
 cache, not account data, SQLite, Redis or a workspace. Cache loss simply causes a

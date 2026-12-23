@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modeldata"
-	"go-bot/internal/modelsettings"
-	"go-bot/thirdparty/llm"
+	"kami/enginebridge"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/internal/modeldata"
+	"kami/internal/modelsettings"
+	"kami/thirdparty/llm"
 )
 
 func TestNativeErrorClassificationDoesNotExposeDiagnostics(t *testing.T) {

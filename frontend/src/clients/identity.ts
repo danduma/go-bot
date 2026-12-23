@@ -1,13 +1,13 @@
 export type ClientIdentity = { type: 'mobile' | 'desktop'; platform: string; model: string }
 export type ClientDevice = { id: string; type: 'web' | 'mobile' | 'desktop'; platform?: string; model?: string; status: 'connected' | 'disconnected'; lastSeenAt: number }
-export const clientIdentityHeader = 'X-Go-Bot-Client'
+export const clientIdentityHeader = 'X-Kami-Client'
 export const encodeClientIdentity = (identity: ClientIdentity) => encodeURIComponent(JSON.stringify(identity))
 // Match the account's name-based device groups, not an installation or connection ID.
 export const clientIdentityKey = (device: Pick<ClientDevice, 'type' | 'platform' | 'model'>) => JSON.stringify([device.type, device.platform ?? '', device.model?.trim() ?? ''])
 export function clientDisplayName(device: Pick<ClientDevice, 'type' | 'platform' | 'model'>) {
  if (device.type === 'web') return 'Web'
  if (device.type === 'mobile' && /^(sdk_|google_sdk|Android SDK built for|emulator)/i.test(device.model ?? '')) return 'Android Emulator'
- if (device.model) return device.model.replace(/^Go Bot\s*[·∙]\s*/, '')
+ if (device.model) return device.model.replace(/^Kami\s*[·∙]\s*/, '')
  if (device.platform === 'ios') return 'iPhone'
  if (device.platform === 'android') return 'Android'
  return device.type === 'desktop' ? 'Desktop' : 'Mobile'

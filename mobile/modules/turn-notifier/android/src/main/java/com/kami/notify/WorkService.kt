@@ -1,4 +1,4 @@
-package com.gobot.notify
+package com.kami.notify
 
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -12,13 +12,13 @@ import com.facebook.react.jstasks.HeadlessJsTaskConfig
 // the service, so it never needs to be stopped from outside.
 class WorkService : HeadlessJsTaskService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val notification = Notifications.working(this, intent?.getStringExtra("title") ?: "Go Bot", intent?.getStringExtra("text") ?: "")
+    val notification = Notifications.working(this, intent?.getStringExtra("title") ?: "Kami", intent?.getStringExtra("text") ?: "")
     if (Build.VERSION.SDK_INT >= 29) startForeground(Notifications.WORK_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     else startForeground(Notifications.WORK_ID, notification)
     super.onStartCommand(intent, flags, startId)
     return START_NOT_STICKY
   }
-  override fun getTaskConfig(intent: Intent?) = HeadlessJsTaskConfig("GoBotBackgroundWork", Arguments.createMap(), 0, true)
+  override fun getTaskConfig(intent: Intent?) = HeadlessJsTaskConfig("KamiBackgroundWork", Arguments.createMap(), 0, true)
   // Android 15 limits how long a data sync service may run.
   override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
   override fun onTaskRemoved(rootIntent: Intent?) { stopSelf() }

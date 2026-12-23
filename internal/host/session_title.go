@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/sessiontitle"
+	"kami/harness/agent"
+	"kami/harness/sessiontitle"
 )
 
 func (m *hostModels) generateTitle(ctx context.Context, route agent.ModelRoute, text string) (string, error) {

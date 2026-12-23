@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/providers/image/codex"
+	"kami/harness/content"
+	"kami/providers/image/codex"
 )
 
 const thread = "01a29e98-d821-7481-bfe7-59395cd2ef0e"

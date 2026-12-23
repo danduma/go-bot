@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/goal"
-	"go-bot/harness/session"
+	"kami/harness/agent"
+	"kami/harness/goal"
+	"kami/harness/session"
 )
 
 type NativeGetGoal struct {

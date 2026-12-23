@@ -3,7 +3,7 @@ package plugins
 import (
 	"context"
 	"fmt"
-	"go-bot/plugin"
+	"kami/plugin"
 	"sync"
 	"time"
 )

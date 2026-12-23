@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
+	"kami/harness/content"
+	"kami/internal/modeldata"
 )
 
 // Message is the model-facing projection of the durable v4 session surface.

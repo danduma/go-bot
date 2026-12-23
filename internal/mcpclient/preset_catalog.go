@@ -1,6 +1,6 @@
 package mcpclient
 
-import "go-bot/harness/agentpreset"
+import "kami/harness/agentpreset"
 
 // PresetCatalog reads already discovered metadata, never making MCP requests.
 func (m *Manager) PresetCatalog() agentpreset.Catalog {

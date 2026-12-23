@@ -1,7 +1,7 @@
 const { readFile } = require('node:fs/promises')
 const path = require('node:path')
 
-const APP_ORIGIN = 'gobot://desktop'
+const APP_ORIGIN = 'kami://desktop'
 // Space srcdoc frames inherit the shell policy before adding their own scoped
 // policy. Permit local app resources without exposing any native capability.
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:; object-src 'none'; frame-src 'self'; base-uri 'self'; form-action 'self'"
@@ -24,7 +24,7 @@ function externalURL(value) {
 }
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8' }
-const requestHeaders = ['accept', 'content-type', 'x-user-id', 'x-client-time-zone', 'x-go-bot-client', 'last-event-id', 'range', 'if-range', 'if-none-match', 'if-modified-since']
+const requestHeaders = ['accept', 'content-type', 'x-user-id', 'x-client-time-zone', 'x-kami-client', 'last-event-id', 'range', 'if-range', 'if-none-match', 'if-modified-since']
 // net.fetch decodes HTTP compression; the upstream byte length may no longer
 // describe the returned stream. Let the local protocol determine its length.
 const responseHeaders = ['content-type', 'content-disposition', 'content-range', 'accept-ranges', 'x-harness-storage', 'x-harness-storage-source', 'etag', 'last-modified', 'cache-control', 'access-control-allow-origin']
@@ -54,7 +54,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
   return async request => {
     try {
       const url = new URL(request.url)
-      if (url.protocol !== 'gobot:' || url.host !== 'desktop') return new Response('Forbidden', { status: 403 })
+      if (url.protocol !== 'kami:' || url.host !== 'desktop') return new Response('Forbidden', { status: 403 })
       const pluginAsset = url.pathname.startsWith('/assets/plugins/')
       if (url.pathname.startsWith('/v1/') || pluginAsset) {
         if (pluginAsset && !['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
@@ -65,7 +65,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
         for (const key of requestHeaders) if (request.headers.has(key)) headers.set(key, request.headers.get(key))
         // The selected Controller, not the internal app origin, owns OAuth callbacks.
         headers.set('Origin', origin)
-        headers.set('X-Go-Bot-Controller-Origin', origin)
+        headers.set('X-Kami-Controller-Origin', origin)
         const method = request.method
         const abort = new AbortController()
         const relay = () => abort.abort(request.signal.reason)

@@ -78,9 +78,9 @@ assistant message and is eligible for ordinary compaction. It has no fabricated
 model usage or execution turn. See [main-chat design](main-chat-and-first-run-plan.zh-CN.md).
 
 Business plugin sources, original Skills and media are published independently in
-[go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins), with versioned
+[kami-plugins](https://github.com/danduma/kami-plugins), with versioned
 GitHub Release archives and a public catalog. Each Host refreshes the latest
-Release catalog and caches its bundled display resources under `/tmp/go-bot/assets/`;
+Release catalog and caches its bundled display resources under `/tmp/kami/assets/`;
 Controller only forwards requests. Host images contain only the shared runtime and SDK.
 
 Default plugin selection is written once at account creation from the reviewed
@@ -124,7 +124,7 @@ and the [design and verification plan](proactive-discovery-plan.zh-CN.md).
 One Go-owned `harness/agentpreset.Registry` serves the Host. Ordinary chats and
 its main chat use the same `standard` preset; the main chat differs only by its
 stable account identity, greeting, archive restriction and delivery role.
-Background research uses `go-bot-proactive` through the same assembly pipeline.
+Background research uses `kami-proactive` through the same assembly pipeline.
 
 An immutable binding selects inherited tools, Skills, System sections and runtime
 sources. Local tool contributions merge before execution. Plugins and MCP still

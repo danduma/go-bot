@@ -11,7 +11,7 @@ import (
 	_ "image/png"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const maxBytes = 24 << 20

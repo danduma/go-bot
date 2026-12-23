@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/internal/authorization"
-	"go-bot/plugin"
+	"kami/internal/authorization"
+	"kami/plugin"
 )
 
 func (m *Manager) Authorization(ctx context.Context, method string, input any) (json.RawMessage, error) {

@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"go-bot/enginebridge"
-	"go-bot/internal/team/definitions"
+	"kami/enginebridge"
+	"kami/internal/team/definitions"
 	"net/http"
 )
 

@@ -33,7 +33,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
   const [choice, setChoice] = useState<string>()
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null), teamScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const reduced = useReducedMotion(), selection = useRef(new Animated.Value(0)).current
-  const chats = [{ sessionId: api.mainSessionId, title: 'Go Bot', createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
+  const chats = [{ sessionId: api.mainSessionId, title: 'Kami', createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
   const selectedIndex = chats.findIndex(row => (choice ?? (!selectedSpace && !selectedMarket && !selectedTeams ? selectedChat : undefined)) === row.sessionId)
   const selectionRevealed = useRef(false)
   const highlightedSpace = choice ? (choice.startsWith('space:') ? choice.slice(6) : undefined) : selectedSpace
@@ -159,12 +159,12 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
         showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
         <View>
           {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.selection, { transform: [{ translateY: selection }] }]} />}
-          {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? 'Go Bot' : row.title || t('未命名会话')}
+          {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? 'Kami' : row.title || t('未命名会话')}
             accessibilityState={{ selected: row.sessionId === selectedChat && !highlightedSpace && !highlightedMarket && !selectedTeams }} disabled={creating}
             onPress={() => { setChoice(row.sessionId); close(() => onChat(row.sessionId)) }} onLongPress={() => actions(row)}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <MessageCircle size={24} color="#202020" strokeWidth={1.7} />
-            <Text numberOfLines={1} style={styles.label}>{row.isMain ? 'Go Bot' : row.title || t('未命名会话')}</Text>
+            <Text numberOfLines={1} style={styles.label}>{row.isMain ? 'Kami' : row.title || t('未命名会话')}</Text>
             {!!cache.summary(row.sessionId)?.pending && <View accessibilityLabel={t('待回答')} style={styles.attention} />}
           </Pressable>)}
           {!!cursor && <Pressable accessibilityRole="button" disabled={loading} onPress={() => void loadChats(cursor)} style={styles.more}><Text style={styles.note}>{t(loading ? '正在读取会话…' : '查看更早的会话')}</Text></Pressable>}

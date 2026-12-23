@@ -20,7 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const ClientHeader = "X-Go-Bot-Client"
+const ClientHeader = "X-Kami-Client"
 const clientLease = 90 * time.Second
 const clientHeartbeat = 30 * time.Second
 const clientsField = "clients"

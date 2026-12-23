@@ -33,5 +33,5 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM docker:29-cli AS controller
 COPY --from=controller-linux /linux/controller /usr/local/bin/controller
 COPY --from=controller-linux /linux/buildeci /usr/local/bin/buildeci
-COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/go-bot/
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/
 ENTRYPOINT ["/usr/local/bin/controller"]

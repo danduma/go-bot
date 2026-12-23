@@ -8,7 +8,7 @@ importers:
 
   .:
     devDependencies:
-      '@go-bot/plugin-sdk':
+      '@kami/plugin-sdk':
         specifier: file:../../../extensions/sdk
         version: file:../../../extensions/sdk
       '@types/node':
@@ -35,7 +35,7 @@ packages:
   '@deepseek-ai/cosmokit@1.9.0':
     resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
 
-  '@go-bot/plugin-sdk@file:../../../extensions/sdk':
+  '@kami/plugin-sdk@file:../../../extensions/sdk':
     resolution: {directory: ../../../extensions/sdk, type: directory}
     engines: {node: '>=24.9.0'}
 
@@ -182,7 +182,7 @@ snapshots:
 
   '@deepseek-ai/cosmokit@1.9.0': {}
 
-  '@go-bot/plugin-sdk@file:../../../extensions/sdk':
+  '@kami/plugin-sdk@file:../../../extensions/sdk':
     dependencies:
       '@deepseek-ai/cordis': 4.1.0
     transitivePeerDependencies:

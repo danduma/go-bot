@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 )
 
 const maxUploadedFileBytes = 32 << 20

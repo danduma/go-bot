@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/spacemarket"
-	"go-bot/internal/spaces"
-	"go-bot/internal/testsupport/spacemarketfixture"
+	"kami/internal/spacemarket"
+	"kami/internal/spaces"
+	"kami/internal/testsupport/spacemarketfixture"
 )
 
 func TestDockerPublicSpaceInstallationAndRestart(t *testing.T) {

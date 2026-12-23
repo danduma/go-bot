@@ -16,49 +16,49 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/extensions/catalog"
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/attachments"
-	"go-bot/harness/content"
-	"go-bot/harness/interaction"
-	"go-bot/harness/memory"
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
-	"go-bot/harness/sessionsearch"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/authorization"
-	"go-bot/internal/board"
-	"go-bot/internal/config"
-	"go-bot/internal/credentials"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/engineadapters/nativehost"
-	"go-bot/internal/executor"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/httpapi"
-	"go-bot/internal/inputattachments"
-	"go-bot/internal/mcpclient"
-	"go-bot/internal/modelauth"
-	"go-bot/internal/modelsettings"
-	"go-bot/internal/plugins"
-	"go-bot/internal/proactive"
-	"go-bot/internal/sessionmeta"
-	"go-bot/internal/spacemarket"
-	"go-bot/internal/spaces"
-	"go-bot/internal/team/definitions"
-	teamipc "go-bot/internal/team/ipc"
-	teamservice "go-bot/internal/team/service"
-	teamfiles "go-bot/internal/team/store/files"
-	mcpconfig "go-bot/mcp"
-	"go-bot/plugin"
-	imageproviders "go-bot/providers/image"
-	"go-bot/providers/image/codex"
-	"go-bot/providers/model/mainmodel"
-	webproviders "go-bot/providers/web"
-	builtin "go-bot/providers/web/builtin"
-	"go-bot/web"
+	"kami/enginebridge"
+	"kami/extensions/catalog"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/attachments"
+	"kami/harness/content"
+	"kami/harness/interaction"
+	"kami/harness/memory"
+	"kami/harness/schedule"
+	"kami/harness/session"
+	"kami/harness/sessionsearch"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/authorization"
+	"kami/internal/board"
+	"kami/internal/config"
+	"kami/internal/credentials"
+	"kami/internal/durablefs"
+	"kami/internal/engineadapters/nativehost"
+	"kami/internal/executor"
+	"kami/internal/hostruntime"
+	"kami/internal/httpapi"
+	"kami/internal/inputattachments"
+	"kami/internal/mcpclient"
+	"kami/internal/modelauth"
+	"kami/internal/modelsettings"
+	"kami/internal/plugins"
+	"kami/internal/proactive"
+	"kami/internal/sessionmeta"
+	"kami/internal/spacemarket"
+	"kami/internal/spaces"
+	"kami/internal/team/definitions"
+	teamipc "kami/internal/team/ipc"
+	teamservice "kami/internal/team/service"
+	teamfiles "kami/internal/team/store/files"
+	mcpconfig "kami/mcp"
+	"kami/plugin"
+	imageproviders "kami/providers/image"
+	"kami/providers/image/codex"
+	"kami/providers/model/mainmodel"
+	webproviders "kami/providers/web"
+	builtin "kami/providers/web/builtin"
+	"kami/web"
 )
 
 type Ready struct {
@@ -85,7 +85,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := durablefs.EnsureDirectory(root); err != nil {
 		return err
 	}
-	if err := seedDevelopmentDependencies(filepath.Join(root, "workspaces", "spaces"), os.Getenv("GO_BOT_DEV_NODE_MODULES")); err != nil {
+	if err := seedDevelopmentDependencies(filepath.Join(root, "workspaces", "spaces"), os.Getenv("KAMI_DEV_NODE_MODULES")); err != nil {
 		return fmt.Errorf("initialize development dependencies: %w", err)
 	}
 	mode := "container"
@@ -107,7 +107,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return err
 	}
 	defer credentialStore.Close()
-	marketURL := os.Getenv("GO_BOT_PLUGIN_CATALOG_URL")
+	marketURL := os.Getenv("KAMI_PLUGIN_CATALOG_URL")
 	if marketURL == "" {
 		marketURL = catalog.DefaultURL
 	}
@@ -125,7 +125,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open spaces: %w", err)
 	}
 	defer spaceStore.Close()
-	spaceMarket := spacemarket.New(ctx, spaceStore, account, os.Getenv("GO_BOT_SPACE_CATALOG_URL"))
+	spaceMarket := spacemarket.New(ctx, spaceStore, account, os.Getenv("KAMI_SPACE_CATALOG_URL"))
 	defer spaceMarket.Close()
 	go spaceMarket.Run()
 
@@ -156,7 +156,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return err
 	}
 	// cmd/codex-images runs the Codex CLI that is signed in on this computer.
-	if url := os.Getenv("GO_BOT_CODEX_IMAGES_URL"); url != "" {
+	if url := os.Getenv("KAMI_CODEX_IMAGES_URL"); url != "" {
 		builder.ImageGenerator = codexImages{codex.New(url)}
 	}
 	builder.ImageSaved = func(ref content.ImageAttachment, prompt string) {
@@ -187,7 +187,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	defer mcpManager.Close()
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
-		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/go-bot/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
+		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/kami/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
 			ProactiveChanged: func() error {
 				if background := backgroundRef.Load(); background != nil {
 					return background.changed()
@@ -200,7 +200,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				}
 				return proactive.EventReceipt{Reason: "not-ready"}, nil
 			}},
-		PackageMain: "/usr/share/go-bot/cordis/src/package-main.mjs", Changed: capabilitiesChanged,
+		PackageMain: "/usr/share/kami/cordis/src/package-main.mjs", Changed: capabilitiesChanged,
 	})
 	if err != nil {
 		return err
@@ -260,7 +260,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	var titles titleCache
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
-			return "Go Bot"
+			return "Kami"
 		}
 		load := func() (string, error) {
 			window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})
@@ -333,7 +333,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return latestHostSession(ctx, root)
 	}
 	accountMemory := memory.NewStore(filepath.Join(dshHome, "memories"))
-	history, err := sessionsearch.Open(ctx, "/var/lib/go-bot/session-search.sqlite", c.Host.AccountID, sessionsearch.Source{
+	history, err := sessionsearch.Open(ctx, "/var/lib/kami/session-search.sqlite", c.Host.AccountID, sessionsearch.Source{
 		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle,
 	})
 	if err != nil {

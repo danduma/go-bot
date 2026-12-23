@@ -1,4 +1,4 @@
-# Go Bot App icons
+# Kami App icons
 
 The selected color is sunny blue **#347AE5** on **#FFFFFF**. Both approved
 geometries remain available: `egg` (currently installed) and `capsule`.

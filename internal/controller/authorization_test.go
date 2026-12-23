@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/internal/httpapi"
-	"go-bot/internal/plugins"
-	"go-bot/plugin"
+	"kami/internal/config"
+	"kami/internal/httpapi"
+	"kami/internal/plugins"
+	"kami/plugin"
 )
 
 func TestControllerAuthorizationUsesHostFlowsWithoutSavingAnswersInRedis(t *testing.T) {
@@ -46,7 +46,7 @@ func TestControllerAuthorizationUsesHostFlowsWithoutSavingAnswersInRedis(t *test
 	}
 	directory := t.TempDir()
 	files := map[string]string{
-		"package.json": `{"name":"@fixture/authorization","version":"1.0.0","type":"module","exports":"./index.mjs","dsh":{"manifestVersion":1,"bundle":{"patch":"./cordis.patch.yml"}},"goBot":{"api":"1","requires":{"authorization":"^1.0.0","credentials":"^1.0.0"}}}`,
+		"package.json": `{"name":"@fixture/authorization","version":"1.0.0","type":"module","exports":"./index.mjs","dsh":{"manifestVersion":1,"bundle":{"patch":"./cordis.patch.yml"}},"kami":{"api":"1","requires":{"authorization":"^1.0.0","credentials":"^1.0.0"}}}`,
 		"index.mjs":    `export const inject=['host'];export async function apply(ctx){await ctx.host.authorization.register({key:'account',title:'Fixture account',methods:[{id:'key',label:'API key'}],async run(session){const key=await session.prompt({kind:'secret',message:'Service API key'});await session.commit({kind:'api-key',key})}})}`,
 	}
 	for name, content := range files {
@@ -125,7 +125,7 @@ func TestControllerDisconnectsNativeAuthorizationWithoutCredentialPlaceholder(t 
 	}
 	directory := t.TempDir()
 	for name, body := range map[string]string{
-		"package.json": `{"name":"@fixture/native","version":"1.0.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`,
+		"package.json": `{"name":"@fixture/native","version":"1.0.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`,
 		"index.mjs":    `export const inject=['host'];export async function apply(ctx){let configured=false;await ctx.host.authorization.register({key:'account',title:'Native CLI account',methods:[{id:'login',label:'Connect'}],async run(){configured=true},async inspect(){return {configured,accountLabel:configured?'alice@example.com':''}},async disconnect(){configured=false}})}`,
 	} {
 		if err = os.WriteFile(filepath.Join(directory, name), []byte(body), 0600); err != nil {

@@ -80,7 +80,7 @@ export class BackgroundWork {
     this.teams = new Map([...this.touched].map(id => [id, new Map()]))
     this.touched.clear()
     const { notifier, text } = this.options
-    if (!this.chats.size && !this.teams.size || !notifier?.working('Go Bot', text.working)) { this.rest(); return }
+    if (!this.chats.size && !this.teams.size || !notifier?.working('Kami', text.working)) { this.rest(); return }
     this.working = true
     for (const id of this.teams.keys()) void this.checkTeam(id, true)
   }
@@ -115,10 +115,10 @@ export class BackgroundWork {
     if (!this.away) return
     for (const id of new Set([...running, ...this.chats])) {
       if (chats.summary(id)?.pending) {
-        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, 'Go Bot', text.waiting) }
+        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, 'Kami', text.waiting) }
       } else this.asked.delete(id)
     }
-    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, 'Go Bot', plainText(chatReply(id)) || text.ready)
+    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, 'Kami', plainText(chatReply(id)) || text.ready)
     this.chats = new Set([...running, ...[...this.chats].filter(id => this.sent.has(id))])
     this.settle()
   }
@@ -138,7 +138,7 @@ export class BackgroundWork {
           const known = before.get(run.id)
           if (run.supersededBy) continue
           if (!ended.includes(run.status)) after.set(run.id, run.status)
-          const name = view.bots.find(bot => bot.id === run.botId)?.name ?? 'Go Bot'
+          const name = view.bots.find(bot => bot.id === run.botId)?.name ?? 'Kami'
           const key = 'team:' + id
           if (run.status === 'waiting_input' && known !== 'waiting_input') this.options.notifier?.show(key, name, this.options.text.waiting)
           if (known && ['completed', 'failed'].includes(run.status) && !first) {

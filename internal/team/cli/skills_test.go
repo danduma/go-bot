@@ -9,7 +9,7 @@ import (
 )
 
 func TestCollaborationSkillWorksWithoutConnectedHost(t *testing.T) {
-	t.Setenv("GO_BOT_ID", "")
+	t.Setenv("KAMI_ID", "")
 	for _, reference := range []string{"", "coordinator", "member"} {
 		args := []string{"skills", "get", "team-collaboration"}
 		if reference != "" {
@@ -33,7 +33,7 @@ func TestCollaborationSkillReferenceLinksResolve(t *testing.T) {
 	if code := Run(t.Context(), []string{"skills", "get", "team-collaboration"}, &overview, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
-	links := regexp.MustCompile("go-bot team skills get team-collaboration --reference ([a-z]+)").FindAllStringSubmatch(overview.String(), -1)
+	links := regexp.MustCompile("kami team skills get team-collaboration --reference ([a-z]+)").FindAllStringSubmatch(overview.String(), -1)
 	if len(links) == 0 {
 		t.Fatal("skill has no reference entry points")
 	}

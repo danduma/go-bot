@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 // Model-facing mail follows Orca's attributed banner + explicit reply command
@@ -42,7 +42,7 @@ func mailPrompt(st domain.State, m domain.Mail, included map[string]bool) string
 	if m.Kind == "system" {
 		out.WriteString("System observation only. Do not send an acknowledgment or treat this as a question answer.\n")
 	} else {
-		fmt.Fprintf(&out, "If you choose to reply, use: go-bot team reply --id '%s' --text-file <your-response-file>\n", m.ID)
+		fmt.Fprintf(&out, "If you choose to reply, use: kami team reply --id '%s' --text-file <your-response-file>\n", m.ID)
 	}
 	out.WriteString("This is internal correspondence, not a public group post. Use post for a deliberate public statement.\n--- End Team internal message ---")
 	return out.String()

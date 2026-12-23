@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/attachments"
-	"go-bot/harness/content"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/harness/attachments"
+	"kami/harness/content"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 var attachmentDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)

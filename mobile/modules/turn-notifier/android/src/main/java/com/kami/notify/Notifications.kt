@@ -1,4 +1,4 @@
-package com.gobot.notify
+package com.kami.notify
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -11,8 +11,8 @@ import android.os.Bundle
 
 internal object Notifications {
   const val WORK_ID = 4101
-  const val EXTRA = "com.gobot.notify.key"
-  private const val MESSAGES = "com.gobot.notify.messages"
+  const val EXTRA = "com.kami.notify.key"
+  private const val MESSAGES = "com.kami.notify.messages"
   private const val WORK = "work"
   private const val REPLIES = "replies"
 
@@ -26,7 +26,7 @@ internal object Notifications {
     val tap = PendingIntent.getActivity(context, key.hashCode(), launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     @Suppress("DEPRECATION")
     val next = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel) else Notification.Builder(context)
-    return next.setSmallIcon(R.drawable.gobot_notification).setContentTitle(title).setContentText(text).setContentIntent(tap)
+    return next.setSmallIcon(R.drawable.kami_notification).setContentTitle(title).setContentText(text).setContentIntent(tap)
   }
 
   fun working(context: Context, title: String, text: String): Notification =

@@ -11,7 +11,7 @@ function releaseConfig(root = path.resolve(__dirname, '..')) {
   const pkg = require(path.join(root, 'package.json'))
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(expo.version) || pkg.version !== expo.version ||
       !Number.isSafeInteger(expo.android.versionCode) || expo.android.versionCode < 1 ||
-      expo.android.package !== 'com.gobot.mobile') throw new Error('Invalid Android release configuration')
+      expo.android.package !== 'com.kami.mobile') throw new Error('Invalid Android release configuration')
   return { version: expo.version, versionCode: expo.android.versionCode, packageName: expo.android.package }
 }
 
@@ -46,7 +46,7 @@ async function signAndCollect(input, output, env = process.env) {
     if (!env[key]) throw new Error(`Missing release setting: ${key}`)
   }
   const run = (name, args) => execFileSync(path.join(env.ANDROID_BUILD_TOOLS, name), args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] })
-  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'go-bot-apk-'))
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-apk-'))
   try {
     const aligned = path.join(temporary, 'aligned.apk')
     const signed = path.join(temporary, 'signed.apk')
@@ -57,7 +57,7 @@ async function signAndCollect(input, output, env = process.env) {
     validateSigner(run('apksigner', ['verify', '--verbose', '--print-certs', signed]), digest)
     run('zipalign', ['-c', '-P', '16', '4', signed])
     validateBadging(run('aapt', ['dump', 'badging', signed]), config)
-    const name = `go-bot-${config.version}-android-arm64.apk`
+    const name = `kami-${config.version}-android-arm64.apk`
     const sha256 = createHash('sha256').update(await fs.readFile(signed)).digest('hex')
     const report = { ...config, platform: 'android', arch: 'arm64', certificateSha256: digest, checks, files: [{ name, sha256 }] }
     await fs.mkdir(output, { recursive: true })

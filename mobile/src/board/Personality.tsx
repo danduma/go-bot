@@ -28,9 +28,9 @@ export function Personality({ api, close }: { api: Controller; close: () => void
   const { form } = page
   const edit = (next: Partial<PersonalityForm>) => { setNotice(''); setPage({ ...page, form: { ...form, ...next } }) }
   return <SheetScroll>
-    <Field label={t('Personality')} autoCapitalize="sentences" multiline editable={!busy} value={form.personality} placeholder={t('Describe how Go Bot should sound.')} onChangeText={personality => edit({ personality })} maxLength={4000} />
+    <Field label={t('Personality')} autoCapitalize="sentences" multiline editable={!busy} value={form.personality} placeholder={t('Describe how Kami should sound.')} onChangeText={personality => edit({ personality })} maxLength={4000} />
     <Choices label={t('Check-ins')} options={checkInLabels} value={form.checkIns} onChange={checkIns => { if (!busy) edit({ checkIns }) }} />
-    <Hint>{t('What Go Bot remembers. One fact per paragraph.')}</Hint>
+    <Hint>{t('What Kami remembers. One fact per paragraph.')}</Hint>
     <Field label={t('About you')} autoCapitalize="sentences" multiline editable={!busy} value={form.user} onChangeText={user => edit({ user })} />
     <Field label={t('Notes')} autoCapitalize="sentences" multiline editable={!busy} value={form.notes} onChangeText={notes => edit({ notes })} />
     <Hint error={notice !== mergedNotice}>{t(notice)}</Hint>

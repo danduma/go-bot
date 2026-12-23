@@ -1,4 +1,4 @@
-# Go Bot plugin SDK
+# Kami plugin SDK
 
 The SDK defines `ctx.host`, the asynchronous interface to the Go Host. Plugins
 run as trusted JavaScript modules in the Host's shared Cordis process. Go owns
@@ -6,7 +6,7 @@ AgentLoop, Sessions, tool execution, permissions, sandboxing and persistence;
 Cordis owns dependency injection and plugin lifetimes.
 
 ```ts
-import type { Context } from '@go-bot/plugin-sdk'
+import type { Context } from '@kami/plugin-sdk'
 export const inject = ['host']
 export async function apply(ctx: Context) {
   await ctx.host.tools.register({
@@ -20,10 +20,10 @@ export async function apply(ctx: Context) {
 }
 ```
 
-Declare `"goBot": { "api": "1" }` in package.json. Compile TypeScript to JavaScript
+Declare `"kami": { "api": "1" }` in package.json. Compile TypeScript to JavaScript
 before installing the package. For TypeScript development, use the repository-local SDK dependency shown in the
 example project. The Host ships this package and its installer pins
-`@go-bot/plugin-sdk` to that local copy, including when a business package declares
+`@kami/plugin-sdk` to that local copy, including when a business package declares
 it as a peer dependency. No published npm SDK is required. Type-only imports are
 removed during compilation; runtime exports such as `HostError` also resolve to
 the Host-supplied SDK. The SDK itself is not a market plugin. Declare Cordis as an optional peer (and a
@@ -111,7 +111,7 @@ install each package and its dependencies. Custom dependency setup belongs in
 standard package.json lifecycle scripts, for example:
 
 ```json
-{"scripts":{"postinstall":"node ./scripts/install.mjs"},"goBot":{"api":"1"}}
+{"scripts":{"postinstall":"node ./scripts/install.mjs"},"kami":{"api":"1"}}
 ```
 
 The reviewed catalog's private builds list grants exact pnpm allowBuilds entries
@@ -122,14 +122,14 @@ caching is disabled because first-party CLI installers change global locations.
 
 A package's postinstall must be idempotent and verify its dependencies before
 exiting successfully. Go waits for the same pnpm operation; there is no custom
-goBot.install API or second installer callback. Native scripts run as trusted
+kami.install API or second installer callback. Native scripts run as trusted
 container processes and are cancelled with the package operation. They must not
 wait for credential prompts; service authorization happens after activation.
 
 Cordis apply only checks local prerequisites and registers capabilities. Disposal
 withdraws registrations without uninstalling software. Uninstall withdraws the
 Cordis entry and removes the wrapper with pnpm; credentials, workspaces and
-shared/global CLI dependencies are retained. See the first-party packages in the [plugin repository](https://github.com/xyc999-ai/go-bot-plugins).
+shared/global CLI dependencies are retained. See the first-party packages in the [plugin repository](https://github.com/danduma/kami-plugins).
 
 ## Authorization interactions
 

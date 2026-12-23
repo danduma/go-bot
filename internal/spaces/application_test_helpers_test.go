@@ -35,7 +35,7 @@ func publishTestProject(t *testing.T, s *Store, ctx context.Context, id, root, e
 	}
 	sdk, _ := filepath.Abs("../../build/spaces/sdk/index.jsx")
 	plugin := api.Plugin{Name: "fixture-sdk", Setup: func(b api.PluginBuild) {
-		b.OnResolve(api.OnResolveOptions{Filter: "^@go-bot/spaces$"}, func(api.OnResolveArgs) (api.OnResolveResult, error) { return api.OnResolveResult{Path: sdk}, nil })
+		b.OnResolve(api.OnResolveOptions{Filter: "^@kami/spaces$"}, func(api.OnResolveArgs) (api.OnResolveResult, error) { return api.OnResolveResult{Path: sdk}, nil })
 	}}
 	dist := filepath.Join(root, "dist")
 	if css != "" {

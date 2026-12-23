@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"go-bot/internal/instructionrender"
+	"kami/internal/instructionrender"
 
 	"github.com/google/uuid"
 )

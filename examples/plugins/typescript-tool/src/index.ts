@@ -1,4 +1,4 @@
-import type { Context, JSONValue } from '@go-bot/plugin-sdk'
+import type { Context, JSONValue } from '@kami/plugin-sdk'
 
 export const name = 'example-typescript-tool'
 export const inject = ['host']

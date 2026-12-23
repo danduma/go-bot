@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go-bot/internal/spaces"
+	"kami/internal/spaces"
 )
 
 const maxPackageBytes int64 = 1 << 30

@@ -12,18 +12,18 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/goal"
-	"go-bot/harness/interaction"
-	"go-bot/harness/jobs"
-	"go-bot/harness/permission"
-	"go-bot/harness/plan"
-	"go-bot/harness/session"
-	"go-bot/harness/sessiontitle"
-	"go-bot/harness/tools"
-	"go-bot/harness/workflow"
-	"go-bot/internal/modelsettings"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/goal"
+	"kami/harness/interaction"
+	"kami/harness/jobs"
+	"kami/harness/permission"
+	"kami/harness/plan"
+	"kami/harness/session"
+	"kami/harness/sessiontitle"
+	"kami/harness/tools"
+	"kami/harness/workflow"
+	"kami/internal/modelsettings"
 )
 
 var ErrNativeTurnNotFound = errors.New("native turn ID does not belong to this Session")

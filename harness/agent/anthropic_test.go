@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	agentcontent "go-bot/harness/content"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
-	"go-bot/thirdparty/llm"
+	agentcontent "kami/harness/content"
+	"kami/harness/session"
+	"kami/internal/modeldata"
+	"kami/thirdparty/llm"
 )
 
 type anthropicNonstreamModel struct{ adapter LLMAdapter }

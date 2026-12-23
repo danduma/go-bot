@@ -7,18 +7,18 @@ import { Packages, validateSource } from '../src/packages.mjs'
 import { HostRuntime } from '../src/host-runtime.mjs'
 
 test('a native plugin package runs only approved native pnpm scripts, activates, withdraws and retains workspace files', async t => {
-  const directory=await mkdtemp(join(tmpdir(),'go-bot-packages-'))
+  const directory=await mkdtemp(join(tmpdir(),'kami-packages-'))
   t.after(()=>rm(directory,{recursive:true,force:true}))
   const source=join(directory,'source');const profile=join(directory,'profile')
   await mkdir(source)
   await mkdir(profile)
   const name='@fixture/inventory'
   await writeFile(join(source,'package.json'),JSON.stringify({name,version:'1.0.0',type:'module',exports:'./index.mjs',files:['index.mjs'],
-    dependencies:{'@go-bot/plugin-sdk':'999.0.0'},
-    peerDependencies:{'@go-bot/plugin-sdk':'^1.0.0'},
+    dependencies:{'@kami/plugin-sdk':'999.0.0'},
+    peerDependencies:{'@kami/plugin-sdk':'^1.0.0'},
     scripts:{postinstall:'node -e "require(\'fs\').writeFileSync(\'built.txt\',\'built\')"'},
-    goBot:{api:'1'}}))
-  await writeFile(join(source,'index.mjs'),`import {HostError,apiVersion} from '@go-bot/plugin-sdk';export const inject=['host'];export async function apply(ctx){await ctx.host.tools.register({name:'inventory_lookup',description:'Inventory',inputSchema:{type:'object'},async execute(){if(apiVersion!=='1')throw new HostError('VERSION','Wrong SDK');return{content:[{type:'text',text:'available'}],data:{available:true}}}})}`)
+    kami:{api:'1'}}))
+  await writeFile(join(source,'index.mjs'),`import {HostError,apiVersion} from '@kami/plugin-sdk';export const inject=['host'];export async function apply(ctx){await ctx.host.tools.register({name:'inventory_lookup',description:'Inventory',inputSchema:{type:'object'},async execute(){if(apiVersion!=='1')throw new HostError('VERSION','Wrong SDK');return{content:[{type:'text',text:'available'}],data:{available:true}}}})}`)
   const manager=new Packages({directory:profile})
   const declared={type:'directory',spec:source}
   assert.equal((await manager.inspect(name,declared)).version,'1.0.0')
@@ -69,13 +69,13 @@ test('package sources reject credentials in URLs, floating persisted versions an
 })
 
 test('local checks never implicitly reinstall a dependency and explicit coverage repairs it', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'go-bot-local-check-'))
+  const directory = await mkdtemp(join(tmpdir(), 'kami-local-check-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const source = join(directory, 'source'), profile = join(directory, 'profile')
   await mkdir(source); await mkdir(profile)
   const dependency = join(directory, 'outside-profile'), calls = join(directory, 'install-calls')
   const name = '@fixture/local-check'
-  await writeFile(join(source, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', exports: './index.mjs', goBot: { api: '1' }, scripts: { postinstall: 'node install.mjs', 'go-bot:check': 'node check.mjs' } }))
+  await writeFile(join(source, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', exports: './index.mjs', kami: { api: '1' }, scripts: { postinstall: 'node install.mjs', 'kami:check': 'node check.mjs' } }))
   await writeFile(join(source, 'index.mjs'), 'export function apply() {}')
   await writeFile(join(source, 'install.mjs'), `import fs from 'node:fs';fs.appendFileSync(${JSON.stringify(calls)},'installed\\n');fs.writeFileSync(${JSON.stringify(dependency)},'ready')`)
   await writeFile(join(source, 'check.mjs'), `import fs from 'node:fs';if(!fs.existsSync(${JSON.stringify(dependency)}))throw new Error('local dependency missing')`)

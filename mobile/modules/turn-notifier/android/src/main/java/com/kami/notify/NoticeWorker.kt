@@ -1,4 +1,4 @@
-package com.gobot.notify
+package com.kami.notify
 
 import android.app.ActivityManager
 import android.content.Context
@@ -15,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-// Announces messages that Go Bot sent on its own while the app was closed.
+// Announces messages that Kami sent on its own while the app was closed.
 // Android runs it about every 15 minutes, less often when the phone is idle.
 class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
   override fun doWork(): Result {
@@ -39,7 +39,7 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
         val notices = body.getJSONArray("notices")
         // A chat has one notification, so it holds every message that was missed.
         (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy({ it.getString("sessionId") }, { plain(it.getString("text")) })
-          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", "Go Bot", texts) }
+          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", "Kami", texts) }
       }
       remember(applicationContext, body.getLong("latest"))
       Result.success()
@@ -47,7 +47,7 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
   }
 
   companion object {
-    private const val NAME = "go-bot-notices"
+    private const val NAME = "kami-notices"
     private fun preferences(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun plain(text: String) = text.replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("(\\*\\*|__|`)"), "")

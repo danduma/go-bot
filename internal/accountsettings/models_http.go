@@ -3,8 +3,8 @@ package accountsettings
 import (
 	"errors"
 	"github.com/google/uuid"
-	"go-bot/internal/modelsettings"
-	"go-bot/thirdparty/llm"
+	"kami/internal/modelsettings"
+	"kami/thirdparty/llm"
 	"net/http"
 	"strings"
 )

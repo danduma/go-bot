@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 	"net/http"
 	"sort"
 )

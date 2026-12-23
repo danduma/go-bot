@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Adapted for Go Bot: default to the account skill directory. See ../UPSTREAM.md.
+# Adapted for Kami: default to the account skill directory. See ../UPSTREAM.md.
 """
 Skill Initializer - Creates a new skill from template
 

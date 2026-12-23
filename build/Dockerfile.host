@@ -31,7 +31,7 @@ FROM source AS compile
 ARG TARGETOS=linux TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/go-bot ./cmd/go-bot
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/kami ./cmd/kami
 
 FROM debian:trixie-slim AS computer
 ENV DEBIAN_FRONTEND=noninteractive
@@ -60,22 +60,22 @@ RUN mkdir -p /root/harness && fc-cache -f
 FROM computer AS host
 
 # Plugin runtime dependencies are shared; business modules load only after activation.
-COPY --from=cordis /opt/cordis/ /usr/share/go-bot/cordis/
-COPY --from=cordis /opt/spaces/ /usr/share/go-bot/spaces/
-COPY --from=cordis /opt/sdk/ /usr/share/go-bot/sdk/
-COPY --from=design-references /awesome-design-md/README.md /awesome-design-md/LICENSE /usr/share/go-bot/design/awesome-design-md/
-COPY --from=design-references /awesome-design-md/design-md/ /usr/share/go-bot/design/awesome-design-md/design-md/
+COPY --from=cordis /opt/cordis/ /usr/share/kami/cordis/
+COPY --from=cordis /opt/spaces/ /usr/share/kami/spaces/
+COPY --from=cordis /opt/sdk/ /usr/share/kami/sdk/
+COPY --from=design-references /awesome-design-md/README.md /awesome-design-md/LICENSE /usr/share/kami/design/awesome-design-md/
+COPY --from=design-references /awesome-design-md/design-md/ /usr/share/kami/design/awesome-design-md/design-md/
 COPY --from=cordis /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
 RUN node -e 'const fs = require("node:fs"), path = require("node:path"); const root = "/usr/local/lib/node_modules/pnpm"; fs.symlinkSync(path.join(root, require(root + "/package.json").bin.pnpm), "/usr/local/bin/pnpm")' \
     && pnpm --version
 
-ENV GO_BOT_DEV_NODE_MODULES=/usr/share/go-bot/spaces/node_modules PATH="/usr/share/go-bot/spaces/node_modules/.bin:${PATH}" \
+ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/spaces/node_modules PATH="/usr/share/kami/spaces/node_modules/.bin:${PATH}" \
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
     AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 COPY --from=compile /out/host /usr/local/bin/host
-COPY --from=compile /out/go-bot /usr/local/bin/go-bot
-COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/go-bot/
-COPY build/web-markdown/NOTICES /usr/share/doc/go-bot/web-markdown-NOTICES
+COPY --from=compile /out/kami /usr/local/bin/kami
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/
+COPY build/web-markdown/NOTICES /usr/share/doc/kami/web-markdown-NOTICES
 WORKDIR /root/harness
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/host"]

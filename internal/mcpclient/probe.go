@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 type serverProbe struct {

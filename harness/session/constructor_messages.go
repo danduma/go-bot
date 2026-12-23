@@ -39,8 +39,8 @@ func constructorMessage(event Event, seq uint64, eventType, role, source string)
 	return message.ID != "" && message.Role == role && message.Source.Kind == source && len(message.Content) == 1 && message.Content[0].Type == "text" && message.Content[0].Text != ""
 }
 func isInitialSystemMessage(event Event) bool {
-	return constructorMessage(event, 0, "system/message", "system", "go-bot/initial-system")
+	return constructorMessage(event, 0, "system/message", "system", "kami/initial-system")
 }
 func isInitialWelcomeMessage(event Event) bool {
-	return constructorMessage(event, 1, "assistant/message", "assistant", "go-bot/welcome")
+	return constructorMessage(event, 1, "assistant/message", "assistant", "kami/welcome")
 }

@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"errors"
-	"go-bot/harness/session"
+	"kami/harness/session"
 	"strconv"
 	"time"
 

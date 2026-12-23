@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"testing"
 
-	"go-bot/internal/config"
-	webproviders "go-bot/providers/web"
-	builtin "go-bot/providers/web/builtin"
-	"go-bot/web"
+	"kami/internal/config"
+	webproviders "kami/providers/web"
+	builtin "kami/providers/web/builtin"
+	"kami/web"
 )
 
 // This test doubles as a Host entrypoint in the Docker integration fixture.

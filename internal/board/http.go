@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go-bot/harness/memory"
+	"kami/harness/memory"
 )
 
 const Path = "/v1/board"

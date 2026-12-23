@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/internal/team/definitions"
+	"kami/internal/team/definitions"
 )
 
 func TestDefinitionHTTPDoesNotCreateTeamsAndCopiesRemainIndependent(t *testing.T) {

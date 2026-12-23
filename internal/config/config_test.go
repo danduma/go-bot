@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	gobot "go-bot"
+	kami "kami"
 )
 
 func clean(t *testing.T) {
@@ -341,7 +341,7 @@ func TestProcessOverridesDoNotModifyProfile(t *testing.T) {
 
 func TestStartupRejectsPublicTemplateAsPrivateProfile(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile(".env.example", []byte(gobot.EnvironmentTemplate), 0644); err != nil {
+	if err := os.WriteFile(".env.example", []byte(kami.EnvironmentTemplate), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(".env.example", ".env"); err != nil {

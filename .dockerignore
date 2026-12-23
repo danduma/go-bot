@@ -4,7 +4,7 @@ bin
 buildeci
 controller
 host
-go-bot
+kami
 prepare-env
 **/*.test
 **/coverage.out

@@ -30,7 +30,7 @@ type ContextMenu = { row: SessionRow; x: number; y: number; anchor: HTMLElement 
 
 export function Sidebar(props: Props) {
   const { language, t } = useLocale()
-  const rowTitle = (row: SessionRow) => row.isMain ? 'Go Bot' : row.title || t('New chat')
+  const rowTitle = (row: SessionRow) => row.isMain ? 'Kami' : row.title || t('New chat')
   const [menu, setMenu] = useState<ContextMenu | null>(null)
   const [confirm, setConfirm] = useState<ContextMenu | null>(null)
   const [deleting, setDeleting] = useState(false)

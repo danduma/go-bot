@@ -5,7 +5,7 @@ import SafariServices
 public class OAuthLoopbackModule: Module {
   private var receiver: LoopbackReceiver?
   public func definition() -> ModuleDefinition {
-    Name("GoBotOAuthLoopback")
+    Name("KamiOAuthLoopback")
     AsyncFunction("open") { (id: String, config: [String: String], promise: Promise) in
       guard self.receiver == nil else { promise.reject("RECEIVER_BUSY", "RECEIVER_BUSY"); return }
       let receiver = LoopbackReceiver(id: id, config: config, promise: promise) { self.receiver = nil }
@@ -119,7 +119,7 @@ private final class LoopbackReceiver: NSObject, SFSafariViewControllerDelegate {
         callback = value.string; consumed = true
       }
     }
-    let body = "<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><title>Go Bot</title><p>" + (callback == nil ? "This request does not match the active authorization." : "Authorization received. Return to Go Bot.") + "</p>"
+    let body = "<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><title>Kami</title><p>" + (callback == nil ? "This request does not match the active authorization." : "Authorization received. Return to Kami.") + "</p>"
     let response = "HTTP/1.1 \(callback == nil ? "400 Bad Request" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\n\r\n" + body
     connection.send(content: response.data(using: .utf8), completion: .contentProcessed { [weak self] _ in
       guard let self else { return }
@@ -129,7 +129,7 @@ private final class LoopbackReceiver: NSObject, SFSafariViewControllerDelegate {
   }
   func beginBackgroundGrace() {
     guard backgroundTask == .invalid, !complete else { return }
-    backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "GoBotOAuthCallback") { [weak self] in self?.finish(error: "TIMED_OUT") }
+    backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "KamiOAuthCallback") { [weak self] in self?.finish(error: "TIMED_OUT") }
   }
   func endBackgroundGrace() {
     if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid }

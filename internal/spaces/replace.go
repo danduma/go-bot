@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"go-bot/internal/durablefs"
+	"kami/internal/durablefs"
 )
 
 // PreviousSource is where Replace keeps the source that it replaced.

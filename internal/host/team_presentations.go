@@ -2,11 +2,11 @@ package host
 
 import (
 	"context"
-	"go-bot/internal/engineadapters/nativehost"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/httpapi"
-	"go-bot/internal/sessionmeta"
-	teamservice "go-bot/internal/team/service"
+	"kami/internal/engineadapters/nativehost"
+	"kami/internal/hostruntime"
+	"kami/internal/httpapi"
+	"kami/internal/sessionmeta"
+	teamservice "kami/internal/team/service"
 	"os"
 	"strings"
 )

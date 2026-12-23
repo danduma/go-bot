@@ -1,7 +1,7 @@
 # Set up your Google Workspace application
 
 Each user supplies their own Google OAuth application, just as X users supply
-an X application. Go Bot does not distribute a shared Google client or require
+an X application. Kami does not distribute a shared Google client or require
 application credentials in deployment `.env` files.
 
 ## Create the application
@@ -17,13 +17,13 @@ application credentials in deployment `.env` files.
 4. Configure an **External** audience to use personal Google accounts or accounts
    outside an organization. While the application is in **Testing**, add the
    **Google account email** you will authorize under **Audience → Test users**.
-   This whitelist is stored by Google, not in Go Bot or Redis. It is unrelated
-   to your local Go Bot username. Workspace organization policies may also apply.
+   This whitelist is stored by Google, not in Kami or Redis. It is unrelated
+   to your local Kami username. Workspace organization policies may also apply.
 5. Open **Clients → Create client** and choose **Desktop app**. Download and keep its JSON immediately after creation; existing clients may no
    longer offer the original secret for download.
    Do not choose Web application, create a service-account key or put this JSON
    in the plugin source directory.
-6. In Go Bot's Google Workspace plugin, select **Accounts and authorization →
+6. In Kami's Google Workspace plugin, select **Accounts and authorization →
    Connect Google account**. On Web, select the downloaded JSON file; it is parsed and submitted automatically.
    On mobile, paste the JSON in the protected input on first connection. Then select permissions, open the Google link and consent.
 7. Copy the browser's complete localhost redirect URL into the panel even if

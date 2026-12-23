@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/enginebridge"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 // DeleteScope uses engine-owned metadata and journals, including old sessions

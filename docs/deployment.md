@@ -5,12 +5,12 @@
 Install Docker with Compose v2, curl and Bash. No source checkout is required.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xyc999-ai/go-bot/main/scripts/install.sh | bash
-cd go-bot
+curl -fsSL https://raw.githubusercontent.com/danduma/kami/main/scripts/install.sh | bash
+cd kami
 docker compose up -d
 ```
 
-Use `bash -s -- --dir /path/to/go-bot` after the pipe to select another directory.
+Use `bash -s -- --dir /path/to/kami` after the pipe to select another directory.
 The installer downloads the original repository Compose, `.env.example` and
 `configs/default.yaml`, creates only `.env`, and pulls the Controller, Host and
 Redis images. It preserves existing configuration and does not start services.
@@ -37,8 +37,8 @@ The repository launcher is independent of install.sh. First explicitly pull
 the images (or deliberately build them with `make image image-controller`), then:
 
 ```bash
-docker pull ghcr.io/xyc999-ai/go-bot-controller:latest
-docker pull ghcr.io/xyc999-ai/go-bot-host:latest
+docker pull ghcr.io/danduma/kami-controller:latest
+docker pull ghcr.io/danduma/kami-host:latest
 docker pull redis:8-alpine
 ./scripts/start.sh --init-env
 ./scripts/start.sh
@@ -71,20 +71,20 @@ also removes the Redis volume and the accounts stored in it.
 
 ## Storage choices
 
-Controller-managed Docker Hosts mount `go-bot-<userId>-data` at `/root/harness`
+Controller-managed Docker Hosts mount `kami-<userId>-data` at `/root/harness`
 automatically. After building an updated image, release the old Host with
 `controller host delete --user alice` and reopen the account. The replacement
 container uses the new image and mounts the same volume. The volume is local to
 the Docker daemon. ECI can retain its data across instance replacement with NAS.
 
-The Redis volume is `go-bot_controller-data` for the default Compose project.
+The Redis volume is `kami_controller-data` for the default Compose project.
 Changing the installation directory does not create a new database. Legacy
 account settings do not prevent Controller or its Web UI from starting; only
 the affected account reports an incompatible settings format when opened.
 Startup does not migrate, delete or reset existing data.
 
 The account's long-term memory files live under `/root/harness/.dsh/memories`.
-The Host keeps its SQLite FTS5 index at `/var/lib/go-bot/session-search.sqlite`
+The Host keeps its SQLite FTS5 index at `/var/lib/kami/session-search.sqlite`
 in both runtimes and rebuilds it from the account's v4 journals after replacing
 the container.
 
@@ -147,7 +147,7 @@ profile and calls the Alibaba Cloud Go SDK's `CreateImageCache` operation
 | `Image.1` | `HOST_IMAGE`; one public, multi-platform Host image reference |
 | `VSwitchId` | `ECI_VSWITCH_ID` |
 | `SecurityGroupId` | `ECI_SECURITY_GROUP_ID` |
-| `ImageCacheName` | Generated as `go-bot-` plus the first eight characters of the operation UUID |
+| `ImageCacheName` | Generated as `kami-` plus the first eight characters of the operation UUID |
 | `ClientToken` | Generated UUID, saved locally and reused when retrying the same operation |
 | `ImageCacheSize` | Optional `size_gib` in cache tuning YAML; omitted when zero |
 | `RetentionDays` | Optional `retention_days` in cache tuning YAML; omitted when zero |
@@ -190,7 +190,7 @@ needs outbound internet access, cover its vSwitch with a NAT gateway SNAT rule.
 [Alibaba Cloud ECI networking](https://www.alibabacloud.com/help/en/eci/user-guide/enable-internet-access)
 
 For persistent NAS set `HARNESS_STORAGE=nas` and `NAS_MOUNT_TARGET` to an
-existing mount target hostname. Each account uses writable `/go-bot/<userId>`
+existing mount target hostname. Each account uses writable `/kami/<userId>`
 storage on NAS. The driver mounts it at
 `/root/harness`. Session journals live at
 `<nasPath>/.dsh/sessions/<project-key>/<session-id>/session.v4.jsonl`.

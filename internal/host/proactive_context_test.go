@@ -15,12 +15,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go-bot/harness/agent"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modelsettings"
-	"go-bot/internal/proactive"
-	"go-bot/providers/model/mainmodel"
+	"kami/harness/agent"
+	sessionformat "kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/internal/modelsettings"
+	"kami/internal/proactive"
+	"kami/providers/model/mainmodel"
 )
 
 func proactiveContextArtifact(id string, now time.Time) sessionformat.PhysicalArtifact {

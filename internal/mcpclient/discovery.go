@@ -45,7 +45,7 @@ func compileSchema(value any) (json.RawMessage, *jsonschema.Schema, error) {
 	c := jsonschema.NewCompiler()
 	c.DefaultDraft(jsonschema.Draft2020)
 	c.UseLoader(denyLoader{})
-	const location = "https://go-bot.invalid/mcp-schema.json"
+	const location = "https://kami.invalid/mcp-schema.json"
 	if err = c.AddResource(location, value); err != nil {
 		return nil, nil, err
 	}

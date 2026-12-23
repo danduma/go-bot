@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://open.feedcoopapi.com/search_api/web_search"

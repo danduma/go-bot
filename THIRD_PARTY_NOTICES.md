@@ -1,6 +1,6 @@
 # Third-party notices
 
-Go Bot's own code is distributed under the [MIT License](LICENSE). The project
+Kami's own code is distributed under the [MIT License](LICENSE). The project
 was extracted from LifeClaw's server-side native Host. The upstream material and bundled components below retain
 their respective licenses and copyright notices.
 
@@ -62,17 +62,17 @@ https://github.com/openai/skills at commit
 `49f948faa9258a0c61caceaf225e179651397431`, directory
 `skills/.system/skill-creator`, under Apache-2.0. Its original license is retained
 in `internal/host/skills/skill-creator/LICENSE.txt`; `UPSTREAM.md` in the same
-directory records the Go Bot modifications. The bundle is embedded in the Host
+directory records the Kami modifications. The bundle is embedded in the Host
 binary and initialized once at `/root/harness/.dsh/skills/skill-creator/`.
 Existing user files, subsequent edits and deletion are preserved; Host upgrades
 do not replace an initialized skill. `agents/openai.yaml` and its generator are
-retained for Codex compatibility; Go Bot does not consume that configuration.
+retained for Codex compatibility; Kami does not consume that configuration.
 
 The Host supplies PyYAML 6.0.3 (MIT) for the bundled Python helpers. Its license
 is retained in the installed distribution's metadata.
 
 Business integrations below are distributed separately in
-https://github.com/xyc999-ai/go-bot-plugins; business packages and their display
+https://github.com/danduma/kami-plugins; business packages and their display
 assets are not embedded in the Host image. Each package retains its own notices.
 
 ## OfficeCLI and image components
@@ -98,7 +98,7 @@ Vite 8.4.1 (MIT), TypeScript 7.0.2 (Apache-2.0) and corresponding type
 packages (MIT) for ordinary application development. Exact dependency versions,
 integrity hashes and license identifiers are in build/spaces/package-lock.json;
 upstream licenses remain in the installed node_modules tree. The local
-@go-bot/spaces browser SDK is Go Bot code under this project's MIT license.
+@kami/spaces browser SDK is Kami code under this project's MIT license.
 Applications bundle the dependencies they use with their own build tools.
 
 ## Browser bundle
@@ -195,7 +195,7 @@ The Host image fetches original Markdown design references from
 [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md),
 using its main branch at image build time, under MIT. The original README,
 DESIGN.md documents and LICENSE are included at
-`/usr/share/go-bot/design/awesome-design-md/` in the image. These documents are
+`/usr/share/kami/design/awesome-design-md/` in the image. These documents are
 not vendored in this repository or embedded in the Go binary. The Space Agent
 receives them as ordinary workspace files, without a design Skill wrapper.
 No proprietary brand fonts or logos are bundled by this integration.

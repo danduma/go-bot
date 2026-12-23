@@ -29,7 +29,7 @@
 {
   "plugins": {
     "packages": {
-      "@go-bot/plugin-agent-browser": {
+      "@kami/plugin-agent-browser": {
         "catalogId": "agent-browser",
         "version": "0.1.0",
         "enabled": true
@@ -69,7 +69,7 @@ Host 负责协调检查和安装；具体依赖要求由各插件自己的检查
 1. 插件包：读取 profile/package.json 和 node_modules 中的插件元信息，确认包名、我们自己的插件版本、API 和入口合法，入口模块可以加载。
 2. 本地依赖：检查命令能够执行、必要文件和本地资源可用；不比较第三方版本。
 
-当前代码的包检查主要在 Manager.apply、Node installed() 和 readManifest()；它还不能证明卷外 CLI 可用。插件可以把现有 verify() 复用为独立的检查脚本，例如 package.json 的 go-bot:check。需要外部程序或下载资源的包提供检查脚本；纯 JS 包不需要空脚本。
+当前代码的包检查主要在 Manager.apply、Node installed() 和 readManifest()；它还不能证明卷外 CLI 可用。插件可以把现有 verify() 复用为独立的检查脚本，例如 package.json 的 kami:check。需要外部程序或下载资源的包提供检查脚本；纯 JS 包不需要空脚本。
 
 检查脚本只读本地安装环境，不执行安装、不注册工具或 Skill，不发起业务操作。使用与实际工具执行相同的 PATH，并有超时。包目录存在、历史安装成功或账号 enabled=true 都不能直接代替检查。
 
@@ -181,7 +181,7 @@ npm install -g @officecli/officecli
   "settings": { "packages": {} },
   "status": {
     "instances": [
-      { "id": "agent-browser", "package": "@go-bot/plugin-agent-browser", "state": "installing" }
+      { "id": "agent-browser", "package": "@kami/plugin-agent-browser", "state": "installing" }
     ]
   }
 }
@@ -224,7 +224,7 @@ npm install -g @officecli/officecli
 
 安装进度和互斥位于 Go Host 进程中的 `internal/plugins.Manager`；Cordis 仍负责 Node 插件运行和生命周期。账号流程由 `internal/host/account_plugin_lifecycle.go` 组织；账号只在安装及本地检查成功后提交，检查失败时先删除记录，再单次安装市场最新包。失败后没有持久恢复队列。
 
-本地包检查使用标准 `package.json` 的 `go-bot:check` 脚本，通过 `npm --ignore-scripts run go-bot:check` 执行，避免检查过程间接触发安装脚本。含安装生命周期脚本的旧包若没有检查脚本，按不完整处理；普通纯代码插件仍验证元数据、兼容性和模块加载。检查脚本只验证本地依赖及必要资源，不访问账号授权或远程服务。第三方 CLI 使用官方默认安装，不比较其版本。
+本地包检查使用标准 `package.json` 的 `kami:check` 脚本，通过 `npm --ignore-scripts run kami:check` 执行，避免检查过程间接触发安装脚本。含安装生命周期脚本的旧包若没有检查脚本，按不完整处理；普通纯代码插件仍验证元数据、兼容性和模块加载。检查脚本只验证本地依赖及必要资源，不访问账号授权或远程服务。第三方 CLI 使用官方默认安装，不比较其版本。
 
 覆盖安装复用 pnpm add；同来源已有依赖会显式执行 pnpm rebuild，确保相同包版本下也真实重跑获准的安装脚本。插件业务启用失败保留安装记录；再次启用可重新加载失败实例，不因此重装 CLI。
 
@@ -237,7 +237,7 @@ npm install -g @officecli/officecli
 ```bash
 python3 scripts/test-plugin-recovery.py \
   --image-a <first-host-image> --image-b <replacement-host-image> \
-  --plugins /path/to/go-bot-plugins \
+  --plugins /path/to/kami-plugins \
   --output test-results/plugin-recovery/result.json
 ```
 

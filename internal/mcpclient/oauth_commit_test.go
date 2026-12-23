@@ -2,12 +2,12 @@ package mcpclient
 
 import (
 	"context"
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 	"path/filepath"
 	"testing"
 	"time"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func TestOAuthAdmittedCommitDrainsBeforeCancelSignOutOrShutdown(t *testing.T) {

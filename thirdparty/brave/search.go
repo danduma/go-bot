@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://api.search.brave.com/res/v1/llm/context"

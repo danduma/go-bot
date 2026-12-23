@@ -5,8 +5,8 @@ group, not other participants' private correspondence or the public room
 history. Reading it does not consume mail or change delivery or question state.
 
 ```sh
-go-bot team inbox --id <message-id> --json
-go-bot team inbox --after 12 --limit 20 --json
+kami team inbox --id <message-id> --json
+kami team inbox --after 12 --limit 20 --json
 ```
 
 Results are ordered by internal `seq`. `--after` is exclusive; use the last
@@ -17,9 +17,9 @@ An original question includes `questionState`; replies link back through
 `check` is for receiving pending mail under a pull delivery protocol:
 
 ```sh
-go-bot team check --json
-go-bot team check --peek --json
-go-bot team check --wait --timeout-ms 30000 --json
+kami team check --json
+kami team check --peek --json
+kami team check --wait --timeout-ms 30000 --json
 ```
 
 Plain `check` receives up to 20 pending messages and marks them received.

@@ -1,4 +1,4 @@
-// Command codex-images lets a Go Bot Host create pictures with the Codex CLI
+// Command codex-images lets a Kami Host create pictures with the Codex CLI
 // that is already signed in on this computer. The Codex login stays here: the
 // Host sends a prompt and reference pictures and receives one picture.
 package main
@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"time"
 
-	"go-bot/providers/image/codex"
+	"kami/providers/image/codex"
 )
 
 const instruction = "Call the built-in image generation tool exactly once, then reply DONE. Do not use any other tool. " +
@@ -99,7 +99,7 @@ func (s *server) generate(ctx context.Context, input codex.Request) ([]byte, err
 			message = event.Item.Text
 		}
 	}
-	// Go Bot keeps its own copy, also when the request was cancelled.
+	// Kami keeps its own copy, also when the request was cancelled.
 	folder := filepath.Join(s.home, "generated_images", thread)
 	if threadID.MatchString(thread) {
 		defer os.RemoveAll(folder)
@@ -109,7 +109,7 @@ func (s *server) generate(ctx context.Context, input codex.Request) ([]byte, err
 	}
 	if !threadID.MatchString(thread) {
 		slog.Warn("codex did not start", "error", runErr)
-		return nil, errors.New("Codex could not start. Check that it is signed in on the computer that runs Go Bot.")
+		return nil, errors.New("Codex could not start. Check that it is signed in on the computer that runs Kami.")
 	}
 	files, _ := filepath.Glob(filepath.Join(folder, "*"))
 	for _, path := range files {

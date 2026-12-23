@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 type PluginPackageInput struct {

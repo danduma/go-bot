@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"go-bot/harness/content"
+	"kami/harness/content"
 )
 
 type ImageAttachmentReader interface {

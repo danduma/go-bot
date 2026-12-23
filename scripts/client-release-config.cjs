@@ -12,7 +12,7 @@ function clientReleaseConfig(root = path.resolve(__dirname, '..')) {
       [mobile.version, web.version, expo.version].some(value => value !== version)) {
     throw new Error('Desktop, Web, mobile package.json and Expo versions must match')
   }
-  if (desktop.name !== 'go-bot-desktop' || mobile.name !== 'go-bot-mobile' || web.name !== 'go-bot-web') {
+  if (desktop.name !== 'kami-desktop' || mobile.name !== 'kami-mobile' || web.name !== 'kami-web') {
     throw new Error('Unexpected client package name')
   }
   return { version }

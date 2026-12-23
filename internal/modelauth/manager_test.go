@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/thirdparty/openaioauth"
 )
 
 type fixture struct {

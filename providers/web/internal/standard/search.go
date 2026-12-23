@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strings"
 
-	"go-bot/thirdparty/providerhttp"
-	"go-bot/web"
+	"kami/thirdparty/providerhttp"
+	"kami/web"
 )
 
 func Count(request web.SearchRequest) int {

@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"go-bot/harness/agent"
-	"go-bot/internal/mcpclient"
+	"kami/harness/agent"
+	"kami/internal/mcpclient"
 )
 
 func TestHostBridgeMCPUsesGoConnectionCredentialsAndDirectTool(t *testing.T) {

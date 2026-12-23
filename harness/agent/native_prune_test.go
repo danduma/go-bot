@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
-	"go-bot/thirdparty/llm"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
+	"kami/thirdparty/llm"
 )
 
 func TestNativePruneContentMatchesDeepSeekHeadMiddleTail(t *testing.T) {

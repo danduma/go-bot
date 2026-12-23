@@ -9,7 +9,7 @@ func TestReasoningEffortPrecedence(t *testing.T) {
 	for _, test := range []struct{ env, request, want string }{
 		{"", "", "medium"}, {"low", "", "low"}, {"low", "high", "high"},
 	} {
-		t.Setenv("GO_BOT_REASONING_EFFORT", test.env)
+		t.Setenv("KAMI_REASONING_EFFORT", test.env)
 		client := &Client{model: "model"}
 		_, body, err := client.requestBody(Responses, Request{ReasoningEffort: test.request}, false)
 		if err != nil {

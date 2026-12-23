@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 // RecordNativeChild publishes one direct-child discovery fact in its parent

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/store/files"
 )
 
 func (s *Service) worker(teamID, cid, botID string, wake <-chan struct{}) {

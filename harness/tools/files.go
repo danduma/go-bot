@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/agentfs"
+	"kami/harness/agent"
+	"kami/internal/agentfs"
 )
 
 // FileView implementations must wrap agentfs.ErrMutationOutcomeUnknown when

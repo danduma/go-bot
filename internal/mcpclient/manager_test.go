@@ -11,8 +11,8 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"go-bot/harness/agent"
-	mcpconfig "go-bot/mcp"
+	"kami/harness/agent"
+	mcpconfig "kami/mcp"
 )
 
 func TestRecoveredMCPConnectionDoesNotKeepAFleetUnavailableError(t *testing.T) {

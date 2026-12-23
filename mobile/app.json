@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Go Bot",
-    "slug": "go-bot-mobile",
+    "name": "Kami",
+    "slug": "kami-mobile",
     "version": "0.0.13",
     "userInterfaceStyle": "automatic",
     "experiments": {
@@ -12,10 +12,10 @@
       "android"
     ],
     "ios": {
-      "bundleIdentifier": "com.gobot.mobile",
+      "bundleIdentifier": "com.kami.mobile",
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Connect to your Go Bot server on the local network.",
+        "NSLocalNetworkUsageDescription": "Connect to your Kami server on the local network.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
@@ -23,7 +23,7 @@
       "buildNumber": "7"
     },
     "android": {
-      "package": "com.gobot.mobile",
+      "package": "com.kami.mobile",
       "versionCode": 13,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon-foreground.png",
@@ -49,9 +49,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Import photos to your Go Bot image library.",
-          "cameraPermission": "Take a photo to update your Go Bot avatar.",
-          "microphonePermission": "Talk to Go Bot instead of typing."
+          "photosPermission": "Import photos to your Kami image library.",
+          "cameraPermission": "Take a photo to update your Kami avatar.",
+          "microphonePermission": "Talk to Kami instead of typing."
         }
       ],
       [
@@ -86,8 +86,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Talk to Go Bot instead of typing.",
-          "speechRecognitionPermission": "Turn what you say into messages for Go Bot."
+          "microphonePermission": "Talk to Kami instead of typing.",
+          "speechRecognitionPermission": "Turn what you say into messages for Kami."
         }
       ]
     ],

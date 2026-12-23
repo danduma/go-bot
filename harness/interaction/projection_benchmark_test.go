@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"go-bot/harness/session"
+	"kami/harness/session"
 	"testing"
 )
 

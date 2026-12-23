@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"go-bot/internal/modeldata"
+	"kami/internal/modeldata"
 )
 
 type modelRouteKey struct{}

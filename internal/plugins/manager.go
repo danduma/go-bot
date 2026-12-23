@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/skills"
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/plugin"
+	"kami/harness/agent"
+	"kami/harness/skills"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/plugin"
 )
 
 type ManagerConfig struct {

@@ -8,10 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"go-bot/enginebridge"
-	"go-bot/harness/attachments"
-	"go-bot/harness/content"
 	"io"
+	"kami/enginebridge"
+	"kami/harness/attachments"
+	"kami/harness/content"
 	"strings"
 )
 

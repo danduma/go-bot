@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
-	"go-bot/internal/modelsettings"
-	"go-bot/internal/providersettings"
-	"go-bot/plugin"
-	imageproviders "go-bot/providers/image"
-	webproviders "go-bot/providers/web"
+	"kami/internal/credentials"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
+	"kami/internal/modelsettings"
+	"kami/internal/providersettings"
+	"kami/plugin"
+	imageproviders "kami/providers/image"
+	webproviders "kami/providers/web"
 )
 
 // LegacyFields is the complete, explicit cleanup/rollback boundary. Never

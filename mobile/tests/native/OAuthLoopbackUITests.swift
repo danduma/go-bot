@@ -18,7 +18,7 @@ final class OAuthLoopbackUITests: XCTestCase {
       }
     }
   }
-  let app = XCUIApplication(bundleIdentifier: "com.gobot.mobile")
+  let app = XCUIApplication(bundleIdentifier: "com.kami.mobile")
   func button(_ title: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch }
   func tap(_ title: String) {
     let value = button(title)

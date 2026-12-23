@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://open.bigmodel.cn/api/paas/v4/web_search"

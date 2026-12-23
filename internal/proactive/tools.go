@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 type backgroundTool struct {

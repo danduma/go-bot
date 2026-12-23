@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/assembly"
-	"go-bot/harness/interaction"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/harness/assembly"
+	"kami/harness/interaction"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 func indexedHTTPFixture(t *testing.T) (*hostruntime.NativeHost, *sessionformat.LiveSession) {

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/jobs"
-	"go-bot/harness/output"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/jobs"
+	"kami/harness/output"
+	"kami/internal/modeldata"
 )
 
 type JobOutput struct{ Registry *jobs.Registry }

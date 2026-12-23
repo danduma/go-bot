@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go-bot/web"
+	"kami/web"
 )
 
 type countingWebFetcher struct{ calls atomic.Int32 }

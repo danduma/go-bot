@@ -14,10 +14,10 @@ import (
 	"sync"
 	"syscall"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/spaces"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	sessionformat "kami/harness/session"
+	"kami/internal/spaces"
 )
 
 // Space tools run within the ordinary Agent tool pipeline. Page bridges never expose this tool.

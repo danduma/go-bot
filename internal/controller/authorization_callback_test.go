@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/internal/config"
-	"go-bot/internal/httpapi"
-	"go-bot/plugin"
+	"kami/internal/config"
+	"kami/internal/httpapi"
+	"kami/plugin"
 )
 
 func TestPluginCallbackForwardsOnlyToTheAccountsAuthenticatedHost(t *testing.T) {

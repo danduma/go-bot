@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/mcpclient"
-	"go-bot/plugin"
+	"kami/internal/mcpclient"
+	"kami/plugin"
 )
 
 func TestRPCOuterCapabilityErrorOwnsClassification(t *testing.T) {

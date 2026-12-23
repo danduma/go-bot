@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"go-bot/enginebridge"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/enginebridge"
+	sessionformat "kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 func messageID(raw json.RawMessage) string {

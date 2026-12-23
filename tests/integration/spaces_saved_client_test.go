@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go-bot/internal/spaces"
+	"kami/internal/spaces"
 )
 
 // Reopen an unmodified snapshot of the production Host's actual data and HTML.

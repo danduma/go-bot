@@ -34,7 +34,7 @@ export function SpaceDocument({ id, html, request, readOnly = false }: { id: str
         if (picking && !readOnly) setUpload({ loaded: 0, total: 0 })
         const timeout = picking ? setTimeout(() => controller.abort(), 900000) : undefined
         void handleSpaceMessage(message, id, request, readOnly, media ? { transport: media, signal: controller.signal, progress: setUpload } : undefined).then(reply => {
-          if (reply) web.current?.injectJavaScript('window.goBotSpaceReceive(' + JSON.stringify(reply).replace(/</g, '\\u003c') + ');true;')
+          if (reply) web.current?.injectJavaScript('window.kamiSpaceReceive(' + JSON.stringify(reply).replace(/</g, '\\u003c') + ');true;')
         }).finally(() => { clearTimeout(timeout); inflight.current--; transfers.current.delete(controller); if (picking) setUpload(undefined) })
       }}
       onShouldStartLoadWithRequest={r => r.url === 'about:blank' || r.url === 'about:srcdoc'}

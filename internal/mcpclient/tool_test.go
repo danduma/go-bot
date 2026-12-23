@@ -15,8 +15,8 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"go-bot/harness/attachments"
-	mcpconfig "go-bot/mcp"
+	"kami/harness/attachments"
+	mcpconfig "kami/mcp"
 )
 
 func TestMCPToolKeepsOrderedImageAttachmentsStructuredValuesAndServerFailures(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/jobs"
-	"go-bot/harness/session"
-	"go-bot/harness/workflow"
+	"kami/harness/jobs"
+	"kami/harness/session"
+	"kami/harness/workflow"
 )
 
 type workflowJournal struct {

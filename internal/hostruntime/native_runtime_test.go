@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/goal"
-	"go-bot/harness/interaction"
-	"go-bot/harness/jobs"
-	"go-bot/harness/plan"
-	"go-bot/harness/session"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/goal"
+	"kami/harness/interaction"
+	"kami/harness/jobs"
+	"kami/harness/plan"
+	"kami/harness/session"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
+	"kami/internal/testsupport/session"
 )
 
 type nativeRuntimeStore struct {

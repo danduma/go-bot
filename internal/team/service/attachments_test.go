@@ -1,8 +1,8 @@
 package service
 
 import (
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
 	"testing"
 )
 

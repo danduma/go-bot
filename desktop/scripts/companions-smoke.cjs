@@ -17,9 +17,9 @@ async function run() {
   let browser, app, page
   try {
     if (native) {
-      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
       page = await app.firstWindow()
-      await page.evaluate(() => localStorage.setItem('go-bot.desktop-language', 'en'))
+      await page.evaluate(() => localStorage.setItem('kami.desktop-language', 'en'))
       await page.reload()
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 1000))
     } else {
@@ -79,7 +79,7 @@ async function run() {
     if (!native) await page.setViewportSize({ width: 1280, height: 1000 })
     await page.locator('.model-settings .language-picker select').selectOption('en')
     await page.locator('.companion-option').filter({ has: page.locator('[data-companion-id="orange-cat"]') }).click()
-    assert.equal(await page.evaluate(() => localStorage.getItem('go-bot.companion')), 'orange-cat')
+    assert.equal(await page.evaluate(() => localStorage.getItem('kami.companion')), 'orange-cat')
     await page.reload()
     await page.locator('.companion-image[data-companion-id="orange-cat"]').first().waitFor()
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click()
@@ -87,7 +87,7 @@ async function run() {
     assert(await page.locator('.assistant-identity .companion-image').evaluateAll(images => images.every(image => image.dataset.companionId === 'orange-cat' && image.dataset.companionState === 'original')))
     assert.equal(await page.locator('.rail-avatar .companion-image').getAttribute('data-companion-id'), 'headphone-fluff', 'Default user avatar stays separate from the selected Assistant character')
     checks.push('Local choice survives reload; conversation Assistant avatars use the original pose')
-    await page.evaluate(() => localStorage.setItem('go-bot.companion', 'invalid-saved-choice'))
+    await page.evaluate(() => localStorage.setItem('kami.companion', 'invalid-saved-choice'))
     await page.reload()
     await page.locator('.companion-image[data-companion-id="headphone-fluff"]').first().waitFor()
     checks.push('Invalid saved choice falls back to the default')

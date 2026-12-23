@@ -3,7 +3,7 @@ const { withAppBuildGradle } = require('expo/config-plugins')
 // Metro watches the shared projector and interaction hooks, but Gradle's
 // default bundle inputs stop at the mobile project root. Keep those external
 // sources in the incremental-build fingerprint after every Expo prebuild.
-const marker = '// Go Bot shared frontend bundle inputs'
+const marker = '// Kami shared frontend bundle inputs'
 module.exports = config => withAppBuildGradle(config, next => {
   if (!next.modResults.contents.includes(marker)) {
     next.modResults.contents += `

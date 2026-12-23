@@ -5,12 +5,12 @@ const { installerStartup } = require('../electron/installer.cjs')
 test('Windows installation maintains shortcuts with correctly separated executable arguments', () => {
   const calls = []
   const spawn = (...args) => { calls.push(args); return { on() {}, unref() {} } }
-  const options = { platform: 'win32', executable: 'C:\\Users\\Jane Doe\\GoBot\\app-0.1.0\\go-bot.exe', spawn }
+  const options = { platform: 'win32', executable: 'C:\\Users\\Jane Doe\\Kami\\app-0.1.0\\kami.exe', spawn }
   assert.equal(installerStartup({ ...options, argv: ['app', '--squirrel-install'] }), true)
   assert.equal(installerStartup({ ...options, argv: ['app', '--squirrel-uninstall'] }), true)
   assert.deepEqual(calls.map(call => call.slice(0, 2)), [
-    ['C:\\Users\\Jane Doe\\GoBot\\Update.exe', ['--createShortcut', 'go-bot.exe']],
-    ['C:\\Users\\Jane Doe\\GoBot\\Update.exe', ['--removeShortcut', 'go-bot.exe']],
+    ['C:\\Users\\Jane Doe\\Kami\\Update.exe', ['--createShortcut', 'kami.exe']],
+    ['C:\\Users\\Jane Doe\\Kami\\Update.exe', ['--removeShortcut', 'kami.exe']],
   ])
 })
 

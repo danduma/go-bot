@@ -3,7 +3,7 @@ package httpapi
 import (
 	"errors"
 
-	"go-bot/harness/schedule"
+	"kami/harness/schedule"
 )
 
 // A browser can provide its IANA zone with the same message request. Persist

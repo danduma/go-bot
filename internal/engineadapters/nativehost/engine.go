@@ -13,12 +13,12 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
-	"go-bot/harness/attachments"
-	"go-bot/harness/schedule"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/inputattachments"
-	"go-bot/internal/sessionmeta"
+	"kami/enginebridge"
+	"kami/harness/attachments"
+	"kami/harness/schedule"
+	"kami/internal/hostruntime"
+	"kami/internal/inputattachments"
+	"kami/internal/sessionmeta"
 )
 
 type Engine struct {

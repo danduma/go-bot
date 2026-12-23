@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/skills"
+	"kami/harness/tools"
 )
 
 type compositionTool string

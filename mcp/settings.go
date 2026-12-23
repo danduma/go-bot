@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"go-bot/internal/credentials"
 	"golang.org/x/net/http/httpguts"
+	"kami/internal/credentials"
 )
 
 const InternalPath = "/internal/host/mcp"
@@ -22,8 +22,8 @@ const OAuthCallbackPath = "/v1/mcp/oauth/callback/"
 
 // OAuthCallbackHeader is private Controller-to-Host routing metadata. It must
 // be replaced, never relayed from an external client's supplied value.
-const OAuthCallbackHeader = "X-Go-Bot-OAuth-Callback"
-const ControllerOriginHeader = "X-Go-Bot-Controller-Origin"
+const OAuthCallbackHeader = "X-Kami-OAuth-Callback"
+const ControllerOriginHeader = "X-Kami-Controller-Origin"
 
 type OAuth struct {
 	CredentialKey          string   `json:"credentialKey,omitempty"`

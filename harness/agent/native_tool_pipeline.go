@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"go-bot/harness/interaction"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/interaction"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type ToolExecution struct {

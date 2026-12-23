@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"go-bot/harness/session"
-	"go-bot/internal/localstate"
+	"kami/harness/session"
+	"kami/internal/localstate"
 )
 
 func chatMetadataPath(store sessionformat.FileStore, id, name string) (string, error) {

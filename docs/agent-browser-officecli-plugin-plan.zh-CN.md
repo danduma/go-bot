@@ -1,6 +1,6 @@
 # agent-browser 与 OfficeCLI 官方能力插件化方案
 
-> 分发更新：业务源码、资源与发布已迁至独立的 [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins)；本文原镜像内 bundled 分发章节由 [远程市场方案](remote-plugin-market-plan.zh-CN.md) 替代，授权与业务行为保持不变。
+> 分发更新：业务源码、资源与发布已迁至独立的 [kami-plugins](https://github.com/danduma/kami-plugins)；本文原镜像内 bundled 分发章节由 [远程市场方案](remote-plugin-market-plan.zh-CN.md) 替代，授权与业务行为保持不变。
 
 > 浏览器资源更新：会话发现、共享浏览器、空闲回收和实时预览现由包装插件负责，本文早期 Go 会话隔离与清理设计由 [实时浏览器方案](browser-streaming.md) 替代。
 
@@ -50,13 +50,13 @@
 
 官方源码树内的 `npm/package.json` 版本与发布版本可能不同：核对安装对象应以实际发布的 npm 包及其二进制版本为准，不能仅从 Git tag 下的 manifest 推断。本次已读取实际 `1.0.160` npm 包，并通过两种 Linux 架构的安装执行核对版本与二进制校验值。
 
-另外，OfficeCLI 仓库 `plugins/plugin-protocol.md` 描述的是 OfficeCLI 自身的文档格式扩展协议，并非我们的 Cordis 插件格式，不能把该目录当成现成的 go-bot 插件。
+另外，OfficeCLI 仓库 `plugins/plugin-protocol.md` 描述的是 OfficeCLI 自身的文档格式扩展协议，并非我们的 Cordis 插件格式，不能把该目录当成现成的 Kami 插件。
 
 来源：[官方用法](https://github.com/iOfficeAI/OfficeCLI/tree/v1.0.160)、[官方 npm 说明](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.160/npm/README.md)、[启动器](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.160/npm/officecli.js)、[Skill 安装器](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.160/src/officecli/Core/SkillInstaller.cs)、[OfficeCLI 格式插件协议](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.160/plugins/plugin-protocol.md)。
 
 ### 2.3 为什么仍需要我们包装
 
-官方 npm 包提供可执行程序、安装逻辑或客户端约定，不提供本项目的 `goBot.api` 与 Cordis `apply(ctx)`。我们的插件只做这一层装配：准备官方程序、提供原始 Skills、核实全局命令能在 Host 执行环境中使用，随后按原生 Cordis 生命周期撤销 Skill 等贡献。
+官方 npm 包提供可执行程序、安装逻辑或客户端约定，不提供本项目的 `kami.api` 与 Cordis `apply(ctx)`。我们的插件只做这一层装配：准备官方程序、提供原始 Skills、核实全局命令能在 Host 执行环境中使用，随后按原生 Cordis 生命周期撤销 Skill 等贡献。
 
 ## 3. 当前代码的真实缺口
 
@@ -91,7 +91,7 @@ extensions/
       ...                    # 相同职责划分，不要求建立空文件
 ```
 
-插件包名建议为 `@go-bot/plugin-agent-browser`、`@go-bot/plugin-officecli`，各有自己的插件版本；插件版本与上游 CLI 版本分别记录。
+插件包名建议为 `@kami/plugin-agent-browser`、`@kami/plugin-officecli`，各有自己的插件版本；插件版本与上游 CLI 版本分别记录。
 
 安装包来源继续走现有受审清单。本次两份第一方包装包随 Host 镜像分发，清单使用受控 bundled 来源，从镜像内安装到 profile/node_modules。它们是随产品构建的正式包，不是用户指定的开发目录，也不依赖尚未发布的 npm 包或占位 release URL。后续独立发布可改为固定 HTTPS tarball。
 
@@ -142,16 +142,16 @@ agent-browser 目前仍由它自己的安装脚本选择版本与官方 core 指
 
 ```json
 {
-  "name": "@go-bot/plugin-officecli",
+  "name": "@kami/plugin-officecli",
   "version": "0.1.0",
   "type": "module",
   "exports": "./src/index.mjs",
   "scripts": { "postinstall": "node ./scripts/install.mjs" },
-  "goBot": { "api": "1" }
+  "kami": { "api": "1" }
 }
 ```
 
-具体准备代码在插件自己的 scripts/install.mjs 中，pnpm 在统一安装步骤执行。删除本轮中间实现的 goBot.install 字段、专用安装模块 RPC 和手动 import 调用；不另造一套安装生命周期。
+具体准备代码在插件自己的 scripts/install.mjs 中，pnpm 在统一安装步骤执行。删除本轮中间实现的 kami.install 字段、专用安装模块 RPC 和手动 import 调用；不另造一套安装生命周期。
 
 Host 的统一包管理入口负责调用并等待 pnpm；执行权限使用原生 pnpm-workspace.yaml 的 allowBuilds。受审清单内部声明允许的包/依赖脚本，转换成精确 pnpm resolution；普通用户不能自行提交脚本放行规则。未获准的必需构建脚本使安装失败，不能全局允许所有脚本。纯 JS/API 插件无需额外脚本。
 
@@ -267,7 +267,7 @@ morph-ppt-3d
   pnpm-lock.yaml
   pnpm-workspace.yaml
   node_modules/
-    @go-bot/
+    @kami/
       plugin-agent-browser/
         package.json
         skills/agent-browser/SKILL.md

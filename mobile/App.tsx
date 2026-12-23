@@ -122,7 +122,7 @@ function Main() {
     <Ambient />
     {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); turnNotifier?.stopWatching?.(); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
-        <View style={styles.brand}><CompanionImage style={styles.connectLogo} /><Text style={styles.wordmark}>Go Bot</Text></View>
+        <View style={styles.brand}><CompanionImage style={styles.connectLogo} /><Text style={styles.wordmark}>Kami</Text></View>
         <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
           <View style={styles.connectHeader}>
             <Text accessibilityRole="header" style={styles.connectHeading}>{t('连接服务器')}</Text>

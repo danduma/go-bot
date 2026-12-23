@@ -53,15 +53,15 @@ async function run() {
   let recording
   try {
     for (const permission of ['android.permission.BLUETOOTH_CONNECT', 'android.permission.NEARBY_WIFI_DEVICES', 'android.permission.POST_NOTIFICATIONS']) {
-      try { adb('shell', 'pm', 'grant', 'com.gobot.mobile', permission) } catch {}
+      try { adb('shell', 'pm', 'grant', 'com.kami.mobile', permission) } catch {}
     }
     adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:8093', 'tcp:8093')
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
-    adb('shell', 'run-as', 'com.gobot.mobile', 'mkdir', '-p', 'files')
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > files/controller-profile.json'"], { input: JSON.stringify({ server: fixture.origin.replace('127.0.0.1', '10.0.2.2'), account: 'marlo', autoConnect: true }), timeout: 10000 })
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > files/ui-language.txt'"], { input: language, timeout: 10000 })
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
+    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'files')
+    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/controller-profile.json'"], { input: JSON.stringify({ server: fixture.origin.replace('127.0.0.1', '10.0.2.2'), account: 'marlo', autoConnect: true }), timeout: 10000 })
+    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/ui-language.txt'"], { input: language, timeout: 10000 })
     adb('logcat', '-c')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find(['Open chats', 'Open chat list', '打开会话列表'])
     recording = spawn(adbPath, ['-s', serial, 'shell', 'screenrecord', '--bit-rate', '4000000', '/sdcard/navigation.mp4'], { stdio: 'ignore' })
     const menuRect = () => {
@@ -106,7 +106,7 @@ async function run() {
     assert.deepEqual(rect(spaces), initial.spaces, 'scrolling conversations keeps the Spaces section fixed')
     const conversation = all.find(n => n['content-desc'] === 'Conversation 1')
     assert(conversation && rect(conversation)[1] >= b[1] && rect(conversation)[3] > rect(conversation)[1] && rect(conversation)[3] <= b[3], 'a later conversation is visible inside the independent scroll viewport')
-    assert(!all.some(n => n['content-desc'] === 'Go Bot' && rect(n)[0] < b[2] && rect(n)[3] > rect(n)[1]), 'the first conversation has scrolled out of the sidebar viewport')
+    assert(!all.some(n => n['content-desc'] === 'Kami' && rect(n)[0] < b[2] && rect(n)[3] > rect(n)[1]), 'the first conversation has scrolled out of the sidebar viewport')
     screenshot('android-chats-scrolled'); checks.push('Conversation list scrolls independently without moving account or Spaces')
     const row = rect(await find(['Scotland Trip Planner']))
     adb('shell', 'input', 'swipe', '300', String(row[1] + 40), '300', String(Math.max(180, row[1] - 400)), '450')
@@ -134,7 +134,7 @@ async function run() {
     assert.equal(selected.selected, 'true', 'the current Space remains selected when the sidebar reopens')
     assert(!nodes().some(n => /^(Could not (load|open) spaces?\.|无法(?:加载|打开)空间。)/.test(n.text)), 'native navigation shows no Space loading errors')
     screenshot('android-space-selected')
-    await tap('Go Bot')
+    await tap('Kami')
     await find(['Open chats', 'Open chat list', '打开会话列表'])
     checks.push('Switching back to a conversation restores the chat page')
     await tap('Open chats', 'Open chat list', '打开会话列表')

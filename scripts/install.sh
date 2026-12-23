@@ -2,7 +2,7 @@
 # Install the Docker deployment without cloning the source repository.
 set -euo pipefail
 
-directory=go-bot
+directory=kami
 while (($#)); do
   case "$1" in
     --dir) directory="${2:?missing installation directory}"; shift 2 ;;
@@ -23,7 +23,7 @@ directory="$(cd "$directory" && pwd -P)"
 temporary="$(mktemp -d "$directory/.install-XXXXXX")"
 trap 'rm -rf "$temporary"' EXIT
 # The override is useful for mirrors and testing a branch before it reaches main.
-source_url="${GO_BOT_INSTALL_SOURCE:-https://raw.githubusercontent.com/xyc999-ai/go-bot/main}"
+source_url="${KAMI_INSTALL_SOURCE:-https://raw.githubusercontent.com/danduma/kami/main}"
 mkdir -p "$temporary/configs" "$directory/configs"
 for file in compose.yaml .env.example configs/default.yaml scripts/install.sh; do
   mkdir -p "$temporary/$(dirname "$file")"
@@ -56,7 +56,7 @@ if [[ ! -f "$directory/.env" ]]; then
 fi
 
 cd "$directory"
-export GO_BOT_ENV_FILE="$directory/.env" GO_BOT_CONFIG_FILE="$directory/configs/default.yaml"
+export KAMI_ENV_FILE="$directory/.env" KAMI_CONFIG_FILE="$directory/configs/default.yaml"
 # Do not use Compose's interpolated .env values as application credentials.
 # Controller reads the original file. Only fixed Compose wiring uses interpolation.
 compose=(docker compose --env-file /dev/null)

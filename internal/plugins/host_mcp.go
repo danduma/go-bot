@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 type hostMCPDefinition struct {

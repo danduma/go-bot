@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os')
 const path = require('node:path')
 
 test('Apple native OAuth listener accepts IPv4/IPv6, releases its port and stays on loopback', { skip: process.platform !== 'darwin', timeout: 120000 }, () => {
-  const directory = mkdtempSync(path.join(tmpdir(), 'gobot-oauth-listener-'))
+  const directory = mkdtempSync(path.join(tmpdir(), 'kami-oauth-listener-'))
   try {
     const binary = path.join(directory, 'listener-tests')
     const platform = execFileSync('xcrun', ['--sdk', 'macosx', '--show-sdk-platform-path'], { encoding: 'utf8' }).trim()

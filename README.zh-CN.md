@@ -1,26 +1,22 @@
-<h1 align="center"><img src="assets/app-icons/egg/readme-icon.png" width="40" height="40" align="absmiddle" alt="Go Bot App 图标">&nbsp;&nbsp;go-bot&nbsp;&nbsp;<img src="assets/brand/readme-spacer.svg" width="40" height="40" align="absmiddle" alt=""></h1>
+<h1 align="center"><img src="assets/app-icons/egg/readme-icon.png" width="40" height="40" align="absmiddle" alt="Kami App 图标">&nbsp;&nbsp;Kami&nbsp;&nbsp;<img src="assets/brand/readme-spacer.svg" width="40" height="40" align="absmiddle" alt=""></h1>
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>
 </p>
 
 <p align="center">
-  <a href="https://atomgit.com/xyc999-ai/go-bot"><img alt="AtomGit G-Star" src="https://atomgit.com/xyc999-ai/go-bot/star/new_badge.svg"></a>
+  <img src="assets/companions/headphone-fluff/original.png" width="184" alt="Kami 默认耳机卷毛小兽形象">
 </p>
 
-<p align="center">
-  <img src="assets/companions/headphone-fluff/original.png" width="184" alt="Go Bot 默认耳机卷毛小兽形象">
-</p>
-
-go-bot 是用 Go 实现的 Harness 系统，也是一款可自托管的 Personal Agent，
+Kami 是用 Go 实现的 Harness 系统，也是一款可自托管的 Personal Agent，
 可作为 [Meta Muse](https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/)、
 [OpenAI dots](https://openai.com/zh-Hans-CN/index/introducing-dots/) 和
 [Grok Bot](https://help.x.com/en/using-x/about-grok) 的开源替代方案。个人可以用 Docker 在本地运行、开发和测试。
 
-Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动带来值得了解的新发现和想法。
+Kami 会记住与你交流的背景，持续关注你关心的事，并主动带来值得了解的新发现和想法。
 
 - **Multi Bot 多成员协作。** 为 Bot 指定不同身份，由协调者组织工作，成员之间也能通信和接力。在团队群聊中跟进，`@` 指定成员，或与成员单独私聊。
-- **定制专属空间。** 用自然语言描述需要的看板、计划或小工具，Go Bot 会为你制作可交互的空间，并通过后续对话持续调整。
+- **定制专属空间。** 用自然语言描述需要的看板、计划或小工具，Kami 会为你制作可交互的空间，并通过后续对话持续调整。
 - **网络搜索和浏览器操作。** 配置搜索供应商后即可检索网页。Agent 能操作 Chromium，打开页面、填写表单和截图。
 - **生成和编辑图片。** 可以用文字生图，也可以上传多张参考图，生成结果会直接显示在会话中。
 - **处理 Office 文件。** 使用 OfficeCLI 读取、生成和编辑 Word、PPT、Excel 文件，并提供下载。
@@ -29,14 +25,14 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 
 可以使用网页端、桌面端或移动端聊天、浏览文件和下载交付物，也可以通过 Controller 的 HTTP 和 SSE 接口接入自己的前端或消息渠道。 [HTTP API](docs/api.md) · [最小前端示例](examples/frontend-minimal/index.html)
 
-[配置](docs/configuration.md) · [部署](docs/deployment.md) · [HTTP API](docs/api.md) · [架构](docs/architecture.md) · [插件仓库](https://github.com/xyc999-ai/go-bot-plugins)
+[配置](docs/configuration.md) · [部署](docs/deployment.md) · [HTTP API](docs/api.md) · [架构](docs/architecture.md) · [插件仓库](https://github.com/danduma/kami-plugins)
 
 <p align="center">
-  <a href="https://github.com/xyc999-ai/go-bot/releases/latest"><img src="assets/downloads/macos-arm64.svg" alt="下载 macOS Apple Silicon（ARM64）版 Go Bot"></a>
-  <a href="https://github.com/xyc999-ai/go-bot/releases/latest"><img src="assets/downloads/macos-x64.svg" alt="下载 macOS Intel（x64）版 Go Bot"></a>
-  <a href="https://github.com/xyc999-ai/go-bot/releases/latest"><img src="assets/downloads/windows-x64.svg" alt="下载 Windows x64 版 Go Bot"></a>
-  <a href="https://github.com/xyc999-ai/go-bot/releases/latest"><img src="assets/downloads/android-arm64.svg" alt="下载 Android ARM64 版 Go Bot"></a>
-  <a href="https://testflight.apple.com/join/8xEKEN6b"><img src="assets/downloads/ios-testflight.svg" alt="通过 TestFlight 下载 iOS 版 Go Bot"></a>
+  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-arm64.svg" alt="下载 macOS Apple Silicon（ARM64）版 Kami"></a>
+  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-x64.svg" alt="下载 macOS Intel（x64）版 Kami"></a>
+  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/windows-x64.svg" alt="下载 Windows x64 版 Kami"></a>
+  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/android-arm64.svg" alt="下载 Android ARM64 版 Kami"></a>
+  <a href="https://testflight.apple.com/join/8xEKEN6b"><img src="assets/downloads/ios-testflight.svg" alt="通过 TestFlight 下载 iOS 版 Kami"></a>
 </p>
 
 点击 macOS、Windows 或 Android 徽章进入最新 Release，在 **Assets** 中选择对应平台的安装包；点击 iOS 徽章通过 TestFlight 加入测试并安装。
@@ -51,7 +47,7 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 - **Bot 之间也能直接通信。** 协调者与成员、成员与成员都能在执行过程中发送消息、提问和回复。成员还可以在最终回复中 `@另一位Bot`，唤起对方接力。群聊展示公开回复，协作面板展示协调者与 Bot、Bot 与 Bot 之间的消息流向。
 - **共享工作区，分别保留上下文。** 协调者和成员共用团队工作区，各自的会话上下文保持独立。图片、视频和文件可以直接在会话中交付、预览和下载。
 
-下面截取已有的「研发团队」真实会话：用户提出制作 Go Bot 宣传片的需求，协调者与成员参与协作，最后交付视频。Web 截图同时展示右侧协作可视化，iOS 截图展示移动端的团队群聊。
+下面截取已有的「研发团队」真实会话：用户提出制作 Kami 宣传片的需求，协调者与成员参与协作，最后交付视频。Web 截图同时展示右侧协作可视化，iOS 截图展示移动端的团队群聊。
 
 <table align="center" width="67%">
   <tr>
@@ -69,10 +65,10 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 ## 新功能：定制属于你的专属空间
 
 **用自己的想法，定制属于个人的专属空间。** 像平常聊天一样描述需求，
-就能在 Go Bot 中拥有自己的看板、计划、可交互的小工具，甚至三维场景和小游戏，按照自己的想法使用和探索。
+就能在 Kami 中拥有自己的看板、计划、可交互的小工具，甚至三维场景和小游戏，按照自己的想法使用和探索。
 
 可以从一个整合日常安排、家庭待办、开支和旅行的家庭看板开始，也可以创造完全不同的空间。
-从会话或侧边栏打开后，就能直接操作并保存数据。需求变了，继续告诉 Go Bot 想怎么改：
+从会话或侧边栏打开后，就能直接操作并保存数据。需求变了，继续告诉 Kami 想怎么改：
 调整布局、增减内容，或加入新的功能，让空间随着你的生活一起变化。
 
 <table align="center" width="100%">
@@ -202,8 +198,8 @@ Go Bot 会记住与你交流的背景，持续关注你关心的事，并主动�
 安装 Docker Engine 或 Docker Desktop、Docker Compose v2、curl 和 Bash。无需克隆源码或安装 Go：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xyc999-ai/go-bot/main/scripts/install.sh | bash
-cd go-bot
+curl -fsSL https://raw.githubusercontent.com/danduma/kami/main/scripts/install.sh | bash
+cd kami
 docker compose up -d
 ```
 
@@ -217,8 +213,8 @@ docker compose up -d
 
 启动 Controller 后，可以选择桌面客户端或网页端，两者共用下面的账号、模型配置和聊天流程。
 
-1. **打开客户端。** 桌面端从[最新 Release](https://github.com/xyc999-ai/go-bot/releases/latest)
-   下载并安装 macOS 或 Windows 版本，打开 **Go Bot**，它会自动连接本机 Controller。
+1. **打开客户端。** 桌面端从[最新 Release](https://github.com/danduma/kami/releases/latest)
+   下载并安装 macOS 或 Windows 版本，打开 **Kami**，它会自动连接本机 Controller。
    网页端在浏览器访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)，Controller 已经提供网页。
    在任一客户端输入账号名创建账号；打开账号时，Controller 会启动独立的 Docker Host 容器，
    并直接进入带有欢迎消息的主会话。
@@ -228,7 +224,7 @@ docker compose up -d
 
 网页端、桌面端和移动端统一支持英文、简体中文、繁体中文、西班牙语、日语、巴西葡萄牙语、法语、德语和韩语。可在账号页或「设置」中切换，各客户端会记住选择；首次启动匹配系统或浏览器的首个受支持语言，无法匹配时使用英文。
 
-新账号会自动安装并启用 **agent-browser** 和 **OfficeCLI**，安装期间可以先配置模型。后续登录复用安装结果，也不会恢复你已停用或卸载的插件；可在侧栏「插件市场」管理。插件包、原始 Skills、图标和教程由独立的[插件仓库](https://github.com/xyc999-ai/go-bot-plugins)发布；刷新市场即可发现新版本，无需重构 Host 镜像。
+新账号会自动安装并启用 **agent-browser** 和 **OfficeCLI**，安装期间可以先配置模型。后续登录复用安装结果，也不会恢复你已停用或卸载的插件；可在侧栏「插件市场」管理。插件包、原始 Skills、图标和教程由独立的[插件仓库](https://github.com/danduma/kami-plugins)发布；刷新市场即可发现新版本，无需重构 Host 镜像。
 
 主动服务默认关闭。配置可用模型后，可在「设置 → 主动服务」开启：结合交流、记忆和外部事件推进事务、维护 Space 等内容，并在合适时将重要进展带到主会话，产生相应的模型与服务用量；设置页也可查看后续后台推进安排。[工作机制](docs/configuration.md#proactive-assistance)
 
@@ -237,7 +233,7 @@ docker compose up -d
 Tailscale 会让手机和运行 Controller 的电脑加入同一个私有网络
 （tailnet）。手机离开家里的 Wi-Fi 后，仍然可以通过这个网络访问 Controller。
 
-1. **在电脑和手机上下载 Tailscale。** 在运行 Controller 的电脑上打开 [Tailscale 官方下载页](https://tailscale.com/download)，选择对应的操作系统。手机也从该页面进入 iOS App Store 或 Android Google Play 安装。Android 用户可在 [GitHub 最新正式版](https://github.com/xyc999-ai/go-bot/releases/latest)的 **Assets** 中下载 Go Bot APK。
+1. **在电脑和手机上下载 Tailscale。** 在运行 Controller 的电脑上打开 [Tailscale 官方下载页](https://tailscale.com/download)，选择对应的操作系统。手机也从该页面进入 iOS App Store 或 Android Google Play 安装。Android 用户可在 [GitHub 最新正式版](https://github.com/danduma/kami/releases/latest)的 **Assets** 中下载 Kami APK。
 2. **两端登录同一个 Tailscale 账号。** 按提示允许系统添加 VPN 配置，并在电脑和手机上开启连接。登录后，设备会加入同一个 tailnet。在电脑的 **Devices** 页面确认两台设备都在线，点选电脑即可看到它的 MagicDNS 地址。也可以打开 [Tailscale 设备管理页](https://login.tailscale.com/admin/machines) 核对。
 
    <img src="docs/showcase/tailscale-devices.png" width="800" alt="macOS 上的 Tailscale 设备列表，两台设备均已连接，右侧显示所选电脑的 MagicDNS 地址。账号和设备信息已替换为示例。">
@@ -251,7 +247,7 @@ Tailscale 会让手机和运行 Controller 的电脑加入同一个私有网络
    ```
 
    如果终端找不到 `tailscale`，参阅 [Tailscale 命令行配置指南](https://tailscale.com/docs/reference/tailscale-cli?tab=macos)。
-4. **在手机上连接 Go Bot。** 复制 Serve 输出的完整地址，例如 `http://my-computer.example-tailnet.ts.net:8081`。先用手机浏览器打开，确认能看到 go-bot 网页，然后在 App 填入同一个地址和 go-bot 账号名，点「连接」。新账号可以在「我的 → 模型」里配置模型。 [Tailscale Serve 指南](https://tailscale.com/docs/features/tailscale-serve)
+4. **在手机上连接 Kami。** 复制 Serve 输出的完整地址，例如 `http://my-computer.example-tailnet.ts.net:8081`。先用手机浏览器打开，确认能看到 Kami 网页，然后在 App 填入同一个地址和 Kami 账号名，点「连接」。新账号可以在「我的 → 模型」里配置模型。 [Tailscale Serve 指南](https://tailscale.com/docs/features/tailscale-serve)
 
 如果已有手机可以访问的 HTTPS 入口，也可以直接在 App 中填写该地址。
 
@@ -300,9 +296,9 @@ Quickstart 的 install.sh 不承担 ECI 准备，也不会创建云资源。
 在 Controller 所在机器上安装 Git、带 Compose v2 的 Docker 和 Bash，然后执行：
 
 ```sh
-git clone https://github.com/xyc999-ai/go-bot.git
-cd go-bot
-docker pull ghcr.io/xyc999-ai/go-bot-controller:latest
+git clone https://github.com/danduma/kami.git
+cd kami
+docker pull ghcr.io/danduma/kami-controller:latest
 docker pull redis:8-alpine
 ./scripts/start.sh --init-env
 ```
@@ -317,7 +313,7 @@ docker pull redis:8-alpine
 | --- | --- |
 | RAM 凭证 | 创建 RAM 用户及 AccessKey ID、Secret，授予查询、创建和释放 ECI 实例、查询镜像缓存所需的权限。如需制作缓存，再授予创建缓存权限。 [创建 AccessKey](https://www.alibabacloud.com/help/en/ram/user-guide/create-an-accesskey-pair) · [RAM 用户授权](https://www.alibabacloud.com/help/en/ram/user-guide/grant-permissions-to-the-ram-user) |
 | 网络 | 选择地域、交换机和安全组，允许 Controller 通过私网访问 ECI 的 TCP 8080。镜像仓库、模型服务或网页需要公网访问时，可为 ECI 所在交换机配置公网 NAT 网关 SNAT。启动流程不会为每个 Host 分配 EIP。 [VPC 与交换机](https://www.alibabacloud.com/help/en/vpc/vpc-and-vswitch) · [安全组规则](https://www.alibabacloud.com/help/en/ecs/user-guide/security-group-rules) · [ECI 公网访问](https://www.alibabacloud.com/help/en/eci/user-guide/enable-internet-access) |
-| NAS（可选） | 准备 ECI 可访问、可写的 NAS 挂载点。账号数据使用 NAS 上的 `/go-bot/<userId>`，挂载至 Host 的 `/root/harness`。 [ECI 挂载 NAS](https://www.alibabacloud.com/help/en/eci/user-guide/mount-a-nas-volume) |
+| NAS（可选） | 准备 ECI 可访问、可写的 NAS 挂载点。账号数据使用 NAS 上的 `/kami/<userId>`，挂载至 Host 的 `/root/harness`。 [ECI 挂载 NAS](https://www.alibabacloud.com/help/en/eci/user-guide/mount-a-nas-volume) |
 | 镜像缓存 | 在第 3 步使用公共 Host 镜像创建，或者复用所选地域中与 `HOST_IMAGE` 完全对应的 Ready 缓存。 [管理 ECI 镜像缓存](https://www.alibabacloud.com/help/en/eci/user-guide/manage-an-image-cache) |
 
 编辑已预设 `HARNESS_RUNTIME=eci` 的
@@ -371,7 +367,7 @@ docker compose run --rm --no-deps controller check --env-file /config/deployment
 docker compose run --rm --no-deps controller doctor --env-file /config/deployment.env --config /runtime.yaml
 ```
 
-ECI 模式在上述命令前加 `GO_BOT_ENV_FILE=.env.eci` 选择配置。命令使用本地 Controller 镜像中的工具，
+ECI 模式在上述命令前加 `KAMI_ENV_FILE=.env.eci` 选择配置。命令使用本地 Controller 镜像中的工具，
 无需安装 Go 或先启动 Redis。`check` 离线校验配置及必填项。
 `doctor` 还会检查本地 Host 镜像或阿里云 Ready 镜像缓存。实际创建 Host、挂载存储，
 以及验证 Controller 到 Host 的连通性，发生在打开账号时。
@@ -397,16 +393,16 @@ Compose 负责启动 Redis 和内嵌前端的已发布 Controller。Agent 使用
 
 ## 插件
 
-插件维护在独立的 [go-bot-plugins 仓库](https://github.com/xyc999-ai/go-bot-plugins)，
+插件维护在独立的 [kami-plugins 仓库](https://github.com/danduma/kami-plugins)，
 包含插件包、展示资源、上游 Skills 和按版本发布的市场目录。插件发布独立于 Controller 和 Host 镜像，
-可在 Go Bot 的**插件市场**中安装并启用 agent-browser、OfficeCLI、Google Workspace、X、Gemini API CLI 等集成。
+可在 Kami 的**插件市场**中安装并启用 agent-browser、OfficeCLI、Google Workspace、X、Gemini API CLI 等集成。
 
 新增集成或改进现有插件，请向插件仓库提交 PR。
 [插件贡献指南](CONTRIBUTING.md#contributing-plugins)说明了代码归属、包结构、版本规则和检查命令。
 
 ## 开发与扩展
 
-**添加插件**：在 [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins) 中使用原生 Cordis 和异步 `ctx.host` 接口，可贡献工具、Skills、附加提示及接入凭证、授权和 MCP；Harness 核心仍由 Go 内置实现。[插件 SDK](extensions/sdk/README.md) · [示例](examples/plugins/README.md) · [插件贡献](CONTRIBUTING.md#contributing-plugins)
+**添加插件**：在 [kami-plugins](https://github.com/danduma/kami-plugins) 中使用原生 Cordis 和异步 `ctx.host` 接口，可贡献工具、Skills、附加提示及接入凭证、授权和 MCP；Harness 核心仍由 Go 内置实现。[插件 SDK](extensions/sdk/README.md) · [示例](examples/plugins/README.md) · [插件贡献](CONTRIBUTING.md#contributing-plugins)
 
 可以用 Host 已有工具组合工作流，也可以接入第三方服务。例如，旅行助手可以查询火车票和机票、
 对比酒店价格及取消条款，再整理成行程。若要实现预订，可接入供应商 API，并在下单前单独展示日期、
@@ -419,29 +415,22 @@ Compose 负责启动 Redis 和内嵌前端的已发布 Controller。Agent 使用
 
 ## 支持与贡献
 
-如果 Go Bot 对你有帮助，欢迎在 [GitHub 上点一个 Star](https://github.com/xyc999-ai/go-bot)，让更多人发现这个项目。
+如果 Kami 对你有帮助，欢迎在 [GitHub 上点一个 Star](https://github.com/danduma/kami)，让更多人发现这个项目。
 
 欢迎带着任何想法参与贡献：新功能、问题修复、插件、文档、翻译和使用示例都可以。
 可以直接提交 PR，无需先提 Issue。请参考[贡献指南](CONTRIBUTING.md)，
-也欢迎到[插件仓库](https://github.com/xyc999-ai/go-bot-plugins)贡献新的集成。
+也欢迎到[插件仓库](https://github.com/danduma/kami-plugins)贡献新的集成。
 
 ## 社区与联系
 
-欢迎通过 [Issue](https://github.com/xyc999-ai/go-bot/issues/new) 提出问题、分享想法或反馈建议，
-也可以直接联系项目作者：
-
-- 邮箱：[xyc00666@gmail.com](mailto:xyc00666@gmail.com)
-- 微信：`Xyc--999`
-- X：[@xyc_999](https://x.com/xyc_999)
-
-如果你或你的团队希望将这个项目商业化，欢迎通过以上方式联系我。我愿意加入，一起把它打磨成好的产品。
-项目也需要良好的生态支持，才能持续成长为帮助大家解决实际问题、提高生活效率的产品。
+欢迎通过 [Issue](https://github.com/danduma/kami/issues/new) 提出问题、分享想法或反馈建议。
 
 ## 上游项目与致谢
 
 - [Gemini API CLI](https://github.com/google-gemini/gemini-api-cli) 提供调用 Gemini 模型与托管 Agent 的官方命令行接口。
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 是本 Go 实现所参考的上游项目。 [兼容性说明](docs/compatibility.md)
+- Kami 最初基于 [go-bot](https://github.com/xyc999-ai/go-bot) 开发，现已独立维护。
 - [Hermes Agent](https://github.com/NousResearch/hermes-agent) 启发了本地长期记忆和跨会话历史检索的设计。 [记忆设计](docs/hermes-agent-memory-design.zh-CN.md)
 - [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 提供 Word、PPT、Excel 处理能力。Host 也包含 [LibreOffice](https://www.libreoffice.org/)。
 - [agent-browser](https://github.com/vercel-labs/agent-browser) 提供 CLI 和 Skill，Host 用它们操作 [Chromium](https://www.chromium.org/)。

@@ -1,6 +1,6 @@
 # 会话执行权限与单次审批
 
-权限选择作用于当前会话。上游将文件沙箱与审批策略独立存入会话日志，预设把两者组合。Go Harness 保留 `danger-full-access` 作为新会话默认值；聊天框可切换 `workspace-write` 和 `read-only`。会话重开后恢复选择，其他会话不受影响。
+权限选择作用于当前会话。上游将文件沙箱与审批策略独立存入会话日志，预设把两者组合。Kami 保留 `danger-full-access` 作为新会话默认值；聊天框可切换 `workspace-write` 和 `read-only`。会话重开后恢复选择，其他会话不受影响。
 
 | 选项 | Agent 的文件写入范围 | 审批 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Host 执行限制。Shell、后台 Job 和写入／编辑工具使用 Linux 内�
 
 ## 当前实现
 
-上游在受限执行前选择 Linux 沙箱后端。Go Harness 采用其 Linux 后端之一 Landlock，由独立进程加载规则，再启动 Shell 或执行文件工具的变更阶段。运行时至少需要 Landlock ABI 6。它约束创建、写入、截断、删除、重命名和链接等文件操作。Landlock 对部分元数据和进程通信的能力受内核版本限制，例如它不完整约束 `chmod` 和 `chown`。三档权限也不表达文件读取隔离或网络访问策略。每次受限调用仍单独加载规则，沙箱初始化失败时停止执行。
+上游在受限执行前选择 Linux 沙箱后端。Kami 采用其 Linux 后端之一 Landlock，由独立进程加载规则，再启动 Shell 或执行文件工具的变更阶段。运行时至少需要 Landlock ABI 6。它约束创建、写入、截断、删除、重命名和链接等文件操作。Landlock 对部分元数据和进程通信的能力受内核版本限制，例如它不完整约束 `chmod` 和 `chown`。三档权限也不表达文件读取隔离或网络访问策略。每次受限调用仍单独加载规则，沙箱初始化失败时停止执行。
 
 提示与工具定义沿用上游的配合方式。Agent 在首次模型请求以及生效策略变化时收到 `runtime-context` 快照。Shell、写入和编辑工具声明 `sandbox_permissions` 与 `justification`。沙箱拒绝提供相应的重试提示，批准只绑定到这次待执行调用。会话日志记录 `permission/preset`、`sandbox/mode`、`approval/policy` 和配对的 `approval/asked`、`approval/decided`。
 

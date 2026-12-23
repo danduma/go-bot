@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/thirdparty/openaioauth"
 )
 
 type Manager struct {
@@ -103,7 +103,7 @@ func (s *Manager) authorize(session *authorization.Session, hostID string, pendi
 	}
 	query := url.Values{"client_id": {clientID}, "ext_agent_host_id": {hostID}, "response_type": {"code"}, "redirect_uri": {openaioauth.RedirectURI}, "scope": {openaioauth.Scopes}, "resource": {openaioauth.Resource}, "state": {state}, "nonce": {nonce}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(digest[:])}}
 	if clientID == "dynamic_agent_client" {
-		query.Set("agent_name_hint", "Go Bot")
+		query.Set("agent_name_hint", "Kami")
 	} else if old.Email != "" {
 		query.Set("login_hint", old.Email)
 	}

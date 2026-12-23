@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"go-bot/thirdparty/llm"
+	"kami/thirdparty/llm"
 )
 
 func TestLLMStreamProjectionKeepsRealInterleavedDeltasAndSettlement(t *testing.T) {

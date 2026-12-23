@@ -165,7 +165,7 @@ func TestCachedAssetsSupportRangesHEADAndETagAndRetainOnlyCurrentBundles(t *test
 	if _, err := c.Open(ctx, upstream.Client(), upstream.URL, "app/setup.mp4"); err == nil {
 		t.Fatal("canceled request downloaded assets")
 	}
-	if !strings.HasSuffix(New("plugins").Root, filepath.Join("go-bot", "assets", "plugins")) {
+	if !strings.HasSuffix(New("plugins").Root, filepath.Join("kami", "assets", "plugins")) {
 		t.Fatal("cache is not in the temporary assets directory")
 	}
 }

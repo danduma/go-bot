@@ -3,7 +3,7 @@ package modeldata
 import (
 	"encoding/json"
 
-	"go-bot/harness/content"
+	"kami/harness/content"
 )
 
 const (

@@ -18,9 +18,9 @@ const write = (method: string, body: unknown): RequestInit => {
 }
 export async function handleSpaceMessage(raw: unknown, id: string, request: SpaceRequest, readOnly = false, media?: { transport: SpaceMediaTransport; signal: AbortSignal; progress: (p: MediaProgress) => void }) {
   const m = raw as { channel?: string; id?: string; method?: string; args?: Record<string, unknown> } | null
-  if (!m || m.channel !== 'go-bot-space' || typeof m.id !== 'string' || m.id.length > 64) return
+  if (!m || m.channel !== 'kami-space' || typeof m.id !== 'string' || m.id.length > 64) return
   const reply: { channel: string; id: string; value?: unknown; error?: string; code?: string } = {
-    channel: 'go-bot-space-result',
+    channel: 'kami-space-result',
     id: m.id
   }
   try {

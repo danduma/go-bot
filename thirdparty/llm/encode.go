@@ -243,7 +243,7 @@ func encodeChatGPTInput(input []Item) ([]any, error) {
 			return nil, err
 		}
 		if item.Type == "tool_call" && len(wire) > 0 {
-			wire[0].(map[string]any)["namespace"] = "gobot"
+			wire[0].(map[string]any)["namespace"] = "kami"
 		}
 		out = append(out, wire...)
 	}

@@ -16,8 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 const (

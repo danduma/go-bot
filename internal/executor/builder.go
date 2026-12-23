@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"go-bot/harness/assembly"
-	"go-bot/harness/content"
-	"go-bot/harness/jobs"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
+	"kami/harness/assembly"
+	"kami/harness/content"
+	"kami/harness/jobs"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
 )
 
 // Builder is installed only in the container worker binary. The Host shares one

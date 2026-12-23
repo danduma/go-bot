@@ -22,7 +22,7 @@ export const chinese: Readonly<Record<string, string>> = {
   'Main navigation': '主导航',
   'Tasks': '定时任务',
   'Your conversations': '你的会话',
-  'Message Go Bot': '发送消息给 Go Bot',
+  'Message Kami': '发送消息给 Kami',
   'Download file': '下载文件',
   'Close image': '关闭图片',
   'Image preview': '图片预览',
@@ -87,7 +87,7 @@ export const chinese: Readonly<Record<string, string>> = {
   "This model will be used from the next turn.": "将在下一轮使用此模型。",
 
   "Language": "语言",
-  "Go Bot Chat": "Go Bot 会话",
+  "Kami Chat": "Kami 会话",
   "Create an account": "创建账号",
   "Open your account": "打开账号",
   "Account name": "账号名",

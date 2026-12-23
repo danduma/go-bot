@@ -23,7 +23,7 @@ export function DesktopRoot() {
     })
   }, [])
   return <>
-    <div className="desktop-titlebar"><span className="desktop-app-name">Go Bot</span></div>
+    <div className="desktop-titlebar"><span className="desktop-app-name">Kami</span></div>
     <div className="desktop-content">{ready ? <App /> : <main className="account-page">{error && <p role="alert">{t(error)}</p>}</main>}</div>
   </>
 }

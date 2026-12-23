@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/sessionsearch"
+	"kami/harness/agent"
+	"kami/harness/sessionsearch"
 )
 
 type NativeSessionSearch struct {

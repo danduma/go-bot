@@ -2,8 +2,8 @@ package host
 
 import (
 	"context"
-	"go-bot/harness/agentpreset"
-	"go-bot/internal/proactive"
+	"kami/harness/agentpreset"
+	"kami/internal/proactive"
 )
 
 func standardPresetDefinition() agentpreset.Definition {

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/store/files"
 )
 
 func TestTeamPushesCompleteContextOnSaveWithoutSubmittingInput(t *testing.T) {
@@ -53,7 +53,7 @@ func TestTeamPushesCompleteContextOnSaveWithoutSubmittingInput(t *testing.T) {
 	}
 	for _, run := range []domain.Run{ag, cg} {
 		text, _ := read(run)
-		for _, want := range []string{"Review carefully.", "Writer", "go-bot team skills get team-collaboration", `"self":`, `"members":`} {
+		for _, want := range []string{"Review carefully.", "Writer", "kami team skills get team-collaboration", `"self":`, `"members":`} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("missing part of complete context %q: %s", want, text)
 			}
@@ -72,7 +72,7 @@ func TestTeamPushesCompleteContextOnSaveWithoutSubmittingInput(t *testing.T) {
 		}
 	}
 	privateBefore, _ := read(ap)
-	if strings.Contains(privateBefore, "Writer") || strings.Contains(privateBefore, "go-bot team") {
+	if strings.Contains(privateBefore, "Writer") || strings.Contains(privateBefore, "kami team") {
 		t.Fatal("group context entered private session", privateBefore)
 	}
 	if err = s.UpdateBot(st.Team.ID, b, BotInput{Name: "Technical writer", Identity: "Write clearly.", EngineRef: "fake"}); err != nil {
@@ -248,11 +248,11 @@ func TestCLIUsesOnePublicBotIDAndCustomSocketStaysInInstructions(t *testing.T) {
 		bot = id
 	}
 	env := sessionEnvironment(st, cid, bot)
-	if len(env) != 1 || env["GO_BOT_ID"] != bot {
+	if len(env) != 1 || env["KAMI_ID"] != bot {
 		t.Fatal(env)
 	}
 	coordinator := sessionEnvironment(st, cid, domain.CoordinatorID)
-	if len(coordinator) != 1 || coordinator["GO_BOT_ID"] != "coordinator:"+st.Team.ID {
+	if len(coordinator) != 1 || coordinator["KAMI_ID"] != "coordinator:"+st.Team.ID {
 		t.Fatal(coordinator)
 	}
 	value, err := sessionContext(st, cid, bot, "/tmp/team's socket.sock")

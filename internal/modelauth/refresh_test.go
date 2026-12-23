@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"go-bot/internal/credentials"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/credentials"
+	"kami/thirdparty/openaioauth"
 )
 
 const refreshKey = "model/oauth-fixture"

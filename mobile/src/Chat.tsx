@@ -195,7 +195,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     <View style={{ flex: 1, paddingBottom: bottomInset, backgroundColor: '#fff' }}>
     <View style={{ flex: 1 }}>
     {!id ? <View style={[styles.emptyChat, { paddingTop: headerHeight }]}>
-      <CompanionImage accessibilityLabel="Go Bot" resizeMode="contain" style={styles.emptyLogo} />
+      <CompanionImage accessibilityLabel="Kami" resizeMode="contain" style={styles.emptyLogo} />
       {resolving && !lookupError ? <ActivityIndicator color={accent} accessibilityLabel={t('正在读取会话…')} />
         : <Button label={t('创建新会话')} primary busy={creating} onPress={createChat}><Plus size={18} color="white" /></Button>}
       {resolving && lookupError && <Button label={t('重新加载')} onPress={retryLookup} />}
@@ -246,7 +246,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId ? activity.id === id ? activity.state : 'daydreaming' : 'original'} /></View>}
         <View style={{ width: 44, height: 44 }} />
         <View pointerEvents="none" style={{ flex: 1 }} />
-        {!!id && <IconButton label={t('Talk to Go Bot')} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
+        {!!id && <IconButton label={t('Talk to Kami')} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
         <ChatMenu onFiles={() => show('files')} onPlugins={openPlugins} />
       </View>
     </View>
@@ -295,8 +295,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: CompanionStat
     animation.start()
     return () => animation.stop()
   }, [active, offset, reduced])
-  const label = state === 'original' ? 'Go Bot' : t(companionStateNames[state]) + '…'
-  return <Animated.View accessible accessibilityLabel={'Go Bot · ' + label} accessibilityLiveRegion="polite" testID={'floating-companion-' + state}
+  const label = state === 'original' ? 'Kami' : t(companionStateNames[state]) + '…'
+  return <Animated.View accessible accessibilityLabel={'Kami · ' + label} accessibilityLiveRegion="polite" testID={'floating-companion-' + state}
     style={[styles.brandBadge, { transform: [{ translateY: offset }] }]}>
     <View style={styles.brandAvatar}><CompanionImage state={state} style={styles.brandLogo} /></View>
     <View style={styles.brandNamePlate}><View style={styles.brandStatus}>
@@ -400,7 +400,7 @@ function Conversation({ browserEvents, api, cache, id, pending, active, sending,
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
       {!loading && !error && !replies.length && !waiting && browserCards.cards.length === 0 && <View style={styles.welcome}>
-        <CompanionImage accessibilityLabel="Go Bot" style={{ width: 206, height: 182 }} />
+        <CompanionImage accessibilityLabel="Kami" style={{ width: 206, height: 182 }} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
       {renderBrowsers(null)}

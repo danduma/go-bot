@@ -11,12 +11,12 @@ import { Context } from '@deepseek-ai/cordis'
 import { Packages } from '../src/packages.mjs'
 
 test('remote tarballs run approved postinstall and use the shared Host framework', async t => {
-  const root=await mkdtemp(join(tmpdir(),'go-bot-remote-package-'))
+  const root=await mkdtemp(join(tmpdir(),'kami-remote-package-'))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const directory=join(root,'source'),profile=join(root,'profile'),marker=join(root,'installed.txt')
   await mkdir(directory);await mkdir(profile)
   const name='fixture-remote'
-  await writeFile(join(directory,'package.json'),JSON.stringify({name,version:'1.0.0',type:'module',exports:'./index.mjs',goBot:{api:'1'},
+  await writeFile(join(directory,'package.json'),JSON.stringify({name,version:'1.0.0',type:'module',exports:'./index.mjs',kami:{api:'1'},
     peerDependencies:{'@deepseek-ai/cordis':'~4.1.0'},peerDependenciesMeta:{'@deepseek-ai/cordis':{optional:true}},
     scripts:{postinstall:`node -e 'require("node:fs").writeFileSync(${JSON.stringify(marker)},"installed")'`}}))
   await writeFile(join(directory,'index.mjs'),`export { Context } from '@deepseek-ai/cordis';export const inject=['host'];export function apply(){}`)

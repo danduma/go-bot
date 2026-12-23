@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/frontend"
-	"go-bot/harness/session"
-	"go-bot/internal/config"
-	"go-bot/internal/controller"
+	"kami/frontend"
+	"kami/harness/session"
+	"kami/internal/config"
+	"kami/internal/controller"
 )
 
 func TestDockerWebChatPreview(t *testing.T) {
@@ -123,7 +123,7 @@ func TestDockerWebChatPreview(t *testing.T) {
 	if err := json.Unmarshal([]byte(read("POST", "/v1/host/start", `{"welcomeLocale":"en"}`, 200)), &main); err != nil || main.MainSessionID == "" {
 		t.Fatalf("main chat: %v", err)
 	}
-	if greeting := read("GET", "/v1/sessions/"+main.MainSessionID+"/transcript", "", 200); !strings.Contains(greeting, "Hi, I'm Go Bot") {
+	if greeting := read("GET", "/v1/sessions/"+main.MainSessionID+"/transcript", "", 200); !strings.Contains(greeting, "Hi, I'm Kami") {
 		t.Fatal("main greeting absent")
 	}
 	if failure := read("DELETE", "/v1/sessions/"+main.MainSessionID, "", 409); !strings.Contains(failure, "main_session_cannot_archive") {
@@ -135,7 +135,7 @@ func TestDockerWebChatPreview(t *testing.T) {
 	}
 	sid := created.SessionID
 	url := "/v1/sessions/" + sid
-	if files != nil && !strings.Contains(read("GET", "/chat/"+sid, "", 200), "Go Bot") {
+	if files != nil && !strings.Contains(read("GET", "/chat/"+sid, "", 200), "Kami") {
 		t.Fatal("Controller does not serve direct chat links")
 	}
 	stream := call("GET", url+"/stream", "", 200)

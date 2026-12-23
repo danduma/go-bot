@@ -24,7 +24,7 @@ declare global {
 // the desktop is set here, before that interface loads.
 setPlatform({
   desktop: true,
-  storage: 'go-bot.desktop',
+  storage: 'kami.desktop',
   origin: () => '',
   oauth: window.desktop.oauth,
   onLanguage: language => { void window.desktop.setLanguage(language).catch(() => {}) },

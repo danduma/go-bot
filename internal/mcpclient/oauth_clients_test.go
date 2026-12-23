@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"go-bot/internal/credentials"
-	mcpconfig "go-bot/mcp"
+	"kami/internal/credentials"
+	mcpconfig "kami/mcp"
 )
 
 func TestOAuthClientSaveDoesNotOverwriteAnotherCredentialKind(t *testing.T) {

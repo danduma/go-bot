@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	proactive "go-bot/internal/proactivesettings"
-	"go-bot/runtime"
+	"kami/internal/config"
+	proactive "kami/internal/proactivesettings"
+	"kami/runtime"
 )
 
 type memoryStore struct {

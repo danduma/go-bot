@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 type selectableChildCoordinator struct {

@@ -28,9 +28,9 @@ original strict decoder; upstream TypeScript is not a runtime dependency.
 
 ## Main-chat initialization
 
-Go Bot adds a narrowly validated constructor prefix: `system/message` at sequence
-0 from `go-bot/initial-system`, followed by a text-only `assistant/message` at
-sequence 1 from `go-bot/welcome`, before any execution turn. The welcome has an
+Kami adds a narrowly validated constructor prefix: `system/message` at sequence
+0 from `kami/initial-system`, followed by a text-only `assistant/message` at
+sequence 1 from `kami/welcome`, before any execution turn. The welcome has an
 empty stream and no usage. These are ordinary model-visible messages and use
 native append/replace and compaction; regular model/tool messages still require
 an open turn and step. This product initialization is an intentional addition to

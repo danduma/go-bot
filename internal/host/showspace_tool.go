@@ -8,8 +8,8 @@ import (
 	"io"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/internal/spaces"
+	"kami/harness/agent"
+	"kami/internal/spaces"
 )
 
 type showSpaceTool struct {

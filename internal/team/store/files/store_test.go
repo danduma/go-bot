@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/team/domain"
+	"kami/internal/team/domain"
 )
 
 func fixture(t *testing.T) (*Store, domain.State) {

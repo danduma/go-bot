@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/team/domain"
-	"go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/team/domain"
+	"kami/internal/team/store/files"
 )
 
 type teamStop struct {

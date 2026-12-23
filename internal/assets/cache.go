@@ -26,7 +26,7 @@ type Cache struct {
 }
 
 func New(kind string) *Cache {
-	return &Cache{Root: filepath.Join(os.TempDir(), "go-bot", "assets", kind)}
+	return &Cache{Root: filepath.Join(os.TempDir(), "kami", "assets", kind)}
 }
 
 func key(address string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(address))) }

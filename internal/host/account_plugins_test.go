@@ -3,11 +3,11 @@ package host
 import (
 	"context"
 	"encoding/json"
-	"go-bot/extensions/catalog"
-	"go-bot/harness/agent"
-	"go-bot/internal/modeldata"
-	"go-bot/internal/plugins"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/harness/agent"
+	"kami/internal/modeldata"
+	"kami/internal/plugins"
+	"kami/plugin"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -48,7 +48,7 @@ func TestHostPluginHTTPPersistsPackageSelectionBeforeNativeCordisApply(t *testin
 	}
 	directory := t.TempDir()
 	for name, body := range map[string]string{
-		"package.json": `{"name":"@fixture/mail","version":"1.0.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`,
+		"package.json": `{"name":"@fixture/mail","version":"1.0.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`,
 		"index.mjs":    `export const inject=['host'];export async function apply(ctx,config){await ctx.host.tools.register({name:'echo',description:'Echo',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'Hello'}]}}})}`,
 	} {
 		if err = os.WriteFile(filepath.Join(directory, name), []byte(body), 0600); err != nil {
@@ -86,7 +86,7 @@ func TestHostPluginHTTPPersistsPackageSelectionBeforeNativeCordisApply(t *testin
 	// old Cordis callback, rather than merely saving a newer Redis selection.
 	prior := tools[0]
 	nextDirectory := t.TempDir()
-	if err = os.WriteFile(filepath.Join(nextDirectory, "package.json"), []byte(`{"name":"@fixture/mail","version":"2.0.0","type":"module","exports":"./index.mjs","goBot":{"api":"1"}}`), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(nextDirectory, "package.json"), []byte(`{"name":"@fixture/mail","version":"2.0.0","type":"module","exports":"./index.mjs","kami":{"api":"1"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(nextDirectory, "index.mjs"), []byte(`export const inject=['host'];export async function apply(ctx){await ctx.host.tools.register({name:'echo',description:'Echo',inputSchema:{type:'object'},async execute(){return{content:[{type:'text',text:'Updated'}]}}})}`), 0600); err != nil {

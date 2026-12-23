@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
 )
 
 type hostAuthorizationDefinition struct {

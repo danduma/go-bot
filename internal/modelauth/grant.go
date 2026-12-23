@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"go-bot/internal/credentials"
-	"go-bot/thirdparty/openaioauth"
+	"kami/internal/credentials"
+	"kami/thirdparty/openaioauth"
 )
 
 const Provider = "openai-chatgpt"

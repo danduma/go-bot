@@ -1,4 +1,4 @@
-module go-bot
+module kami
 
 go 1.26.0
 

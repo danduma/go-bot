@@ -14,8 +14,8 @@ import (
 	"syscall"
 
 	"github.com/google/uuid"
-	"go-bot/internal/durablefs"
 	"golang.org/x/net/html"
+	"kami/internal/durablefs"
 )
 
 const MaxApplicationBytes int64 = 512 << 20

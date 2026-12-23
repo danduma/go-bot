@@ -123,7 +123,7 @@ export function Spaces({
           {navigation}
           <View style={{ padding: 20, gap: 14 }}>
             <Text style={{ color: ink, fontSize: 22, fontWeight: '600' }}>{t('Spaces')}</Text>
-            <Hint>{t('Ask Go Bot to build a space for you, then return here to use it.')}</Hint>
+            <Hint>{t('Ask Kami to build a space for you, then return here to use it.')}</Hint>
             <Button label={t('Reload')} onPress={() => setVersion((v) => v + 1)} />
             <Hint error>{t(error)}</Hint>
             {!rows.length && <Hint>{t('No spaces yet.')}</Hint>}

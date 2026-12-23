@@ -42,15 +42,15 @@ async function run() {
   const checks = []
   try {
     adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:8093', 'tcp:8093')
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
-    adb('shell', 'run-as', 'com.gobot.mobile', 'mkdir', '-p', 'files', 'shared_prefs')
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > shared_prefs/com.gobot.mobile_preferences.xml'"], { input: '<?xml version="1.0" encoding="utf-8"?><map><string name="debug_http_host">localhost:8081</string></map>' })
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
+    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'files', 'shared_prefs')
+    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > shared_prefs/com.kami.mobile_preferences.xml'"], { input: '<?xml version="1.0" encoding="utf-8"?><map><string name="debug_http_host">localhost:8081</string></map>' })
 
-    adb('shell', 'run-as', 'com.gobot.mobile', 'mkdir', '-p', 'files')
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > files/controller-profile.json'"], { input: JSON.stringify({ server: origin.replace('127.0.0.1', '10.0.2.2'), account: 'desktop-fixture', autoConnect: true }) })
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.gobot.mobile', 'sh', '-c', "'cat > files/ui-language.txt'"], { input: 'en' })
+    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'files')
+    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/controller-profile.json'"], { input: JSON.stringify({ server: origin.replace('127.0.0.1', '10.0.2.2'), account: 'desktop-fixture', autoConnect: true }) })
+    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/ui-language.txt'"], { input: 'en' })
     adb('logcat', '-c')
-    adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     const card = await find(matches(['Open space: Travel checklist']), 60000)
     await wait(1200); screenshot('conversation')
     for (let attempt = 0; await count() < 1; attempt++) { assert.ok(attempt < 100); await wait(200) }
@@ -66,7 +66,7 @@ async function run() {
     checks.push('card opens the actual Space using the cached page without refetching it')
     adb('shell', 'input', 'keyevent', '4')
     await find(matches(['Open space: Travel checklist']))
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile'); adb('shell', 'am', 'start', '-n', 'com.gobot.mobile/.MainActivity')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile'); adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await find(matches(['Open space: Travel checklist'])); await wait(600)
     assert.equal(await count(), 1)
     checks.push('app restart restores file-backed Space cache without repeated history requests')
@@ -85,14 +85,14 @@ async function run() {
     await tap('Travel checklist')
     await find(matches(['My checklist'])); assert.equal(await count(), 3)
     checks.push('Space sidebar entry uses the same page and actively refreshes its cache')
-    const pid = adb('shell', 'pidof', 'com.gobot.mobile').trim()
+    const pid = adb('shell', 'pidof', 'com.kami.mobile').trim()
     const errors = adb('logcat', '-d', '--pid=' + pid, '-s', 'ReactNativeJS:E', 'AndroidRuntime:E')
     assert(!/FATAL EXCEPTION|TypeError:|ReferenceError:|Render Error|Unable to resolve/.test(errors), errors)
     fs.writeFileSync(path.join(out, 'runtime.log'), errors)
     fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ checks, viewRequests: await count(), paidModelRequests: 0 }, null, 2))
     console.log(JSON.stringify({ checks }))
   } finally {
-    adb('shell', 'am', 'force-stop', 'com.gobot.mobile')
+    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
     lines.close(); await new Promise(resolve => { child.once('exit', resolve); child.kill('SIGTERM') })
   }
 }

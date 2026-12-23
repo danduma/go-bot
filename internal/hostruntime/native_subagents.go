@@ -11,14 +11,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/jobs"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
-	"go-bot/harness/subagent"
-	"go-bot/harness/tools"
-	"go-bot/harness/workflow"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/jobs"
+	"kami/harness/permission"
+	"kami/harness/session"
+	"kami/harness/subagent"
+	"kami/harness/tools"
+	"kami/harness/workflow"
 )
 
 const maxNativeChildren = 8

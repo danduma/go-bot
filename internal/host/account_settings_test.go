@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/credentials"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modelsettings"
-	"go-bot/plugin"
+	sessionformat "kami/harness/session"
+	"kami/internal/accountsettings"
+	"kami/internal/credentials"
+	"kami/internal/hostruntime"
+	"kami/internal/modelsettings"
+	"kami/plugin"
 )
 
 func hostTestAccount(t *testing.T) (*accountsettings.Store, *credentials.Store) {

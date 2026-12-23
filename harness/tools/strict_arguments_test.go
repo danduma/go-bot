@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/jobs"
+	"kami/harness/agent"
+	"kami/harness/jobs"
 )
 
 func TestUpstreamToolParameterRootsRemainOpen(t *testing.T) {

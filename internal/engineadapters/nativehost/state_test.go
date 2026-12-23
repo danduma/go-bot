@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go-bot/enginebridge"
-	sessionformat "go-bot/harness/session"
+	"kami/enginebridge"
+	sessionformat "kami/harness/session"
 )
 
 func queuedState(events ...sessionformat.Event) (enginebridge.RunState, error) {

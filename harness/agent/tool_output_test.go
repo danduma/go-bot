@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/content"
-	"go-bot/harness/output"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/content"
+	"kami/harness/output"
+	sessionformat "kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type retainedProbe struct {

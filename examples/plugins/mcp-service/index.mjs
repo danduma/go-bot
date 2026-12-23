@@ -4,7 +4,7 @@ export const inject = ['host']
 export const Config = {
   '~standard': {
     version: 1,
-    vendor: 'go-bot-example',
+    vendor: 'kami-example',
     validate(input) {
       const value = input ?? {}
       const issues = []

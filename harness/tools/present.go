@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/session"
-	"go-bot/internal/agentfs"
+	"kami/harness/agent"
+	"kami/harness/session"
+	"kami/internal/agentfs"
 )
 
 type Present struct {

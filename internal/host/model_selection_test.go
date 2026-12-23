@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/modelsettings"
-	"go-bot/providers/model/mainmodel"
+	"kami/harness/agent"
+	"kami/internal/modelsettings"
+	"kami/providers/model/mainmodel"
 )
 
 func TestEngineSessionReservesDefaultOnceAndPreservesInvalidSelection(t *testing.T) {

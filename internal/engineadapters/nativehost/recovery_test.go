@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/assembly"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/team/domain"
-	teamservice "go-bot/internal/team/service"
-	teamfiles "go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/harness/assembly"
+	sessionformat "kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/internal/team/domain"
+	teamservice "kami/internal/team/service"
+	teamfiles "kami/internal/team/store/files"
 )
 
 // lostTurnEnd fails the first turn/end write without a confirmed rollback.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify real CLI recovery across isolated Docker image replacements.
 
-Requires two built Host images and the sibling go-bot-plugins checkout.
+Requires two built Host images and the sibling kami-plugins checkout.
 Uses disposable containers/volume and public, non-authenticated CLI installs.
 """
 import argparse
@@ -57,8 +57,8 @@ def run(args):
             if not (source / 'skills').is_dir():
                 upstream = directory / ('upstream-' + plugin)
                 upstream.mkdir()
-                published = (f'https://github.com/xyc999-ai/go-bot-plugins/releases/download/'
-                             f'{plugin}-v{manifest["version"]}/go-bot-plugin-{plugin}-{manifest["version"]}.tgz')
+                published = (f'https://github.com/danduma/kami-plugins/releases/download/'
+                             f'{plugin}-v{manifest["version"]}/kami-plugin-{plugin}-{manifest["version"]}.tgz')
                 archive_info = json.loads(command('npm', 'pack', '--ignore-scripts', '--json', '--pack-destination', str(upstream), published))
                 with tarfile.open(upstream / archive_info[0]['filename']) as archive:
                     for member in archive.getmembers():
@@ -105,7 +105,7 @@ if (fs.existsSync('/root/harness/qa-fail')) throw new Error('intentional recover
                               '--mount', f'type=volume,source={volume},target=/root/harness',
                               '-e', 'HOST_ACCOUNT_ID=recovery-fixture', '-e', 'HOST_ID=' + uuid.uuid4().hex,
                               '-e', 'HOST_API_TOKEN=' + token, '-e', 'HOST_DATA_MOUNTED=true',
-                              '-e', 'GO_BOT_PLUGIN_CATALOG_URL=' + base + '/catalog.json', image)
+                              '-e', 'KAMI_PLUGIN_CATALOG_URL=' + base + '/catalog.json', image)
             containers.append(current)
             wait_ready()
             wait_for(lambda: api('GET', ''), 60)
@@ -146,11 +146,11 @@ if (fs.existsSync('/root/harness/qa-fail')) throw new Error('intentional recover
             execute('touch', '/root/harness/qa-release')
             for plugin in ['agent-browser', 'officecli']:
                 api('POST', '/packages', {'pluginId': plugin})
-            path = '/packages/' + urllib.parse.quote('@go-bot/plugin-agent-browser', safe='')
+            path = '/packages/' + urllib.parse.quote('@kami/plugin-agent-browser', safe='')
             api('PUT', path, {'enabled': True})
             assert len(record()) == 2
-            assert record()['@go-bot/plugin-agent-browser']['enabled']
-            assert not record()['@go-bot/plugin-officecli']['enabled']
+            assert record()['@kami/plugin-agent-browser']['enabled']
+            assert not record()['@kami/plugin-officecli']['enabled']
             execute('sh', '-c', 'command -v agent-browser && command -v officecli')
             execute('sh', '-c', 'printf kept > /root/harness/qa-user-data; rm /root/harness/qa-release /root/harness/qa-started-*')
             command('docker', 'rm', '-f', current)
@@ -159,20 +159,20 @@ if (fs.existsSync('/root/harness/qa-fail')) throw new Error('intentional recover
             start(args.image_b)
             wait_for(lambda: execute('test', '-e', '/root/harness/qa-started-agent-browser') == '')
             view = api('GET', '')
-            assert '@go-bot/plugin-agent-browser' not in record(), 'invalid installation record was retained'
-            assert any(row['package'] == '@go-bot/plugin-agent-browser' and row['state'] == 'installing' for row in view['status']['instances'])
+            assert '@kami/plugin-agent-browser' not in record(), 'invalid installation record was retained'
+            assert any(row['package'] == '@kami/plugin-agent-browser' and row['state'] == 'installing' for row in view['status']['instances'])
             report['progressWithoutAccountRecord'] = True
             execute('touch', '/root/harness/qa-release')
             def recovered():
                 view = settled()
                 if view and len(view['settings']['packages']) == 2:
                     states = {row['package']: row['state'] for row in view['status']['instances']}
-                    if states.get('@go-bot/plugin-agent-browser') == 'ready' and states.get('@go-bot/plugin-officecli') == 'disabled':
+                    if states.get('@kami/plugin-agent-browser') == 'ready' and states.get('@kami/plugin-officecli') == 'disabled':
                         return view
                 return None
             wait_for(recovered)
-            assert record()['@go-bot/plugin-agent-browser']['enabled']
-            assert not record()['@go-bot/plugin-officecli']['enabled']
+            assert record()['@kami/plugin-agent-browser']['enabled']
+            assert not record()['@kami/plugin-officecli']['enabled']
             assert execute('cat', '/root/harness/qa-user-data') == 'kept'
             execute('agent-browser', 'skills', 'get', 'core')
             execute('officecli', '--help')
@@ -198,10 +198,10 @@ if (fs.existsSync('/root/harness/qa-fail')) throw new Error('intentional recover
             report['failedRecoveryIsNotRetried'] = True
             execute('rm', '/root/harness/qa-fail')
             result = api('POST', '/packages', {'pluginId': 'agent-browser'})
-            assert not result['settings']['packages']['@go-bot/plugin-agent-browser']['enabled']
+            assert not result['settings']['packages']['@kami/plugin-agent-browser']['enabled']
             report['manualInstallationAfterFailureStartsDisabled'] = True
             api('DELETE', path)
-            assert '@go-bot/plugin-agent-browser' not in record()
+            assert '@kami/plugin-agent-browser' not in record()
             report['uninstallCommitsAfterSuccess'] = True
             print('Failure, no retry, manual installation and uninstall passed', flush=True)
         except Exception:
@@ -222,6 +222,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image-a', required=True)
     parser.add_argument('--image-b', required=True)
-    parser.add_argument('--plugins', type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2] / 'go-bot-plugins')
+    parser.add_argument('--plugins', type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2] / 'kami-plugins')
     parser.add_argument('--output', type=pathlib.Path, default=pathlib.Path('test-results/plugin-recovery/result.json'))
     run(parser.parse_args())

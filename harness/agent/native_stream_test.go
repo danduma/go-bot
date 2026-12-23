@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
-	"go-bot/thirdparty/llm"
+	"kami/harness/session"
+	"kami/internal/modeldata"
+	"kami/thirdparty/llm"
 )
 
 type nativeRetryStreamModel struct{ calls int }

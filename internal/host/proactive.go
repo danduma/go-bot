@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/attachments"
-	sessionformat "go-bot/harness/session"
-	"go-bot/internal/board"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modelsettings"
-	"go-bot/internal/proactive"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/attachments"
+	sessionformat "kami/harness/session"
+	"kami/internal/board"
+	"kami/internal/durablefs"
+	"kami/internal/hostruntime"
+	"kami/internal/modelsettings"
+	"kami/internal/proactive"
 )
 
 const proactivePath = proactive.InternalPath

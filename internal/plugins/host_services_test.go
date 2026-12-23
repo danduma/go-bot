@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/skills"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/skills"
 )
 
 func TestPresetFiltersPluginPromptContributionsBeforeCallingNode(t *testing.T) {

@@ -4,18 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/google/uuid"
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/config"
-	"go-bot/internal/credentials"
 	"io"
+	"kami/internal/accountsettings"
+	"kami/internal/config"
+	"kami/internal/credentials"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"go-bot/internal/controller"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/internal/controller"
+	dockerapi "kami/thirdparty/docker"
 )
 
 func TestDockerRedisUserSettingsMigrateToHostAndKeepInfrastructure(t *testing.T) {
@@ -58,7 +58,7 @@ func TestDockerRedisUserSettingsMigrateToHostAndKeepInfrastructure(t *testing.T)
 	}
 
 	main := uuid.NewString()
-	raw := map[string]string{"mainSessionId": main, "llm": `{"endpoints":{}}`, "sessionModels": `{}`, "modelRevision": "7", "plugins": `{"packages":{"@go-bot/plugin-officecli":{"catalogId":"officecli","version":"0.1.0","enabled":true}}}`, "webSearch": `{"provider":"brave","entries":{"brave":{"apiKey":"migration-search-fixture"}}}`, "imageGeneration": `{}`, "proactive": `{"enabled":false}`}
+	raw := map[string]string{"mainSessionId": main, "llm": `{"endpoints":{}}`, "sessionModels": `{}`, "modelRevision": "7", "plugins": `{"packages":{"@kami/plugin-officecli":{"catalogId":"officecli","version":"0.1.0","enabled":true}}}`, "webSearch": `{"provider":"brave","entries":{"brave":{"apiKey":"migration-search-fixture"}}}`, "imageGeneration": `{}`, "proactive": `{"enabled":false}`}
 	raw["desiredState"] = "stopped"
 	raw["hostId"] = "existing-runtime"
 	raw["hostToken"] = "existing-private-transport"
@@ -123,7 +123,7 @@ func TestDockerRedisUserSettingsMigrateToHostAndKeepInfrastructure(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if account.Snapshot().MainSessionID != main || !account.Snapshot().Plugins.Packages["@go-bot/plugin-officecli"].Enabled || account.ProviderSettings(false).Entries["brave"].APIKey != "migration-search-fixture" {
+	if account.Snapshot().MainSessionID != main || !account.Snapshot().Plugins.Packages["@kami/plugin-officecli"].Enabled || account.ProviderSettings(false).Entries["brave"].APIKey != "migration-search-fixture" {
 		t.Fatal("migration changed business settings")
 	}
 }

@@ -14,11 +14,11 @@ import (
 	"syscall"
 	"time"
 
-	"go-bot/extensions/catalog"
-	"go-bot/frontend"
-	"go-bot/internal/config"
-	"go-bot/internal/controller"
-	spaceapi "go-bot/internal/spacemarket/protocol"
+	"kami/extensions/catalog"
+	"kami/frontend"
+	"kami/internal/config"
+	"kami/internal/controller"
+	spaceapi "kami/internal/spacemarket/protocol"
 )
 
 func hostCommand(c config.Config, action, user string) error {
@@ -88,7 +88,7 @@ func run() error {
 	applyMigration := flags.Bool("apply", false, "apply offline account settings migration")
 	allUsers := flags.Bool("all", false, "migrate every account")
 	dryRun := flags.Bool("dry-run", false, "validate migration without writes")
-	nasRoot := flags.String("nas-root", "", "existing NAS /go-bot mount for maintenance")
+	nasRoot := flags.String("nas-root", "", "existing NAS /kami mount for maintenance")
 	printRuntime := flags.Bool("print-runtime", false, "print validated runtime and image")
 	if err := flags.Parse(args); err != nil {
 		return err

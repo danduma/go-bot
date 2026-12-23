@@ -5,12 +5,12 @@ import (
 	"errors"
 	"os"
 
-	"go-bot/harness/skills"
-	"go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	"go-bot/internal/proactive"
-	mcpconfig "go-bot/mcp"
-	"go-bot/plugin"
+	"kami/harness/skills"
+	"kami/internal/authorization"
+	"kami/internal/credentials"
+	"kami/internal/proactive"
+	mcpconfig "kami/mcp"
+	"kami/plugin"
 )
 
 type MCPManager interface {

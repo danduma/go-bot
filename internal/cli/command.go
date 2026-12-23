@@ -1,12 +1,12 @@
-// Package cli routes the standalone go-bot command to feature clients.
+// Package cli routes the standalone kami command to feature clients.
 // It does not load Host configuration or start backend services.
 package cli
 
 import (
 	"context"
 	"fmt"
-	teamcli "go-bot/internal/team/cli"
 	"io"
+	teamcli "kami/internal/team/cli"
 )
 
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -27,5 +27,5 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 }
 func usage(out io.Writer) {
-	fmt.Fprintln(out, "usage: go-bot <command> [options]\n\nCommands:\n  team    Communicate with your Team and read collaboration skills\n\nUse go-bot team --help for Team commands.")
+	fmt.Fprintln(out, "usage: kami <command> [options]\n\nCommands:\n  team    Communicate with your Team and read collaboration skills\n\nUse kami team --help for Team commands.")
 }

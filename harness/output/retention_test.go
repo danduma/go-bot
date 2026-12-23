@@ -44,7 +44,7 @@ func TestRecoverablePreviewPreservesUnicodeAndExactOriginal(t *testing.T) {
 func TestUnavailableRecoveryKeepsOutput(t *testing.T) {
 	text := strings.Repeat("data", 20000)
 	for _, ctx := range []context.Context{t.Context(), func() context.Context { ctx, cancel := context.WithCancel(t.Context()); cancel(); return ctx }()} {
-		actual, err := RetainText(ctx, "/nonexistent/go-bot-output", ".agent/tool-spill", "tool", text, InlineTokens)
+		actual, err := RetainText(ctx, "/nonexistent/kami-output", ".agent/tool-spill", "tool", text, InlineTokens)
 		if err == nil || actual != text {
 			t.Fatal("missing recovery storage lost original content")
 		}

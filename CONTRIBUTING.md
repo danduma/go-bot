@@ -9,9 +9,9 @@ when you want to ask a question or discuss an idea.
 
 | Contribution | Repository |
 | --- | --- |
-| Harness, Controller, Host, clients, plugin SDK/runtime and project documentation | [go-bot](https://github.com/xyc999-ai/go-bot) |
-| Public Space applications and their distribution releases | [go-bot-spaces](https://github.com/xyc999-ai/go-bot-spaces) |
-| New plugins, connectors, plugin-specific Skills, resources and fixes | [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins) |
+| Harness, Controller, Host, clients, plugin SDK/runtime and project documentation | [Kami](https://github.com/danduma/kami) |
+| Public Space applications and their distribution releases | [kami-spaces](https://github.com/danduma/kami-spaces) |
+| New plugins, connectors, plugin-specific Skills, resources and fixes | [kami-plugins](https://github.com/danduma/kami-plugins) |
 
 Fork the relevant repository, create a topic branch from `main`, and open a pull
 request against its `main` branch. Describe the resulting behavior and the checks
@@ -20,9 +20,9 @@ you ran. For a change spanning both repositories, link the related pull requests
 ## Contributing plugins
 
 Plugin packages and their releases belong in
-[go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins). Follow that repository's
-[contribution rules](https://github.com/xyc999-ai/go-bot-plugins/blob/main/CONTRIBUTING.md)
-and [development and publishing guide](https://github.com/xyc999-ai/go-bot-plugins#develop).
+[kami-plugins](https://github.com/danduma/kami-plugins). Follow that repository's
+[contribution rules](https://github.com/danduma/kami-plugins/blob/main/CONTRIBUTING.md)
+and [development and publishing guide](https://github.com/danduma/kami-plugins#develop).
 The main repository keeps the shared [Host SDK](extensions/sdk/README.md),
 [catalog integration](extensions/catalog/README.md) and [development examples](examples/plugins/README.md).
 
@@ -39,7 +39,7 @@ The main repository keeps the shared [Host SDK](extensions/sdk/README.md),
    through the plugin's declared authorization flow. Never commit secrets.
 4. Each plugin has its own version. For a plugin release, keep `package.json`
    and `plugin.json` versions consistent. Plugin versions are independent of the
-   Go Bot client versions.
+   Kami client versions.
 5. With Node.js 24.9+ and the plugin's development dependencies installed, run
    `npm test` and `npm run check` from the plugin repository root. Include relevant
    tests and describe any manual checks of installation, activation and authorization.
@@ -113,5 +113,5 @@ the public runtime contract. Never commit private environment profiles or genera
 
 Document behavior changes, data compatibility and checks performed. For large
 protocol or format changes, explain the design and migration in the pull request;
-a separate issue or proposal is optional. Contributions to Go Bot
+a separate issue or proposal is optional. Contributions to Kami
 are provided under the [MIT License](LICENSE) unless stated otherwise.

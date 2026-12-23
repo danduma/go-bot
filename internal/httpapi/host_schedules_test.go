@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/schedule"
+	"kami/harness/schedule"
 )
 
 func TestNativeHostScheduleList(t *testing.T) {

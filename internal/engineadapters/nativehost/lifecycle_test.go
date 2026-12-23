@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/session"
+	"kami/enginebridge"
+	"kami/harness/session"
 )
 
 func TestDeleteScopeRemovesOnlyOwnedSessionsAndKeepsWorkspace(t *testing.T) {

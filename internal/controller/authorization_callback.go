@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	mcpconfig "go-bot/mcp"
-	"go-bot/plugin"
+	mcpconfig "kami/mcp"
+	"kami/plugin"
 )
 
 // Derive the second callback from the already validated public Controller

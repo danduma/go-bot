@@ -19,7 +19,7 @@ test('media preview reads cache but never opens picker or retry processing', asy
   } as unknown as SpaceMediaTransport
   const media = { transport, signal: new AbortController().signal, progress: () => {} }
   const request = async <T>() => { throw Error('Unexpected API request') }
-  const send = (method: string) => handleSpaceMessage({ channel: 'go-bot-space', id: 'reply', method, args: { assetId: 'asset', spaceId: 'untrusted' } }, 'current', request, true, media)
+  const send = (method: string) => handleSpaceMessage({ channel: 'kami-space', id: 'reply', method, args: { assetId: 'asset', spaceId: 'untrusted' } }, 'current', request, true, media)
   assert.equal((await send('assets.thumbnail'))?.value && calls[0], 'current/asset')
   for (const method of ['assets.pick','assets.retry','assets.open','assets.download']) assert.equal((await send(method))?.code, 'read_only')
   assert.equal(calls.length, 1)
@@ -27,7 +27,7 @@ test('media preview reads cache but never opens picker or retry processing', asy
 
 test('cancelled asset upload resolves null without exposing a failure', async () => {
   const transport = { pick: async () => { throw new DOMException('Cancelled', 'AbortError') } } as unknown as SpaceMediaTransport
-  const result = await handleSpaceMessage({ channel: 'go-bot-space', id: 'upload', method: 'assets.pick' }, 'current', async <T>() => { throw Error('Unexpected API request') }, false, { transport, signal: new AbortController().signal, progress: () => {} })
+  const result = await handleSpaceMessage({ channel: 'kami-space', id: 'upload', method: 'assets.pick' }, 'current', async <T>() => { throw Error('Unexpected API request') }, false, { transport, signal: new AbortController().signal, progress: () => {} })
   assert.equal(result?.value, null)
   assert.equal(result?.error, undefined)
 })

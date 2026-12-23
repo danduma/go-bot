@@ -16,10 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	authservice "go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	mcpconfig "go-bot/mcp"
 	"golang.org/x/oauth2"
+	authservice "kami/internal/authorization"
+	"kami/internal/credentials"
+	mcpconfig "kami/mcp"
 )
 
 const OAuthAuthorizationTimeout = 10 * time.Minute
@@ -624,7 +624,7 @@ func (m *Manager) runAuthorization(attempt *oauthAttempt, redirect string) {
 			}
 			handlerConfig.PreregisteredClient = credentials
 		} else {
-			handlerConfig.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{RedirectURIs: []string{redirect}, ClientName: "Go Bot", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none"}}
+			handlerConfig.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{RedirectURIs: []string{redirect}, ClientName: "Kami", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none"}}
 			if scope := oauthConfig.RequestedScope(); scope != nil {
 				handlerConfig.DynamicClientRegistrationConfig.Metadata.Scope = *scope
 			}

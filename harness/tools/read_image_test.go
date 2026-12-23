@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/attachments"
-	"go-bot/internal/agentfs"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/attachments"
+	"kami/internal/agentfs"
+	"kami/internal/testsupport/session"
 )
 
 type recordingImageWriter struct {

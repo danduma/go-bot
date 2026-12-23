@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"go-bot/internal/config"
 	"io"
+	"kami/internal/config"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -150,7 +150,7 @@ func TestDockerSpacesPublishAndRecovery(t *testing.T) {
 	json.Unmarshal(call("POST", "/v1/spaces", `{"title":"Travel","type":"travel"}`, 200), &space)
 	spaceID.Store(space.ID)
 	manager.Exec(t, ctx, "sh", "-ec", `cd "$1"
-node -e 'const assert=require("node:assert/strict");assert.equal(require("react").version,"19.3.1");assert.equal(require("react-dom").version,"19.3.1");assert.equal(require("three").REVISION,"187");require.resolve("three/addons/loaders/GLTFLoader.js");require.resolve("@go-bot/spaces")'
+node -e 'const assert=require("node:assert/strict");assert.equal(require("react").version,"19.3.1");assert.equal(require("react-dom").version,"19.3.1");assert.equal(require("three").REVISION,"187");require.resolve("three/addons/loaders/GLTFLoader.js");require.resolve("@kami/spaces")'
 command -v vite
 command -v tsc`, "space-dependencies", "/root/harness/workspaces/spaces/"+space.ID)
 	source := `<html><head></head><body><h1>Travel</h1><script type="module" src="./app.js"></script></body></html>`

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image="${1:-ghcr.io/xyc999-ai/go-bot-host:latest}"
+image="${1:-ghcr.io/danduma/kami-host:latest}"
 docker run --rm --entrypoint /bin/sh "$image" -ec '
   python --version
   python -m pip --version
@@ -17,11 +17,11 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   ! command -v xurl
   ! command -v gws
   ! command -v gemini-api
-  test ! -e /usr/share/go-bot/skill-seed
-  test ! -e /usr/share/go-bot/plugins
-  test -s /usr/share/go-bot/cordis/package.json
-  test -s /usr/share/go-bot/sdk/index.mjs
-  chromium --headless --no-sandbox --disable-dev-shm-usage --no-zygote --screenshot=/tmp/browser.png "data:text/html,<h1>Go Bot</h1>" >/dev/null 2>&1
+  test ! -e /usr/share/kami/skill-seed
+  test ! -e /usr/share/kami/plugins
+  test -s /usr/share/kami/cordis/package.json
+  test -s /usr/share/kami/sdk/index.mjs
+  chromium --headless --no-sandbox --disable-dev-shm-usage --no-zygote --screenshot=/tmp/browser.png "data:text/html,<h1>Kami</h1>" >/dev/null 2>&1
   test -s /tmp/browser.png
   echo "Base environment and packaged plugin smoke: OK"
 '

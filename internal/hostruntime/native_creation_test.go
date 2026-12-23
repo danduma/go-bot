@@ -7,10 +7,10 @@ import (
 	"os"
 	"testing"
 
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/assembly"
-	"go-bot/harness/permission"
-	"go-bot/harness/session"
+	"kami/harness/agentpreset"
+	"kami/harness/assembly"
+	"kami/harness/permission"
+	"kami/harness/session"
 )
 
 func TestNativeFactoryCreatesFromExactSeedAndMetadataUsingActualGoJournal(t *testing.T) {

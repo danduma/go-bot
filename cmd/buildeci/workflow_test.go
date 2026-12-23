@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/thirdparty/aliyun"
+	"kami/internal/config"
+	"kami/thirdparty/aliyun"
 )
 
 type fakeCache struct {

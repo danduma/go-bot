@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"go-bot/internal/config"
+	"kami/internal/config"
 )
 
 // allowOrigin decides whether a browser page may use this API route and writes

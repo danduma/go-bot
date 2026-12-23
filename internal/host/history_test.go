@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
-	"go-bot/harness/sessionsearch"
-	"go-bot/internal/hostruntime"
+	"kami/harness/session"
+	"kami/harness/sessionsearch"
+	"kami/internal/hostruntime"
 )
 
 func TestColdSearchSourceUsesBoundedContinuations(t *testing.T) {

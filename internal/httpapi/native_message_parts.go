@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"go-bot/harness/attachments"
+	"kami/harness/attachments"
 )
 
 const maxCreatorInputBytes int64 = 200 << 20

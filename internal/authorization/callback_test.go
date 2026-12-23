@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 func TestCallbackIsBoundToAttemptAndDoesNotAuthorizeWithoutCommit(t *testing.T) {

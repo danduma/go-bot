@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/session"
+	"kami/internal/testsupport/session"
 )
 
 // uncertainStore loses the outcome of one journal write, then works again.

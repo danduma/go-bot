@@ -3,8 +3,8 @@ package specstream
 import (
 	"testing"
 
-	api "go-bot/thirdparty/specstream"
-	"go-bot/web"
+	api "kami/thirdparty/specstream"
+	"kami/web"
 )
 
 func TestNewUsesTheSearchEndpoint(t *testing.T) {

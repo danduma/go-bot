@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 func TestOnlyUnpromptedRepliesReachThePhone(t *testing.T) {

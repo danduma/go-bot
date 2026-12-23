@@ -1,11 +1,11 @@
 ---
 name: space-builder
-description: Build, edit and maintain personal apps in Go Bot Spaces. Use for requested apps, trackers, interactive spaces, games or changes to an existing Space; ordinary downloadable documents do not need this skill.
+description: Build, edit and maintain personal apps in Kami Spaces. Use for requested apps, trackers, interactive spaces, games or changes to an existing Space; ordinary downloadable documents do not need this skill.
 ---
 
 Read [the platform reference](references/platform.md) for the available environment, SDK and publishing interface. Develop the application as an ordinary project under `/root/harness/workspaces/spaces/`. Choose its file organization, libraries and build tools to suit the user's goal. Space accepts a finished static output directory; it does not build the project or require a special project manifest.
 
-Prioritize the phone experience with one interface across clients. Design references are available at `/usr/share/go-bot/design/awesome-design-md/README.md` in the Host. Choose relevant guidance and verification methods for the user's goal; read reference documents only as needed.
+Prioritize the phone experience with one interface across clients. Design references are available at `/usr/share/kami/design/awesome-design-md/README.md` in the Host. Choose relevant guidance and verification methods for the user's goal; read reference documents only as needed.
 
 For an existing Space, inspect its metadata and data, then use its independent projectPath; a Space belongs to no conversation. Keep requested edits bounded and preserve its established visual style, business data and user content. export_app can recover the deployed files if useful; it returns built output, not a reconstructed source project. For a new Space, create it with a meaningful title and suitable business type. Use the returned stable ID and projectPath. Keep the project there; its organization is your choice. All projects share the parent spaces/node_modules; local dependencies can override it.
 

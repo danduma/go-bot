@@ -24,7 +24,7 @@
 
 最终 Redis 用户 Hash 保留以上 5 个字段。用户 ID 仍由 `user:<userId>` 的 Key 表达，Controller 用它定位账号和数据卷；不将可变用户配置放回 Redis。市场公共目录、镜像和部署参数仍可由 Controller 提供，它们不是用户私有配置。
 
-`hostToken` 是这里保留在 Controller 的鉴权信息。模型、搜索、图片生成以及现有插件/MCP 的用户服务凭据，由 Host credentials 管理。此次不改变 Go Bot 本身的用户登录和路由方式。
+`hostToken` 是这里保留在 Controller 的鉴权信息。模型、搜索、图片生成以及现有插件/MCP 的用户服务凭据，由 Host credentials 管理。此次不改变 Kami 本身的用户登录和路由方式。
 
 ## 2. 已有能力与需要补的模块
 
@@ -252,7 +252,7 @@ controller migrate-user-settings --all --apply
 - Host 的 `account_settings.go` 负责主会话、会话归属、发消息前的选模检查及主动服务设置；`account_plugins.go` 直接复用现有插件 Manager。Controller 只转发这些请求。
 - Controller 启动不扫描或拦截旧账号。账号启动或代理请求只检查该账号的旧字段名，不读密钥；发现旧格式时返回 HTTP 409 `legacy_account_settings`。状态查询、停止 Host 和其他账号不受影响。客户端通过 Controller 的 `GET /v1/host` 检查账号是否存在，再请求启动 Host，不依赖 Host 已在线。
 - Docker 维护命令先确认账号 volume 存在，使用配置中的新 Host 镜像运行离线 helper；数据经 stdin 传入，禁用 helper 网络。apply 会拒绝仍被运行中容器占用的账号卷。维护者仍须停止旧 Controller，命令无法替代跨进程停写。
-- NAS 维护命令在已有 NAS 挂载的维护机器/容器中运行，指定 `--nas-root /mnt/nas/go-bot`；该根目录下必须已有账号目录。不会为此创建临时 ECI 或挂载到错误的临时容器层。
+- NAS 维护命令在已有 NAS 挂载的维护机器/容器中运行，指定 `--nas-root /mnt/nas/kami`；该根目录下必须已有账号目录。不会为此创建临时 ECI 或挂载到错误的临时容器层。
 
 ```sh
 # 使用新二进制、新 Host 镜像和原部署配置；dry-run 不修改文件或 Redis。

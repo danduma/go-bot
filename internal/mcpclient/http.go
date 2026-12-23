@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 // Handler is private Host control, protected by the existing Host token.

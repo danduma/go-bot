@@ -1,4 +1,4 @@
-# Go Bot agent instructions
+# Kami agent instructions
 
 Before creating a branch, preparing a commit, or opening a pull request, read
 the [contribution guide](CONTRIBUTING.md#branches-and-commits). Apply these defaults
@@ -33,7 +33,7 @@ For an authorized client version update, keep these values synchronized:
 - `expo.version` in `mobile/app.json`.
 
 `desktop/package.json` is the CI release-version source. Preserve the package
-names `go-bot-desktop`, `go-bot-mobile` and `go-bot-web`, and existing application
+names `kami-desktop`, `kami-mobile` and `kami-web`, and existing application
 identifiers. The manually entered release tag does not determine the version.
 
 For an explicitly requested new mobile release, also advance

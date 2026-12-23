@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/interaction"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/interaction"
 )
 
 func TestHostStreamAudienceIncludesFutureSessionsAndMultipleClients(t *testing.T) {

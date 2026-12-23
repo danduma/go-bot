@@ -1,5 +1,5 @@
 // Package codex creates pictures through cmd/codex-images, which runs the
-// signed-in Codex CLI on the computer that hosts Go Bot.
+// signed-in Codex CLI on the computer that hosts Kami.
 package codex
 
 import (
@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"time"
 
-	"go-bot/harness/content"
-	"go-bot/providers/image/internal/payload"
+	"kami/harness/content"
+	"kami/providers/image/internal/payload"
 )
 
 const Path = "/v1/images"
-const Header = "X-Go-Bot-Images"
+const Header = "X-Kami-Images"
 const Timeout = 4 * time.Minute
 const name = "Codex"
 

@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"go-bot/extensions/catalog"
-	"go-bot/internal/accountsettings"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/internal/accountsettings"
+	"kami/plugin"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/config"
-	"go-bot/internal/controller"
-	dock "go-bot/providers/runtime/docker"
-	"go-bot/runtime"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/internal/config"
+	"kami/internal/controller"
+	dock "kami/providers/runtime/docker"
+	"kami/runtime"
+	dockerapi "kami/thirdparty/docker"
 )
 
 type fixtureManager struct {
@@ -81,7 +81,7 @@ func newFixtureManagerForAccount(t *testing.T, c config.Config, account string) 
 		t.Cleanup(func() {
 			cleanup, done := context.WithTimeout(context.Background(), 15*time.Second)
 			defer done()
-			if _, err := client.Run(cleanup, nil, "volume", "rm", "go-bot-"+account+"-data"); err != nil && !strings.Contains(err.Error(), "no such volume") {
+			if _, err := client.Run(cleanup, nil, "volume", "rm", "kami-"+account+"-data"); err != nil && !strings.Contains(err.Error(), "no such volume") {
 				t.Errorf("remove fixture volume: %v", err)
 			}
 		})

@@ -9,13 +9,13 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/internal/accountsettings"
+	"kami/harness/agent"
+	"kami/internal/accountsettings"
 
-	"go-bot/internal/modelauth"
-	"go-bot/internal/modelsettings"
-	"go-bot/providers/model/mainmodel"
-	"go-bot/thirdparty/llm"
+	"kami/internal/modelauth"
+	"kami/internal/modelsettings"
+	"kami/providers/model/mainmodel"
+	"kami/thirdparty/llm"
 )
 
 type hostModels struct {

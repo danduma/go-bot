@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/content"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/content"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 // The v4 checkpoint is a surface replacement, not a private message overlay.

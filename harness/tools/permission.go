@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/permission"
+	"kami/harness/agent"
+	"kami/harness/permission"
 )
 
 type PermissionTool struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
+	"kami/harness/assembly"
+	"kami/harness/session"
 )
 
 // NativeFileStorage binds one Agent Session to the standalone cloud

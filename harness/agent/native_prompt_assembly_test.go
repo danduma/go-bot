@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 func TestPromptAssemblyPinsRealHandlersAndCanRestoreDeclarationsNextStep(t *testing.T) {

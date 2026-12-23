@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"go-bot/internal/modeldata"
+	"kami/internal/modeldata"
 )
 
 type nativePartialBlock struct {

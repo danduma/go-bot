@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/attachments"
-	"go-bot/harness/content"
+	"kami/harness/attachments"
+	"kami/harness/content"
 )
 
 func tinyPNG(t *testing.T) []byte {

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"go-bot/harness/session"
-	"go-bot/internal/proactive"
-	"go-bot/internal/sessionmeta"
+	"kami/harness/session"
+	"kami/internal/proactive"
+	"kami/internal/sessionmeta"
 
 	"github.com/google/uuid"
 )

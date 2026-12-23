@@ -12,12 +12,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/attachments"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/thirdparty/llm"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/attachments"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/thirdparty/llm"
 )
 
 func TestChatTurnEndExposesOnlyBillingCategory(t *testing.T) {

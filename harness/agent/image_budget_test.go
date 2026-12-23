@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"go-bot/internal/testsupport/session"
+	"kami/internal/testsupport/session"
 )
 
 func testPreparedImages(count int, bytes string) []preparedImage {

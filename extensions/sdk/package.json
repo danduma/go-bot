@@ -1,8 +1,8 @@
 {
-  "name": "@go-bot/plugin-sdk",
+  "name": "@kami/plugin-sdk",
   "version": "1.0.0",
   "private": true,
-  "description": "TypeScript contracts for plugins running in the Go Bot Host",
+  "description": "TypeScript contracts for plugins running in the Kami Host",
   "type": "module",
   "license": "MIT",
   "exports": {

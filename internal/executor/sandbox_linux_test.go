@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/permission"
-	"go-bot/internal/agentfs"
+	"kami/harness/permission"
+	"kami/internal/agentfs"
 )
 
 func TestLandlockRestrictsShellAndNativeWrites(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
-	"go-bot/internal/credentials"
+	"kami/internal/credentials"
 )
 
 // Registrations outlive grants, including a cancelled browser flow. The key

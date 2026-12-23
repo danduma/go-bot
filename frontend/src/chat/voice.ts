@@ -25,7 +25,7 @@ export function useListening(language: string, listener: Listener) {
     recognition.lang = language; recognition.interimResults = true
     recognition.onresult = event => { if (active.current === recognition) current.current.onText(Array.from(event.results, result => result[0].transcript).join('')) }
     recognition.onerror = event => {
-      if (active.current === recognition && !['aborted', 'no-speech'].includes(event.error)) current.current.onProblem(event.error === 'not-allowed' ? 'Allow microphone access to talk to Go Bot.' : 'Voice is not available on this device.')
+      if (active.current === recognition && !['aborted', 'no-speech'].includes(event.error)) current.current.onProblem(event.error === 'not-allowed' ? 'Allow microphone access to talk to Kami.' : 'Voice is not available on this device.')
     }
     recognition.onend = () => { if (active.current !== recognition) return; active.current = undefined; setListening(false); current.current.onEnd() }
     try { recognition.start(); setListening(true) } catch { active.current = undefined; current.current.onProblem('Voice is not available on this device.') }

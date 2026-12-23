@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/dop251/goja"
-	"go-bot/web"
+	"kami/web"
 )
 
 //go:embed render.js

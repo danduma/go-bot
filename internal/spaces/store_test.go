@@ -22,7 +22,7 @@ func testStore(t *testing.T) (*Store, string) {
 	return s, path
 }
 
-const source = `import React from 'react'; import {space} from '@go-bot/spaces'; export default function App(){return <button onClick={()=>space.data.read()}>Hello</button>}`
+const source = `import React from 'react'; import {space} from '@kami/spaces'; export default function App(){return <button onClick={()=>space.data.read()}>Hello</button>}`
 
 func TestPublishDataAndRecovery(t *testing.T) {
 	ctx := context.Background()

@@ -12,8 +12,8 @@ import (
 
 func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 	files := fstest.MapFS{
-		"index.html":           {Data: []byte("<!doctype html><title>Go Bot</title>")},
-		"assets/main.js":       {Data: []byte("const page = 'Go Bot'")},
+		"index.html":           {Data: []byte("<!doctype html><title>Kami</title>")},
+		"assets/main.js":       {Data: []byte("const page = 'Kami'")},
 		"manifest.webmanifest": {Data: []byte("{}")},
 		"theme-init.js":        {Data: []byte("document.documentElement.dataset.theme = 'light'")},
 	}
@@ -71,8 +71,8 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 
 func TestControllerRoutesHostFilesAndDescribesAccountStorage(t *testing.T) {
 	for _, test := range []struct{ provider, storage, kind, source string }{
-		{"docker", "container", "docker-volume", "go-bot-alice-data"},
-		{"eci", "nas", "nas", "/go-bot/alice"},
+		{"docker", "container", "docker-volume", "kami-alice-data"},
+		{"eci", "nas", "nas", "/kami/alice"},
 		{"eci", "container", "instance", ""},
 	} {
 		t.Run(test.provider+"/"+test.storage, func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestWebControllerRoutesChatRequestsToFakeECIInstance(t *testing.T) {
 	if err := manager.Ensure(t.Context(), "alice"); err != nil {
 		t.Fatal(err)
 	}
-	files := fstest.MapFS{"index.html": {Data: []byte("<title>Go Bot</title>")}}
+	files := fstest.MapFS{"index.html": {Data: []byte("<title>Kami</title>")}}
 	handler := manager.HandlerWithWeb(WebOptions{Files: files})
 	for _, call := range []struct {
 		method, path string

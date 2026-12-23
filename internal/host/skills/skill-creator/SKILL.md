@@ -1,17 +1,17 @@
 ---
 name: skill-creator
-description: Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Go Bot's capabilities with specialized knowledge, workflows, or tool integrations.
+description: Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Kami's capabilities with specialized knowledge, workflows, or tool integrations.
 metadata:
   short-description: Create or update a skill
 ---
 
-<!-- Adapted from OpenAI skill-creator for Go Bot; see UPSTREAM.md. -->
+<!-- Adapted from OpenAI skill-creator for Kami; see UPSTREAM.md. -->
 
 # Skill Creator
 
 This skill provides guidance for creating effective skills.
 
-## Go Bot Runtime
+## Kami Runtime
 
 - Create account-level skills under `$DSH_HOME/skills` (normally
   `/root/harness/.dsh/skills`). Respect a user-specified location; for project-only
@@ -29,17 +29,17 @@ This skill provides guidance for creating effective skills.
   a change. An explicit-only skill uses `disable-model-invocation: true` and
   `user-invocable: true`; a model-only skill uses `user-invocable: false`.
 - Preserve the upstream `agents/openai.yaml` generation workflow for compatibility
-  with Codex. Go Bot currently reads `SKILL.md`, not `agents/openai.yaml`; UI and
+  with Codex. Kami currently reads `SKILL.md`, not `agents/openai.yaml`; UI and
   dependency metadata there do not configure this Host or grant tools or access.
-  Invocation policy for Go Bot belongs in `SKILL.md` frontmatter.
+  Invocation policy for Kami belongs in `SKILL.md` frontmatter.
 - Creating a skill does not require changes to the plugin configuration or a new
   tool. Follow the current session's file permissions and the user's task scope.
 
 ## About Skills
 
-Skills are modular, self-contained folders that extend Go Bot's capabilities by providing
+Skills are modular, self-contained folders that extend Kami's capabilities by providing
 specialized knowledge, workflows, and tools. Think of them as "onboarding guides" for specific
-domains or tasks—they transform Go Bot from a general-purpose agent into a specialized agent
+domains or tasks—they transform Kami from a general-purpose agent into a specialized agent
 equipped with procedural knowledge that no model can fully possess.
 
 ### What Skills Provide
@@ -53,9 +53,9 @@ equipped with procedural knowledge that no model can fully possess.
 
 ### Concise is Key
 
-The context window is a public good. Skills share the context window with everything else Go Bot needs: system prompt, conversation history, other Skills' metadata, and the actual user request.
+The context window is a public good. Skills share the context window with everything else Kami needs: system prompt, conversation history, other Skills' metadata, and the actual user request.
 
-**Default assumption: Go Bot is already very smart.** Only add context Go Bot doesn't already have. Challenge each piece of information: "Does Go Bot really need this explanation?" and "Does this paragraph justify its token cost?"
+**Default assumption: Kami is already very smart.** Only add context Kami doesn't already have. Challenge each piece of information: "Does Kami really need this explanation?" and "Does this paragraph justify its token cost?"
 
 Prefer concise examples over verbose explanations.
 
@@ -69,7 +69,7 @@ Match the level of specificity to the task's fragility and variability:
 
 **Low freedom (specific scripts, few parameters)**: Use when operations are fragile and error-prone, consistency is critical, or a specific sequence must be followed.
 
-Think of Go Bot as exploring a path: a narrow bridge with cliffs needs specific guardrails (low freedom), while an open field allows many routes (high freedom).
+Think of Kami as exploring a path: a narrow bridge with cliffs needs specific guardrails (low freedom), while an open field allows many routes (high freedom).
 
 ### Anatomy of a Skill
 
@@ -94,7 +94,7 @@ skill-name/
 
 Every SKILL.md consists of:
 
-- **Frontmatter** (YAML): Contains the required `name` and `description` used for skill selection. Go Bot also reads invocation controls described above. Be clear and comprehensive about what the skill is and when it should be used.
+- **Frontmatter** (YAML): Contains the required `name` and `description` used for skill selection. Kami also reads invocation controls described above. Be clear and comprehensive about what the skill is and when it should be used.
 - **Body** (Markdown): Instructions and guidance for using the skill. Only loaded AFTER the skill triggers (if at all).
 
 #### Agents metadata (Codex compatibility)
@@ -116,27 +116,27 @@ Executable code (Python/Bash/etc.) for tasks that require deterministic reliabil
 - **When to include**: When the same code is being rewritten repeatedly or deterministic reliability is needed
 - **Example**: `scripts/rotate_pdf.py` for PDF rotation tasks
 - **Benefits**: Token efficient, deterministic, may be executed without loading into context
-- **Note**: Scripts may still need to be read by Go Bot for patching or environment-specific adjustments
+- **Note**: Scripts may still need to be read by Kami for patching or environment-specific adjustments
 
 ##### References (`references/`)
 
-Documentation and reference material intended to be loaded as needed into context to inform Go Bot's process and thinking.
+Documentation and reference material intended to be loaded as needed into context to inform Kami's process and thinking.
 
-- **When to include**: For documentation that Go Bot should reference while working
+- **When to include**: For documentation that Kami should reference while working
 - **Examples**: `references/finance.md` for financial schemas, `references/mnda.md` for company NDA template, `references/policies.md` for company policies, `references/api_docs.md` for API specifications
 - **Use cases**: Database schemas, API documentation, domain knowledge, company policies, detailed workflow guides
-- **Benefits**: Keeps SKILL.md lean, loaded only when Go Bot determines it's needed
+- **Benefits**: Keeps SKILL.md lean, loaded only when Kami determines it's needed
 - **Best practice**: If files are large (>10k words), include grep search patterns in SKILL.md
 - **Avoid duplication**: Information should live in either SKILL.md or references files, not both. Prefer references files for detailed information unless it's truly core to the skill—this keeps SKILL.md lean while making information discoverable without hogging the context window. Keep only essential procedural instructions and workflow guidance in SKILL.md; move detailed reference material, schemas, and examples to references files.
 
 ##### Assets (`assets/`)
 
-Files not intended to be loaded into context, but rather used within the output Go Bot produces.
+Files not intended to be loaded into context, but rather used within the output Kami produces.
 
 - **When to include**: When the skill needs files that will be used in the final output
 - **Examples**: `assets/logo.png` for brand assets, `assets/slides.pptx` for PowerPoint templates, `assets/frontend-template/` for HTML/React boilerplate, `assets/font.ttf` for typography
 - **Use cases**: Templates, images, icons, boilerplate code, fonts, sample documents that get copied or modified
-- **Benefits**: Separates output resources from documentation, enables Go Bot to use files without loading them into context
+- **Benefits**: Separates output resources from documentation, enables Kami to use files without loading them into context
 
 #### What to Not Include in a Skill
 
@@ -156,7 +156,7 @@ Skills use a three-level loading system to manage context efficiently:
 
 1. **Metadata (name + description)** - Always in context (~100 words)
 2. **SKILL.md body** - When skill triggers (<5k words)
-3. **Bundled resources** - As needed by Go Bot (Unlimited because scripts can be executed without reading into context window)
+3. **Bundled resources** - As needed by Kami (Unlimited because scripts can be executed without reading into context window)
 
 #### Progressive Disclosure Patterns
 
@@ -181,7 +181,7 @@ Extract text with pdfplumber:
 - **Examples**: See [EXAMPLES.md](EXAMPLES.md) for common patterns
 ```
 
-Go Bot loads FORMS.md, REFERENCE.md, or EXAMPLES.md only when needed.
+Kami loads FORMS.md, REFERENCE.md, or EXAMPLES.md only when needed.
 
 **Pattern 2: Domain-specific organization**
 
@@ -197,7 +197,7 @@ bigquery-skill/
     └── marketing.md (campaigns, attribution)
 ```
 
-When a user asks about sales metrics, Go Bot only reads sales.md.
+When a user asks about sales metrics, Kami only reads sales.md.
 
 Similarly, for skills supporting multiple frameworks or variants, organize by variant:
 
@@ -210,7 +210,7 @@ cloud-deploy/
     └── azure.md (Azure deployment patterns)
 ```
 
-When the user chooses AWS, Go Bot only reads aws.md.
+When the user chooses AWS, Kami only reads aws.md.
 
 **Pattern 3: Conditional details**
 
@@ -231,12 +231,12 @@ For simple edits, modify the XML directly.
 **For OOXML details**: See [OOXML.md](OOXML.md)
 ```
 
-Go Bot reads REDLINING.md or OOXML.md only when the user needs those features.
+Kami reads REDLINING.md or OOXML.md only when the user needs those features.
 
 **Important guidelines:**
 
 - **Avoid deeply nested references** - Keep references one level deep from SKILL.md. All reference files should link directly from SKILL.md.
-- **Structure longer reference files** - For files longer than 100 lines, include a table of contents at the top so Go Bot can see the full scope when previewing.
+- **Structure longer reference files** - For files longer than 100 lines, include a table of contents at the top so Kami can see the full scope when previewing.
 
 ## Skill Creation Process
 
@@ -342,7 +342,7 @@ Only include other optional interface fields when the user explicitly provides t
 
 ### Step 4: Edit the Skill
 
-When editing the (newly-generated or existing) skill, remember that the skill is being created for another instance of Go Bot to use. Include information that would be beneficial and non-obvious to Go Bot. Consider what procedural knowledge, domain-specific details, or reusable assets would help another Go Bot instance execute these tasks more effectively.
+When editing the (newly-generated or existing) skill, remember that the skill is being created for another instance of Kami to use. Include information that would be beneficial and non-obvious to Kami. Consider what procedural knowledge, domain-specific details, or reusable assets would help another Kami instance execute these tasks more effectively.
 
 #### Start with Reusable Skill Contents
 
@@ -361,14 +361,14 @@ If you used `--examples`, delete any placeholder files that are not needed for t
 Write the YAML frontmatter with `name` and `description`:
 
 - `name`: The skill name
-- `description`: This is the primary triggering mechanism for your skill, and helps Go Bot understand when to use the skill.
+- `description`: This is the primary triggering mechanism for your skill, and helps Kami understand when to use the skill.
   - Include both what the Skill does and specific triggers/contexts for when to use it.
-  - Include all "when to use" information here - Not in the body. The body is only loaded after triggering, so "When to Use This Skill" sections in the body are not helpful to Go Bot.
-  - Example description for a `docx` skill: "Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. Use when Go Bot needs to work with professional documents (.docx files) for: (1) Creating new documents, (2) Modifying or editing content, (3) Working with tracked changes, (4) Adding comments, or any other document tasks"
+  - Include all "when to use" information here - Not in the body. The body is only loaded after triggering, so "When to Use This Skill" sections in the body are not helpful to Kami.
+  - Example description for a `docx` skill: "Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. Use when Kami needs to work with professional documents (.docx files) for: (1) Creating new documents, (2) Modifying or editing content, (3) Working with tracked changes, (4) Adding comments, or any other document tasks"
 
 For new skills, start with `name` and `description`. Preserve supported optional
 fields on existing skills, including `metadata`, `whenToUse`,
-`disable-model-invocation`, and `user-invocable`. Go Bot does not enforce
+`disable-model-invocation`, and `user-invocable`. Kami does not enforce
 `allowed-tools` or install dependencies from frontmatter.
 
 ##### Body

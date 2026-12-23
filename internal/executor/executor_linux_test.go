@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
+	"kami/harness/agent"
 )
 
 func TestExecutorCancelGivesProcessGroupTermGrace(t *testing.T) {

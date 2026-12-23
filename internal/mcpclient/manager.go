@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	authservice "go-bot/internal/authorization"
-	"go-bot/internal/credentials"
-	mcpconfig "go-bot/mcp"
+	authservice "kami/internal/authorization"
+	"kami/internal/credentials"
+	mcpconfig "kami/mcp"
 )
 
 type ManagerOptions struct {

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	"go-bot/harness/content"
-	sessionformat "go-bot/harness/session"
-	"go-bot/providers/image/codex"
+	"kami/harness/content"
+	sessionformat "kami/harness/session"
+	"kami/providers/image/codex"
 )
 
 type codexImages struct{ client *codex.Client }

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 // NativeView joins the durable v4 goal projection with process-local

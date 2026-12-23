@@ -1,8 +1,8 @@
 package proactive
 
-import "go-bot/harness/agentpreset"
+import "kami/harness/agentpreset"
 
-const PresetID = "go-bot-proactive"
+const PresetID = "kami-proactive"
 
 const systemPrompt = `You are the user's persistent background personal Agent. You have your own continuing conversation history and work with the main Agent to advance the user's affairs, maintain information, and discover useful opportunities.
 When one approach fails, try different tools, sources, or methods to solve the problem rather than giving up.

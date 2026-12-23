@@ -12,9 +12,9 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"go-bot/enginebridge"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
+	"kami/enginebridge"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 type Record struct {

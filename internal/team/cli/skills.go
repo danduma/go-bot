@@ -15,7 +15,7 @@ var collaborationSkill embed.FS
 
 func runSkills(args []string, stdout, stderr io.Writer) int {
 	usage := func(out io.Writer) {
-		fmt.Fprintln(out, "usage: go-bot team skills get team-collaboration [--reference coordinator|member|messaging|questions|inbox|public|troubleshooting]")
+		fmt.Fprintln(out, "usage: kami team skills get team-collaboration [--reference coordinator|member|messaging|questions|inbox|public|troubleshooting]")
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		usage(stdout)
@@ -47,7 +47,7 @@ func runSkills(args []string, stdout, stderr io.Writer) int {
 		case "coordinator", "member", "messaging", "questions", "inbox", "public", "troubleshooting":
 			path = "skills/team-collaboration/references/" + *reference + ".md"
 		default:
-			fmt.Fprintln(stderr, "Unknown Team skill reference. Read go-bot team skills get team-collaboration for the available references.")
+			fmt.Fprintln(stderr, "Unknown Team skill reference. Read kami team skills get team-collaboration for the available references.")
 			return 2
 		}
 	}
@@ -64,9 +64,9 @@ func runSkills(args []string, stdout, stderr io.Writer) int {
 }
 
 func teamUsage(out io.Writer) {
-	fmt.Fprintln(out, "usage: go-bot team members|send|ask|reply|check|inbox|post [options]")
-	fmt.Fprintln(out, "Sender: GO_BOT_ID; optional --socket overrides the default local Host address.")
-	fmt.Fprintln(out, "Read the collaboration skill: go-bot team skills get team-collaboration")
+	fmt.Fprintln(out, "usage: kami team members|send|ask|reply|check|inbox|post [options]")
+	fmt.Fprintln(out, "Sender: KAMI_ID; optional --socket overrides the default local Host address.")
+	fmt.Fprintln(out, "Read the collaboration skill: kami team skills get team-collaboration")
 }
 
 func isTeamCommand(command string) bool {

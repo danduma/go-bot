@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/content"
+	"kami/harness/content"
 )
 
 func TestGenerateArkRequestAndResponse(t *testing.T) {

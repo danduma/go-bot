@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strings"
 
-	"go-bot/internal/config"
-	mcpconfig "go-bot/mcp"
+	"kami/internal/config"
+	mcpconfig "kami/mcp"
 )
 
 type oauthCallbackContextKey struct{}
@@ -75,28 +75,28 @@ func (m *Manager) startMCPOAuthHTTP(w http.ResponseWriter, r *http.Request, id, 
 }
 
 func writeOAuthCallbackPage(w http.ResponseWriter, r *http.Request, status int, state string) {
-	title, text := "Authorization could not be completed", "Return to Go Bot and start authorization again."
+	title, text := "Authorization could not be completed", "Return to Kami and start authorization again."
 	if state == "received" {
-		title, text = "Authorization received", "You can close this page and check the connection in Go Bot."
+		title, text = "Authorization received", "You can close this page and check the connection in Kami."
 	}
 	if state == "authorized" {
-		title, text = "Authorization completed", "You can close this page and return to Go Bot."
+		title, text = "Authorization completed", "You can close this page and return to Kami."
 	}
 	if state == "pending" {
-		title, text = "Additional authorization needed", "Return to Go Bot to continue the provider authorization."
+		title, text = "Additional authorization needed", "Return to Kami to continue the provider authorization."
 	}
 	lang := "en"
 	if strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "zh") {
 		lang = "zh-CN"
-		title, text = "未能完成授权", "请返回 Go Bot，重新发起授权。"
+		title, text = "未能完成授权", "请返回 Kami，重新发起授权。"
 		if state == "received" {
-			title, text = "已收到授权", "可以关闭此页面，返回 Go Bot 查看连接结果。"
+			title, text = "已收到授权", "可以关闭此页面，返回 Kami 查看连接结果。"
 		}
 		if state == "authorized" {
-			title, text = "授权已完成", "可以关闭此页面，返回 Go Bot。"
+			title, text = "授权已完成", "可以关闭此页面，返回 Kami。"
 		}
 		if state == "pending" {
-			title, text = "需要补充授权", "请返回 Go Bot，继续服务商要求的授权。"
+			title, text = "需要补充授权", "请返回 Kami，继续服务商要求的授权。"
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

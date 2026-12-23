@@ -1,18 +1,18 @@
 # Gemini API CLI 插件接入方案
 
-> 分发更新：业务源码、资源与发布已迁至独立的 [go-bot-plugins](https://github.com/xyc999-ai/go-bot-plugins)；本文原镜像内 bundled 分发章节由 [远程市场方案](remote-plugin-market-plan.zh-CN.md) 替代，授权与业务行为保持不变。
+> 分发更新：业务源码、资源与发布已迁至独立的 [kami-plugins](https://github.com/danduma/kami-plugins)；本文原镜像内 bundled 分发章节由 [远程市场方案](remote-plugin-market-plan.zh-CN.md) 替代，授权与业务行为保持不变。
 
 状态：已实现，2026-11-21 完成本地 Docker、真实 Web 和 Android 模拟器的安装与 API Key 配置验收。生图实调受 Google 项目计费前提限制，详见末尾验收记录。
 
 ## 1. 接入目标与边界
 
-将 Google 的 [Gemini API CLI](https://aistudio.google.com/docs/cli) 包装为 Go Bot 插件，使用用户自己的 API Key，为现有 Agent 增加多模态生成、文件理解和远端研究能力。
+将 Google 的 [Gemini API CLI](https://aistudio.google.com/docs/cli) 包装为 Kami 插件，使用用户自己的 API Key，为现有 Agent 增加多模态生成、文件理解和远端研究能力。
 
 本方案接入的是命令为 `gemini-api` 的 [google-gemini/gemini-api-cli](https://github.com/google-gemini/gemini-api-cli)。它与交互式编码 Agent `@google/gemini-cli` 是两个项目。
 
 确定如下：
 
-- 展示名称：`Gemini API CLI`；插件 ID：`gemini-api`；包名：`@go-bot/plugin-gemini-api`；首个包装包版本：`0.1.0`。
+- 展示名称：`Gemini API CLI`；插件 ID：`gemini-api`；包名：`@kami/plugin-gemini-api`；首个包装包版本：`0.1.0`。
 - 通过现有插件市场安装、更新、启用、停用、卸载，沿用 pnpm 包安装与 Cordis 生命周期。
 - 只提供 API Key 连接方式，不提供 OAuth、Access Token 输入或 Google Workspace 授权复用。
 - 业务入口为官方 CLI，由现有 Shell 工具调用；不新增一套 Gemini 工具集合或 MCP Server。
@@ -24,7 +24,7 @@
 
 以下为上游 CLI 已公开的命令分组；实际可用模型与能力取决于用户项目、地区、权限、配额和服务状态。插件不承诺填写 Key 后所有模型均可使用。
 
-| 能力 | 官方入口 | 接入 Go Bot 的方式 |
+| 能力 | 官方入口 | 接入 Kami 的方式 |
 | --- | --- | --- |
 | 文本生成、辅助推理 | `generate` | Shell 调用并读取文本结果 |
 | 文生图、参考图编辑 | `image` | 输出工作区文件，再按需调用现有 readimage / present |
@@ -62,7 +62,7 @@ extensions/plugins/gemini-api/
 
 图标使用从 Google 官方品牌或项目资源确认可使用的 Gemini 图标，并记录来源；使用 `/assets/plugins/gemini-api/icon.png` 分发，前端不画供应商专属 SVG。
 
-`extensions/catalog/plugins.json` 增加 bundled 条目，允许该包装包的标准安装脚本。Host 镜像复制包装包到 `/usr/share/go-bot/plugins/gemini-api/`，不在镜像构建时安装业务 CLI，不包含任何 Key。
+`extensions/catalog/plugins.json` 增加 bundled 条目，允许该包装包的标准安装脚本。Host 镜像复制包装包到 `/usr/share/kami/plugins/gemini-api/`，不在镜像构建时安装业务 CLI，不包含任何 Key。
 
 没有已完成的教程视频时不填写 `tutorials` 占位条目；详情中的双语文字指引和官方链接即可完成初次配置。
 
@@ -178,7 +178,7 @@ Redis 仍只保存用户已选插件的 `catalogId/version/enabled`，不新增 
 
 官方项目提供 Agent 使用指引和可查询命令 schema。本次核对未发现仓库内的原生 `SKILL.md`，因此不宣称存在官方 Skill，也不引入另一项目面向 SDK 编程的 Skills 来冒充此 CLI 用法。
 
-启用后通过已有 `ctx.host.prompts.register()`，从包装包内 `src/upstream-instructions.md` 读取官方 README 的 Agent 指引，原样注入，仅注册这一条。不改写原文，也不另加 Go Bot 授权入口或 readimage/present 的自写说明；原有界面、工具定义和核心提示继续承担各自职责。官方原文的来源 commit 和许可记录在 THIRD_PARTY_NOTICES.md，插件运行时不联网获取提示。官方指引包含：
+启用后通过已有 `ctx.host.prompts.register()`，从包装包内 `src/upstream-instructions.md` 读取官方 README 的 Agent 指引，原样注入，仅注册这一条。不改写原文，也不另加 Kami 授权入口或 readimage/present 的自写说明；原有界面、工具定义和核心提示继续承担各自职责。官方原文的来源 commit 和许可记录在 THIRD_PARTY_NOTICES.md，插件运行时不联网获取提示。官方指引包含：
 
 1. 可通过 Shell 使用 `gemini-api` 调用模型、生成或编辑媒体、分析文件或使用托管 Agent。
 2. 查阅 `--help` / `--usage` 及请求体 `--schema`。
@@ -274,12 +274,12 @@ Agent 通过现有 Shell 调用官方命令，读取退出码、文本输出和�
 
 ## 11. 实施与验收记录（2026-11-21）
 
-- 新增 `@go-bot/plugin-gemini-api@0.1.0`，市场名称 Gemini API CLI。经真实市场安装，官方安装器取得 `gemini-api 0.5.0`。
+- 新增 `@kami/plugin-gemini-api@0.1.0`，市场名称 Gemini API CLI。经真实市场安装，官方安装器取得 `gemini-api 0.5.0`。
 - Web 与 Android 模拟器分别使用独立测试账号，从市场安装、启用并用真实 Key 配置成功；安装期间可以离开插件页。
 - Web 验证无效 Key 的错误显示、取消、移除后重新配置；同一 Host 容器重启后仍显示已配置。
 - Android 最新 QA APK 已重新打包并安装；验证配置、无效 Key 更新失败后保留旧 Key、移除及重新配置。
 - 实际文件位于 `/root/.config/gemini-api/config.yaml`，目录/文件无软链接，文件权限 0600；普通 CLI 不传 Key 参数即可成功执行在线模型列表。两账号 Redis 不含该 Key，源码中不含该 Key。
-- 官方 README Agent 指引单独保存在 `src/upstream-instructions.md`，仅原文注册一条 system 提示；来源 commit 与许可在插件 notices 中记录。没有 Go Bot 授权入口、readimage/present 的自写补充。
+- 官方 README Agent 指引单独保存在 `src/upstream-instructions.md`，仅原文注册一条 system 提示；来源 commit 与许可在插件 notices 中记录。没有 Kami 授权入口、readimage/present 的自写补充。
 - 默认 Host 停用 `generateimage` 注册，保留实现及 provider；Web/mobile 生图设置入口隐藏，旧 Web 路径显示模型设置。Docker 集成测试检查实际模型请求：无 generateimage，仍有 readimage/present。
 - `make test vet check`、Cordis 29 项测试、Web 25 项测试、Web 构建、mobile TypeScript 检查、Host 镜像 smoke、Docker Web 会话集成检查通过。最后提示词调整另跑插件定向测试和相关 Go 包测试通过。
 - Linux ARM64 官方安装及启动实测成功；同 release 的 Linux AMD64 官方二进制在 Docker 模拟执行下成功输出版本。未创建 ECI/NAS 资源，也未执行 iOS 验收。

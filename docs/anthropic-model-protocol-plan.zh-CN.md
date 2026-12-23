@@ -212,7 +212,7 @@ Web 与移动端都查看新增、编辑、协议选择、外部点击收起、�
 - [流式 Messages](https://platform.claude.com/docs/en/build-with-claude/streaming)
 - [Thinking 文档](https://platform.claude.com/docs/en/build-with-claude/extended-thinking)
 
-上述官方说明用于确认协议约束；本方案中的设置布局、Redis 字段和实施步骤是 go-bot 的设计选择。
+上述官方说明用于确认协议约束；本方案中的设置布局、Redis 字段和实施步骤是 Kami 的设计选择。
 
 ## 11. 本地验收记录
 

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"go-bot/internal/agentfs"
+	"kami/internal/agentfs"
 
 	"github.com/gin-gonic/gin"
 )

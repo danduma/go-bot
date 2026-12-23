@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 // legacyResultProjection reads only the pre-upgrade structured result contract.

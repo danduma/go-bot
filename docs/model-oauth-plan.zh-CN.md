@@ -6,11 +6,11 @@
 
 在现有「设置 → 模型」增加「使用 ChatGPT 套餐」连接方式，保留 API key 连接。连接成功后，仍通过现有 endpointId + modelId 参与默认模型、会话选模、后台工作和定时任务。
 
-采用 OpenAI 公开的 Sign in with ChatGPT 开源应用套餐授权流程。登录身份与套餐调用权限分别检查：有效登录不等于已经允许推理。首次注册使用 dynamic_agent_client 入口，保存服务端签发的真实 client_id，后续重连复用该 registration。Go Bot 以自己的应用名称注册，无需用户填写 Client ID 或 Secret。
+采用 OpenAI 公开的 Sign in with ChatGPT 开源应用套餐授权流程。登录身份与套餐调用权限分别检查：有效登录不等于已经允许推理。首次注册使用 dynamic_agent_client 入口，保存服务端签发的真实 client_id，后续重连复用该 registration。Kami 以自己的应用名称注册，无需用户填写 Client ID 或 Secret。
 
 官方公开说明面向开源、本地运行和用户自托管场景；统一远程托管或收费产品需要按官方入口申请确认。部署模式决定适用边界，不能因为有 OAuth 协议就宣称任意托管产品都已获支持。[官方范围](https://developers.openai.com/siwc/token-sharing-open-source)
 
-这项功能内置在 go-bot Host，不要求安装插件，不新增 Agent 或 Job。go-bot-plugins 不需要为此再改一轮。
+这项功能内置在 Kami Host，不要求安装插件，不新增 Agent 或 Job。kami-plugins 不需要为此再改一轮。
 
 ## 2. 三个模块的职责
 
@@ -42,7 +42,7 @@
 
 ### 接收地址与客户端职责
 
-OpenAI 连接首版统一选择 `http://127.0.0.1:8083/auth/callback`，与 X 的 8082 和 Controller 的 8080 分开。8083 是 Go Bot 的设计选择，不是 OpenAI 官方固定端口。授权请求与代码交换使用完全相同的 URI；不能换成 localhost。以后若做动态端口，只改变本次端口，保持 scheme、host、path 一致。
+OpenAI 连接首版统一选择 `http://127.0.0.1:8083/auth/callback`，与 X 的 8082 和 Controller 的 8080 分开。8083 是 Kami 的设计选择，不是 OpenAI 官方固定端口。授权请求与代码交换使用完全相同的 URI；不能换成 localhost。以后若做动态端口，只改变本次端口，保持 scheme、host、path 一致。
 
 - Desktop：复用 Electron loopback 接收器和现有窄 IPC。
 - iOS：复用本地 Expo 模块、Network.framework 与 SFSafariViewController。
@@ -55,7 +55,7 @@ OpenAI 连接首版统一选择 `http://127.0.0.1:8083/auth/callback`，与 X �
 
 ### 必须真实验证的远端交换条件
 
-官方注册文档规定 loopback 和代码交换参数，但未明确保证“回调接收与代码交换位于不同设备”的 Go Bot 分工；官方 VM 指引示范的是本地完成 OAuth 后安全传送凭据。因此上述 Host 交换路线是工程方案，需要先真实联调确认，不能以 X/GWS 成功或本地假服务通过替代。
+官方注册文档规定 loopback 和代码交换参数，但未明确保证“回调接收与代码交换位于不同设备”的 Kami 分工；官方 VM 指引示范的是本地完成 OAuth 后安全传送凭据。因此上述 Host 交换路线是工程方案，需要先真实联调确认，不能以 X/GWS 成功或本地假服务通过替代。
 
 首个联调必须采用远程 Host + 原生客户端，验证新注册、重连、首次模型目录请求及刷新。若该路线不被实际服务接受，下一步按官方 VM 流程评估原生端完成交换后受保护提交 grant；当前不预先实现两套授权架构，不宣称已支持该备用路线。
 
@@ -133,7 +133,7 @@ Host 使用现有 commonAuthorization，为每个 ChatGPT 连接注册内置 Flo
 | 字段 | 含义与写入时机 |
 | --- | --- |
 | models.oauthHostId | 首次创建 OAuth 连接时生成一次；同一 Host 的所有模型 OAuth 连接共用，容器重建不变 |
-| endpoints 的 UUID key | Go Bot 内部连接 ID；创建连接时生成，现有会话引用它 |
+| endpoints 的 UUID key | Kami 内部连接 ID；创建连接时生成，现有会话引用它 |
 | name | 用户可修改的连接名称，不是 OpenAI 注册身份 |
 | protocol、baseUrl | OAuth 连接由内置实现确定；API key 连接仍按现有表单编辑 |
 | authType | api-key 或 oauth；已有 API key 端点缺省时按 api-key 处理，不需要数据迁移任务 |
@@ -143,7 +143,7 @@ Host 使用现有 commonAuthorization，为每个 ChatGPT 连接注册内置 Flo
 | planUsageNoticeAcknowledged | 是否已确认首次套餐使用说明；成功确认时写入，不随刷新或重连重置 |
 | defaultEndpointId、sessionModels | 沿用当前模型路由；登录成功不暗中替换其他会话的模型 |
 
-oauthHostId 是 OpenAI 所需的稳定运行环境标识，与 endpointId、临时授权 attemptId、Controller 的容器 hostId 不同。它采用受支持的 UUID URI，随 Host 数据卷保留；独立克隆为另一个实际运行环境时应有独立身份，不使用邮箱或 Go Bot userId。
+oauthHostId 是 OpenAI 所需的稳定运行环境标识，与 endpointId、临时授权 attemptId、Controller 的容器 hostId 不同。它采用受支持的 UUID URI，随 Host 数据卷保留；独立克隆为另一个实际运行环境时应有独立身份，不使用邮箱或 Kami userId。
 
 OAuth credentialKey 首版直接使用 model/oauth-<endpointId>，与连接一一对应。普通 API key 继续沿用现有生成的 model/key-<UUID> 引用，不为了统一命名重写它们。
 
@@ -360,7 +360,7 @@ ChatGPT 连接卡片显示连接名称、ChatGPT 套餐标识、经过校验的�
 go test ./...
 go test -race ./internal/modelauth ./internal/accountsettings ./internal/authorization ./internal/host ./internal/plugins ./thirdparty/llm
 # 启动只用于 QA 的 Host listener；默认跳过，需显式启用
-GO_BOT_MODEL_OAUTH_LIVE=127.0.0.1:18085GO_BOT_MODEL_OAUTH_FIXTURE=1go test ./internal/host -run '^TestModelOAuthLive$' -v -timeout 25m
+KAMI_MODEL_OAUTH_LIVE=127.0.0.1:18085KAMI_MODEL_OAUTH_FIXTURE=1go test ./internal/host -run '^TestModelOAuthLive$' -v -timeout 25m
 # 新终端，在 desktop 目录，使用上述假服务和真实客户端
 node scripts/model-oauth-smoke.cjs
 ```

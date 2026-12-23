@@ -19,15 +19,15 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/attachments"
-	"go-bot/harness/goal"
-	"go-bot/harness/interaction"
-	"go-bot/harness/plan"
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/attachments"
+	"kami/harness/goal"
+	"kami/harness/interaction"
+	"kami/harness/plan"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
+	"kami/internal/testsupport/session"
 )
 
 type nativeHTTPWorker struct {

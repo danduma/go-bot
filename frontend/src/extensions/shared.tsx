@@ -58,9 +58,9 @@ export function useUnsavedChanges(dirty: boolean) {
       if (resume) void confirm('Discard unsaved changes?').then(accepted => { if (accepted) resume() })
     }
     const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('go-bot:settings-navigation', leave)
+    window.addEventListener('kami:settings-navigation', leave)
     window.addEventListener('beforeunload', unload)
-    return () => { window.removeEventListener('go-bot:settings-navigation', leave); window.removeEventListener('beforeunload', unload) }
+    return () => { window.removeEventListener('kami:settings-navigation', leave); window.removeEventListener('beforeunload', unload) }
   }, [dirty, confirm])
 }
 

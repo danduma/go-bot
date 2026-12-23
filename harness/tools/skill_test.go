@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/skills"
+	"kami/harness/skills"
 )
 
 func TestSkillStructuredResultAndPolicy(t *testing.T) {

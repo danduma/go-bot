@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 
 	_ "modernc.org/sqlite"
 )
@@ -280,7 +280,7 @@ func visibleText(event sessionformat.Event) (string, string) {
 		Source  struct{ Kind string }
 		Content []struct{ Type, Text string }
 	}
-	if json.Unmarshal(raw, &message) != nil || (role == "user" && message.Source.Kind != "user") || message.Source.Kind == "go-bot/welcome" {
+	if json.Unmarshal(raw, &message) != nil || (role == "user" && message.Source.Kind != "user") || message.Source.Kind == "kami/welcome" {
 		return "", ""
 	}
 	var blocks []string

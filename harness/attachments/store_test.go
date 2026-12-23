@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	"go-bot/internal/testsupport/session"
+	"kami/internal/testsupport/session"
 )
 
 type memoryObjectAPI struct {

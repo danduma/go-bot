@@ -23,7 +23,7 @@ With the unedited source module compiled to ESM and its original dependencies
 installed, run this opt-in differential test (use an absolute module path):
 
 ```sh
-GO_BOT_UPSTREAM_MCP_OAUTH_MODULE=/absolute/path/to/upstream-credentials.mjs \
+KAMI_UPSTREAM_MCP_OAUTH_MODULE=/absolute/path/to/upstream-credentials.mjs \
   go test -count=1 -v ./internal/mcpclient \
     -run '^TestOAuthRecordsInteroperateWithPinnedUpstream$'
 ```

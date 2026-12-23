@@ -26,7 +26,7 @@ func TestLegacyAccountDoesNotBlockControllerOrOtherAccounts(t *testing.T) {
 	legacy := Account{DesiredState: running, HostID: "old-host", HostToken: "preserved-token", HostEndpoint: driver.endpoint}
 	store.records["legacy"] = legacy
 	store.startErrors = map[string]error{"legacy": ErrLegacyAccountSettings}
-	handler := manager.HandlerWithWeb(WebOptions{Files: fstest.MapFS{"index.html": {Data: []byte("Go Bot")}}})
+	handler := manager.HandlerWithWeb(WebOptions{Files: fstest.MapFS{"index.html": {Data: []byte("Kami")}}})
 	for _, path := range []string{"/", "/readyz"} {
 		out := httptest.NewRecorder()
 		handler.ServeHTTP(out, httptest.NewRequest("GET", path, nil))

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"go-bot/internal/modeldata"
-	"go-bot/thirdparty/llm"
+	"kami/internal/modeldata"
+	"kami/thirdparty/llm"
 )
 
 // llmStreamProjection translates model-provider SSE events into the block

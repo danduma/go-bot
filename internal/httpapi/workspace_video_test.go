@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/internal/hostruntime"
+	"kami/internal/hostruntime"
 )
 
 func TestWorkspaceVideoRangeAndHead(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	sessionformat "go-bot/harness/session"
-	modeldata "go-bot/internal/testsupport/session"
+	sessionformat "kami/harness/session"
+	modeldata "kami/internal/testsupport/session"
 )
 
 type welcomeContextModel struct {
@@ -30,8 +30,8 @@ func (m *welcomeContextModel) Complete(_ context.Context, messages []Message, _ 
 func TestWelcomeIsAssistantAfterSystemAcrossStepsAndResume(t *testing.T) {
 	header := sessionformat.Header{Type: "session", Version: 4, ID: "main-welcome", CreatedAt: 1, CWD: "/workspace"}
 	seed := []sessionformat.Event{
-		{Type: "system/message", Seq: 0, Time: 1, SurfaceOp: json.RawMessage(`"append"`), Data: json.RawMessage(`{"message":{"id":"initial-system","role":"system","source":{"kind":"go-bot/initial-system"},"content":[{"type":"text","text":"initial prompt"}]}}`)},
-		{Type: "assistant/message", Seq: 1, Time: 1, SurfaceOp: json.RawMessage(`"append"`), Data: json.RawMessage(`{"stream":[],"message":{"id":"welcome","role":"assistant","source":{"kind":"go-bot/welcome"},"content":[{"type":"text","text":"Welcome"}]}}`)},
+		{Type: "system/message", Seq: 0, Time: 1, SurfaceOp: json.RawMessage(`"append"`), Data: json.RawMessage(`{"message":{"id":"initial-system","role":"system","source":{"kind":"kami/initial-system"},"content":[{"type":"text","text":"initial prompt"}]}}`)},
+		{Type: "assistant/message", Seq: 1, Time: 1, SurfaceOp: json.RawMessage(`"append"`), Data: json.RawMessage(`{"stream":[],"message":{"id":"welcome","role":"assistant","source":{"kind":"kami/welcome"},"content":[{"type":"text","text":"Welcome"}]}}`)},
 	}
 	prepared, err := sessionformat.PrepareSession(header, seed, nil)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestWelcomeIsAssistantAfterSystemAcrossStepsAndResume(t *testing.T) {
 	}
 	count := 0
 	for _, e := range restored.DurableEvents() {
-		if e.Type == "assistant/message" && strings.Contains(string(e.Data), `"go-bot/welcome"`) {
+		if e.Type == "assistant/message" && strings.Contains(string(e.Data), `"kami/welcome"`) {
 			count++
 		}
 	}

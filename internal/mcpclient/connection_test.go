@@ -11,7 +11,7 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func testServer() *sdk.Server {
@@ -123,7 +123,7 @@ func TestMCPDoesNotForwardConfiguredHeadersAcrossRedirects(t *testing.T) {
 }
 
 func TestMCPStdioFixture(t *testing.T) {
-	if os.Getenv("GO_BOT_MCP_STDIO_FIXTURE") != "1" {
+	if os.Getenv("KAMI_MCP_STDIO_FIXTURE") != "1" {
 		return
 	}
 	if os.Getenv("MODEL_API_KEY") != "" {
@@ -137,7 +137,7 @@ func TestMCPStdioFixture(t *testing.T) {
 
 func TestMCPStdioUsesSeparateArgumentsAndMinimalEnvironment(t *testing.T) {
 	t.Setenv("MODEL_API_KEY", "must-not-be-inherited")
-	connection, err := Connect(t.Context(), "stdio", mcpconfig.Server{Transport: "stdio", Command: os.Args[0], Args: []string{"-test.run=^TestMCPStdioFixture$"}, Env: map[string]string{"GO_BOT_MCP_STDIO_FIXTURE": "1"}, CWD: t.TempDir()}, ConnectionOptions{})
+	connection, err := Connect(t.Context(), "stdio", mcpconfig.Server{Transport: "stdio", Command: os.Args[0], Args: []string{"-test.run=^TestMCPStdioFixture$"}, Env: map[string]string{"KAMI_MCP_STDIO_FIXTURE": "1"}, CWD: t.TempDir()}, ConnectionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

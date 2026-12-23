@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type historicalWebModel struct {

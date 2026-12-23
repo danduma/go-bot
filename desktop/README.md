@@ -1,4 +1,4 @@
-# Go Bot Desktop
+# Kami Desktop
 
 Independent Electron + React + TypeScript + Vite desktop client for macOS and
 Windows. Linux makers are retained for future use. It renders the Web interface
@@ -48,7 +48,7 @@ does not start Redis, Docker, Controller or an Agent automatically.
   attachment drafts, tasks, plugin management, authorization and Host files retain
   the Web presentation and API behavior.
 - OAuth links open in the system browser. Callback URLs and MCP authorization
-  bodies refer to the selected Controller, never `gobot://desktop`.
+  bodies refer to the selected Controller, never `kami://desktop`.
 - File links use Electron's download flow. The file browser shows remote Host
   files, not the computer's filesystem. Documents must be uploaded to the Host.
 - `Cmd/Ctrl+N` creates a chat; normal system Edit/View/Window menus provide copy,
@@ -137,7 +137,7 @@ npm run release:mac -- arm64
 
 Use `x64` for an Intel build. Validate each architecture on a compatible Mac
 (an Apple Silicon Mac needs Rosetta to test x64). Release builds explicitly enable
-`GOBOT_DESKTOP_RELEASE=1`, require all credentials, and fail instead of silently
+`KAMI_DESKTOP_RELEASE=1`, require all credentials, and fail instead of silently
 producing an unsigned release. Ordinary development builds do not use these keys.
 `APPLE_SIGNING_KEYCHAIN` optionally selects an isolated CI keychain.
 
@@ -145,7 +145,7 @@ To reuse an existing signed App, create the DMG without rebuilding or re-signing
 the App (the final DMG still needs its own notarization submission):
 
 ```sh
-npm run release:mac -- arm64 --from-app '/absolute/path/to/Go Bot.app'
+npm run release:mac -- arm64 --from-app '/absolute/path/to/Kami.app'
 ```
 
 The same signing environment is required. The command checks the bundle ID,
@@ -160,7 +160,7 @@ in the same submission. It does not separately submit the App first.
 
 Upload and processing are separate visible phases. As soon as upload completes,
 the command prints and saves the submission ID. It waits in the same invocation
-for up to 90 minutes (override with `GOBOT_NOTARIZATION_TIMEOUT_MINUTES`, 1–110).
+for up to 90 minutes (override with `KAMI_NOTARIZATION_TIMEOUT_MINUTES`, 1–110).
 If Apple still reports In Progress, or rejects the scan, the command fails and
 retains the signed DMG, checksum, ID/status and available logs under
 `out/notarization/macos-<arch>/attempt-*/`. It never treats pending as accepted,
@@ -190,10 +190,10 @@ use the existing keychain identity and do not need the exported `.p12` password.
 Only after all checks pass are artifacts copied to `out/release/macos-<arch>/`:
 
 ```text
-go-bot-<version>-macos-<arch>.dmg
-go-bot-<version>-macos-<arch>.zip
-go-bot-<version>-macos-<arch>.sha256
-go-bot-<version>-macos-<arch>.verification.json
+kami-<version>-macos-<arch>.dmg
+kami-<version>-macos-<arch>.zip
+kami-<version>-macos-<arch>.sha256
+kami-<version>-macos-<arch>.verification.json
 ```
 
 The DMG contains the app, an Applications shortcut and bilingual installation
@@ -203,8 +203,8 @@ Controller at port 8080. Closing its window keeps it running; Command+Q quits.
 To independently repeat release validation:
 
 ```sh
-APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/Go Bot.app'
-APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/go-bot-release.dmg'
+APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/Kami.app'
+APPLE_TEAM_ID='YOURTEAMID' npm run verify:mac -- '/path/to/kami-release.dmg'
 ```
 
 ### GitHub Actions releases
@@ -221,8 +221,8 @@ tags are reused without moving them.
 
 The version comes from `desktop/package.json`; `mobile/package.json`,
 `mobile/app.json` and `frontend/package.json` must use the same version.
-Package identities remain `go-bot-desktop`, `go-bot-mobile` and `go-bot-web`.
-For version `0.0.4`, the Release title is **Go Bot v0.0.4** and every client
+Package identities remain `kami-desktop`, `kami-mobile` and `kami-web`.
+For version `0.0.4`, the Release title is **Kami v0.0.4** and every client
 installer filename uses `0.0.4`, independently of the entered tag.
 
 It builds/signs/notarizes macOS arm64 and x64 on separate compatible runners

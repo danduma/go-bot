@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/schedule"
+	"kami/harness/agent"
+	"kami/harness/schedule"
 )
 
 type NativeSchedule struct {

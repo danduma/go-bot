@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Go Bot HTTP API
+  title: Kami HTTP API
   version: 0.1.0
   description: The local Controller selects an account through X-User-ID.
     Direct Host requests use the internal Host token instead.
@@ -1180,7 +1180,7 @@ paths:
       description: No X-User-ID header is required. Only this callback is exempted from browser-origin checks. A stopped Host is never started by the callback.
       responses:
         '200':
-          description: Fixed confirmation page, or a request to continue additional provider authorization in Go Bot. Does not echo codes, tokens or state.
+          description: Fixed confirmation page, or a request to continue additional provider authorization in Kami. Does not echo codes, tokens or state.
           content:
             text/html:
               schema: {type: string}
@@ -1755,7 +1755,7 @@ paths:
     get:
       summary: Stream account sessions, Team events, task changes and plugin observations over one SSE connection
       parameters:
-      - name: X-Go-Bot-Client
+      - name: X-Kami-Client
         in: header
         description: Optional encodeURIComponent(JSON.stringify({type,platform,model})); type is mobile or desktop, platform is limited to 32 bytes, and model is a mobile model name or desktop computer name limited to 120 characters. Controller groups by these fields without a client-generated ID. Legacy installation IDs are accepted for compatibility; Web metadata is ignored and creates no presence lease. Missing metadata leaves the event stream unchanged.
         schema: {type: string, maxLength: 2048}
@@ -3252,7 +3252,7 @@ components:
       schema: {type: string, format: uuid}
     ControllerOrigin:
       in: header
-      name: X-Go-Bot-Controller-Origin
+      name: X-Kami-Controller-Origin
       required: false
       description: Actual Controller origin visible to the client. Must match the request Host; HTTPS or loopback HTTP enables the Host's private OAuth callback channel. Bundled clients send this automatically, including when TLS terminates at a proxy.
       schema: {type: string, format: uri, maxLength: 4096}

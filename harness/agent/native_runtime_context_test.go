@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	sessionformat "go-bot/harness/session"
+	sessionformat "kami/harness/session"
 )
 
 func TestWithdrawnRuntimeContextPublishesAnEmptyReplacement(t *testing.T) {

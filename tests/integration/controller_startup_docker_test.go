@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/controller"
-	dockerapi "go-bot/thirdparty/docker"
+	"kami/internal/controller"
+	dockerapi "kami/thirdparty/docker"
 )
 
 func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *testing.T) {
@@ -26,13 +26,13 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 	docker := dockerapi.Client{}
 	controllerImage := os.Getenv("HARNESS_TEST_CONTROLLER_IMAGE")
 	if controllerImage == "" {
-		controllerImage = "ghcr.io/xyc999-ai/go-bot-controller:latest"
+		controllerImage = "ghcr.io/danduma/kami-controller:latest"
 	}
 	hostImage := dockerFixtureConfig().Runtime.Image
 	suffix := uuid.NewString()
 	network, redisName, controllerName := "startup-"+suffix, "startup-redis-"+suffix, "startup-controller-"+suffix
 	account := "startup-" + suffix
-	volume := "go-bot-" + account + "-data"
+	volume := "kami-" + account + "-data"
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 30*time.Second)
 		defer stop()
@@ -125,7 +125,7 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 		}
 		return data
 	}
-	if page := call("GET", "/", "", "", 200); !strings.Contains(string(page), "Go Bot") {
+	if page := call("GET", "/", "", "", 200); !strings.Contains(string(page), "Kami") {
 		t.Fatal("Web UI is unavailable")
 	}
 	for _, route := range []struct{ method, path string }{{"POST", "/v1/host/start"}, {"GET", "/v1/settings/models"}} {

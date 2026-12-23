@@ -15,7 +15,7 @@ function skipNonCodeResource(file) {
 }
 
 function macReleaseConfig(env = process.env, platform = process.platform) {
-  if (env.GOBOT_DESKTOP_RELEASE !== '1') return {}
+  if (env.KAMI_DESKTOP_RELEASE !== '1') return {}
   if (platform !== 'darwin') throw new Error('macOS releases must be built on macOS')
   for (const name of ['APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID', 'APPLE_API_KEY', 'APPLE_API_KEY_ID']) {
     if (!env[name]?.trim()) throw new Error(`macOS release requires ${name}`)

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go-bot/plugin"
+	"kami/plugin"
 )
 
 func reviewed() Entry {

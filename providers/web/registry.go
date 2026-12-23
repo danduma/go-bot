@@ -5,16 +5,16 @@ import (
 	"errors"
 	"sort"
 
-	"go-bot/internal/providersettings"
-	"go-bot/providers/web/brave"
-	"go-bot/providers/web/deepseek"
-	"go-bot/providers/web/doubao"
-	"go-bot/providers/web/firecrawl"
-	"go-bot/providers/web/keenable"
-	"go-bot/providers/web/specstream"
-	"go-bot/providers/web/tavily"
-	"go-bot/providers/web/zhipu"
-	"go-bot/web"
+	"kami/internal/providersettings"
+	"kami/providers/web/brave"
+	"kami/providers/web/deepseek"
+	"kami/providers/web/doubao"
+	"kami/providers/web/firecrawl"
+	"kami/providers/web/keenable"
+	"kami/providers/web/specstream"
+	"kami/providers/web/tavily"
+	"kami/providers/web/zhipu"
+	"kami/web"
 )
 
 type adapter struct {

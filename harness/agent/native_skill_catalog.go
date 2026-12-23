@@ -7,7 +7,7 @@ import (
 	"slices"
 	"unicode/utf16"
 
-	"go-bot/harness/skills"
+	"kami/harness/skills"
 	"strings"
 
 	"github.com/google/uuid"

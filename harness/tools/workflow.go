@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/jobs"
-	"go-bot/harness/session"
-	"go-bot/harness/workflow"
+	"kami/harness/agent"
+	"kami/harness/jobs"
+	"kami/harness/session"
+	"kami/harness/workflow"
 
 	"github.com/google/uuid"
 )

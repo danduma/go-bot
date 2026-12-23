@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 func TestNativeModelCacheDetachesAndInvalidatesProjectedContent(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
 )
 
 type hostPromptDefinition struct {

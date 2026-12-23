@@ -9,33 +9,33 @@ test('space bridge scopes paths and rejects arbitrary capabilities', async () =>
     return { value: {} } as T
   }
   await handleSpaceMessage(
-    { channel: 'go-bot-space', id: '1', method: 'data.read', args: { id: 'other', path: '/v1/settings/models' } },
+    { channel: 'kami-space', id: '1', method: 'data.read', args: { id: 'other', path: '/v1/settings/models' } },
     'owned',
     request
   )
   assert.equal(calls[0].path, '/v1/spaces/owned/data')
   const denied = await handleSpaceMessage(
-    { channel: 'go-bot-space', id: '2', method: 'shell', args: { command: 'whoami' } },
+    { channel: 'kami-space', id: '2', method: 'shell', args: { command: 'whoami' } },
     'owned',
     request
   )
   assert.ok(denied?.error)
   assert.equal(calls.length, 1)
   const invalid = await handleSpaceMessage(
-    { channel: 'go-bot-space', id: '3', method: 'data.write', args: { value: [] } },
+    { channel: 'kami-space', id: '3', method: 'data.write', args: { value: [] } },
     'owned',
     request
   )
   assert.ok(invalid?.error)
   assert.equal(calls.length, 1)
   const saved = await handleSpaceMessage(
-    { channel: 'go-bot-space', id: '4', method: 'data.write', args: { value: { notes: 'kept' } } },
+    { channel: 'kami-space', id: '4', method: 'data.write', args: { value: { notes: 'kept' } } },
     'owned',
     request
   )
   assert.ok(saved?.value)
   assert.deepEqual(JSON.parse(calls[1].options?.body as string), { value: { notes: 'kept' }, revision: 0 })
-  const failed = await handleSpaceMessage({ channel: 'go-bot-space', id: '5', method: 'data.read' }, 'owned', async () => {
+  const failed = await handleSpaceMessage({ channel: 'kami-space', id: '5', method: 'data.read' }, 'owned', async () => {
     throw Error('credential-secret')
   })
   assert.ok(failed?.error)
@@ -56,7 +56,7 @@ test('space preview permits scoped reads and removed Agent capabilities stay una
     return { sequence: '2' } as T
   }
   const send = (method: string, args: Record<string, unknown> = {}, preview = true) =>
-    handleSpaceMessage({ channel: 'go-bot-space', id: 'read', method, args }, 'owned', request, preview)
+    handleSpaceMessage({ channel: 'kami-space', id: 'read', method, args }, 'owned', request, preview)
   await send('data.read')
   assert.equal(calls[0].path, '/v1/spaces/owned/data')
   await send('state.read')
@@ -70,7 +70,7 @@ test('space preview permits scoped reads and removed Agent capabilities stay una
   assert.equal(calls.length, 2)
   const failedWrite = await handleSpaceMessage(
     {
-      channel: 'go-bot-space',
+      channel: 'kami-space',
       id: 'failed-write',
       method: 'data.write',
       args: { value: {} }

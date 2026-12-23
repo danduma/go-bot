@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 // GetMCPStatus reads plugin-owned connections. Configure connections through

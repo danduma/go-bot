@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	agentcontent "go-bot/harness/content"
-	"go-bot/internal/modeldata"
-	"go-bot/thirdparty/llm"
+	agentcontent "kami/harness/content"
+	"kami/internal/modeldata"
+	"kami/thirdparty/llm"
 )
 
 // LLMTransport is the low-level model call used by the ServerAgents Harness.

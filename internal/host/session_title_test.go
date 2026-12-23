@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/internal/modelsettings"
-	"go-bot/providers/model/mainmodel"
+	"kami/harness/agent"
+	"kami/internal/modelsettings"
+	"kami/providers/model/mainmodel"
 )
 
 func TestTitleAuxiliaryRequestUsesSelectedProtocolWithoutTools(t *testing.T) {

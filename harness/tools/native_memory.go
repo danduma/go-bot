@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/memory"
+	"kami/harness/agent"
+	"kami/harness/memory"
 )
 
 type NativeMemory struct {

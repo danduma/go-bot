@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go-bot/harness/skills"
+	"kami/harness/skills"
 )
 
 type hostSkillSummary struct {

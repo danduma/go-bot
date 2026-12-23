@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"go-bot/thirdparty/providerhttp"
+	"kami/thirdparty/providerhttp"
 )
 
 const Endpoint = "https://api.openai.com/v1/images/generations"

@@ -1,4 +1,4 @@
-// The pages Go Bot keeps for its user, shared by the web and mobile apps.
+// The pages Kami keeps for its user, shared by the web and mobile apps.
 export type Goal = { id: string; title: string; category: string; detail?: string; progress?: string; due?: string; done: boolean; createdAt: number; updatedAt: number; completedAt?: number }
 export type Idea = { id: string; title: string; detail: string; category: string; emoji?: string; prompt: string; createdAt: number }
 export type Post = { id: string; title: string; body: string; topic?: string; emoji?: string; sources?: { title: string; url: string }[]; feedback?: 'up' | 'down'; createdAt: number }

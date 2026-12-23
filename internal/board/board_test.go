@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/memory"
+	"kami/harness/memory"
 )
 
 func open(t *testing.T) (*Store, string) {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/tools"
-	"go-bot/web"
+	"kami/harness/tools"
+	"kami/web"
 )
 
 const keenableFixture = `{"results":[{"url":"javascript:invalid","title":"Bad"},{"title":"Fixture","url":"https://example.com/report","description":"","snippet":"Relevant page text\nfrom the source"},{"url":"https://example.com/overflow","snippet":"x"}]}`
@@ -24,7 +24,7 @@ func checkKeenableRequest(t *testing.T, r *http.Request, path, key string, count
 		t.Error("unexpected Keenable search wire request")
 		return
 	}
-	if r.Header.Get("X-Keenable-Title") != "Go Bot" || r.Header.Get("X-API-Key") != key || r.Header.Get("Authorization") != "" {
+	if r.Header.Get("X-Keenable-Title") != "Kami" || r.Header.Get("X-API-Key") != key || r.Header.Get("Authorization") != "" {
 		t.Errorf("incorrect Keenable headers: title=%q key=%q", r.Header.Get("X-Keenable-Title"), r.Header.Get("X-API-Key"))
 	}
 	if body["query"] != "fixture query" || body["max_results"] != float64(count) || len(body) != 2 {

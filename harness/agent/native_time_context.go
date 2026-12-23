@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
+	"kami/harness/session"
 )
 
 // nativeTimeContext mirrors DeepSeek's opt-in, pre-step clock snapshot. Keep

@@ -1,4 +1,4 @@
-# Go Bot 插件系统重新设计：Cordis + Host Bridge
+# Kami 插件系统重新设计：Cordis + Host Bridge
 
 方案日期：2026-11-19；最近核对：2026-11-20。状态：Go 四环节、Host Bridge、内置市场及 Web/Mobile 授权交互均已实施；最终部署回归与交付核对见第 14 节。
 
@@ -6,7 +6,7 @@
 
 总原则：**核心能力内置到 Go，不向业务插件开放通用的 `pre/execute/post + next` 执行链。还原上游的功能和行为，不复制它为了“一切插件化”采用的组织形式。** Go 以统一的 PreExecute → Execute → PostExecute → Result 管完整调用流程，工具实现自己的业务，Cordis 管插件装配和生命周期，Host 事件供观察。第 1.1 节汇总本次讨论的正式决定；第 15 节保留源码审计依据。
 
-本文重新定义插件系统，不沿用之前方案的接口兼容目标。后续实施以本文为准；`plugin-framework-plan.zh-CN.md`、`go-bot-plugin-system-redesign.zh-CN.md` 和 `cordis-go-host-plugin-plan.zh-CN.md` 不再作为实施规范。
+本文重新定义插件系统，不沿用之前方案的接口兼容目标。后续实施以本文为准；`plugin-framework-plan.zh-CN.md`、`kami-plugin-system-redesign.zh-CN.md` 和 `cordis-go-host-plugin-plan.zh-CN.md` 不再作为实施规范。
 
 **恢复执行依据：**执行当前 Goal 时继续使用本文件的最新正文，特别是第 1、2.3、6、8.1、12、13 节；不回退到旧的阶段事件链或跨进程 next 方案。Goal 概述中较早的“guard”要求已取消，实施中已删除 PreExecute 的独立 guard 检查及插件 guard 接口，不另设同义的最终限制层；“资产适配”按第 6.8 节收缩为保留内置能力、删除新增插件 Assets 通道，不据此重新开放接口。第 15 节只提供上游调研证据，已排除模块不是实施需求。
 
@@ -208,7 +208,7 @@ AI tool call
 Cordis 启动时先加载 Host Bridge，再加载声明 `inject: ['host']` 的业务插件。Bridge 必须握手成功后才提供可用服务；连接失效后让依赖方感知服务不可用。
 
 ```ts
-// 业务插件写法。类型由 @go-bot/plugin-sdk 提供。
+// 业务插件写法。类型由 @kami/plugin-sdk 提供。
 export const name = 'mail'
 export const inject = ['host']
 
@@ -783,16 +783,16 @@ MCP status 变化通过 host.event 给对应实例；协议 OAuth 调用 Go 内�
 
 一个插件包是普通 npm JS 模块，可以包含多项工具、Skill、提示、MCP 声明和业务 Cordis 服务。TypeScript 编译后发布 JS；Go/Python 业务可通过 Node 入口调用本地程序或远程服务。
 
-package.json 增加本项目 metadata：`goBot.api: '1'`，与 `@go-bot/plugin-sdk` 主版本匹配。可选 title/description 和 configSchema 供自有管理表单读取；入口通过 exports/main 解析。无需 dsh manifest、cordis.patch.yml 或上游包身份 pinning。
+package.json 增加本项目 metadata：`kami.api: '1'`，与 `@kami/plugin-sdk` 主版本匹配。可选 title/description 和 configSchema 供自有管理表单读取；入口通过 exports/main 解析。无需 dsh manifest、cordis.patch.yml 或上游包身份 pinning。
 
 ```json
 {
-  "name": "@example/go-bot-mail",
+  "name": "@example/kami-mail",
   "version": "0.1.0",
   "type": "module",
   "exports": "./dist/index.js",
-  "peerDependencies": { "@go-bot/plugin-sdk": "^1.0.0" },
-  "goBot": { "api": "1", "title": "Mail" }
+  "peerDependencies": { "@kami/plugin-sdk": "^1.0.0" },
+  "kami": { "api": "1", "title": "Mail" }
 }
 ```
 
@@ -807,14 +807,14 @@ SDK 仍为 private 包，由 Host 镜像一并提供完整 package.json、类型
 ```json
 {
   "packages": {
-    "@example/go-bot-mail": {
-      "source": { "type": "registry", "spec": "@example/go-bot-mail@0.1.0" }
+    "@example/kami-mail": {
+      "source": { "type": "registry", "spec": "@example/kami-mail@0.1.0" }
     }
   },
   "instances": [
     {
       "id": "work-mail",
-      "package": "@example/go-bot-mail",
+      "package": "@example/kami-mail",
       "enabled": true,
       "config": { "mailbox": "work", "apiKeyRef": "MAIL_API_KEY" }
     }

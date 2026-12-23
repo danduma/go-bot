@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func (m *Manager) mcpView(ctx context.Context, account Account) mcpconfig.View {

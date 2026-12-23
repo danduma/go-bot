@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/interaction"
-	session "go-bot/harness/session"
+	"kami/harness/agent"
+	"kami/harness/interaction"
+	session "kami/harness/session"
 
 	"github.com/google/uuid"
 )

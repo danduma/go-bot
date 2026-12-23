@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/extensions/catalog"
-	"go-bot/internal/assets"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/internal/assets"
+	"kami/plugin"
 )
 
 func assetFixture(t *testing.T) http.Handler {

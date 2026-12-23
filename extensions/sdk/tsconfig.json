@@ -8,7 +8,7 @@
     "noEmit": true,
     "skipLibCheck": false,
     "types": ["node"],
-    "paths": { "@go-bot/plugin-sdk": ["./index.d.ts"] }
+    "paths": { "@kami/plugin-sdk": ["./index.d.ts"] }
   },
   "include": ["index.d.ts", "test/**/*.ts", "../../examples/plugins/typescript-tool/src/*.ts"]
 }

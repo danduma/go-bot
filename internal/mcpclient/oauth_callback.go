@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func validateOAuthCallback(redirect string) error {

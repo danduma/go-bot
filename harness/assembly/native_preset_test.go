@@ -9,13 +9,13 @@ import (
 	"sync"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/memory"
-	"go-bot/harness/schedule"
-	"go-bot/harness/session"
-	"go-bot/harness/skills"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/memory"
+	"kami/harness/schedule"
+	"kami/harness/session"
+	"kami/harness/skills"
+	"kami/internal/modeldata"
 )
 
 type presetModelFunc func(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error)

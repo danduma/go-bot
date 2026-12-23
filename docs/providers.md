@@ -119,7 +119,7 @@ default country/language preferences apply; the adapter does not infer a locale
 from UI language or rewrite the Agent's query.
 
 Firecrawl calls `POST https://api.firecrawl.dev/v2/search` with Bearer
-authentication, `sources: ["web"]`, `origin: "go-bot"` and at most 50 results.
+authentication, `sources: ["web"]`, `origin: "kami"` and at most 50 results.
 It does not request page content, so each result keeps its URL, title and
 `description` snippet, with no publication date. HTTP 402 (out of Firecrawl
 credits) maps to a quota error and 429 to rate limiting.
@@ -127,7 +127,7 @@ credits) maps to a quota error and 429 to rate limiting.
 Keenable calls `POST https://api.keenable.ai/v1/search/public` without a key, or
 `POST https://api.keenable.ai/v1/search` with `X-API-Key` once a key is saved.
 The key only raises rate limits; the keyless endpoint allows 1,000 requests per
-hour per IP. Requests send `X-Keenable-Title: Go Bot` and at most 50 results.
+hour per IP. Requests send `X-Keenable-Title: Kami` and at most 50 results.
 Each result's `snippet` is page text, so it becomes the source summary, with no
 publication date. HTTP 429 maps to rate limiting.
 
@@ -166,7 +166,7 @@ the machine where Codex is signed in, and give its address to the Host:
 ```sh
 go build -o codex-images ./cmd/codex-images
 ./codex-images                                    # listens on 127.0.0.1:8091
-GO_BOT_CODEX_IMAGES_URL=http://host.docker.internal:8091   # in the Host's environment
+KAMI_CODEX_IMAGES_URL=http://host.docker.internal:8091   # in the Host's environment
 ```
 
 The bridge starts Codex with only its picture tool: no shell, file, browser or

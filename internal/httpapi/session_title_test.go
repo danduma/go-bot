@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
-	"go-bot/harness/skills"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
-	"go-bot/internal/executor"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/assembly"
+	"kami/harness/session"
+	"kami/harness/skills"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
+	"kami/internal/executor"
+	"kami/internal/hostruntime"
+	"kami/internal/modeldata"
 )
 
 type titleHTTPModel struct{}

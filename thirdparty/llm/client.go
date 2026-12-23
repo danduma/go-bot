@@ -212,7 +212,7 @@ func (c *Client) requestBody(protocol Protocol, request Request, stream bool) (s
 			payload["stream"] = true
 			payload["include"] = []string{"reasoning.encrypted_content"}
 			if len(request.Tools) > 0 {
-				payload["tools"] = []any{map[string]any{"type": "namespace", "name": "gobot", "description": "Tools executed by Go Bot on the user Host.", "tools": encodeResponsesTools(request.Tools)}}
+				payload["tools"] = []any{map[string]any{"type": "namespace", "name": "kami", "description": "Tools executed by Kami on the user Host.", "tools": encodeResponsesTools(request.Tools)}}
 			}
 
 		}
@@ -271,9 +271,9 @@ func decodeAPIError(status int, data []byte) error {
 }
 
 // DefaultReasoningEffort applies when neither the chat nor its endpoint selects
-// an effort. A deployment can set it with GO_BOT_REASONING_EFFORT.
+// an effort. A deployment can set it with KAMI_REASONING_EFFORT.
 func DefaultReasoningEffort() string {
-	if effort := strings.TrimSpace(os.Getenv("GO_BOT_REASONING_EFFORT")); effort != "" {
+	if effort := strings.TrimSpace(os.Getenv("KAMI_REASONING_EFFORT")); effort != "" {
 		return effort
 	}
 	return "medium"

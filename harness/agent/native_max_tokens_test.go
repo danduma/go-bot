@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type nativeMaxTokensModel struct {

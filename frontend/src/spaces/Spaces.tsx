@@ -129,7 +129,7 @@ export function Spaces({ userId, language, request, onCreate, headerActions, t, 
       {chosen ? <div key={chosen.id} className="space-view">
         {chosen.published ? <SpaceFrame key={chosen.id + ':' + chosen.published} id={chosen.id} title={chosen.title} request={request} t={t} />
           : <p className="spaces-state-note">{t('This space is waiting for its first publication.')}</p>}
-      </div> : <div className="spaces-welcome"><div className="spaces-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose a space, or ask Go Bot to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
+      </div> : <div className="spaces-welcome"><div className="spaces-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose a space, or ask Kami to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
       </>}
     </section>
     {rowMenu && <div ref={rowMenuRef} className="space-actions-menu space-row-menu" style={{ left: rowMenu.left, top: rowMenu.top }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.space-entry-more[aria-expanded="true"]')?.focus() } }}>

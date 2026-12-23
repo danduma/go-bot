@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/team/domain"
-	teamservice "go-bot/internal/team/service"
-	teamfiles "go-bot/internal/team/store/files"
+	"kami/enginebridge"
+	"kami/internal/hostruntime"
+	"kami/internal/team/domain"
+	teamservice "kami/internal/team/service"
+	teamfiles "kami/internal/team/store/files"
 )
 
 func TestAccountHostStreamMultiplexesAllTeamsWithoutExposingNativeSessions(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"sync"
 
-	"go-bot/harness/session"
-	"go-bot/internal/hostruntime"
+	"kami/harness/session"
+	"kami/internal/hostruntime"
 )
 
 type publicEventPage struct {

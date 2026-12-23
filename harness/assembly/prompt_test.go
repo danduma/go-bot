@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/tools"
-	"go-bot/internal/agentfs"
+	"kami/harness/agent"
+	"kami/harness/tools"
+	"kami/internal/agentfs"
 )
 
 func TestComposePromptOnlyDescribesRegisteredCapabilities(t *testing.T) {

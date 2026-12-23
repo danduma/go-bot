@@ -18,7 +18,7 @@ async function run() {
   const checks = [], errors = []
   try {
     if (native) {
-      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, GOBOT_DESKTOP_USER_DATA: profile, GOBOT_DESKTOP_CONTROLLER: fixture.origin } })
+      app = await _electron.launch({ args: [path.join(root, 'desktop')], env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin } })
       page = await app.firstWindow(); page.setDefaultTimeout(15000)
     } else {
       browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' })
@@ -26,7 +26,7 @@ async function run() {
       page.setDefaultTimeout(15000); await page.goto(fixture.origin)
     }
     page.on('pageerror', e => errors.push(e.message))
-    if (native) { await page.evaluate(() => localStorage.setItem('go-bot.desktop-language', 'en')); await page.reload() }
+    if (native) { await page.evaluate(() => localStorage.setItem('kami.desktop-language', 'en')); await page.reload() }
     async function login() {
       const input = page.getByLabel('Account name', { exact: true })
       await input.fill('desktop-fixture'); await page.getByRole('button', { name: 'Open account', exact: true }).click()
@@ -52,7 +52,7 @@ async function run() {
     checks.push('two historical cards use one cached Space; 8px outer padding wraps the 8:5 preview, with 20px/14px corners; no extra tool tile')
     // Exercise the bridge directly: generated JS still cannot save from a preview.
     const denied = await frame.locator('body').evaluate(async () => {
-      try { await window.goBotSpace.data.write({ items: [{ title: 'must not save' }] }); return 'saved' } catch (error) { return error.code }
+      try { await window.kamiSpace.data.write({ items: [{ title: 'must not save' }] }); return 'saved' } catch (error) { return error.code }
     })
     assert.equal(denied, 'read_only')
     assert.equal(fixture.records.filter(r => r.method === 'PUT' && r.path.endsWith('/data')).length, 0)

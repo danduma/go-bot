@@ -1,6 +1,6 @@
 // Shared with Expo; Android's bundle inputs include this external source tree.
 export const extensionChinese: Readonly<Record<string, string>> = {
-  "Complete authorization in your browser. Go Bot will receive the result automatically.": "请在浏览器中完成授权，Go Bot 会自动接收结果。",
+  "Complete authorization in your browser. Kami will receive the result automatically.": "请在浏览器中完成授权，Kami 会自动接收结果。",
   "Submitting authorization…": "正在提交授权…",
   "Waiting for browser authorization…": "等待浏览器授权…",
   "Restart authorization": "重新授权",

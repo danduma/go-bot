@@ -1,4 +1,4 @@
-"""Exercise the bundled CLI helpers against the Go Bot skill format."""
+"""Exercise the bundled CLI helpers against the Kami skill format."""
 
 import importlib.util
 import os

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/jobs"
-	"go-bot/internal/modeldata"
+	"kami/harness/jobs"
+	"kami/internal/modeldata"
 )
 
 func TestJobOutputFinalizerCapturesLimitBeforeConsumption(t *testing.T) {

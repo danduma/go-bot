@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/agentpreset"
-	"go-bot/harness/assembly"
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/harness/assembly"
+	"kami/harness/session"
+	"kami/internal/modeldata"
 )
 
 type presetRuntimeModel struct {
@@ -222,8 +222,8 @@ func TestBlankPresetSelectionPersistsWithoutStartingTurnAndColdResumes(t *testin
 		return r, e
 	}
 	seed := []sessionformat.Event{
-		{Type: "system/message", Seq: 0, Time: 1, Data: json.RawMessage(`{"message":{"id":"initial","role":"system","source":{"kind":"go-bot/initial-system"},"content":[{"type":"text","text":"Help"}]}}`), SurfaceOp: json.RawMessage(`"append"`)},
-		{Type: "assistant/message", Seq: 1, Time: 2, Data: json.RawMessage(`{"stream":[],"message":{"id":"welcome","role":"assistant","source":{"kind":"go-bot/welcome"},"content":[{"type":"text","text":"Welcome"}]}}`), SurfaceOp: json.RawMessage(`"append"`)},
+		{Type: "system/message", Seq: 0, Time: 1, Data: json.RawMessage(`{"message":{"id":"initial","role":"system","source":{"kind":"kami/initial-system"},"content":[{"type":"text","text":"Help"}]}}`), SurfaceOp: json.RawMessage(`"append"`)},
+		{Type: "assistant/message", Seq: 1, Time: 2, Data: json.RawMessage(`{"stream":[],"message":{"id":"welcome","role":"assistant","source":{"kind":"kami/welcome"},"content":[{"type":"text","text":"Welcome"}]}}`), SurfaceOp: json.RawMessage(`"append"`)},
 	}
 	r, err := host.ActivateWithSessionOptions(t.Context(), "selectable", assembly.NativeSessionOptions{Seed: seed}, nil)
 	if err != nil {

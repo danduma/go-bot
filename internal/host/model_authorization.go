@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"go-bot/internal/authorization"
-	"go-bot/internal/modelsettings"
+	"kami/internal/authorization"
+	"kami/internal/modelsettings"
 )
 
 func (h *hostAccountHTTP) modelOAuthHTTP(w http.ResponseWriter, r *http.Request) bool {

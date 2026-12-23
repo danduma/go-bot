@@ -14,12 +14,12 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
-	"go-bot/internal/durablefs"
-	"go-bot/internal/localstate"
-	"go-bot/internal/modelsettings"
-	proactive "go-bot/internal/proactivesettings"
-	"go-bot/plugin"
+	"kami/internal/credentials"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
+	"kami/internal/modelsettings"
+	proactive "kami/internal/proactivesettings"
+	"kami/plugin"
 )
 
 const Filename = "account.json"

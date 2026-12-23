@@ -7,9 +7,9 @@ const { spawnSync } = require('node:child_process')
 const { clientReleaseConfig } = require('../../scripts/client-release-config.cjs')
 
 async function configuration(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-client-version-'))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-client-version-'))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
-  for (const [folder, name] of [['desktop', 'go-bot-desktop'], ['mobile', 'go-bot-mobile'], ['frontend', 'go-bot-web']]) {
+  for (const [folder, name] of [['desktop', 'kami-desktop'], ['mobile', 'kami-mobile'], ['frontend', 'kami-web']]) {
     await fs.mkdir(path.join(root, folder))
     await fs.writeFile(path.join(root, folder, 'package.json'), JSON.stringify({ name, version: '0.0.4' }))
   }
@@ -29,14 +29,14 @@ test('release version comes from desktop and must match every client', async t =
   }
 })
 
-test('desktop package identity is go-bot-desktop', async t => {
+test('desktop package identity is kami-desktop', async t => {
   const root = await configuration(t)
   await fs.writeFile(path.join(root, 'desktop/package.json'), JSON.stringify({ name: 'wrong-name', version: '0.0.4' }))
   assert.throws(() => clientReleaseConfig(root), /package name/)
 })
 
 async function publish(t, state) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gobot-publish-client-'))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-publish-client-'))
   t.after(() => fs.rm(root, { recursive: true, force: true }))
   await fs.mkdir(path.join(root, 'release-artifacts'))
   await fs.writeFile(path.join(root, 'release-artifacts', 'package.apk'), 'fixture')
@@ -67,7 +67,7 @@ test('custom tags create draft releases at the build commit with an automatic ve
   const create = calls.find(args => args[1] === 'create')
   assert.equal(create.at(-1), 'my-client-build')
   assert.equal(create[create.indexOf('--target') + 1], 'a'.repeat(40))
-  assert.equal(create[create.indexOf('--title') + 1], 'Go Bot v0.0.4')
+  assert.equal(create[create.indexOf('--title') + 1], 'Kami v0.0.4')
   assert.ok(create.includes('--draft'))
   assert.ok(!create.includes('--verify-tag'))
   assert.ok(calls.some(args => args[1] === 'upload'))

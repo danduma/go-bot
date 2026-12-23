@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/session"
-	"go-bot/internal/modeldata"
-	"go-bot/internal/testsupport/session"
-	"go-bot/thirdparty/llm"
+	"kami/harness/session"
+	"kami/internal/modeldata"
+	"kami/internal/testsupport/session"
+	"kami/thirdparty/llm"
 )
 
 type capturingLLMTransport struct {

@@ -11,7 +11,7 @@ import { RuntimeError } from './errors.mjs'
 const hostEvents = new Set(['host/skills-changed', 'host/credential-changed', 'host/authorization-changed', 'host/mcp-changed', 'host/stopping'])
 const states = ['pending', 'loading', 'ready', 'failed', 'disposed', 'stopping']
 const instanceName = /^[a-z][a-z0-9-]{0,23}$/
-const builtinPrefix = 'cordis:go-bot:'
+const builtinPrefix = 'cordis:kami:'
 
 // Cordis owns entries, dependencies, fibers and disposal. The adapter only
 // resolves packages and translates calls; it does not own another plugin tree.
@@ -35,7 +35,7 @@ export class HostRuntime {
     const runtime = new HostRuntime(options)
     runtime.root.logger.exporter({ export: options.onLog ?? (() => {}) })
     await runtime.root.plugin(Loader, { baseUrl: pathToFileURL(join(options.directory, 'package.json')).href })
-    await runtime.root.plugin({ name: 'go-bot-host-bridge', apply(ctx) { new HostService(ctx, runtime) } })
+    await runtime.root.plugin({ name: 'kami-host-bridge', apply(ctx) { new HostService(ctx, runtime) } })
     return runtime
   }
 

@@ -6,10 +6,10 @@ import (
 	"fmt"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
-	mcpconfig "go-bot/mcp"
+	"kami/harness/agent"
+	"kami/harness/content"
+	"kami/internal/modeldata"
+	mcpconfig "kami/mcp"
 )
 
 func (m *Manager) resourceConnection(name string) (*Connection, error) {

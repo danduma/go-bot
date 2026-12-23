@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/content"
-	"go-bot/internal/modeldata"
-	"go-bot/thirdparty/llm"
+	"kami/harness/agent"
+	"kami/harness/content"
+	"kami/internal/modeldata"
+	"kami/thirdparty/llm"
 )
 
 // Config holds the model routing and protocol for a standalone model or a

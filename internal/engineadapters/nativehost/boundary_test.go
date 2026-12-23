@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/enginebridge"
-	"go-bot/harness/agent"
-	"go-bot/internal/hostruntime"
-	"go-bot/internal/inputattachments"
-	"go-bot/internal/modeldata"
+	"kami/enginebridge"
+	"kami/harness/agent"
+	"kami/internal/hostruntime"
+	"kami/internal/inputattachments"
+	"kami/internal/modeldata"
 )
 
 type boundaryModel struct {

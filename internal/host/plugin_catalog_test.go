@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go-bot/extensions/catalog"
-	"go-bot/plugin"
+	"kami/extensions/catalog"
+	"kami/plugin"
 )
 
 func TestClientRefreshAndInstallationReadsNeverFetchTheCatalog(t *testing.T) {

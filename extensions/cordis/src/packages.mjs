@@ -9,7 +9,7 @@ import { packageName, readManifest } from './manifest.mjs'
 import { RuntimeError } from './errors.mjs'
 
 
-const hostSDKName = '@go-bot/plugin-sdk'
+const hostSDKName = '@kami/plugin-sdk'
 const sharedCordis = dirname(createRequire(import.meta.url).resolve('@deepseek-ai/cordis/package.json'))
 const hostSDKPath = fileURLToPath(new URL('../../sdk/', import.meta.url))
 const MAX_OUTPUT = 1 << 20
@@ -88,13 +88,13 @@ async function atomic(path,value) {
 
 async function manifest(directory) {
   try{return JSON.parse(await readFile(join(directory,'package.json'),'utf8'))}
-  catch(error){if(error.code!=='ENOENT')throw error;return {name:'go-bot-host-profile',private:true,type:'module',dependencies:{}}}
+  catch(error){if(error.code!=='ENOENT')throw error;return {name:'kami-host-profile',private:true,type:'module',dependencies:{}}}
 }
 
 function information(name,source,manifest) {
-  if(manifest.goBot?.api!=='1')throw new RuntimeError('INCOMPATIBLE_PLUGIN','A plugin must declare goBot.api "1"')
+  if(manifest.kami?.api!=='1')throw new RuntimeError('INCOMPATIBLE_PLUGIN','A plugin must declare kami.api "1"')
   return {name,version:manifest.version??'',description:manifest.description??'',license:typeof manifest.license==='string'?manifest.license:'',
-    source,api:manifest.goBot?.api??'',title:manifest.goBot?.title??'',configSchema:manifest.goBot?.configSchema}
+    source,api:manifest.kami?.api??'',title:manifest.kami?.title??'',configSchema:manifest.kami?.configSchema}
 }
 
 export class Packages {
@@ -104,7 +104,7 @@ export class Packages {
     const secret=source.authRef?this.credentials[source.authRef]:undefined
     if(source.authRef&&!secret)throw new RuntimeError('CREDENTIAL_REQUIRED',`Missing installation credential: ${source.authRef}`)
     if(secret && /[\r\n\0]/.test(secret))throw new RuntimeError('INVALID_CREDENTIAL','Installation credentials cannot contain control characters')
-    const directory=await mkdtemp(join(tmpdir(),'go-bot-install-'))
+    const directory=await mkdtemp(join(tmpdir(),'kami-install-'))
     try{
       const environment={CI:'true',NPM_CONFIG_USERCONFIG:join(directory,'npmrc'),NPM_CONFIG_GLOBALCONFIG:join(directory,'globalrc')}
       await writeFile(environment.NPM_CONFIG_GLOBALCONFIG,'',{mode:0o600})
@@ -171,7 +171,7 @@ export class Packages {
       if(metadata.name!==name)throw new RuntimeError('INVALID_PACKAGE','Directory package name does not match')
       return information(name,resolved,metadata)
     }
-    const directory=await mkdtemp(join(tmpdir(),'go-bot-inspect-'))
+    const directory=await mkdtemp(join(tmpdir(),'kami-inspect-'))
     try{return await new Packages({directory,pnpm:this.pnpm,credentials:this.credentials,signal:this.signal}).install(name,resolved,{scripts:false})}
     finally{await rm(directory,{recursive:true,force:true})}
   }
@@ -213,7 +213,7 @@ export class Packages {
     const configured=text=>text.trim()&&text.trim()!=='undefined'?JSON.parse(text):{}
     const allowBuilds=Object.fromEntries(Object.entries(configured(buildText)??{}).filter(([,value])=>typeof value==='boolean'))
     const overrides={...previousOverrides,...configured(overrideText),[hostSDKName]:sdkSpec}
-    const previous=prior.goBotSources?.[name]
+    const previous=prior.kamiSources?.[name]
     const local = source.type==='directory'
     const spec=source.type==='registry'?source.spec:local?name+'@file:'+packageDirectory(source):name+'@'+source.spec
     if (scripts) {
@@ -246,7 +246,7 @@ export class Packages {
     }
     const {manifest:installed}=await readManifest(this.directory,name,{checkCompatibility:true})
     const updated=await manifest(this.directory)
-    updated.goBotSources={...(updated.goBotSources??{}),[name]:source}
+    updated.kamiSources={...(updated.kamiSources??{}),[name]:source}
     await atomic(join(this.directory,'package.json'),JSON.stringify(updated,null,2)+'\n')
     return {...information(name,source,installed),present:true}
   }
@@ -261,14 +261,14 @@ export class Packages {
     await this.#framework()
     const {root,manifest:pkg,entry}=await readManifest(this.directory,name,{checkCompatibility:true})
     await import(pathToFileURL(entry).href)
-    if(['preinstall','install','postinstall'].some(key=>pkg.scripts?.[key]) && !pkg.scripts?.['go-bot:check']){
+    if(['preinstall','install','postinstall'].some(key=>pkg.scripts?.[key]) && !pkg.scripts?.['kami:check']){
       throw new RuntimeError('PACKAGE_CHECK_REQUIRED','This plugin needs a local installation check before it can be restored')
     }
-    if(pkg.scripts?.['go-bot:check']){
-      await command('npm',['--ignore-scripts','run','go-bot:check'],{directory:root,signal:this.signal})
+    if(pkg.scripts?.['kami:check']){
+      await command('npm',['--ignore-scripts','run','kami:check'],{directory:root,signal:this.signal})
     }
     const data=await manifest(this.directory)
-    return {...information(name,data.goBotSources?.[name]??{type:'installed',spec:data.dependencies?.[name]??name},pkg),present:true}
+    return {...information(name,data.kamiSources?.[name]??{type:'installed',spec:data.dependencies?.[name]??name},pkg),present:true}
   }
 
   async installed(){
@@ -276,7 +276,7 @@ export class Packages {
     const packages=[]
     for(const [name,spec]of Object.entries(data.dependencies??{})){
       if(name===hostSDKName)continue
-      try{const {manifest:m}=await readManifest(this.directory,name,{checkCompatibility:true});packages.push({...information(name,data.goBotSources?.[name]??{type:'installed',spec},m),present:true})}
+      try{const {manifest:m}=await readManifest(this.directory,name,{checkCompatibility:true});packages.push({...information(name,data.kamiSources?.[name]??{type:'installed',spec},m),present:true})}
       catch{packages.push({name,present:false})}
     }
     return packages

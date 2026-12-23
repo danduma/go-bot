@@ -14,7 +14,7 @@ GET /v1/spaces/{id}/view 返回列表元数据、应用入口 HTML、业务 JSON
 
 ## 依赖
 
-Host 在 /usr/share/go-bot/spaces/node_modules 提供 React/ReactDOM 19.3.1、Three.js 0.187.0、Vite、TypeScript、类型声明及 @go-bot/spaces。Host 启动时在workspaces/spaces 目录建立普通 node_modules 链接；子项目通过标准 npm/Node 查找规则直接使用，项目自己的 node_modules 优先。Vite/tsc 位于 PATH。它们是可复用开发依赖，构建工具和项目结构由 Agent 选择。Three.js 核心和 addons 都由普通项目构建，不增加专用模型资源 SDK。模型、贴图、解码器由项目自己的构建方式收齐。
+Host 在 /usr/share/kami/spaces/node_modules 提供 React/ReactDOM 19.3.1、Three.js 0.187.0、Vite、TypeScript、类型声明及 @kami/spaces。Host 启动时在workspaces/spaces 目录建立普通 node_modules 链接；子项目通过标准 npm/Node 查找规则直接使用，项目自己的 node_modules 优先。Vite/tsc 位于 PATH。它们是可复用开发依赖，构建工具和项目结构由 Agent 选择。Three.js 核心和 addons 都由普通项目构建，不增加专用模型资源 SDK。模型、贴图、解码器由项目自己的构建方式收齐。
 
 ## 三条内容路径
 
@@ -26,7 +26,7 @@ SDK 上传原件仍在 assets/<spaceId>/<assetId>/original；缩略图和转码�
 
 ## SDK 与客户端
 
-SDK 只提供普通数据读写、状态订阅和上传文件能力。subscribe 是前端按需读取现有数据状态，不唤起 Agent。没有 Space 专属 Agent 动作、定时刷新、动作执行记录或会话绑定。go-bot 自身主动服务保持独立。
+SDK 只提供普通数据读写、状态订阅和上传文件能力。subscribe 是前端按需读取现有数据状态，不唤起 Agent。没有 Space 专属 Agent 动作、定时刷新、动作执行记录或会话绑定。Kami 自身主动服务保持独立。
 
 客户端保留目录、打开应用、置顶和删除。没有管理页面、来源会话入口、候选构建、平台预览服务、发布历史、回滚或备份。聊天卡片只携带 Space ID，可以出现在任意会话中；它不建立 Space 所属会话关系。
 

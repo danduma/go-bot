@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"go-bot/internal/instructionrender"
+	"kami/internal/instructionrender"
 )
 
 const nativeInstructionDeltaMaxBytes = 64 << 10

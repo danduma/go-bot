@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	mcpconfig "go-bot/mcp"
+	mcpconfig "kami/mcp"
 )
 
 func TestDetailedProbeKeepsRawNamesIdentityCapsAndLiveGeneration(t *testing.T) {

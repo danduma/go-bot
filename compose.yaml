@@ -1,8 +1,8 @@
-name: go-bot
+name: kami
 
 services:
   controller:
-    image: ghcr.io/xyc999-ai/go-bot-controller:latest
+    image: ghcr.io/danduma/kami-controller:latest
     pull_policy: never
     command: ["serve", "--env-file", "/config/deployment.env", "--config", "/runtime.yaml"]
     environment:
@@ -11,13 +11,13 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - type: bind
-        source: ${GO_BOT_ENV_FILE:-./.env}
+        source: ${KAMI_ENV_FILE:-./.env}
         target: /config/deployment.env
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${GO_BOT_CONFIG_FILE:-./configs/default.yaml}
+        source: ${KAMI_CONFIG_FILE:-./configs/default.yaml}
         target: /runtime.yaml
         read_only: true
         bind:

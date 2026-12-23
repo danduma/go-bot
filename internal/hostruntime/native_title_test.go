@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/assembly"
+	"kami/harness/agent"
+	"kami/harness/assembly"
 )
 
 func TestNativeRuntimeTitlesFollowClaimedUserMessagesAndManualRename(t *testing.T) {

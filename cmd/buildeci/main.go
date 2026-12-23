@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"go-bot/internal/config"
-	"go-bot/thirdparty/aliyun"
+	"kami/internal/config"
+	"kami/thirdparty/aliyun"
 )
 
 func run(args []string) error {

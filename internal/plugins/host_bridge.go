@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go-bot/internal/credentials"
-	"go-bot/internal/proactive"
-	"go-bot/plugin"
+	"kami/internal/credentials"
+	"kami/internal/proactive"
+	"kami/plugin"
 )
 
 // hostBridge is the Go endpoint of the new ctx.host contract. It owns no
@@ -75,7 +75,7 @@ func startHostBridge(ctx context.Context, c RuntimeConfig) (*hostBridge, error) 
 	if err := os.MkdirAll(c.ProfileDir, 0700); err != nil {
 		return nil, err
 	}
-	directory, err := os.MkdirTemp(c.SocketParent, "go-bot-bridge-")
+	directory, err := os.MkdirTemp(c.SocketParent, "kami-bridge-")
 	if err != nil {
 		return nil, err
 	}
@@ -466,7 +466,7 @@ func (r *hostBridge) invokeHost(ctx context.Context, raw json.RawMessage) (any, 
 			return nil, failure("UNAVAILABLE", "Plugin event admission is not configured")
 		}
 		result, err := r.config.ProactiveNotify(proactive.PluginEvent{EventInput: event, Source: proactive.PluginSource{
-			Kind: "plugin", InstanceID: input.Owner, PluginID: strings.TrimPrefix(instance.Package, "@go-bot/plugin-"),
+			Kind: "plugin", InstanceID: input.Owner, PluginID: strings.TrimPrefix(instance.Package, "@kami/plugin-"),
 		}})
 		if err != nil {
 			return nil, failure("UNAVAILABLE", "The plugin event could not be admitted")

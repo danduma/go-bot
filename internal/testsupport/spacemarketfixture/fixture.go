@@ -18,7 +18,7 @@ import (
 func Serve(t testing.TB, docker bool) string {
 	t.Helper()
 	const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./styles.css"></head><body><main class="workspace"><h1>Your own little space</h1><label>Destination<input id="destination"></label><label>Place to visit<input id="place"></label><button id="add">Add a place</button><ul id="places"></ul><p id="status"></p></main><script type="module" src="./app.js"></script></body></html>`
-	const script = `const sdk=window.goBotSpace, root=(await sdk.data.read()).value||{};
+	const script = `const sdk=window.kamiSpace, root=(await sdk.data.read()).value||{};
 const trip=root.trip||{destination:'',places:[]};
 const destination=document.querySelector('#destination'),place=document.querySelector('#place'),list=document.querySelector('#places'),status=document.querySelector('#status');
 destination.value=trip.destination;
@@ -55,7 +55,7 @@ document.querySelector('#add').onclick=async()=>{trip.destination=destination.va
 			_ = json.NewEncoder(w).Encode([]map[string]any{{
 				"id": "travel-planner", "name": map[string]string{"en": "Trip planner"},
 				"summary": map[string]string{"en": "A test itinerary"}, "description": map[string]string{"en": "Deterministic installation fixture."},
-				"icon": "map", "maintainer": "Go Bot tests", "license": "MIT", "sourceUrl": origin + "/source",
+				"icon": "map", "maintainer": "Kami tests", "license": "MIT", "sourceUrl": origin + "/source",
 				"packageId": "fixture-1", "packageUrl": origin + "/trip.zip", "size": archive.Len(),
 				"assetBase": origin + "/", "screenshots": []string{"cover.png"},
 			}})

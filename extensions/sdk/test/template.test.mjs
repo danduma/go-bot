@@ -13,13 +13,13 @@ const sdk = fileURLToPath(new URL('../', import.meta.url))
 const repository = fileURLToPath(new URL('../../../', import.meta.url))
 
 test('the TypeScript example runs as JavaScript through native Cordis and Promise Host registration', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'go-bot-sdk-'))
+  const directory = await mkdtemp(join(tmpdir(), 'kami-sdk-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   await writeFile(join(directory, 'package.json'), '{"type":"module","private":true}')
   await run(process.execPath, [join(sdk, 'node_modules/typescript/lib/tsc.js'), '-p', join(sdk, 'tsconfig.json'),
     '--noEmit', 'false', '--declaration', '--outDir', directory, '--rootDir', repository])
   const entry = join(directory, 'examples/plugins/typescript-tool/src/index.js')
-  assert.ok(!(await readFile(entry, 'utf8')).includes('@go-bot/plugin-sdk'), 'type-only SDK imports leave no deployment dependency')
+  assert.ok(!(await readFile(entry, 'utf8')).includes('@kami/plugin-sdk'), 'type-only SDK imports leave no deployment dependency')
   const module = await import(pathToFileURL(entry).href)
   const contributions = new Map()
   const runtime = await HostRuntime.create({ directory, loadPackage: async () => ({ module }), call: async (method, input) => {

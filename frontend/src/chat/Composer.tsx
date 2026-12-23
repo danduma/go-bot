@@ -94,7 +94,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         <div className="composer-tools">
           <button type="button" className="attachment-button" aria-label={t('Add attachments')} title={t('Add attachments')}
             disabled={submitting} onClick={() => filePicker.current?.click()}><Plus size={21} /></button>
-          <span className="composer-hint">{t('Message Go Bot')}</span>
+          <span className="composer-hint">{t('Message Kami')}</span>
         </div>
         <div className="composer-submit">
           {generating && <button className="stop-generation" type="button" title={t('Stop generating')}
@@ -103,7 +103,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
           </button>}
           {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
             onClick={() => { if (dictation.listening) dictation.stop(); else { onProblem(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
-          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Go Bot')} title={t('Talk to Go Bot')} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Kami')} title={t('Talk to Kami')} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
           <button className="send-button" type="submit" aria-label={t('Send message')}
             disabled={(!input.trim() && !files.length) || submitting || blocked}>
             {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}

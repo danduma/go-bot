@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go-bot/harness/interaction"
+	"kami/harness/interaction"
 )
 
 func TestAskUserQuestionAcceptsPresentationExtensions(t *testing.T) {

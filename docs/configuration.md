@@ -61,7 +61,7 @@ an explicit preparation operation, separate from startup.
 | Variable | Meaning | Default or requirement |
 |---|---|---|
 | `HARNESS_RUNTIME` | Runtime provider | `docker` or `eci`, default `docker` |
-| `HOST_IMAGE` | Host image reference | `ghcr.io/xyc999-ai/go-bot-host:latest`; Docker requires it locally. ECI cache creation and instance startup pass this same reference |
+| `HOST_IMAGE` | Host image reference | `ghcr.io/danduma/kami-host:latest`; Docker requires it locally. ECI cache creation and instance startup pass this same reference |
 | `HARNESS_STORAGE` | Host filesystem | `container` by default. Docker automatically mounts an account volume. ECI uses the instance filesystem or can be set to `nas` |
 | `NAS_MOUNT_TARGET` | Existing NAS mount target | Required for ECI with `nas` |
 | `CONTROLLER_LISTEN` | Loopback address for a native Controller | `127.0.0.1:8080` |
@@ -70,7 +70,7 @@ an explicit preparation operation, separate from startup.
 | `ECI_SECURITY_GROUP_ID` | Existing security group ID | Required for ECI |
 | `ECI_IMAGE_CACHE_ID` | Ready image cache ID | Required for ECI startup |
 
-NAS uses the account-specific `/go-bot/<userId>`
+NAS uses the account-specific `/kami/<userId>`
 subdirectory. The mount target is the deployment-specific input.
 
 An HTTPS gateway handles TLS and forwards to the Controller's HTTP listener. Preserve the original `Host` and `X-User-ID` headers, set `X-Forwarded-Proto` to `https` for HTTPS requests, and forward SSE without buffering. Controller compares the page's origin with the request `Host` or `X-Forwarded-Host`; see [Browser origins](#browser-origins). Tailscale Serve supplies the host and scheme automatically. Restrict access at the gateway or through your private network.
@@ -216,4 +216,4 @@ store their model selections in the Host data directory.
 [configs/buildeci.yaml](../configs/buildeci.yaml) lists optional cache sizing,
 retention and wait settings.
 
-Public Space catalogs follow the plugin-market ownership model. `controller --space-catalog URL` passes the URL to account Hosts as `GO_BOT_SPACE_CATALOG_URL`; only Hosts fetch the catalog and install packages. See [Public Spaces](public-spaces.zh-CN.md).
+Public Space catalogs follow the plugin-market ownership model. `controller --space-catalog URL` passes the URL to account Hosts as `KAMI_SPACE_CATALOG_URL`; only Hosts fetch the catalog and install packages. See [Public Spaces](public-spaces.zh-CN.md).

@@ -38,7 +38,7 @@ test('a chat reply is reported once and then the connection closes', async () =>
   assert.equal(done, false)
   chat('main', false)
   await flush()
-  assert.deepEqual(log, ['working', 'show|chat:main|Go Bot|answer main', 'stop'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Kami|answer main', 'stop'])
   assert.equal(done, true)
 })
 
@@ -48,7 +48,7 @@ test('an approval is announced once while the turn keeps waiting', () => {
   work.leave()
   chat('main', true, 'approval')
   chat('main', true, 'approval')
-  assert.deepEqual(log, ['working', 'show|chat:main|Go Bot|Waiting'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Kami|Waiting'])
 })
 
 test('a team bot reply is reported with the name of the bot', async () => {
@@ -120,7 +120,7 @@ test('a message sent just before leaving still announces its reply', async () =>
   chat('main', true)
   chat('main', false)
   await flush()
-  assert.deepEqual(log, ['working', 'show|chat:main|Go Bot|answer main', 'stop'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Kami|answer main', 'stop'])
 })
 
 test('a send that fails or never starts a turn lets the connection close quietly', context => {

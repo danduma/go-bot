@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-bot/harness/agent"
-	"go-bot/harness/memory"
-	"go-bot/internal/testsupport/session"
+	"kami/harness/agent"
+	"kami/harness/memory"
+	"kami/internal/testsupport/session"
 )
 
 const rememberedPreference = "日报用中文"

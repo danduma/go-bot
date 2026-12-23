@@ -2,8 +2,8 @@ plugins {
   id 'com.android.library'
   id 'expo-module-gradle-plugin'
 }
-group = 'com.gobot.oauth'
+group = 'com.kami.oauth'
 version = '1.0.0'
-android { namespace 'com.gobot.oauth' }
+android { namespace 'com.kami.oauth' }
 
 dependencies { implementation "androidx.browser:browser:1.10.0" }

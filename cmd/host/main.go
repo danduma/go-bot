@@ -8,9 +8,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go-bot/internal/accountsettings"
-	"go-bot/internal/config"
-	"go-bot/internal/host"
+	"kami/internal/accountsettings"
+	"kami/internal/config"
+	"kami/internal/host"
 )
 
 func main() {
