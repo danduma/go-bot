@@ -26,7 +26,7 @@ type Message struct {
 }
 
 func (s *Service) saveLocked(next State) error {
-	if err := s.storage.Save(next); err != nil {
+	if err := s.save(next); err != nil {
 		return err
 	}
 	s.state = next
