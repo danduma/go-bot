@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue, turnEndNotice } from '../src/chat/transcript.ts'
+import { applySessionEvent, applyStreamEvent, attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, groupDisplayBlocks, messageBlocksForDisplay, messageText, textMessage, visibleQueue, turnEndNotice } from '../src/chat/transcript.ts'
 
 test('replays history and replaces the in-flight text once its durable event arrives', () => {
   let state = applySessionEvent(emptyTranscript(), {
@@ -257,4 +257,15 @@ test('showspace has no pending tool tile; failed calls remain visible', () => {
   const block = { id: 'show', type: 'tool' as const, name: 'showspace', callId: 'call' }
   assert.deepEqual(groupDisplayBlocks([block], {}), [])
   assert.deepEqual(groupDisplayBlocks([block], { call: { status: 'failed' } }), [block])
+})
+
+test('a tool that finishes changes only the results of its own message', () => {
+  const tool = (id: string, callId: string): Message => ({ id, role: 'assistant', blocks: [{ id: id + '/0', type: 'tool', name: 'shell', callId }] })
+  const one = tool('one', 'a'), two = tool('two', 'b')
+  const running = { a: { startedAt: 1 }, b: { startedAt: 2 } }
+  const before = [messageResults(one, running), messageResults(two, running)]
+  assert.deepEqual(before, [{ a: { startedAt: 1 } }, { b: { startedAt: 2 } }])
+  const finished = { ...running, b: { startedAt: 2, endedAt: 3 } }
+  assert.equal(messageResults(one, finished), before[0])
+  assert.deepEqual(messageResults(two, finished), { b: { startedAt: 2, endedAt: 3 } })
 })

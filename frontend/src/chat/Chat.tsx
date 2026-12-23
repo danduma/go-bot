@@ -11,16 +11,17 @@ import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '..
 import { MessageBubble } from './ChatContent'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
-import { Composer, drafts, type ComposerHandle } from './Composer'
+import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
 import { useTextPlayback } from './useTextPlayback'
 import { splitReplies } from './replies'
 import { VoiceCall } from './VoiceCall'
 import { useStable } from '../useStable'
+import { reconnectNoticeDelay, useDelayed } from '../useDelayed'
 import { usePlaybackPreference } from './usePlaybackPreference'
 import { WorkspaceHeader } from '../layout/WorkspaceHeader'
-import { attemptMessage, emptyTranscript, groupAssistantReplies, messageText, textMessage, visibleQueue, type Message } from './transcript'
+import { attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from './transcript'
 import { prependTranscriptPage, type TranscriptCache } from './transcriptCache'
 
 function greeting() {
@@ -80,6 +81,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [modelRequired, setModelRequired] = useState<'setup' | 'selection'>()
   const [historyError, setHistoryError] = useState('')
   const [connecting, setConnecting] = useState(false)
+  const reconnecting = useDelayed(connecting, reconnectNoticeDelay)
   const [loading, setLoading] = useState(Boolean(id && !cached))
   const [modelSaving, setModelSaving] = useState(false)
   const [permissionSaving, setPermissionSaving] = useState(false)
@@ -271,16 +273,29 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   async function deliver(text: string, files: File[]) {
     if (!id || (!text && !files.length) || modelSaving || permissionSaving || loading || historyError || !drafts.startSending(draftKey)) return false
     setFailure('')
+    const messageId = messageIds.next(draftKey, text, files)
+    const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
+    if (showImmediately && !files.length) {
+      following.current = true
+      setAwaitingMessage(messageId)
+      setPending(items => [...items, textMessage(messageId, text)])
+    }
     try {
-      const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
-      const result = await sendMessage(userId, id, text, files)
+      const { messageId: accepted } = await sendMessage(userId, id, text, files, messageId)
       onAccepted(id, text)
-      if (showImmediately && mounted.current) {
-        setAwaitingMessage(result.messageId)
-        if (!files.length) setPending(items => [...items, textMessage(result.messageId, text)])
+      if (showImmediately && files.length && mounted.current) setAwaitingMessage(accepted)
+      else if (accepted !== messageId && mounted.current) { // An older Host chooses its own IDs.
+        setAwaitingMessage(current => current === messageId ? accepted : current)
+        setPending(items => items.map(item => item.id === messageId ? textMessage(accepted, text) : item))
       }
       return true
     } catch (error) {
+      if (cache.hasMessage(id, messageId)) { onAccepted(id, text); return true } // Only the answer was lost.
+      messageIds.failed(draftKey, messageId, text, files)
+      if (mounted.current) {
+        setAwaitingMessage(current => current === messageId ? '' : current)
+        setPending(items => items.filter(item => item.id !== messageId))
+      }
       cache.notice(id, sendError(error))
       if (mounted.current) {
         if (error instanceof APIError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(error.message)) {
@@ -341,7 +356,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 {olderError && <p className="feedback" role="alert">{t(olderError)}</p>}
               </div>}
               {renderBrowsers(null)}
-              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenSpace={openSpace} tools={transcript.toolResults} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
+              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenSpace={openSpace} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
               {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={() => void deliver(option, [])}>{option}</button>)}</div>}
               {!loading && !historyError && (waiting || generating) && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
@@ -354,7 +369,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               <button type="button" className="text-button" onClick={onSettings}>{t('Configure model')}</button>
               <button type="button" className="text-button" onClick={onPlugins}>{t('View plugins')}</button>
             </div>}
-            {connecting && <p className="chat-status reconnecting" role="status">{t('Reconnecting…')}</p>}
+            {reconnecting && <p className="chat-status reconnecting" role="status">{t('Reconnecting…')}</p>}
             {failure && <p className="feedback" role="alert">{t(failure)}</p>}
             {!atBottom && <button type="button" className="text-button" onClick={() => {
               const panel = scroll.current

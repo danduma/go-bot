@@ -13,7 +13,7 @@ import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
 import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
 import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
-import { attemptMessage, groupAssistantReplies, messageText, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
+import { attemptMessage, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
 import { activeEffort, effortNames } from '../../frontend/src/settings/effort'
@@ -25,7 +25,7 @@ import { ChatMenu } from './ChatMenu'
 import { HostFilesSheet } from './HostFilesSheet'
 import { ImageViewer } from './ImageViewer'
 import { addAttachments, pickPhotos, readLibrary, type LibraryEntry } from './library'
-import { MessageView, type Preview } from './Message'
+import { MessageLayout, MessageView, type Preview } from './Message'
 import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, SheetScroll, useReducedMotion, userBubble, warning, wash } from './ui'
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
@@ -35,7 +35,8 @@ import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
 import { splitReplies } from '../../frontend/src/chat/replies'
 import { useStable } from '../../frontend/src/useStable'
-import { Drafts } from '../../frontend/src/chat/drafts'
+import { reconnectNoticeDelay, useDelayed } from '../../frontend/src/useDelayed'
+import { Drafts, joinText, MessageIds } from '../../frontend/src/chat/drafts'
 import { askForNotifications, trackSend } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 
@@ -57,6 +58,7 @@ type Props = {
 const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 // Unsent text and attachments stay with their chat until the app closes.
 const drafts = new Drafts<{ text: string; files: LibraryEntry[] }>()
+const messageIds = new MessageIds()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
 export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken, onNewcomer }: Props) {
@@ -155,14 +157,20 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     setSendingTo(old => new Set(old).add(id))
     setNotice('')
     const settle = trackSend(id)
+    const messageId = messageIds.next(draftKey, content, files)
+    if (isIdle()) setPending({ id: messageId, session: id, text: content, files })
     try {
-      const next = await api.send(id, content, files)
+      const { messageId: accepted } = await api.send(id, content, files, messageId)
       settle(true)
-      if (scopedId.current === id && isIdle()) setPending({ id: next.messageId, session: id, text: content, files })
+      // An older Host chooses its own IDs.
+      if (accepted !== messageId) setPending(current => current?.id === messageId ? { ...current, id: accepted } : current)
       void askForNotifications()
       return true
     } catch (e) {
+      if (cache.hasMessage(id, messageId)) { settle(true); return true } // Only the answer was lost.
       settle(false)
+      messageIds.failed(draftKey, messageId, content, files)
+      setPending(current => current?.id === messageId ? undefined : current)
       if (scopedId.current !== id) return false
       setNotice(problem(e, '发送失败，输入内容已保留。'))
       if (e instanceof ApiError && ['model_unconfigured', 'model_unavailable', 'model_default_required'].includes(e.code)) setModelRequired(e.code === 'model_unavailable' ? 'selection' : 'setup')
@@ -171,9 +179,13 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   }
   async function send() {
     dictation.cancel()
-    if (!await deliver(draft.trim(), attachments)) return
-    drafts.sent(draftKey, draft)
-    if (scopedId.current === id) { setDraft(''); setAttachments([]) }
+    // The message leaves the box at once, and returns only if it cannot be sent.
+    setDraft('')
+    setAttachments([])
+    if (await deliver(draft.trim(), attachments)) return
+    if (scopedId.current !== id) { drafts.giveBack(draftKey, { text: draft, files: attachments }); return }
+    setDraft(newer => joinText(draft, newer))
+    setAttachments(newer => [...attachments, ...newer])
   }
   const [calling, setCalling] = useState(false)
   useEffect(() => setCalling(false), [id])
@@ -187,7 +199,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     if (!outgoing || outgoing.session !== id) return
     outgoingTaken()
     if (outgoing.send) void deliver(outgoing.text).then(sent => { if (!sent && scopedId.current === id) setDraft(current => current || outgoing.text) })
-    else setDraft(current => current.trim() ? current.trimEnd() + '\n\n' + outgoing.text : outgoing.text)
+    else setDraft(current => joinText(current, outgoing.text))
   }, [outgoing, id])
 
   const preparationNotice = preparation === 'failed' ? <View style={styles.preparation}>
@@ -215,7 +227,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
           <Pressable onPress={openPlugins}><Text style={[s.caption, { color: accent }]}>{t('查看插件')}</Text></Pressable>
         </View>}
         <ChatComposer accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} value={draft}
-          onChangeText={setDraft} editable={!sending}>
+          onChangeText={setDraft}>
             <IconButton label={t('工具栏')} disabled={picking || sending} style={composerStyles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
             <Pressable accessibilityRole="button" accessibilityLabel={t('选择模型')} disabled={sending} style={styles.model} onPress={() => { Keyboard.dismiss(); show('model') }}>
               <Text numberOfLines={1} style={styles.modelName}>{selectedModel?.modelId || defaultModel || t('选择模型')}{effort && ' · ' + t(effortNames[effort])}</Text><ChevronDown size={14} color={accent} />
@@ -321,6 +333,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
 }) {
   const { t } = useLocale()
   const { state, before, older, loadOlder, loading, connecting, error, unavailable, reload } = useTranscript(api, id, cache)
+  const reconnecting = useDelayed(connecting && active, reconnectNoticeDelay)
   useEffect(() => { if (unavailable) onUnavailable(id) }, [id, onUnavailable, unavailable])
   const [closedQuestion, hideQuestion] = useState('')
   const [preview, setPreview] = useState<Preview>()
@@ -335,12 +348,14 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
   useEffect(() => { if (pending) { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: false }) } }, [pending])
   const turn = state.activeTurn
   const question = state.questions[0]
+  const unseen = pending && !state.messages.some(message => message.id === pending.id) ? pending : undefined
   const messages = useMemo(() => {
     const messages = state.messages.slice()
+    if (unseen && !unseen.files.length) messages.push(textMessage(unseen.id, unseen.text))
     const draft = state.draft ? attemptMessage(state.draft) : null
     if (draft) messages.push(draft)
     return messages
-  }, [state.messages, state.draft])
+  }, [state.messages, state.draft, unseen])
   const reduced = useReducedMotion()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
   useEffect(() => {
@@ -349,7 +364,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
   }, [])
   const playback = useTextPlayback(api.profile.account + '/' + id, messages,
     active && foreground && !reduced && !loading && !connecting, state.streamEpoch)
-  const awaiting = pending && !state.messages.some(message => message.id === pending.id) && !state.queue.some(item => item.id === pending.id)
+  const awaiting = unseen && !state.queue.some(item => item.id === unseen.id)
   const browserCards = useBrowserCards(browserEvents, active && foreground, browserAnchor(playback.messages.at(-1)), id)
   const replies = groupAssistantReplies(playback.messages)
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
@@ -365,7 +380,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
   const chiefState = useChiefState(id, state, Boolean(awaiting || sending))
   useEffect(() => { onActivityChange(chiefState) }, [chiefState, onActivityChange])
   const title = waiting ? t('正在等待回复…') : t('生成中') + '…'
-  const queue = visibleQueue(state, state.messages)
+  const queue = visibleQueue(state, unseen ? [...state.messages, textMessage(unseen.id, unseen.text)] : state.messages)
   const latest = replies.at(-1)
   const quickReplies = idle && !generating && !awaiting && !question && latest?.role === 'assistant' ? splitReplies(messageText(latest)).replies : []
   const spoken = state.messages.findLast(item => item.role === 'assistant')
@@ -376,7 +391,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
     try { await work() } catch (e) { setFailed(problem(e)) }
   }
   function message(item: Message) {
-    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={openSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={state.toolResults} openImage={setPreview} />
+    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={openSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.
@@ -390,7 +405,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
 
   return <>
     <View style={{ flex: 1 }}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
-      maintainVisibleContentPosition={{ minIndexForVisible: 0 }} scrollEventThrottle={120}
+      maintainVisibleContentPosition={{ minIndexForVisible: Number(Boolean(lead)) + Number(before !== null) }} scrollEventThrottle={120}
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
         const below = contentSize.height - layoutMeasurement.height - contentOffset.y
@@ -411,16 +426,15 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
       </View>}
       {renderBrowsers(null)}
       {replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}</Fragment>)}
-      {awaiting && <View style={styles.pending}>
-        {pending.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
-        {!!pending.text && <Text style={s.body}>{pending.text}</Text>}
-      </View>}
+      {!!unseen?.files.length && <MessageLayout user bubble>
+        {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
+        {!!unseen.text && <Text style={s.body}>{unseen.text}</Text>}
+      </MessageLayout>}
       {waiting && !hasReply && <View style={s.row}>
         <ChiefBit size={40} state={chiefState} still={!active} />
         <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{title}</Text>
       </View>}
       {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text)} />}
-      {connecting && <Hint>{t('正在重新连接…')}</Hint>}
     </ScrollView></VideoViewport>
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
       onPress={() => { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
@@ -431,6 +445,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
         <IconButton label={t('删除排队消息')} onPress={() => action(() => api.updateQueue(id, item.id, false))}><X size={16} color={muted} /></IconButton>
       </View>)}
     </View>}
+    {reconnecting && <View style={{ paddingHorizontal: 20 }}><Hint>{t('正在重新连接…')}</Hint></View>}
     {!!failed && <View style={{ paddingHorizontal: 20 }}><Hint error>{t(failed)}</Hint></View>}
     {!loading && !unavailable && composer}
     {question && active && !preview && question.callId !== closedQuestion && (question.approval
@@ -462,7 +477,6 @@ const styles = StyleSheet.create({
   createError: { alignItems: 'center', gap: 7, maxWidth: 360 },
   model: { flexShrink: 1, minHeight: 44, alignItems: 'center', flexDirection: 'row', maxWidth: '62%', paddingHorizontal: 12, gap: 5, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.76)' },
   modelName: { flexShrink: 1, color: accent, fontSize: 13, fontWeight: '600' },
-  pending: { backgroundColor: userBubble, borderRadius: 16, padding: 9, gap: 4, alignSelf: 'flex-end', maxWidth: '86%' },
   queue: { marginHorizontal: 20, paddingHorizontal: 10, borderRadius: 13, marginBottom: 6, backgroundColor: glass, borderWidth: 1, borderColor: edge },
   steer: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
 })

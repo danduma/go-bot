@@ -2,10 +2,11 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState
 import { ArrowUp, FileText, LoaderCircle, Mic, Phone, Plus, Square, X } from 'lucide-react'
 import { useLocale } from '../locale'
 import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
-import { Drafts } from './drafts'
+import { Drafts, joinText, MessageIds } from './drafts'
 import { useListening, voiceAvailable } from './voice'
 
 export const drafts = new Drafts<{ text: string; files: File[] }>()
+export const messageIds = new MessageIds()
 
 /** What the chat puts into the message box. */
 export type ComposerHandle = { append: (text: string) => void; restore: (text: string) => void }
@@ -24,15 +25,17 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
   const filePicker = useRef<HTMLInputElement>(null)
   useEffect(() => { drafts.keep(draftKey, input || files.length ? { text: input, files } : undefined) }, [draftKey, input, files])
   // Also reaches a chat that was closed and opened again while its message was on the way.
-  useEffect(() => drafts.subscribe((chat, sent) => {
-    if (chat !== draftKey || sent === undefined) return
+  useEffect(() => drafts.subscribe((chat, sent, returned) => {
+    if (chat !== draftKey) return
+    if (returned) { setInput(returned.text); setFiles(returned.files) }
+    if (sent === undefined) return
     setInput(value => value === sent ? '' : value)
     setFiles([])
     setFileIssues([])
   }), [draftKey])
   useLayoutEffect(onResize, [files.length, onResize])
   useImperativeHandle(handle, () => ({
-    append: text => setInput(value => value.trim() ? value.trimEnd() + '\n\n' + text : text),
+    append: text => setInput(value => joinText(value, text)),
     restore: text => setInput(value => value || text),
   }), [])
 
@@ -50,8 +53,15 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
   })
 
   async function submit() {
+    if ((!input.trim() && !files.length) || submitting || blocked) return
     dictation.cancel()
-    if (await deliver(input.trim(), files)) drafts.sent(draftKey, input)
+    if (files.length) { // An upload can take a while; its files stay visible here.
+      if (await deliver(input.trim(), files)) drafts.sent(draftKey, input)
+      return
+    }
+    // Text leaves the box at once, and returns only if it cannot be sent.
+    drafts.sent(draftKey, input)
+    if (!await deliver(input.trim(), files)) drafts.giveBack(draftKey, { text: input, files })
   }
 
   return (

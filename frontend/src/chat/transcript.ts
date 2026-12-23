@@ -177,6 +177,21 @@ export function groupAssistantReplies(messages: Message[]): Message[] {
   })
 }
 
+const noResults: Transcript['toolResults'] = {}
+const ownResults = new WeakMap<Message, { all: Transcript['toolResults']; own: Transcript['toolResults'] }>()
+
+/** The tool results one message shows. The object changes only when one of them
+ *  does, so that a running tool does not render every other message again. */
+export function messageResults(message: Message, all: Transcript['toolResults']): Transcript['toolResults'] {
+  const known = ownResults.get(message)
+  if (known?.all === all) return known.own
+  const calls = message.blocks.flatMap(block => block.type === 'tool' && all[block.callId] ? [block.callId] : [])
+  const same = known && Object.keys(known.own).length === new Set(calls).size && calls.every(call => known.own[call] === all[call])
+  const own = same ? known.own : calls.length ? Object.fromEntries(calls.map(call => [call, all[call]])) : noResults
+  ownResults.set(message, { all, own })
+  return own
+}
+
 // Split display grouping only, keeping one Assistant message and identity.
 export function groupDisplaySections(blocks: Block[], results: Transcript['toolResults'], anchors: ReadonlySet<string> = new Set()) {
   const sections: { key: string; after: string; blocks: DisplayBlock[] }[] = []

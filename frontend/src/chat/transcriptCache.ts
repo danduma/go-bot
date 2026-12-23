@@ -31,6 +31,11 @@ export class TranscriptCache {
   private readonly heard = new Map<string, number>()
 
   get(id: string) { return this.chats.get(id) }
+  /** Whether the Host already reported this message, waiting or in the chat. */
+  hasMessage(id: string, messageId: string) {
+    const known = this.chats.get(id)?.transcript
+    return Boolean(known && [...known.messages, ...known.queue].some(message => message.id === messageId))
+  }
   summary(id: string) { return this.summaries.get(id) }
   running() { return [...this.summaries].filter(([, summary]) => summary.generating).map(([id]) => id) }
   isUnavailable(id: string) { return this.unavailable.has(id) }

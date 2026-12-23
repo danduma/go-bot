@@ -207,8 +207,8 @@ export function archiveSession(userId: string, id: string, stopActivity = false)
   return request<void>(sessionPath(id) + (stopActivity ? '?stopActivity=true' : ''), { method: 'DELETE' }, userId)
 }
 
-export function sendMessage(userId: string, id: string, content: string, files: File[] = []) {
-  return request<{ messageId: string }>(sessionPath(id) + '/messages', messageRequest(content, files), userId)
+export function sendMessage(userId: string, id: string, content: string, files: File[], messageId: string) {
+  return request<{ messageId: string }>(sessionPath(id) + '/messages?id=' + messageId, messageRequest(content, files), userId)
 }
 
 export function readTranscript(userId: string, id: string, before: number | null, signal?: AbortSignal) {

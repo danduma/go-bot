@@ -161,14 +161,15 @@ export class Controller {
     }
   }
 
-  send(id: string, content: string, attachments: LibraryEntry[]) {
-    if (!attachments.length) return this.request<{ messageId: string }>(session(id) + '/messages', json('POST', { content }))
+  send(id: string, content: string, attachments: LibraryEntry[], messageId: string) {
+    const path = session(id) + '/messages?id=' + messageId
+    if (!attachments.length) return this.request<{ messageId: string }>(path, json('POST', { content }))
     const body = new FormData()
     body.append('content', content)
     for (const attachment of attachments) {
       body.append(attachment.kind === 'image' ? 'images' : 'files', new File(attachment.uri), attachment.name)
     }
-    return this.request<{ messageId: string }>(session(id) + '/messages', { method: 'POST', body }, requestDeadline(attachments))
+    return this.request<{ messageId: string }>(path, { method: 'POST', body }, requestDeadline(attachments))
   }
   updateQueue(id: string, messageId: string, steer: boolean) {
     return this.request(session(id) + '/queue/' + part(messageId) + (steer ? '/steer' : ''), { method: steer ? 'POST' : 'DELETE' })
