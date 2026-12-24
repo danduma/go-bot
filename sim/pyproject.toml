@@ -1,0 +1,17 @@
+[project]
+name = "kamisim"
+version = "0.1.0"
+description = "Drives a real Kami Host through written and simulated situations, and scores what it does."
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+# Run from this folder; nothing is built or installed.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

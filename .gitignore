@@ -54,3 +54,8 @@ state.json
 # Local release output
 /release-artifacts/
 /RELEASE_NOTES.md
+
+# Memory simulator
+/sim/.venv/
+/sim/runs/
+/sim/.cache/
