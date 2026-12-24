@@ -256,7 +256,7 @@ func runTool(ctx context.Context, environment []string, name string, arguments .
 		return output.String(), ctx.Err()
 	}
 	if err != nil {
-		return output.String(), fmt.Errorf("%s: %w: %s", filepath.Base(name), err, lastLines(failure.String()+output.String(), 4))
+		return output.String(), fmt.Errorf("%s: %w: %s", filepath.Base(name), err, lastLines(output.String()+failure.String(), 4))
 	}
 	return output.String(), nil
 }

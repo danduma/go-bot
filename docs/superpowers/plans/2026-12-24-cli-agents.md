@@ -244,13 +244,13 @@ First, because it changes `HOME` and `PATH` for everything after it.
 
 **Files:** `internal/host/persistent_home.go`, `internal/executor/{shell_env,builder,executor_linux}.go`, `build/Dockerfile.host`, tests.
 
-- [ ] Set `HOME=/root/harness/home` for shells, plugins and CLIs. Restricted sessions, which can belong to other people in a channel, get `/root/harness/home-restricted`, so they do not see the owner's keys.
-- [ ] `PATH` starts with `$HOME/.local/bin` and the agents' `bin`. `NPM_CONFIG_PREFIX=$HOME/.local`.
-- [ ] Python: create `$HOME/.local/venv-<python version>`, first on `PATH`, with a `.pth` file naming the `site-packages` folder of `/opt/agent-venv`. `pip install` then lands on the volume and the image's packages still import. On a new Python version, create a new one and reinstall from the old one's package list.
-- [ ] Debian packages: save the image's own `apt-mark showmanual` list at build time. An apt hook adds newly installed packages to `$HOME/.packages/apt.txt` and removes only those the user removed by command, so a half-finished restore cannot shorten the list. A new container installs what is missing in the background. `DPkg::Lock::Timeout "300"` is in the image's apt configuration, so every `apt` waits its turn. Kami is told while this runs.
-- [ ] Start the Host under `tini`, so processes left behind by CLIs are cleaned up.
-- [ ] Docker test: install one npm, one pip and one apt package, replace the container with a newer image and the same volume, let the first restore fail once, and run all three.
-- [ ] Commit `feat(host): keep installed tools across image updates`.
+- [x] Set `HOME=/root/harness/home` for shells, plugins and CLIs. Restricted sessions, which can belong to other people in a channel, get `/root/harness/home-restricted`, so they do not see the owner's keys.
+- [x] `PATH` starts with `$HOME/.local/bin` and the agents' `bin`. `NPM_CONFIG_PREFIX=$HOME/.local`.
+- [x] Python: create `$HOME/.local/venv-<python version>`, first on `PATH`, with a `.pth` file naming the `site-packages` folder of `/opt/agent-venv`. `pip install` then lands on the volume and the image's packages still import. On a new Python version, create a new one and reinstall from the old one's package list.
+- [x] Debian packages: save the image's own `apt-mark showmanual` list at build time. An apt hook adds newly installed packages to `$HOME/.packages/apt.txt` and removes only those the user removed by command, so a half-finished restore cannot shorten the list. A new container installs what is missing in the background. `DPkg::Lock::Timeout "300"` is in the image's apt configuration, so every `apt` waits its turn. Kami is told while this runs.
+- [x] Start the Host under `tini`, so processes left behind by CLIs are cleaned up.
+- [x] Docker test: install one npm, one pip and one apt package, replace the container with a newer image and the same volume, let the first restore fail once, and run all three.
+- [x] Commit `feat(host): keep installed tools across image updates`.
 
 ### Task 2: Definitions, store, environments and driver contract
 

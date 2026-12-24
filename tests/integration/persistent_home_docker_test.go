@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -286,7 +287,8 @@ func createFixtureHost(t *testing.T, options ...string) string {
 
 func hostLog(ctx context.Context, t *testing.T, container string) string {
 	t.Helper()
-	out, err := (dockerapi.Client{}).Run(ctx, nil, "logs", container)
+	// The client returns only the standard output, and warnings are not there.
+	out, err := exec.CommandContext(ctx, "docker", "logs", container).CombinedOutput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,6 +376,9 @@ apt-get install --fix-broken --simulate | grep 'Remv owners-tool'
 echo zip >> /root/harness/home/.packages/apt.txt`)
 	run("restart", "--time", "20", container)
 	waitForHostLog(ctx, t, container, "repair an interrupted installation", 1)
+	if log := hostLog(ctx, t, container); !strings.Contains(log, "need to be removed but remove is disabled") {
+		t.Fatal("the reason is missing:", log)
+	}
 	if got := shell(packages); got != "jq=installed libjq1=installed owners-tool=unpacked tree=installed jq tree zip" {
 		t.Fatal("the repair touched the owner's package:", got)
 	}
