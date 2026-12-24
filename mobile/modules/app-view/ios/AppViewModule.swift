@@ -1,0 +1,57 @@
+import ExpoModulesCore
+import WebKit
+
+public final class AppViewModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("KamiAppView")
+    View(AppView.self) {
+      Events("onMessage", "onRefused", "onCanGoBack", "onStopped")
+      Prop("appId") { (view: AppView, value: String) in view.wanted.appId = value }
+      Prop("folder") { (view: AppView, value: String) in view.wanted.folder = value }
+      Prop("allowed") { (view: AppView, value: [String]) in view.wanted.allowed = value }
+      Prop("startScript") { (view: AppView, value: String) in view.wanted.startScript = value }
+      OnViewDidUpdateProps { view in view.show() }
+      AsyncFunction("postMessage") { (view: AppView, text: String) in MainActor.assumeIsolated { view.page?.post(text) ?? false } }.runOnQueue(.main)
+      AsyncFunction("goBack") { (view: AppView) in MainActor.assumeIsolated { view.page?.goBack() ?? false } }.runOnQueue(.main)
+      AsyncFunction("reload") { (view: AppView) in MainActor.assumeIsolated { view.show(again: true) } }.runOnQueue(.main)
+    }
+  }
+}
+
+final class AppView: ExpoView {
+  struct Wanted: Equatable {
+    var appId = "", folder = "", allowed: [String] = [], startScript = ""
+  }
+  var wanted = Wanted()
+  private var shown: Wanted?
+  private(set) var page: AppPage?
+  private let onMessage = EventDispatcher(), onRefused = EventDispatcher()
+  private let onCanGoBack = EventDispatcher(), onStopped = EventDispatcher()
+
+  /// A web view's address and rules are fixed when it is made, so any change makes a new one.
+  func show(again: Bool = false) {
+    if !again && shown == wanted { return }
+    shown = wanted
+    if let page {
+      page.close()
+      page.webView.removeFromSuperview()
+      onCanGoBack(["canGoBack": false])
+    }
+    page = nil
+    let folder = URL(string: wanted.folder).flatMap { $0.isFileURL ? $0.path : nil } ?? wanted.folder
+    guard let address = AppAddress(id: wanted.appId, allowed: wanted.allowed) else { return onStopped(["reason": "invalid"]) }
+    guard let page = AppPage(address: address, folder: folder, startScript: wanted.startScript) else { return onStopped(["reason": "missing"]) }
+    page.onMessage = { [weak self] in self?.onMessage(["data": $0]) }
+    page.onRefused = { [weak self] in self?.onRefused(["what": $0.rawValue, "url": $1?.absoluteString ?? ""]) }
+    page.onCanGoBack = { [weak self] in self?.onCanGoBack(["canGoBack": $0]) }
+    page.onCrashed = { [weak self] in self?.onStopped(["reason": "crashed"]) }
+    // Kami's own background shows until the app has drawn something: no white flash in the dark.
+    page.webView.isOpaque = false
+    page.webView.backgroundColor = .clear
+    page.webView.scrollView.contentInsetAdjustmentBehavior = .never
+    page.webView.frame = bounds
+    page.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(page.webView)
+    self.page = page
+  }
+}

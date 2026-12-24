@@ -1,0 +1,1 @@
+{"platforms":["apple","android"],"apple":{"modules":["AppViewModule"]},"android":{"modules":["com.kami.appview.AppViewModule"]}}

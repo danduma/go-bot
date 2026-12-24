@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -28,5 +29,21 @@ func testRuntimeConfig(t *testing.T) RuntimeConfig {
 		t.Skip("Run pnpm install in extensions/cordis to test the actual Node runtime")
 	}
 	home := t.TempDir()
-	return RuntimeConfig{Node: node, Main: main, ProfileDir: t.TempDir(), Home: home, DSHHome: filepath.Join(home, ".dsh"), ReservedTools: []string{"shellexecute"}}
+	return RuntimeConfig{Node: node, Main: main, ProfileDir: t.TempDir(), Environment: []string{"HOME=" + home}, DSHHome: filepath.Join(home, ".dsh"), ReservedTools: []string{"shellexecute"}}
+}
+
+// Plugins run what the owner installed; the Host's own PATH leaves that out.
+func TestPluginsGetTheOwnersHome(t *testing.T) {
+	t.Setenv("PATH", "/image/bin")
+	t.Setenv("HOME", "/image/home")
+	t.Setenv("LANG", "C.UTF-8")
+	got := runtimeEnvironment([]string{"HOME=/home", "PATH=/home/bin:/image/bin", "NPM_CONFIG_PREFIX=/home/.local", "SECRET=x"})
+	for _, want := range []string{"HOME=/home", "PATH=/home/bin:/image/bin", "NPM_CONFIG_PREFIX=/home/.local", "LANG=C.UTF-8"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("plugins lack %s: %q", want, got)
+		}
+	}
+	if slices.Contains(got, "SECRET=x") || slices.Contains(got, "PATH=/image/bin") {
+		t.Errorf("plugins get %q", got)
+	}
 }

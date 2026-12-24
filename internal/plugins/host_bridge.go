@@ -93,11 +93,9 @@ func startHostBridge(ctx context.Context, c RuntimeConfig) (*hostBridge, error) 
 		registrations: map[string]*hostContribution{}}
 	r.command = exec.Command(c.Node, c.Main, filepath.Join(directory, "rpc.sock"))
 	r.command.Dir = c.ProfileDir
-	r.command.Env = runtimeEnvironment()
-	for name, value := range map[string]string{"HOME": c.Home, "DSH_HOME": c.DSHHome} {
-		if value != "" {
-			r.command.Env = append(r.command.Env, name+"="+value)
-		}
+	r.command.Env = runtimeEnvironment(c.Environment)
+	if c.DSHHome != "" {
+		r.command.Env = append(r.command.Env, "DSH_HOME="+c.DSHHome)
 	}
 	r.command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	r.command.Stdout, r.command.Stderr = io.Discard, io.Discard

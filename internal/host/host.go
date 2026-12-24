@@ -208,7 +208,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	modelSurface := authorization.NewScopedSurface(runCtx, commonAuthorization, func() { models.refresh() }, func(key string) bool { return strings.HasPrefix(key, "model/oauth-") })
 	defer modelSurface.Close()
 	capabilitiesChanged := func() { native.WakeSessions(); noteBackgroundChange() }
-	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged})
+	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged, Connection: mcpclient.ConnectionOptions{Environment: homes.owner.environment}})
 	defer mcpManager.Close()
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
 		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged,
@@ -221,7 +221,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	// Plugins run on the image's Node and pnpm, whatever the owner installs.
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
-		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Node: "/usr/local/bin/node", Main: "/usr/share/kami/cordis/src/main.mjs", Home: homes.owner.directory, DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
+		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Node: "/usr/local/bin/node", Main: "/usr/share/kami/cordis/src/main.mjs", Environment: homes.owner.environment, DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
 			ProactiveChanged: func() error {
 				if background := backgroundRef.Load(); background != nil {
 					return background.changed()

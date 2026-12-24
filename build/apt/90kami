@@ -3,6 +3,6 @@
 // another apt command waits for its turn instead of failing.
 DPkg::Lock::Timeout "300";
 // Keep the list of packages to install again after an image update.
-DPkg::Pre-Install-Pkgs {"/usr/share/kami/apt/record-packages before || true";};
+DPkg::Pre-Install-Pkgs {"/usr/share/kami/apt/record-packages apt-before || true";};
 DPkg::Tools::Options::/usr/share/kami/apt/record-packages::Version "3";
-DPkg::Post-Invoke {"/usr/share/kami/apt/record-packages after || true";};
+DPkg::Post-Invoke {"/usr/share/kami/apt/record-packages apt-after || true";};

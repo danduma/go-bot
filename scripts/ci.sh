@@ -72,7 +72,7 @@ mobile() {
 simulation() {
   # The Host that simulations drive. Only packages that differ in it are tested again.
   local packages
-  packages="$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 grep -lE '^//go:build !?sim$' | xargs -n1 dirname | sort -u | sed 's|^|./|')"
+  packages="$(rg -l -g '*.go' '^//go:build !?sim$' . | xargs -n1 dirname | sort -u)"
   go vet -tags sim ./...
   # shellcheck disable=SC2086 # one word per package
   go test -tags sim $packages

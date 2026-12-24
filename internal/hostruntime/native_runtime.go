@@ -59,7 +59,7 @@ type NativeRuntime struct {
 	live                  *assembly.NativeLive
 	children              *nativeChildManager
 	wake                  chan struct{}
-	kicked, served        atomic.Uint64 // wakes asked for, and those the driver has finished with
+	kicked, served        atomic.Uint64 // wakes asked for, and those the driver has finished with; see working_sim.go
 	drain                 chan struct{}
 	done                  chan struct{}
 	cancel                context.CancelFunc
@@ -286,9 +286,7 @@ func (r *NativeRuntime) Activity() (sessionformat.ActivitySnapshot, error) {
 	if r.activatedAt.After(snapshot.Since) {
 		snapshot.Since = r.activatedAt
 	}
-	// Between two turns, and before the first, the driver holds no turn but can
-	// still start one.
-	if r.kicked.Load() != r.served.Load() || r.activeCancel != nil || r.compactDone != nil || r.stopping || r.fatalErr != nil {
+	if r.activeCancel != nil || r.compactDone != nil || r.stopping || r.fatalErr != nil {
 		snapshot.Idle = false
 	}
 	if r.live.Resource.Jobs != nil {

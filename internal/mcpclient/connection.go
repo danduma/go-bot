@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,6 +51,9 @@ type ConnectionOptions struct {
 	Secrets        []string
 	OAuth          auth.OAuthHandler
 	StartupTimeout time.Duration
+	// Environment holds the variables of the owner's home. A local server is
+	// started with them and may be a program that was installed there.
+	Environment []string
 	// Internal observation of failed negotiation cleanup for one-shot probes.
 	connectCleanup func(error)
 }
@@ -166,9 +170,10 @@ func Connect(ctx context.Context, name string, config mcpconfig.Server, options 
 	if transport == nil {
 		switch config.Transport {
 		case "stdio":
-			command := exec.Command(config.Command, config.Args...)
+			command := exec.Command(findProgram(config.Command, options.Environment), config.Args...)
+			command.Args[0] = config.Command
 			command.Dir = config.CWD
-			command.Env = processEnvironment(config.Env)
+			command.Env = processEnvironment(options.Environment, config.Env)
 			command.Stderr = io.Discard
 			command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			c.command = command
@@ -245,10 +250,37 @@ func Connect(ctx context.Context, name string, config mcpconfig.Server, options 
 	return c, nil
 }
 
-func processEnvironment(extra map[string]string) []string {
+// findProgram looks a command up in the PATH of environment, because the Host's
+// own PATH leaves out what the owner installed.
+func findProgram(name string, environment []string) string {
+	if strings.ContainsRune(name, filepath.Separator) {
+		return name
+	}
+	for _, variable := range environment {
+		path, ok := strings.CutPrefix(variable, "PATH=")
+		if !ok {
+			continue
+		}
+		for _, directory := range filepath.SplitList(path) {
+			if program, err := exec.LookPath(filepath.Join(directory, name)); err == nil && filepath.IsAbs(program) {
+				return program
+			}
+		}
+	}
+	return name
+}
+
+func processEnvironment(home []string, extra map[string]string) []string {
+	own := map[string]string{}
+	for _, variable := range home {
+		name, value, _ := strings.Cut(variable, "=")
+		own[name] = value
+	}
 	var environment []string
 	for _, key := range []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "DSH_HOME", "DSH_AGENTS_HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"} {
-		if value, ok := os.LookupEnv(key); ok {
+		if value, ok := own[key]; ok {
+			environment = append(environment, key+"="+value)
+		} else if value, ok := os.LookupEnv(key); ok {
 			environment = append(environment, key+"="+value)
 		}
 	}

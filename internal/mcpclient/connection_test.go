@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -151,6 +152,25 @@ func TestMCPStdioUsesSeparateArgumentsAndMinimalEnvironment(t *testing.T) {
 	}
 	if _, err = connection.Call(t.Context(), "one", map[string]any{}); err == nil {
 		t.Fatal("closed subprocess remained callable")
+	}
+}
+
+// The Host's own PATH leaves out what the owner installed, but a server may be
+// one of those programs.
+func TestMCPStdioRunsProgramsFromTheOwnersHome(t *testing.T) {
+	home := t.TempDir()
+	program := "#!/bin/sh\n[ \"$HOME\" = '" + home + "' ] || exit 1\nexec '" + os.Args[0] + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(home, "owners-mcp-server"), []byte(program), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := mcpconfig.Server{Transport: "stdio", Command: "owners-mcp-server", Args: []string{"-test.run=^TestMCPStdioFixture$"}, Env: map[string]string{"KAMI_MCP_STDIO_FIXTURE": "1"}, CWD: t.TempDir()}
+	connection, err := Connect(t.Context(), "owners", config, ConnectionOptions{Environment: []string{"HOME=" + home, "PATH=" + home + ":" + os.Getenv("PATH")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = connection.Close() })
+	if discovery, err := connection.Discover(t.Context()); err != nil || len(discovery.Tools) != 2 {
+		t.Fatalf("discovery=%+v err=%v", discovery, err)
 	}
 }
 

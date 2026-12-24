@@ -28,7 +28,7 @@ func (*simulation) builder(mode string) (executor.Builder, error) {
 }
 
 func (*simulation) homes(ctx context.Context, root string) (*persistentHomes, error) {
-	return openPersistentHomes(ctx, root, imagePython)
+	return openPersistentHomes(ctx, root, imagePython), nil
 }
 
 func (*simulation) record(transport http.RoundTripper) http.RoundTripper { return transport }

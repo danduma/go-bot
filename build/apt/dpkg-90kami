@@ -1,0 +1,3 @@
+# Notices packages that are removed with dpkg itself; see record-packages.
+pre-invoke=/usr/share/kami/apt/record-packages dpkg-before || true
+post-invoke=/usr/share/kami/apt/record-packages dpkg-after || true

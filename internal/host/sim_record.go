@@ -146,6 +146,9 @@ type summarizedKey struct{}
 // summarizing marks the requests with which the background Agent reads another
 // conversation before its own turn.
 func summarizing(ctx context.Context, b *backgroundService, conversation sessionformat.Header) context.Context {
+	if b.service == nil {
+		return ctx // Only in a test of the summaries alone; the record would refuse the request.
+	}
 	ctx = agent.WithModelCaller(ctx, sessionformat.Header{ID: b.service.Snapshot().SessionID, AgentPreset: proactive.PresetID})
 	return context.WithValue(ctx, summarizedKey{}, conversation.ID)
 }

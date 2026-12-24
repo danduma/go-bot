@@ -79,7 +79,7 @@ func NewManager(ctx context.Context, c ManagerConfig) (*Manager, error) {
 }
 func (m *Manager) profile() string { return filepath.Join(m.config.Directory, "profile") }
 func (m *Manager) packages() Packages {
-	return Packages{Directory: m.profile(), Main: m.config.PackageMain, Node: m.config.Runtime.Node, PNPM: m.config.PNPM}
+	return Packages{Directory: m.profile(), Main: m.config.PackageMain, Node: m.config.Runtime.Node, PNPM: m.config.PNPM, Environment: m.config.Runtime.Environment}
 }
 func (m *Manager) enter(ctx context.Context) (context.Context, func(), error) {
 	select {

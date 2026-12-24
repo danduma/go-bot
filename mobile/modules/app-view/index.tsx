@@ -1,0 +1,38 @@
+import { requireNativeView } from 'expo'
+import type { Ref } from 'react'
+import type { StyleProp, ViewStyle } from 'react-native'
+
+export type AppViewHandle = {
+  /** Gives text to the page's `kamiNative.onmessage`. False if no page is there to hear it. */
+  postMessage(text: string): Promise<boolean>
+  /** Goes back inside the app. False if the app is at its first screen. */
+  goBack(): Promise<boolean>
+  /** Starts the app again, also after it stopped. */
+  reload(): Promise<void>
+}
+
+export type AppViewProps = {
+  ref?: Ref<AppViewHandle>
+  style?: StyleProp<ViewStyle>
+  /** Lower-case letters, digits and dashes, 50 at most. The app's stored data belongs to this ID. */
+  appId: string
+  /** The build to show, as a path or a file:// address, with an index.html in it. A new folder restarts the app. */
+  folder: string
+  /** Outside addresses the app may get data from, such as `https://api.example.com`. Only https and wss. */
+  allowed: string[]
+  /** Runs in the page before the app's own code. */
+  startScript: string
+  /** Text the page sent with `kamiNative.postMessage`. The app wrote it: check it before use. */
+  onMessage?(event: { nativeEvent: { data: string } }): void
+  /** Something the app tried and may not do. For a link, ask the person before opening `url`: the app chose it. */
+  onRefused?(event: { nativeEvent: { what: 'navigation' | 'popup' | 'download' | 'message'; url: string } }): void
+  onCanGoBack?(event: { nativeEvent: { canGoBack: boolean } }): void
+  /**
+   * The app is not running. `missing`: no such folder or no index.html. `invalid`: a bad ID or address.
+   * `crashed`: it used too much memory, for example. `unsupported`: Android's WebView needs an update.
+   */
+  onStopped?(event: { nativeEvent: { reason: 'missing' | 'invalid' | 'crashed' | 'unsupported' } }): void
+}
+
+/** Shows one app from its folder on the phone. Nothing is fetched except from `allowed`. */
+export const AppView = requireNativeView<AppViewProps>('KamiAppView')

@@ -1,20 +1,30 @@
 #!/bin/sh
 # Keeps the list of packages that a new container installs again. apt runs this
-# before and after it changes packages, while it holds the package lock.
+# before and after it changes packages, while it holds the package lock, and dpkg
+# does the same for its own commands.
 #
 # A package joins the list when it is installed by name and is not part of the
-# image. It leaves only when an apt command removed it. A package that is merely
-# missing stays: a new container starts without all of them, and its restore may
-# stop halfway.
+# image. It leaves only when a command removed it: it was installed before and is
+# not afterwards. A package that is merely missing stays: a new container starts
+# without all of them, and its restore may stop halfway.
 export LC_ALL=C
 list=/root/harness/home/.packages/apt.txt
 image=/usr/share/kami/apt/image-packages.txt
-removing=/run/kami-apt-removing
 
-# apt sends the planned changes and fails if nobody reads them.
-if [ "$1" = before ]; then
+case "$1" in
+apt-before)
+  # apt sends the planned changes and fails if nobody reads them.
   planned="$(awk '$NF == "**REMOVE**" { print $1; print $1 ":" $3 }')"
-fi
+  removing=/run/kami-apt-removing ;;
+apt-after)
+  removing=/run/kami-apt-removing ;;
+dpkg-before | dpkg-after)
+  # apt also uses dpkg, and then says itself what it removes.
+  [ -z "${DPKG_FRONTEND_LOCKED:-}" ] || exit 0
+  case "${DPKG_HOOK_ACTION:-}" in remove | purge) ;; *) exit 0 ;; esac
+  removing=/run/kami-dpkg-removing ;;
+*) exit 0 ;;
+esac
 # The Host creates this folder, so building an image records nothing.
 [ -d "${list%/*}" ] || exit 0
 # A restore installs what the list already names.
@@ -26,29 +36,43 @@ fail() {
   exit 0
 }
 installed() {
-  dpkg-query -W -f='${db:Status-Status}\n' "$1" 2>/dev/null | grep -qx installed
+  dpkg-query -W -f='${db:Status-Status}\n' -- "$1" 2>/dev/null | grep -qx installed
+}
+# Prints the list with one name per line, whatever an editor made of it: spaces,
+# comments, Windows line endings, no end of the last line.
+names() {
+  [ -e "$list" ] || return 0
+  [ -f "$list" ] || return 1
+  awk 'NR == 1 { sub(/^\357\273\277/, "") }
+    { sub(/#.*/, ""); gsub(/\r/, " "); for (i = 1; i <= NF; i++) print $i }' "$list"
 }
 
-if [ "$1" = before ]; then
+case "$1" in
+apt-before)
   printf '%s\n' "$planned" > "$removing" || fail "cannot write $removing"
+  exit 0 ;;
+esac
+
+work="$(mktemp -d)" || fail "no temporary folder"
+trap 'rm -rf "$work"' EXIT
+names > "$work/old" || fail "cannot read $list"
+
+if [ "$1" = dpkg-before ]; then
+  # dpkg does not say which packages it is about to remove.
+  while read -r name; do
+    if installed "$name"; then printf '%s\n' "$name"; fi
+  done < "$work/old" > "$removing" || fail "cannot write $removing"
   exit 0
 fi
 
-work="$(mktemp -d)" || fail "no temporary folder"
-next="$(mktemp "$list.XXXXXX")" || { rm -rf "$work"; fail "cannot write beside $list"; }
+next="$(mktemp "$list.XXXXXX")" || fail "cannot write beside $list"
 trap 'rm -rf "$work" "$next" "$removing"' EXIT
-if [ -e "$list" ]; then
-  cp "$list" "$work/old" || fail "cannot read $list"
-else
-  : > "$work/old"
-fi
 [ -e "$removing" ] || : > "$removing"
 apt-mark showmanual > "$work/manual" || fail "apt-mark failed"
 [ -s "$image" ] || fail "$image is missing"
 
 {
   while read -r name; do
-    [ -n "$name" ] || continue
     if grep -qxF -e "$name" "$removing" && ! installed "$name"; then continue; fi
     printf '%s\n' "$name"
   done < "$work/old"

@@ -285,3 +285,53 @@ func TestDockerHostStopsCleanlyUnderTini(t *testing.T) {
 		})
 	}
 }
+
+// The list of packages is all that a new container knows, so it may lose a name
+// only when a command removes that package. No Host runs here.
+func TestDockerPackageListLosesOnlyRemovedPackages(t *testing.T) {
+	if os.Getenv("RUN_DOCKER_INTEGRATION") != "1" {
+		t.Skip("set RUN_DOCKER_INTEGRATION=1; requires the built Host image and a network")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	defer cancel()
+	raw, err := (dockerapi.Client{}).Run(ctx, nil, "run", "--rm", "--entrypoint", "bash", dockerFixtureConfig().Runtime.Image, "-c", `
+list=/root/harness/home/.packages/apt.txt
+mkdir -p "${list%/*}"
+quiet() { "$@" >/tmp/out 2>&1 || { cat /tmp/out; echo "FAILED: $*"; exit 0; }; }
+want() { got="$(tr '\n' ' ' < "$list")"; [ "$got" = "$2" ] && echo "ok $1" || echo "WRONG $1: [$got], want [$2]"; }
+quiet apt-get update
+
+# The names of a new container that has restored nothing yet.
+printf 'jq\nzip' > "$list"
+quiet apt-get install -y tree
+want "no final newline" "jq tree zip "
+printf '\357\273\277jq\r\nzip # for backups\r\n\r\n  sl' > "$list"
+quiet apt-get install -y cowsay
+want "Windows editor" "cowsay jq sl tree zip "
+
+quiet dpkg -r tree
+want "dpkg -r" "cowsay jq sl zip "
+quiet apt-get install -y tree
+quiet dpkg --purge tree
+want "dpkg --purge" "cowsay jq sl zip "
+dpkg -r jq >/dev/null 2>&1
+want "dpkg -r of a missing package" "cowsay jq sl zip "
+
+# A restore stops halfway, also when it repairs or removes something itself.
+KAMI_APT_RESTORE=1 quiet apt-get install -y zip
+KAMI_APT_RESTORE=1 quiet dpkg -r zip
+want "restore" "cowsay jq sl zip "
+quiet apt-get remove -y cowsay
+want "apt remove" "jq sl zip "
+rm "$list"; mkfifo "$list"
+quiet timeout 60 apt-get install -y tree
+echo "ok unreadable list"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s", raw)
+	if got := string(raw); strings.Count(got, "ok ") != 8 || strings.Contains(got, "WRONG") || strings.Contains(got, "FAILED") {
+		t.Fatal("the list lost or kept the wrong packages")
+	}
+}

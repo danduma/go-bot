@@ -48,7 +48,7 @@ func (h *NativeHost) Work() (Work, error) {
 		if failure := runtime.TerminationError(); failure != nil {
 			return out, fmt.Errorf("chat %s has failed: %w", id, failure)
 		}
-		if activity.Idle {
+		if activity.Idle && runtime.rests() {
 			continue
 		}
 		questions := runtime.holdingQuestions()
@@ -68,6 +68,11 @@ func (h *NativeHost) Work() (Work, error) {
 	})
 	return out, nil
 }
+
+// rests reports that the driver has nothing left to look at. Activity says
+// idle as soon as a turn has ended, and before the driver has seen a wake, but
+// it can still start another turn then.
+func (r *NativeRuntime) rests() bool { return r.served.Load() == r.kicked.Load() }
 
 // holdingQuestions returns the questions that the running turn waits for, if
 // the Session does nothing else. A tool that asks runs alone in its turn.

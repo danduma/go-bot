@@ -552,7 +552,7 @@ _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 def comparable(host: Host, value):
     """A journal or list of requests without what differs between two Hosts by design: their
-    folders, and ids, which are random and become numbers in the order of their appearance."""
+    folders, and ids, which are partly random and become numbers in the order they appear."""
     numbers: dict[str, str] = {}
     text = json.dumps(value, ensure_ascii=False, sort_keys=True).replace(str(host.data), "<data>")
     return json.loads(_ID.sub(lambda m: numbers.setdefault(m[0], f"id-{len(numbers) + 1}"), text))

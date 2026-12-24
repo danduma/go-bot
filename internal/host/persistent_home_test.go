@@ -3,17 +3,20 @@ package host
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"kami/enginebridge"
+	"kami/harness/tools"
 	"kami/internal/channels"
 	"kami/internal/credentials"
 	"kami/internal/sessionmeta"
@@ -98,12 +101,9 @@ func shell(t *testing.T, environment []string, script string) string {
 
 func openTestHomes(t *testing.T, root, image string) *persistentHomes {
 	t.Helper()
-	homes, err := openPersistentHomes(t.Context(), root, image)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := errors.Join(homes.owner.pythonError, homes.restricted.pythonError); err != nil {
-		t.Fatal(err)
+	homes := openPersistentHomes(t.Context(), root, image)
+	if problems := slices.Concat(homes.owner.problems, homes.restricted.problems); len(problems) > 0 {
+		t.Fatal(problems)
 	}
 	return homes
 }
@@ -116,6 +116,10 @@ func TestPersistentHome(t *testing.T) {
 		"the restricted home shares nothing with the owner's":     testRestrictedHomeSharesNothingWithTheOwners,
 		"a new Python version installs earlier packages again":    testNewPythonVersionInstallsEarlierPackagesAgain,
 		"an interrupted Python restore continues at the next one": testInterruptedPythonRestoreContinuesAtTheNextStart,
+		"an unfinished restore outlives another new version":      testUnfinishedPythonRestoreOutlivesAnotherVersion,
+		"a damaged home does not stop the Host":                   testDamagedHomeDoesNotStopTheHost,
+		"a home that cannot be repaired does not stop the Host":   testHomeThatCannotBeRepairedDoesNotStopTheHost,
+		"the Host runs the image's programs":                      testHostRunsTheImagesPrograms,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, image) })
 	}
@@ -204,16 +208,7 @@ func testNewPythonVersionInstallsEarlierPackagesAgain(t *testing.T, image string
 	homes := openTestHomes(t, root, image)
 	useWheels(t, homes.owner.directory, old)
 	shell(t, homes.environment(true), "pip install --quiet kept-tool raised-tool")
-	// What is left of an older Python once the image has a newer one: its
-	// packages are there, its interpreter is gone.
-	aged := filepath.Join(filepath.Dir(homes.owner.python), "venv-3.2")
-	if err := os.Rename(homes.owner.python, aged); err != nil {
-		t.Fatal(err)
-	}
-	site := pythonSite(t, aged)
-	if err := errors.Join(os.Rename(filepath.Dir(site), filepath.Join(aged, "lib", "python3.2")), os.RemoveAll(filepath.Join(aged, "bin"))); err != nil {
-		t.Fatal(err)
-	}
+	agePython(t, homes, "3.2")
 
 	// Nothing can be downloaded at first, as in a container without a network.
 	useWheels(t, homes.owner.directory, wheels)
@@ -268,13 +263,7 @@ func testInterruptedPythonRestoreContinuesAtTheNextStart(t *testing.T, image str
 	homes := openTestHomes(t, root, image)
 	useWheels(t, homes.owner.directory, wheels)
 	shell(t, homes.environment(true), "pip install --quiet kept-tool")
-	aged := filepath.Join(filepath.Dir(homes.owner.python), "venv-3.2")
-	if err := os.Rename(homes.owner.python, aged); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(filepath.Dir(pythonSite(t, aged)), filepath.Join(aged, "lib", "python3.2")); err != nil {
-		t.Fatal(err)
-	}
+	agePython(t, homes, "3.2")
 	stopped, cancel := context.WithCancel(t.Context())
 	cancel()
 	openTestHomes(t, root, image).restore(stopped)
@@ -285,6 +274,254 @@ func testInterruptedPythonRestoreContinuesAtTheNextStart(t *testing.T, image str
 	}
 	if got := shell(t, homes.environment(true), "kept_tool"); got != "kept_tool 1.0" {
 		t.Fatal(got)
+	}
+}
+
+// agePython leaves what remains of an older Python once the image has a newer
+// one: its packages are there, its interpreter is gone.
+func agePython(t *testing.T, homes *persistentHomes, version string) {
+	t.Helper()
+	aged := filepath.Join(filepath.Dir(homes.owner.python), "venv-"+version)
+	if err := os.Rename(homes.owner.python, aged); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(filepath.Dir(pythonSite(t, aged)), filepath.Join(aged, "lib", "python"+version)), os.RemoveAll(filepath.Join(aged, "bin"))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testUnfinishedPythonRestoreOutlivesAnotherVersion(t *testing.T, image string) {
+	root, wheels := t.TempDir(), t.TempDir()
+	for _, name := range []string{"first_tool", "second_tool", "third_tool"} {
+		writeWheel(t, wheels, name, "1.0")
+	}
+	homes := openTestHomes(t, root, image)
+	useWheels(t, homes.owner.directory, wheels)
+	shell(t, homes.environment(true), "pip install --quiet first-tool")
+	// Two updates bring a new Python each, and nothing could be restored between.
+	agePython(t, homes, "3.2")
+	homes = openTestHomes(t, root, image)
+	shell(t, homes.environment(true), "pip install --quiet second-tool")
+	agePython(t, homes, "3.3")
+	homes = openTestHomes(t, root, image)
+	shell(t, homes.environment(true), "pip install --quiet third-tool")
+	agePython(t, homes, "3.10")
+
+	homes = openTestHomes(t, root, image)
+	if status, err := homes.restorePython(t.Context(), homes.owner); err != nil {
+		t.Fatal(status, err)
+	}
+	if got := shell(t, homes.environment(true), "first_tool; second_tool; third_tool"); got != "first_tool 1.0\nsecond_tool 1.0\nthird_tool 1.0" {
+		t.Fatal(got)
+	}
+	if sources, err := pendingSources(homes.owner.python); err != nil || len(sources) != 0 {
+		t.Fatal("the finished restore is still pending", sources, err)
+	}
+}
+
+// Agents, and people in a channel that may use the computer, can put anything in
+// a home. Each case damages one, keeps a file that must not be lost, and says
+// what Kami must be told about.
+func testDamagedHomeDoesNotStopTheHost(t *testing.T, image string) {
+	write := func(path string) error { return os.WriteFile(path, []byte("precious"), 0o600) }
+	replace := func(path string, with func(string) error) error {
+		return errors.Join(os.RemoveAll(path), with(path))
+	}
+	dangling := func(path string) error { return os.Symlink("/opt/of-the-old-container", path) }
+	pipe := func(path string) error { return syscall.Mkfifo(path, 0o600) }
+	folder := func(path string) error {
+		return errors.Join(os.MkdirAll(path, 0o700), write(filepath.Join(path, "file")))
+	}
+	type damage struct {
+		told   string // the entry that is set aside
+		python bool   // told is the Python environment
+		do     func(home, venv string) error
+	}
+	both := map[string]damage{
+		"home is a file":             {told: "", do: func(home, _ string) error { return replace(home, write) }},
+		"home is a lost link":        {told: "", do: func(home, _ string) error { return replace(home, dangling) }},
+		".local is a file":           {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), write) }},
+		".local is a pipe":           {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), pipe) }},
+		".local/bin is a lost link":  {told: ".local/bin", do: func(home, _ string) error { return replace(filepath.Join(home, ".local", "bin"), dangling) }},
+		"Python folder is a file":    {python: true, do: func(_, venv string) error { return replace(venv, write) }},
+		"Python folder links itself": {python: true, do: func(_, venv string) error { return replace(venv, func(path string) error { return os.Symlink(path, path) }) }},
+		"Python's bin is a file":     {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin"), write) }},
+		"Python is a folder":         {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin", "python3"), folder) }},
+		"Python is garbage": {python: true, do: func(_, venv string) error {
+			link, _ := filepath.Glob(filepath.Join(venv, "lib", "python*", "site-packages", pythonLink))
+			return errors.Join(os.Remove(link[0]), replace(filepath.Join(venv, "bin", "python3"), func(path string) error {
+				return os.WriteFile(path, []byte("#!/bin/sh\nexit 7\n"), 0o700)
+			}))
+		}},
+	}
+	owners := map[string]damage{
+		".packages is a file":     {told: ".packages", do: func(home, _ string) error { return replace(filepath.Join(home, ".packages"), write) }},
+		"package list is a pipe":  {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), pipe) }},
+		"package list is a folder": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), folder) }},
+		"package list is a lost link": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), dangling) }},
+	}
+	restricted := map[string]damage{
+		".local links to the owner's": {told: ".local", do: func(home, _ string) error {
+			return replace(filepath.Join(home, ".local"), func(path string) error {
+				return os.Symlink(filepath.Join(filepath.Dir(home), ownerHome, ".local"), path)
+			})
+		}},
+	}
+	run := func(name string, owner bool, d damage) {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			homes := openTestHomes(t, root, image)
+			home := homes.restricted
+			if owner {
+				home = homes.owner
+			}
+			if err := d.do(home.directory, home.python); err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.Join(home.directory, d.told)
+			if d.python {
+				want = home.python
+			}
+			damaged, err := os.Lstat(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			opened := make(chan *persistentHomes, 1)
+			go func() { opened <- openPersistentHomes(t.Context(), root, image) }()
+			select {
+			case homes = <-opened:
+			case <-time.After(3 * time.Minute):
+				t.Fatal("the Host waits for ever")
+			}
+			shell(t, homes.environment(owner), "pip --version; python -c 'import image_package'; test -d ~/.local/bin; touch ~/.local/bin/new")
+			if notice := homes.notice(owner); !strings.Contains(notice, want+" was damaged") {
+				t.Fatalf("Kami is not told about %s: %q", want, notice)
+			}
+			if notice := homes.notice(!owner); notice != "" {
+				t.Fatal("the other home is blamed:", notice)
+			}
+			kept, err := filepath.Glob(want + ".set-aside-*")
+			if err != nil || len(kept) != 1 {
+				t.Fatal("what was there is gone", kept, err)
+			}
+			if now, err := os.Lstat(kept[0]); err != nil || !os.SameFile(damaged, now) {
+				t.Fatal("something else was set aside", err)
+			}
+			if info, err := os.Stat(filepath.Join(root, ownerHome, filepath.Dir(packageList))); err != nil || !info.IsDir() {
+				t.Fatal("apt has nowhere to keep its list", err)
+			}
+			// The repair lasts.
+			openTestHomes(t, root, image)
+		})
+	}
+	for name, d := range both {
+		run("owner: "+name, true, d)
+		run("restricted: "+name, false, d)
+	}
+	for name, d := range owners {
+		run("owner: "+name, true, d)
+	}
+	for name, d := range restricted {
+		run("restricted: "+name, false, d)
+	}
+
+	t.Run("packages of a damaged Python are installed again", func(t *testing.T) {
+		root, wheels := t.TempDir(), t.TempDir()
+		writeWheel(t, wheels, "kept_tool", "1.0")
+		homes := openTestHomes(t, root, image)
+		useWheels(t, homes.owner.directory, wheels)
+		shell(t, homes.environment(true), "pip install --quiet kept-tool")
+		if err := replace(filepath.Join(homes.owner.python, "bin"), write); err != nil {
+			t.Fatal(err)
+		}
+		homes = openPersistentHomes(t.Context(), root, image)
+		if status, err := homes.restorePython(t.Context(), homes.owner); err != nil {
+			t.Fatal(status, err)
+		}
+		if got := shell(t, homes.environment(true), "kept_tool"); got != "kept_tool 1.0" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("a pipe in place of the restore marker", func(t *testing.T) {
+		root := t.TempDir()
+		homes := openTestHomes(t, root, image)
+		if err := pipe(filepath.Join(homes.restricted.python, pythonSource)); err != nil {
+			t.Fatal(err)
+		}
+		homes = openTestHomes(t, root, image)
+		done := make(chan error, 1)
+		go func() { _, err := homes.restorePython(t.Context(), homes.restricted); done <- err }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("the unreadable marker was ignored")
+			}
+		case <-time.After(time.Minute):
+			t.Fatal("the restore waits for ever")
+		}
+	})
+}
+
+func testHomeThatCannotBeRepairedDoesNotStopTheHost(t *testing.T, image string) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ownerHome), []byte("precious"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+	if os.WriteFile(filepath.Join(root, "probe"), nil, 0o600) == nil {
+		t.Skip("this user can write everywhere")
+	}
+	homes := openPersistentHomes(t.Context(), root, image)
+	for _, owner := range []bool{true, false} {
+		if got := shell(t, homes.environment(owner), "echo works"); got != "works" {
+			t.Fatal(got)
+		}
+		if notice := homes.notice(owner); !strings.Contains(notice, "Python packages you install now are lost") {
+			t.Fatal(notice)
+		}
+	}
+	homes.restore(t.Context())
+}
+
+func testHostRunsTheImagesPrograms(t *testing.T, image string) {
+	root := t.TempDir()
+	t.Setenv("HOME", os.Getenv("HOME"))
+	t.Setenv("PATH", filepath.Join(root, "home", ".local", "bin")+":"+os.Getenv("PATH"))
+	homes := openTestHomes(t, root, image)
+	for _, name := range []string{"rg", "ffprobe", "ffmpeg", "pdftotext"} {
+		if err := os.WriteFile(filepath.Join(root, "home", ".local", "bin", name), []byte("#!/bin/sh\necho \"the owner's\"\nexit 9\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := homes.adopt(); err != nil {
+		t.Fatal(err)
+	}
+	if got := shell(t, homes.environment(true), "rg || true"); got != "the owner's" {
+		t.Fatal("the owner's shell does not run the owner's program:", got)
+	}
+	workdir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workdir, "report.txt"), []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found, err := tools.RipgrepSearch{Name: "glob", Workdir: workdir}.Execute(t.Context(), json.RawMessage(`{"pattern":"*.txt"}`))
+	if err != nil || !strings.Contains(found, "report.txt") {
+		t.Fatal(found, err)
+	}
+	for _, name := range []string{"ffprobe", "ffmpeg", "pdftotext"} {
+		if path, _ := exec.LookPath(name); strings.HasPrefix(path, root) {
+			t.Errorf("the Host would run %s", path)
+		}
+	}
+}
+
+func TestListedPackagesReadsWhatAnEditorLeaves(t *testing.T) {
+	got := listedPackages("\ufeffjq\r\ntree # shows folders\r\n\r\n# old: vim\n  zip sl")
+	if want := []string{"jq", "tree", "zip", "sl"}; !slices.Equal(got, want) {
+		t.Fatalf("read %q, want %q", got, want)
 	}
 }
 

@@ -16,10 +16,11 @@ import (
 )
 
 type Packages struct {
-	Directory string
-	Node      string
-	Main      string
-	PNPM      string
+	Directory   string
+	Node        string
+	Main        string
+	PNPM        string
+	Environment []string // as in RuntimeConfig
 }
 
 type packageRequest struct {
@@ -71,7 +72,7 @@ func (p Packages) call(ctx context.Context, request packageRequest, output any) 
 	defer cancel()
 	command := exec.CommandContext(ctx, node, p.Main)
 	command.Dir = p.Directory
-	command.Env = runtimeEnvironment()
+	command.Env = runtimeEnvironment(p.Environment)
 	command.Stdin = bytes.NewReader(input)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 
 	"kami/harness/skills"
 	"kami/internal/authorization"
@@ -30,7 +31,7 @@ type RuntimeConfig struct {
 	Node             string
 	Main             string
 	ProfileDir       string
-	Home             string
+	Environment      []string // of the owner's home, before what the Host itself has
 	DSHHome          string
 	SocketParent     string
 	ReservedTools    []string
@@ -45,10 +46,17 @@ type RuntimeConfig struct {
 	ProactiveNotify  func(proactive.PluginEvent) (proactive.EventReceipt, error)
 }
 
-func runtimeEnvironment() []string {
+func runtimeEnvironment(home []string) []string {
+	own := map[string]string{}
+	for _, variable := range home {
+		name, value, _ := strings.Cut(variable, "=")
+		own[name] = value
+	}
 	var out []string
 	for _, name := range []string{"PATH", "HOME", "NPM_CONFIG_PREFIX", "LANG", "LC_ALL", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"} {
-		if value, ok := os.LookupEnv(name); ok {
+		if value, ok := own[name]; ok {
+			out = append(out, name+"="+value)
+		} else if value, ok := os.LookupEnv(name); ok {
 			out = append(out, name+"="+value)
 		}
 	}
