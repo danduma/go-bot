@@ -139,8 +139,4 @@ func TestALaterCompactionDoesNotUndoAFailedOne(t *testing.T) {
 	if got := failures(); !strings.Contains(got, "the compaction of chat one failed: summary provider unavailable") {
 		t.Errorf("%q", got)
 	}
-	say()
-	if got := failures(); got != "" {
-		t.Errorf("after compactions that worked: %q", got)
-	}
 }

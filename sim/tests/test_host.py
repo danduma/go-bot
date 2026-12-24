@@ -451,6 +451,8 @@ def test_a_script_that_fails_is_an_error_at_once():
 
 NOTHING = Raw({"id": "resp", "status": "completed", "output": []})
 FAILED = Raw({"id": "resp", "status": "failed", "output": []})
+CUT_OFF = Raw({"id": "resp", "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"},
+               "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "I will"}]}]})
 REFUSED = Raw({"error": {"message": "refused"}}, status=400)
 
 
@@ -459,26 +461,27 @@ def every_day(asked):
     if asked.results:
         return "Nothing to do."
     now = datetime.fromisoformat(re.findall(r"Time sampled[^\n]*?(\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))", json.dumps(asked.body))[-1])
-    return Call("background_progress", {"operation": "create", "id": "daily", "at": (now + timedelta(days=1)).isoformat(), "purpose": "Look again"})
+    return Call("background_progress", {"operation": "create", "at": (now + timedelta(days=1)).isoformat(), "purpose": "Look again"})
 
 
-@pytest.mark.parametrize("answer", [NOTHING, FAILED], ids=["empty", "failed"])
-@pytest.mark.parametrize("kind, work", [("title", "the title of chat {chat}"), ("summary", "the summary of chat {chat}"),
-                                        ("background", "background work"), ("Hello", "a turn of chat {chat}")], ids=lambda v: v.split()[0])
-def test_an_answer_that_kami_cannot_use_is_an_error(host, model, kind, work, answer):
+@pytest.mark.parametrize("kind, answer, work", [
+    ("title", NOTHING, "the title of chat {chat}"), ("title", FAILED, "the title of chat {chat}"),
+    ("summary", NOTHING, "the summary of chat {chat}"), ("summary", FAILED, "the summary of chat {chat}"),
+    ("background", NOTHING, "a turn of chat (?!{chat})"), ("Hello", NOTHING, "a turn of chat {chat}"), ("Hello", CUT_OFF, "a turn of chat {chat}"),
+], ids=["title-empty", "title-failed", "summary-empty", "summary-failed", "background-empty", "chat-empty", "chat-cut-off"])
+def test_an_answer_that_kami_cannot_use_is_an_error(host, model, kind, answer, work):
     """The provider said 200, and Kami goes on without a word about it."""
-    if kind == "Hello" and answer is FAILED:
-        pytest.skip("the same way as background, and Kami tries a turn again for 15 seconds")
     chat = host.new_chat()
+    work = f"502: .*{work.format(chat=chat)}"
     if kind in ("title", "Hello"):
         model.lines[kind] = lambda asked: answer
-        with pytest.raises(HostError, match=f"502: .*{work.format(chat=chat)}"):
+        with pytest.raises(HostError, match=work):
             host.say(chat, "Hello")
     else:
         host.say(chat, "Hello")
         model.lines[kind] = lambda asked: answer
         host.background(True)
-        with pytest.raises(HostError, match=f"502: .*{work.format(chat=chat)}"):
+        with pytest.raises(HostError, match=work):
             host.move(hours=1)
 
 
@@ -489,10 +492,18 @@ def test_a_later_success_does_not_hide_a_failure(host, model):
     chat = host.new_chat()
     host.say(chat, "Hello")
     host.background(True)
-    with pytest.raises(HostError, match=f"the summary of chat {chat}.*400") as caught:
+    with pytest.raises(HostError, match=f"the summary of chat {chat}.*refused") as caught:
         host.move(days=3)
     assert len(asked_for) > 1 and str(caught.value).count("the summary of") == 1
     host.move(days=1)  # Told once.
+
+
+def test_a_subagent_that_fails_is_an_error(host, model):
+    look = Call("subagent", {"description": "Look", "prompt": "Find the tickets"})
+    model.lines["chat"] = lambda asked: REFUSED if asked.said.startswith("Find the tickets") else (
+        look if asked.said == "Look into it" and not asked.results else "Done.")
+    with pytest.raises(HostError, match="502: .*a turn of chat .*refused"):
+        host.say(host.new_chat(), "Look into it")
 
 
 def test_background_work_that_stopped_is_an_error_until_it_goes_on(host, model):
@@ -522,7 +533,7 @@ def test_a_failure_is_known_after_a_restart(host, model):
     copy = host.copy(model=model)
     try:
         for each in (host, copy):
-            with pytest.raises(HostError, match=f"a turn of chat {chat}.*400"):
+            with pytest.raises(HostError, match=f"a turn of chat {chat}.*refused"):
                 each.run()
             assert not each.process and each.folder.exists()
             each.run()

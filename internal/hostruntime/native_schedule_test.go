@@ -409,11 +409,15 @@ func TestScheduleChangeNoticeIsNoWork(t *testing.T) {
 	}
 	expectIdle := func(when string) {
 		t.Helper()
-		for range 20 { // Longer than the driver needs for a turn.
-			if activity, err := host.Activity(); err != nil || !activity.Idle || turns() != 1 {
-				t.Fatalf("%s: %+v, %v, %d turns", when, activity, err, turns())
+		// The driver is busy while it looks for work, as it does once when a chat
+		// opens. After it has dealt with every wake, nothing can start a turn.
+		for deadline := time.Now().Add(5 * time.Second); runtime.served.Load() != runtime.kicked.Load(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the driver has not dealt with every wake", when)
 			}
-			time.Sleep(5 * time.Millisecond)
+		}
+		if activity, err := host.Activity(); err != nil || !activity.Idle || turns() != 1 {
+			t.Fatalf("%s: %+v, %v, %d turns", when, activity, err, turns())
 		}
 	}
 	// Neither a stray wake nor a restart makes the model read it.

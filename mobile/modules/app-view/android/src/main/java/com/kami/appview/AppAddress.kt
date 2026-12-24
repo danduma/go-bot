@@ -1,11 +1,13 @@
 package com.kami.appview
 
 /** Who an app is to the web view, and which addresses it may reach. */
-class AppAddress private constructor(id: String, private val allowed: List<String>) {
+class AppAddress private constructor(val id: String, private val allowed: List<String>) {
   // One name under ".invalid", which never exists on the internet. Each app is a site of its
   // own: under a shared parent such as "apps.kami.invalid" they could pass each other cookies.
   val origin = "https://app-$id.invalid"
   val home = "$origin/"
+
+  val reachesOutside = allowed.isNotEmpty()
 
   /** True for the app's own files. */
   fun owns(url: String) = url.startsWith(home)
@@ -26,7 +28,7 @@ class AppAddress private constructor(id: String, private val allowed: List<Strin
   ).joinToString("; ")
 
   companion object {
-    private val name = Regex("[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?")
+    private val name = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
     private val outside = Regex("(https|wss)://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 
     /** Null if the ID or an address could be read as something else inside an address or a policy. */

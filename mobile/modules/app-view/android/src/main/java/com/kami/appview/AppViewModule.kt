@@ -3,6 +3,7 @@ package com.kami.appview
 import android.content.Context
 import android.net.Uri
 import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -12,6 +13,9 @@ import java.io.File
 class AppViewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KamiAppView")
+    AsyncFunction("deleteData") { appId: String ->
+      AppPage.deleteData(requireNotNull(AppAddress.of(appId, emptyList())) { "Not an app ID" })
+    }.runOnQueue(Queues.MAIN)
     View(AppView::class) {
       Events("onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { view: AppView, value: String -> view.wanted = view.wanted.copy(appId = value) }

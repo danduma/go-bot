@@ -14,6 +14,10 @@ ends, when this program ends, and when this program is killed.
 The model is a scripted one unless `model` names a real one. Every request that any model
 gets is in `requests()`.
 
+Kami goes on when a turn, a title, a summary, a reminder or its background work fails, so
+`run`, `idle`, `say` and `move` raise a HostError 502 for it. Each failure is told once, also
+after a halt; background work that has stopped is told until it is turned off and on again.
+
 What a simulated Host cannot do, because it runs without the image: shell commands and
 changes to files (both need the Linux container), plugins, and Python packages.
 """
@@ -69,6 +73,14 @@ class Call:
 
     name: str
     arguments: dict
+
+
+@dataclass(frozen=True)
+class Raw:
+    """A whole reply of the provider as a scripted answer, such as a refusal or a broken one."""
+
+    body: dict
+    status: int = 200
 
 
 _CONTEXT = ("Current runtime context.", "Time sampled")  # What Kami adds in the owner's role.
@@ -140,7 +152,7 @@ def plain_answer(asked: Asked):
 
 
 class ScriptedModel:
-    """A model whose answers come from `answer`: a text, a Call, or a list of both.
+    """A model whose answers come from `answer`: a text, a Call, a list of both, or Raw.
 
     It speaks the Responses protocol over HTTP, so the Host treats it like any other.
     """
@@ -159,18 +171,18 @@ class ScriptedModel:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 try:
-                    reply = model._reply(body)
+                    reply, status = model._reply(body)
                 except Exception as error:  # Raised again by Host.stop: a test must see it.
                     model.errors.append(error)
                     self.send_error(400, "the script failed")
                     return
-                stream = body.get("stream")
+                stream = body.get("stream") and status == 200
                 if stream:
                     done = json.dumps({"type": "response.completed", "response": reply})
                     raw = f"event: response.completed\ndata: {done}\n\n".encode()
                 else:
                     raw = json.dumps(reply).encode()
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
@@ -187,6 +199,8 @@ class ScriptedModel:
 
     def _reply(self, body):
         answer = self.answer(Asked(body))
+        if isinstance(answer, Raw):
+            return answer.body, answer.status
         output = []
         for i, part in enumerate(answer if isinstance(answer, list) else [answer]):
             # Unique in a chat, and the same in every copy of it.
@@ -197,7 +211,7 @@ class ScriptedModel:
             else:
                 output.append({"type": "message", "id": f"msg_{id}", "role": "assistant",
                                "content": [{"type": "output_text", "text": part}]})
-        return {"id": "resp", "status": "completed", "output": output}
+        return {"id": "resp", "status": "completed", "output": output}, 200
 
     def close(self):
         self._server.shutdown()
@@ -329,6 +343,14 @@ def _all(steps):
         raise ExceptionGroup("several things went wrong", errors)
 
 
+def _despite(error, step):
+    """Does what an error makes necessary, without losing the error."""
+    try:
+        step()
+    except Exception as another:
+        error.add_note(f"Stopping the Host failed too: {another}")
+
+
 class Host:
     """One Host with its folder. Make it with `start`, `open` or `copy`."""
 
@@ -345,6 +367,7 @@ class Host:
         self.token = secrets.token_hex(16)
         self.process: subprocess.Popen | None = None
         self.port = 0
+        self._not_copied = ""  # Why a copy would lack something of this Host.
         _open.add(self)
 
     # -- starting and stopping
@@ -357,22 +380,66 @@ class Host:
         with Kami's welcome.
         """
         host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None)
-        host.run(at, main)
-        return host
+        return host._started(at, main)
 
     @classmethod
     def open(cls, folder: Path, model=None, *, zone: str | None = None, binary: Path | None = None) -> Host:
         """Continues a stopped Host in its folder, at the time it had reached and in its time zone."""
         zone = zone or (Path(folder) / "state" / "zone").read_text()
-        host = cls(folder, binary or build(), model, zone=zone, keep=True)
-        host.run()
-        return host
+        return cls(folder, binary or build(), model, zone=zone, keep=True)._started()
+
+    def _started(self, *arguments) -> Host:
+        """Nobody else has this Host yet, so nobody else could stop it."""
+        try:
+            self.run(*arguments)
+        except BaseException as error:
+            _despite(error, self.stop)
+            raise
+        return self
 
     def run(self, at: datetime | None = None, main=()):
+        """Starts a new Host, a copy or a halted one.
+
+        A failure of the last run that nobody was told about is raised here. Like any other
+        error it leaves the Host halted, so it can `run` again.
+        """
         if self.process:
             raise RuntimeError("this Host runs already")
+        lock = self._lock()  # Before anything is written.
+        try:
+            self._launch(at, lock)
+        finally:
+            os.close(lock)  # The Host has its own.
+        try:
+            self.port = self._ready()
+            if (self.state / "model.json").exists():
+                raise RuntimeError("this Host did not take its model")
+            if main:
+                self.write_chat(main, main=True)
+            self.main = self.call("POST", "/internal/host/sessions/main", {"locale": "en"})["mainSessionId"]
+            self.idle()
+        except BaseException as error:
+            _despite(error, self.halt)
+            raise
+
+    def _lock(self) -> int:
+        """Reserves the folder. A Host keeps the lock until its process ends, however it does."""
+        self.state.mkdir(parents=True, exist_ok=True)
+        lock = os.open(self.state / "lock", os.O_CREAT | os.O_RDWR, 0o600)
+        limit = time.monotonic() + 1  # A process that was just killed may take a moment.
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock
+            except BlockingIOError:
+                if time.monotonic() > limit:
+                    os.close(lock)
+                    raise RuntimeError(f"a Host runs already in {self.folder}") from None
+                time.sleep(0.01)
+
+    def _launch(self, at, lock):
         temporary = self.folder / "tmp"
-        for each in (self.data, self.state, temporary):
+        for each in (self.data, temporary):
             each.mkdir(parents=True, exist_ok=True)
         (self.state / "zone").write_text(self.zone)
         self._give_model()
@@ -390,34 +457,22 @@ class Host:
         if at:
             environment["KAMI_SIM_TIME"] = _stamp(at)
         with open(self.folder / "log", "ab") as log:
-            begin = log.tell()
+            self._begin = log.tell()
             self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model), stdin=subprocess.PIPE, stdout=log, stderr=log,
-                                            cwd=self.data, env=environment, start_new_session=True)
-        try:
-            self.port = self._ready(begin)
-            if (self.state / "model.json").exists():
-                raise RuntimeError("this Host did not take its model")
-            if main:
-                self.write_chat(main, main=True)
-            self.main = self.call("POST", "/internal/host/sessions/main", {"locale": "en"})["mainSessionId"]
-            self.idle()
-        except BaseException as error:
-            try:
-                self.stop()
-            except Exception as another:
-                error.add_note(f"Stopping it failed too: {another}")
-            raise
+                                            cwd=self.data, env=environment, start_new_session=True, pass_fds=(lock,))
+        self._not_copied = ""
 
-    def _ready(self, begin) -> int:
+    def _ready(self) -> int:
         limit = time.monotonic() + 60
         while time.monotonic() < limit:
             ended = self.process.poll() is not None
-            if found := re.search(r"^Host ready: 127\.0\.0\.1:(\d+) ", self.log()[begin:], re.M):
+            log = self.log()[self._begin:]
+            if found := re.search(r"^Host ready: 127\.0\.0\.1:(\d+) ", log, re.M):
                 return int(found[1])
             if ended:
-                raise RuntimeError(f"the Host did not start:\n{self.log()[begin:][-3000:]}")
+                raise RuntimeError(f"the Host did not start:\n{log[-3000:]}")
             time.sleep(0.01)
-        raise TimeoutError(f"the Host did not get ready:\n{self.log()[begin:][-3000:]}")
+        raise TimeoutError(f"the Host did not get ready:\n{log[-3000:]}")
 
     def _give_model(self):
         """The Host reads this before anything in it can act, and deletes it."""
@@ -449,10 +504,14 @@ class Host:
             raise RuntimeError("the scripted model failed") from self.model.errors[0]
 
     def halt(self):
-        """Stops the Host and leaves its folder, for `copy` or another `run`."""
-        process, self.process = self.process, None
-        if process is None:
+        """Stops the Host and leaves its folder, for `copy` or another `run`.
+
+        A turn that is under way ends like in a crash, also one that waits for the owner's answer.
+        """
+        if self.process is None:
             return
+        self._not_copied = self._lost_by_halting()
+        process, self.process = self.process, None
         try:
             if process.poll() is None:
                 process.send_signal(signal.SIGTERM)
@@ -465,6 +524,13 @@ class Host:
             process.wait()
             process.stdin.close()
 
+    def _lost_by_halting(self) -> str:
+        try:
+            questions = self.call("GET", SIM + "clock", within=5)["questions"]
+        except Exception as error:
+            return f"whether a question was open in this Host is unknown, because it did not answer before it was halted: {error}"
+        return "; ".join(f"the question {' / '.join(part['question'] for part in q['questions'])!r} was open in chat {q['chat']}" for q in questions)
+
     def __enter__(self):
         return self
 
@@ -474,16 +540,28 @@ class Host:
     def copy(self, folder: Path | None = None, model=None) -> Host:
         """A stopped Host of the same account at the same moment. `run` starts it.
 
-        This Host must be stopped too (`halt`). The copy starts with an empty record of requests.
+        This Host must be stopped too (`halt`), and no question may have been open in it then: a
+        stopped Host has no open questions, so the copy could not have it either. The copy starts
+        with an empty record of requests.
         """
         if self.process:
             raise RuntimeError("halt the Host first; a running one changes its files")
+        if self._not_copied:
+            raise RuntimeError(f"a copy would not be like this Host: {self._not_copied}")
+        lock = self._lock()  # Another program may run a Host in this folder.
+        try:
+            return self._copy(folder, model)
+        finally:
+            os.close(lock)
+
+    def _copy(self, folder, model) -> Host:
         new = Host(folder or tempfile.mkdtemp(prefix="kami-sim-"), self.binary, model, zone=self.zone, keep=folder is not None)
         try:
             shutil.copytree(self.data, new.data, symlinks=True)
             new.state.mkdir()
-            for name in ("clock", "zone"):
-                shutil.copy2(self.state / name, new.state / name)
+            for name in ("clock", "zone", "failures.json"):
+                if name != "failures.json" or (self.state / name).exists():
+                    shutil.copy2(self.state / name, new.state / name)
             _move(new.data, str(self.data), str(new.data))
         except BaseException:
             new.stop()

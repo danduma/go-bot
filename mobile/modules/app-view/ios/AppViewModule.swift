@@ -4,6 +4,10 @@ import WebKit
 public final class AppViewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("KamiAppView")
+    AsyncFunction("deleteData") { (appId: String) in
+      guard let address = AppAddress(id: appId, allowed: []) else { throw CocoaError(.coderInvalidValue) }
+      try await AppPage.deleteData(of: address)
+    }
     View(AppView.self) {
       Events("onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { (view: AppView, value: String) in view.wanted.appId = value }

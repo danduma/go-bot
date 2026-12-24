@@ -12,6 +12,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
@@ -33,6 +34,8 @@ class AppPage(context: Context, private val address: AppAddress, folder: File, s
   private var couldGoBack = false
 
   init {
+    // A profile is a store of its own. Android's other way to delete one origin's data leaves localStorage behind.
+    WebViewCompat.setProfile(webView, address.id)
     webView.setBackgroundColor(Color.TRANSPARENT)
     webView.settings.apply {
       javaScriptEnabled = true
@@ -40,6 +43,8 @@ class AppPage(context: Context, private val address: AppAddress, folder: File, s
       allowFileAccess = false
       allowContentAccess = false
       setGeolocationEnabled(false)
+      // A second lock behind the page policy. The app's own files do not count as network.
+      blockNetworkLoads = !address.reachesOutside
       // Off, so that window.open and target="_blank" come to shouldOverrideUrlLoading as well.
       setSupportMultipleWindows(false)
     }
@@ -56,6 +61,9 @@ class AppPage(context: Context, private val address: AppAddress, folder: File, s
         else -> events.message(text)
       }
     }
+    // No web view setting turns WebRTC off, and the page policy does not reach it. A page can
+    // still get at it through a frame: see "What the trial found" in docs/kami-apps-plan.md.
+    WebViewCompat.addDocumentStartJavaScript(webView, "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection", setOf("*"))
     val hello = "if (window === top) { $CHANNEL.postMessage('');\n$startScript\n}"
     WebViewCompat.addDocumentStartJavaScript(webView, hello, setOf(address.origin))
     webView.loadUrl(address.home)
@@ -97,8 +105,9 @@ class AppPage(context: Context, private val address: AppAddress, folder: File, s
       AppFiles.Range.Impossible -> refusal(416, "Range Not Satisfiable", mapOf("Content-Range" to "bytes */$size"))
       is AppFiles.Range.Part -> {
         headers["Content-Range"] = "bytes ${range.from}-${range.to}/$size"
-        // The whole file: WebView reads the Range header too, and skips to the place itself.
-        WebResourceResponse(mime, charset, 206, "Partial Content", headers, FileInputStream(file))
+        // From the start of the file: WebView reads the Range header too and skips to the place
+        // itself. It does not stop at the end of the range, so the stream has to.
+        WebResourceResponse(mime, charset, 206, "Partial Content", headers, FirstBytes(FileInputStream(file), range.to + 1))
       }
     }
   }
@@ -151,8 +160,11 @@ class AppPage(context: Context, private val address: AppAddress, folder: File, s
     const val LONGEST_MESSAGE = 3 * 1024 * 1024
     private const val CHANNEL = "kamiNative"
 
-    /** Both came to Android's WebView in 2020 and 2021; it updates itself from the Play Store. */
-    fun isSupported() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
-      WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+    /** False if Android's WebView is too old. It is updated from the Play Store, apart from Android itself. */
+    fun isSupported() = listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT, WebViewFeature.MULTI_PROFILE)
+      .all { WebViewFeature.isFeatureSupported(it) }
+
+    /** Deletes what an app kept in the web view. Fails while the app is still open. */
+    fun deleteData(address: AppAddress) { ProfileStore.getInstance().deleteProfile(address.id) }
   }
 }

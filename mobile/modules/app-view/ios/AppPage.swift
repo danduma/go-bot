@@ -20,7 +20,7 @@ final class AppPage: NSObject {
     """
 
   // No web view setting turns WebRTC off, and neither the policy nor the network rules reach it.
-  // A frame still loading has its first moment before this runs: see "Limits" in docs/kami-apps-plan.md.
+  // A frame still loading has its first moment before this runs: see "What the trial found" in docs/kami-apps-plan.md.
   private static let withoutWebRTC = "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection"
 
   let webView: WKWebView

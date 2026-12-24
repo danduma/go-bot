@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -504,7 +505,11 @@ func (a *NativeLoop) CancelPending(ctx context.Context) error {
 func (a *NativeLoop) RunNext(ctx context.Context) (ran bool, answer string, err error) {
 	a.runMu.Lock()
 	defer a.runMu.Unlock()
-	defer func() { failure.Report(ctx, err, "a turn of chat %s", a.session.Header().ID) }()
+	defer func() {
+		if !ran { // Otherwise runClaimed has reported it.
+			a.reportFailedTurn(ctx, err)
+		}
+	}()
 	a.mu.Lock()
 	if _, err := sessionformat.RepairInterruptedTurn(ctx, a.session); err != nil {
 		a.mu.Unlock()
@@ -552,6 +557,10 @@ func (a *NativeLoop) RunNext(ctx context.Context) (ran bool, answer string, err 
 	return true, answer, err
 }
 
+func (a *NativeLoop) reportFailedTurn(ctx context.Context, err error) {
+	failure.Report(ctx, err, "a turn of chat %s", a.session.Header().ID)
+}
+
 func nativeMessageSourceKind(message json.RawMessage) string {
 	var data struct {
 		Source struct {
@@ -586,6 +595,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 	a.modelCalls = 0
 	turn := a.session.TurnBoundary(sessionformat.LiveCut).LastTurn + 1
 	if _, err = a.append("turn/start", map[string]any{"turn": turn}, nil, nil); err != nil {
+		a.reportFailedTurn(ctx, err)
 		return "", err
 	}
 	a.turnOpen = true
@@ -632,8 +642,12 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		} else if maxTokensSeen {
 			reason = map[string]any{"kind": "max-tokens"}
 		}
+		// Before anyone can see that the turn is over, or a stop could come between.
+		a.reportFailedTurn(ctx, cmp.Or(err, ctx.Err()))
 		_, closeErr := a.append("turn/end", map[string]any{"turn": turn, "reason": reason}, nil, nil)
-		err = errors.Join(err, closeErr, a.session.Flush(settle))
+		closeErr = errors.Join(closeErr, a.session.Flush(settle))
+		a.reportFailedTurn(ctx, closeErr)
+		err = errors.Join(err, closeErr)
 	}()
 	toolCount := 0
 	turnContext := ctx
@@ -812,10 +826,10 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		if (concluded || len(response.ToolCalls) == 0) && len(a.session.Inbox().NextStep) == 0 {
 			switch {
 			case maxTokensSeen:
-				failure.Report(ctx, errors.New("the model's answer was cut off at its token limit"), "a turn of chat %s", a.session.Header().ID)
+				a.reportFailedTurn(ctx, errors.New("the model's answer was cut off at its token limit"))
 			case !said && !concluded && (forUser || !worked):
 				// Kami may end its own work without a word, but not when it did nothing.
-				failure.Report(ctx, errors.New("the model's answer was empty"), "a turn of chat %s", a.session.Header().ID)
+				a.reportFailedTurn(ctx, errors.New("the model's answer was empty"))
 			}
 			return answer, nil
 		}

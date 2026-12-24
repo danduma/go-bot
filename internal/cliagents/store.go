@@ -1,0 +1,230 @@
+package cliagents
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"kami/harness/clock"
+	"kami/internal/durablefs"
+	"kami/internal/localstate"
+)
+
+// Source tells where an account's login comes from.
+type Source string
+
+const (
+	SignedIn     Source = "signed-in"
+	KamiSettings Source = "kami-settings" // the API keys saved in Kami's model settings
+)
+
+// Account is one login of one CLI. The login itself stays in the CLI's own files.
+type Account struct {
+	ID      string `json:"id"`
+	CLI     CLI    `json:"cli"`
+	Name    string `json:"name"`
+	Note    string `json:"note,omitempty"` // when to use it
+	Enabled bool   `json:"enabled"`
+	Source  Source `json:"source"`
+	// ForChannels marks an account for tasks that other people can start. A CLI
+	// can read and change everything in its account's folder: the login, all
+	// earlier conversations, and settings that run commands. So an account works
+	// either for the owner's tasks or for those, never for both.
+	ForChannels bool      `json:"forChannels,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+
+	unknown unknownFields
+}
+
+// Installed tells which versions of a CLI Kami uses.
+type Installed struct {
+	Version  string   `json:"version,omitempty"`
+	Previous string   `json:"previous,omitempty"`
+	Held     []string `json:"held,omitempty"` // versions that did not work
+
+	unknown unknownFields
+}
+
+// State is the content of agents.json. The order of Accounts is the owner's.
+type State struct {
+	Accounts  []Account         `json:"accounts"`
+	Installed map[CLI]Installed `json:"installed"`
+
+	unknown unknownFields
+}
+
+// Account returns the account with this id.
+func (s *State) Account(id string) (Account, bool) {
+	index := slices.IndexFunc(s.Accounts, func(a Account) bool { return a.ID == id })
+	if index < 0 {
+		return Account{}, false
+	}
+	return s.Accounts[index], true
+}
+
+var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// NewAccount returns an enabled account with a random id. The id names folders
+// and appears in logs, so it says nothing about the person.
+func NewAccount(cli CLI, name string, source Source) Account {
+	return Account{ID: strings.ToLower(rand.Text()[:10]), CLI: cli, Name: name, Enabled: true, Source: source, CreatedAt: clock.Now().UTC()}
+}
+
+func (s *State) check() error {
+	seen := map[string]bool{}
+	for _, account := range s.Accounts {
+		if !identifier.MatchString(account.ID) || seen[account.ID] {
+			return fmt.Errorf("agent account id %q is invalid or used twice", account.ID)
+		}
+		seen[account.ID] = true
+		if _, err := SpecOf(account.CLI); err != nil {
+			return err
+		}
+		if account.Source != SignedIn && account.Source != KamiSettings {
+			return fmt.Errorf("agent account %s has an unknown source %q", account.ID, account.Source)
+		}
+	}
+	return nil
+}
+
+// Store keeps State in one file. Every change is read, made and written under a
+// lock that also holds between processes, so no writer loses another's change.
+type Store struct {
+	path string
+	mu   sync.Mutex
+}
+
+func OpenStore(path string) (*Store, error) {
+	if err := durablefs.EnsureDirectory(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	store := &Store{path: path}
+	_, err := store.Read()
+	return store, err
+}
+
+// Read returns the saved state. It needs no lock, because the file is replaced
+// as a whole.
+func (s *Store) Read() (State, error) {
+	state := State{Installed: map[CLI]Installed{}}
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return state, nil
+	}
+	if err != nil {
+		return state, err
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return state, fmt.Errorf("read %s: %w", filepath.Base(s.path), err)
+	}
+	if state.Installed == nil {
+		state.Installed = map[CLI]Installed{}
+	}
+	return state, state.check()
+}
+
+// Update changes the saved state. If change fails, nothing is written.
+func (s *Store) Update(change func(*State) error) (State, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return State{}, err
+	}
+	defer lock.Close()
+	for {
+		if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX); !errors.Is(err, unix.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		return State{}, err
+	}
+	state, err := s.Read()
+	if err != nil {
+		return state, err
+	}
+	if err := errors.Join(change(&state), state.check()); err != nil {
+		return State{}, err
+	}
+	data, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return State{}, err
+	}
+	return state, localstate.WritePrivate(s.path, append(data, '\n'))
+}
+
+// unknownFields keeps what a newer Kami wrote, so that going back to an older
+// one for a while loses nothing.
+type unknownFields map[string]json.RawMessage
+
+func decodeKeeping(data []byte, known any) (unknownFields, error) {
+	if err := json.Unmarshal(data, known); err != nil {
+		return nil, err
+	}
+	var all unknownFields
+	if err := json.Unmarshal(data, &all); err != nil {
+		return nil, err
+	}
+	kind := reflect.TypeOf(known).Elem()
+	for index := range kind.NumField() {
+		name, _, _ := strings.Cut(kind.Field(index).Tag.Get("json"), ",")
+		delete(all, name)
+	}
+	return all, nil
+}
+
+func encodeKeeping(unknown unknownFields, known any) ([]byte, error) {
+	data, err := json.Marshal(known)
+	if err != nil || len(unknown) == 0 {
+		return data, err
+	}
+	all := map[string]json.RawMessage{}
+	if err := json.Unmarshal(data, &all); err != nil {
+		return nil, err
+	}
+	for name, value := range unknown {
+		if _, taken := all[name]; !taken {
+			all[name] = value
+		}
+	}
+	return json.Marshal(all)
+}
+
+// The plain types have the same fields without these methods, which would
+// otherwise call themselves.
+type (
+	plainState     State
+	plainAccount   Account
+	plainInstalled Installed
+)
+
+func (s *State) UnmarshalJSON(data []byte) (err error) {
+	s.unknown, err = decodeKeeping(data, (*plainState)(s))
+	return err
+}
+func (s State) MarshalJSON() ([]byte, error) { return encodeKeeping(s.unknown, plainState(s)) }
+
+func (a *Account) UnmarshalJSON(data []byte) (err error) {
+	a.unknown, err = decodeKeeping(data, (*plainAccount)(a))
+	return err
+}
+func (a Account) MarshalJSON() ([]byte, error) { return encodeKeeping(a.unknown, plainAccount(a)) }
+
+func (i *Installed) UnmarshalJSON(data []byte) (err error) {
+	i.unknown, err = decodeKeeping(data, (*plainInstalled)(i))
+	return err
+}
+func (i Installed) MarshalJSON() ([]byte, error) {
+	return encodeKeeping(i.unknown, plainInstalled(i))
+}

@@ -1,0 +1,91 @@
+package com.kami.appview
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The same cases as in mobile/tests/native/AppViewTests.swift. */
+class AppFilesTest {
+  private val base = Files.createTempDirectory("kami-app-view").toFile()
+  private val folder = File(base, "app")
+  private val files: AppFiles
+
+  init {
+    File(folder, "assets").mkdirs()
+    File(base, "secret.txt").writeText("secret")
+    File(folder, "index.html").writeText("<!doctype html>")
+    File(folder, "assets/ten.bin").writeText("0123456789")
+    File(folder, "caf\u00e9 100%.txt").writeText("x")
+    Files.createSymbolicLink(File(folder, "link.txt").toPath(), File(base, "secret.txt").toPath())
+    Files.createSymbolicLink(File(folder, "up").toPath(), base.toPath())
+    // Android's own data folder is reached through a link, which must not count against the app.
+    Files.createSymbolicLink(File(base, "same").toPath(), folder.toPath())
+    files = AppFiles(File(base, "same"))
+  }
+
+  @After fun clean() { base.deleteRecursively() }
+
+  @Test fun opensTheAppsOwnFiles() {
+    assertEquals("index.html", files.find("/")?.name)
+    assertEquals(10L, files.find("/assets/ten.bin")?.length())
+    assertNotNull(files.find("/caf%C3%A9%20100%25.txt"))
+    assertEquals("text/javascript; charset=utf-8", AppFiles.type("worker.MJS"))
+    assertEquals("application/wasm", AppFiles.type("app.wasm"))
+    assertEquals("application/octet-stream", AppFiles.type("js"))
+  }
+
+  @Test fun nothingOutsideTheFolderOpens() {
+    for (path in listOf("/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/../../secret.txt", "/assets/%2E%2E/%2E%2E/secret.txt",
+      "/%252e%252e/secret.txt", "/..%5csecret.txt", "/link.txt", "/up/secret.txt", "/up/app/index.html", "/assets", "/assets/",
+      "//secret.txt", "/./index.html", "/index.html%00.png", "/%ff", "/%2", "/%zz", "index.html", "/$folder/index.html", "$base/secret.txt")) {
+      assertNull(path, files.find(path))
+    }
+  }
+
+  @Test fun ranges() {
+    assertEquals(AppFiles.Range.Whole, AppFiles.range(null, 10))
+    assertEquals(AppFiles.Range.Part(0, 1), AppFiles.range("bytes=0-1", 10))
+    assertEquals(AppFiles.Range.Part(4, 9), AppFiles.range("bytes=4-", 10))
+    assertEquals(AppFiles.Range.Part(7, 9), AppFiles.range("bytes=-3", 10))
+    assertEquals(AppFiles.Range.Part(0, 9), AppFiles.range("bytes=-30", 10))
+    assertEquals(AppFiles.Range.Part(8, 9), AppFiles.range("bytes=8-99", 10))
+    assertEquals(AppFiles.Range.Impossible, AppFiles.range("bytes=10-", 10))
+    assertEquals(AppFiles.Range.Impossible, AppFiles.range("bytes=0-", 0))
+    for (header in listOf("bytes=5-2", "bytes=0-1,4-5", "bytes=-", "bytes=a-b", "lines=0-1", "bytes=99999999999999999999-")) {
+      assertEquals(header, AppFiles.Range.Whole, AppFiles.range(header, 10))
+    }
+  }
+
+  @Test fun aStreamEndsWhereTheRangeDoes() {
+    val stream = FirstBytes(File(folder, "assets/ten.bin").inputStream(), 6)
+    assertEquals(6, stream.available())
+    assertEquals(4L, stream.skip(4))
+    assertEquals("45", stream.readBytes().decodeToString())
+    assertEquals(-1, stream.read())
+    assertEquals(0L, stream.skip(3))
+  }
+
+  @Test fun addresses() {
+    val id = "018f6d2e-0000-7000-8000-000000000001"
+    for (bad in listOf("", "a", id.uppercase(), "$id\n", "$id/", "{$id}", id.replace("-", ""), "$id@b", "$id:1")) assertNull(bad, AppAddress.of(bad, emptyList()))
+    for (outside in listOf("http://a.com", "https://a.com/", "https://a.com; script-src *", "https://*", "https:", "*", "https://a.com\n", "https://me@a.com", "file://a")) {
+      assertNull(outside, AppAddress.of(id, listOf(outside)))
+    }
+    val address = AppAddress.of(id, listOf("https://api.example.com", "wss://a.com:8443"))!!
+    assertTrue(address.policy.contains("default-src 'self' data: blob: https://api.example.com wss://a.com:8443;"))
+    assertTrue(address.owns("https://app-$id.invalid/a?b#c"))
+    for (url in listOf("https://app-${id.dropLast(1)}2.invalid/", "https://app-$id.invalid:1/", "https://me@app-$id.invalid/", "https://app-$id.invalid.x/", "http://app-$id.invalid/", "file:///index.html")) {
+      assertFalse(url, address.owns(url))
+    }
+    assertTrue(address.allows("https://api.example.com/v1?q"))
+    for (url in listOf("https://api.example.com.evil.test/", "https://api.example.com:444/", "https://api.example.com@evil.test/", "http://api.example.com/")) {
+      assertFalse(url, address.allows(url))
+    }
+  }
+}
