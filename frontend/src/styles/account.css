@@ -1,0 +1,25 @@
+/* Sign-in: Kami stands on the card and reacts to what happens in it. */
+.account-page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: safe center; box-sizing: border-box; padding: 56px 20px 40px; background: linear-gradient(color-mix(in srgb, var(--stage) 20%, var(--canvas)), color-mix(in srgb, var(--stage) 6%, var(--canvas)) 62%, var(--canvas)); transition: background 500ms; }
+.account-preferences { position: absolute; top: 14px; right: 16px; display: flex; align-items: center; gap: 4px; }
+.account-kami { position: relative; z-index: 1; flex: none; margin-bottom: -26px; animation: account-arrive 620ms cubic-bezier(.3, 1.5, .5, 1) both; transform-origin: 50% 100%; pointer-events: none; }
+.account-card { position: relative; width: min(400px, 100%); box-sizing: border-box; padding: 34px 30px 18px; border-radius: 24px; background: var(--canvas); box-shadow: 0 1px 2px #1818220d, 0 18px 50px color-mix(in srgb, var(--stage) 22%, transparent); }
+:root[data-theme='dark'] .account-card { border: 1px solid var(--line); box-shadow: none; }
+.account-card h1 { margin: 0; font-size: 25px; font-weight: 650; letter-spacing: -.025em; text-align: center; }
+.account-server { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px; margin: 8px 0 26px; font-size: 13px; color: var(--muted); }
+.account-server strong { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.account-card fieldset { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.account-card label { display: grid; gap: 7px; font-size: 13px; font-weight: 550; }
+.account-card input { width: 100%; min-height: 48px; box-sizing: border-box; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--canvas); color: var(--ink); font-size: 16px; }
+.account-card input:focus { border-color: var(--accent); }
+.account-password { display: grid; grid-template-columns: 1fr; gap: 7px; }
+.account-password input { grid-area: 2 / 1; padding-right: 50px; }
+.account-password button { grid-area: 2 / 1; place-self: center end; margin-right: 6px; }
+.account-password small { font-size: 13px; color: var(--muted); }
+.account-card .account-submit { width: 100%; min-height: 48px; margin-top: 6px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+.account-card .account-error { margin: 0; text-align: center; font-size: 13px; }
+.account-card .account-error:not(:empty) { margin-top: 14px; }
+.account-switch { width: 100%; min-height: 44px; margin-top: 10px; padding: 8px; font-size: 13px; color: var(--muted); }
+.account-switch:hover { color: var(--ink); }
+@keyframes account-arrive { from { opacity: 0; transform: translateY(26px) scale(.82); } }
+/* A short window or an open keyboard keeps the form in view. */
+@media (max-height: 640px) { .account-page { padding-top: 48px; padding-bottom: 16px; } .account-kami .bit-icon { width: 120px; height: 120px; } .account-kami { margin-bottom: -17px; } }

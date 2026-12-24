@@ -32,14 +32,14 @@ async function run() {
       await picker.waitFor()
       assert.equal(await picker.inputValue(), expected)
       assert.deepEqual(await picker.locator('option').evaluateAll(options => options.map(option => option.value)), languages.map(item => item.id))
-      await page.getByRole('heading', { name: translate(expected, 'Open your account'), exact: true }).waitFor()
+      await page.getByRole('heading', { name: translate(expected, 'Sign in to Kami'), exact: true }).waitFor()
       if (preferred !== 'ar') await screenshot(page, 'web-account-' + expected)
       if (expected === 'pt-BR') {
         await page.setViewportSize({ width: 375, height: 812 })
         await screenshot(page, 'web-account-compact-pt-BR')
-        const brand = await page.locator('.account-card-heading .brand').boundingBox()
+        const kami = await page.locator('.account-kami').boundingBox()
         const preferences = await page.locator('.account-preferences').boundingBox()
-        assert.ok(brand.y + brand.height <= preferences.y || brand.x + brand.width <= preferences.x, 'account controls do not overlap')
+        assert.ok(preferences.y + preferences.height <= kami.y, 'account controls do not overlap Kami')
       }
       const next = expected === 'ja' ? 'fr' : 'ja'
       await picker.selectOption(next); await page.reload()

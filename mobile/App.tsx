@@ -1,7 +1,8 @@
 import { BrowserEvents } from '../frontend/src/browser/store'
 import { MobileAppMedia, AppMediaViewer } from './src/appMedia'
 import { Introduction, introduced } from './src/Introduction'
-import { ChiefProvider, ChiefBit } from './src/Bit'
+import { ChiefProvider, ChiefBit, useChief } from './src/Bit'
+import { COLOURS } from '../frontend/src/bots/bits'
 import { AppCache } from '../frontend/src/apps/cache'
 import { AppCacheContext } from '../frontend/src/apps/cacheContext'
 import { mobileAppStorage } from './src/appStorage'
@@ -11,7 +12,7 @@ import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, P
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Eye, EyeOff, LogIn, MessageCircle, Newspaper } from 'lucide-react-native'
+import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Eye, EyeOff, LogIn, MessageCircle, Newspaper, Server } from 'lucide-react-native'
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
 import { clearSession, loadSession, saveSession, type Session } from './src/session'
 import { signInError } from '../frontend/src/signInError'
@@ -77,6 +78,9 @@ function Main() {
   const [restoring, setRestoring] = useState(true)
   const [error, setError] = useState('')
   const [languageOpen, setLanguageOpen] = useState(false)
+  // A server used before is shown by name, with its address out of the way.
+  const [knownServer, setKnownServer] = useState('')
+  const { look } = useChief()
 
   useEffect(() => {
     let active = true
@@ -89,6 +93,7 @@ function Main() {
         const profile = normalizeProfile(saved)
         if (!active) return
         setFields(profile)
+        setKnownServer(profile.server)
         if (saved.autoConnect === false || known?.userId !== profile.account) return
         try { await open(profile, known, () => active) }
         catch (error) { if (active) failed(error) }
@@ -116,6 +121,7 @@ function Main() {
     }
     saveProfile(profile, true)
     setFields(profile)
+    setKnownServer(profile.server)
     setLanguageOpen(false)
     setPassword('')
     setCreate(false)
@@ -157,40 +163,52 @@ function Main() {
   }
   const ready = !!fields.server.trim() && !!fields.account.trim() && (!!known || password.length >= (create ? 8 : 1))
 
-  return <View style={[styles.app, !api && { paddingTop: inset.top }]}>
+  const connecting = busy || restoring && !!fields.server
+  // Kami waves hello, follows along while you type, and droops when it goes wrong.
+  const mood = connecting ? 'working' : error ? 'blocked' : password || fields.account && !known ? 'thinking' : 'waiting'
+  function edit(next: Partial<Profile>) { setFields(old => ({ ...old, ...next })); setError('') }
+
+  return <View style={styles.app}>
     <Ambient />
     {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} signOut={() => signOut(api)} onStopped={() => leave(api)} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
-        <View style={styles.brand}><ChiefBit size={44} /><Text style={styles.wordmark}>Kami</Text></View>
-        <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
-          <View style={styles.connectHeader}>
-            <Text accessibilityRole="header" style={styles.connectHeading}>{create ? t('Create an account') : t('Sign in')}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('语言')} accessibilityState={{ expanded: languageOpen }}
-              style={({ pressed }) => [styles.languageButton, pressed && s.pressed]} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true) }}>
-              <Languages size={16} color={muted} />
-              <Text style={s.caption}>{languages.find(item => item.id === language)?.name}</Text>
-            </Pressable>
-          </View>
-          <Field label={t('服务器地址')} keyboardType="url" autoCorrect={false} autoComplete="url" editable={!restoring && !busy} value={fields.server}
-            placeholder="https://harness.example.com" onChangeText={server => setFields(old => ({ ...old, server }))} />
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: COLOURS[look.colour][0] + '24' }} contentContainerStyle={[styles.connect, { paddingTop: inset.top + 6, paddingBottom: Math.max(inset.bottom, 20) }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('语言')} accessibilityState={{ expanded: languageOpen }}
+          style={({ pressed }) => [styles.languageButton, pressed && s.pressed]} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true) }}>
+          <Languages size={16} color={muted} />
+          <Text style={s.caption}>{languages.find(item => item.id === language)?.name}</Text>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <ChiefBit state={mood} size={170} style={styles.greeter} />
+        <Panel style={styles.connectCard}>
+          <Text accessibilityRole="header" style={styles.connectHeading}>{create ? t('Create an account') : t('Sign in to Kami')}</Text>
+          {knownServer ? <View style={styles.server}>
+            <Server size={16} color={muted} />
+            <Text style={styles.serverName} numberOfLines={2}>{knownServer.replace(/^https?:\/\//, '')}</Text>
+            <Pressable accessibilityRole="button" disabled={connecting} hitSlop={8} onPress={() => setKnownServer('')}><Text style={styles.serverChange}>{t('Change server')}</Text></Pressable>
+          </View> : <View style={{ gap: 6 }}>
+            <Field label={t('服务器地址')} keyboardType="url" autoCorrect={false} autoComplete="url" editable={!connecting} value={fields.server}
+              placeholder="http://192.168.1.10:8080" onChangeText={server => edit({ server })} />
+            <Text style={s.meta}>{t('The address of the computer that runs Kami')}</Text>
+          </View>}
           <Field label={t('账号')} autoComplete="username" textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account}
-            onChangeText={account => setFields(old => ({ ...old, account }))} />
+            onChangeText={account => edit({ account })} />
           {!known && !restoring && <View>
             <Field key={create ? 'new' : 'current'} label={t('Password')} secureTextEntry={!passwordShown} autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
               importantForAutofill="yes" autoCorrect={false} maxLength={256} editable={!busy} value={password} style={{ paddingRight: 52 }}
-              placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={setPassword} />
+              placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={value => { setPassword(value); setError('') }} />
             <Pressable accessibilityRole="button" accessibilityLabel={t(passwordShown ? 'Hide password' : 'Show password')} onPress={() => setPasswordShown(!passwordShown)} style={styles.reveal}>
               {passwordShown ? <EyeOff size={19} color={muted} /> : <Eye size={19} color={muted} />}
             </Pressable>
           </View>}
-          <Button label={busy || restoring && fields.server ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
-            busy={busy || (restoring && !!fields.server)} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
+          <Button label={connecting ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
+            busy={connecting} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
           {!known && <Pressable accessibilityRole="button" onPress={() => { setCreate(!create); setError('') }} disabled={restoring || busy}
             style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}>
             <Text style={s.caption}>{create ? t('I already have an account') : t('Create an account')}</Text>
           </Pressable>}
           <Hint error>{t(error, { name: fields.account.trim() })}</Hint>
         </Panel>
+        <View style={{ flex: 1.4 }} />
       </ScrollView>
       {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
     </KeyboardAvoidingView>}
@@ -401,13 +419,16 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
 const styles = StyleSheet.create({
   app: { flex: 1 },
   pages: { flex: 1, overflow: 'hidden' },
-  connect: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 23, width: '100%', maxWidth: 480, alignSelf: 'center', gap: 21 },
-  connectHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 8 },
-  connectHeading: { color: ink, fontSize: 23, lineHeight: 30, fontWeight: '600', letterSpacing: -0.3 },
-  languageButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 4 },
-  brand: { alignItems: 'center', gap: 6 },
+  connect: { flexGrow: 1, paddingHorizontal: 20, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  // Kami stands on the top edge of the card.
+  greeter: { alignSelf: 'center', marginBottom: -24, zIndex: 1 },
+  connectCard: { gap: 16, paddingHorizontal: 22, paddingTop: 30, paddingBottom: 12, borderRadius: 28, borderWidth: 0, backgroundColor: '#fff' },
+  connectHeading: { color: ink, fontSize: 26, lineHeight: 33, fontWeight: '700', letterSpacing: -0.4, textAlign: 'center' },
+  server: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 8, rowGap: 4, minHeight: 32 },
+  serverName: { flexShrink: 1, color: ink, fontSize: 14, fontWeight: '600' },
+  serverChange: { color: muted, fontSize: 14, textDecorationLine: 'underline' },
+  languageButton: { flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 4 },
   reveal: { position: 'absolute', right: 4, bottom: 2, width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
-  wordmark: { color: ink, fontSize: 24, fontWeight: '600', letterSpacing: -0.5 },
   navDock: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 32, padding: 5,
     boxShadow: '0 4px 22px rgba(23,25,28,0.07)', borderWidth: StyleSheet.hairlineWidth, borderColor: '#eceef0' },
   tab: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 2 },

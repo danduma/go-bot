@@ -17,7 +17,7 @@ async function run() {
   try {
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message))
     await page.goto(fixture.origin)
-    await page.locator('.brand-mark[data-look="bit:square.dot.sort.amethyst"]').waitFor()
+    await page.locator('.account-kami [data-look="bit:square.dot.sort.amethyst"]').waitFor()
     await signIn(page)
     await page.locator('.rail-brand .bit-icon').waitFor(); await page.waitForTimeout(400); await shot('chat')
     await page.goto(fixture.origin + '/settings/companion')
