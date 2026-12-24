@@ -31,20 +31,9 @@ build your own mobile, desktop, or messaging interface. [HTTP API](docs/api.md) 
 
 [Configuration](docs/configuration.md) · [Deployment](docs/deployment.md) · [HTTP API](docs/api.md) · [Architecture](docs/architecture.md) · [Plugins](https://github.com/danduma/kami-plugins)
 
-<p align="center">
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-arm64.svg" alt="Download Kami for macOS Apple Silicon (ARM64)"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-x64.svg" alt="Download Kami for macOS Intel (x64)"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/windows-x64.svg" alt="Download Kami for Windows x64"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/android-arm64.svg" alt="Download Kami for Android ARM64"></a>
-  <a href="https://testflight.apple.com/join/8xEKEN6b"><img src="assets/downloads/ios-testflight.svg" alt="Download Kami for iOS via TestFlight"></a>
-</p>
-
-The macOS, Windows, and Android badges open the latest Release. Choose your platform's installer under
-**Assets**. The iOS badge opens the TestFlight invitation to install the beta app.
-Desktop clients connect to a Controller running on the same computer;
-iOS and Android connect to a reachable Controller URL. Start Controller with the
-[Quickstart](#quickstart). The [Web client](#web-and-desktop) is included with Controller
-and opens in your browser without a separate download.
+Kami runs in your browser. The [Web client](#web-and-desktop) is included, so the
+[Quickstart](#quickstart) is all you need. The desktop and mobile apps have no
+published builds yet; build them from [desktop/](desktop/README.md) and [mobile/](mobile/README.md).
 
 ## Multi Bot teams
 
@@ -219,15 +208,9 @@ AMD64 and ARM64, selected automatically by Docker. [Source development](docs/dep
 
 ### Web and desktop
 
-After starting Controller, use either the desktop app or the Web client.
-They share the account, model setup and chat flow below.
-
-1. **Open a client.** For desktop, download and install the macOS or Windows app
-   from the [latest Release](https://github.com/danduma/kami/releases/latest),
-   then open **Kami**; it connects to the local Controller automatically.
-   For Web, visit [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser;
-   Controller already serves the Web app. In either client, create an account by
-   name. Opening the account starts its Host in a separate Docker container and
+1. **Open Kami.** Visit [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser;
+   Controller already serves the Web app. A desktop app built from source connects
+   to the same Controller. Create an account by name. Opening the account starts its Host in a separate Docker container and
    opens your main chat, with a welcome message.
 2. In **Model settings**, choose **OpenAI Responses** or **Anthropic Messages** in the protocol dropdown, then add the endpoint URL, API key,
    and at least one model ID. Return to the main chat and send a message; **New chat** creates a separate conversation.
@@ -245,7 +228,7 @@ Tailscale connects your phone and the computer
 running Controller over a private network called a tailnet. This gives the phone
 a reachable Controller URL even when it is away from your home Wi-Fi.
 
-1. **Download Tailscale on both devices.** Open the [official Tailscale download page](https://tailscale.com/download) on the computer running Controller and choose your operating system. On the phone, follow the iOS App Store or Android Google Play link on the same page. On Android, download the Kami APK from the **Assets** section of the [latest GitHub Release](https://github.com/danduma/kami/releases/latest).
+1. **Download Tailscale on both devices.** Open the [official Tailscale download page](https://tailscale.com/download) on the computer running Controller and choose your operating system. On the phone, follow the iOS App Store or Android Google Play link on the same page. The [Kami mobile app](mobile/README.md) has to be built from source for now; the Web client also works in the phone's browser.
 2. **Sign in with the same Tailscale account on both devices.** Follow the VPN setup prompts and turn on Tailscale on the computer and phone. Signing in adds each device to your tailnet. On the computer, open **Devices** and check that both devices are online. Select the computer to see its MagicDNS name. You can also check both devices on the [Tailscale Machines page](https://login.tailscale.com/admin/machines).
 
    <img src="docs/showcase/tailscale-devices.png" width="800" alt="Tailscale on macOS showing two connected devices and the selected computer’s MagicDNS name. Account and device details are replaced with examples.">
@@ -470,7 +453,7 @@ credentials and bind access to the authenticated account.
 - **Add plugins** in [kami-plugins](https://github.com/danduma/kami-plugins), using native Cordis and asynchronous `ctx.host` APIs for tools, Skills, prompts, credentials, authorization and MCP. The Harness core stays in Go. [Plugin SDK](extensions/sdk/README.md) · [Examples](examples/plugins/README.md) · [Plugin contributions](CONTRIBUTING.md#contributing-plugins)
 - **Build the product interface** on HTTP and SSE. Connect your own chat frontend or messaging channel and handle account authentication, connection permissions, and user approval for actions such as booking or payment. [API guide](docs/api.md)
 
-[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [AGPL-3.0 License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Support and contribute
 

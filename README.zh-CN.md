@@ -27,17 +27,8 @@ Kami 会记住与你交流的背景，持续关注你关心的事，并主动带
 
 [配置](docs/configuration.md) · [部署](docs/deployment.md) · [HTTP API](docs/api.md) · [架构](docs/architecture.md) · [插件仓库](https://github.com/danduma/kami-plugins)
 
-<p align="center">
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-arm64.svg" alt="下载 macOS Apple Silicon（ARM64）版 Kami"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/macos-x64.svg" alt="下载 macOS Intel（x64）版 Kami"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/windows-x64.svg" alt="下载 Windows x64 版 Kami"></a>
-  <a href="https://github.com/danduma/kami/releases/latest"><img src="assets/downloads/android-arm64.svg" alt="下载 Android ARM64 版 Kami"></a>
-  <a href="https://testflight.apple.com/join/8xEKEN6b"><img src="assets/downloads/ios-testflight.svg" alt="通过 TestFlight 下载 iOS 版 Kami"></a>
-</p>
-
-点击 macOS、Windows 或 Android 徽章进入最新 Release，在 **Assets** 中选择对应平台的安装包；点击 iOS 徽章通过 TestFlight 加入测试并安装。
-桌面客户端连接同一台电脑上运行的 Controller；iOS 和 Android 通过手机可访问的 URL 连接 Controller。
-请先按[快速开始](#快速开始)启动服务。[网页端](#网页端与桌面端)随 Controller 提供，在浏览器中打开即可，无需单独下载。
+Kami 在浏览器中运行。[网页端](#网页端与桌面端)已随 Controller 提供，按[快速开始](#快速开始)启动即可使用。
+桌面端和移动端暂未发布安装包，可从 [desktop/](desktop/README.md) 和 [mobile/](mobile/README.md) 自行构建。
 
 ## Multi Bot 多成员协作
 
@@ -211,12 +202,8 @@ docker compose up -d
 
 ### 网页端与桌面端
 
-启动 Controller 后，可以选择桌面客户端或网页端，两者共用下面的账号、模型配置和聊天流程。
-
-1. **打开客户端。** 桌面端从[最新 Release](https://github.com/danduma/kami/releases/latest)
-   下载并安装 macOS 或 Windows 版本，打开 **Kami**，它会自动连接本机 Controller。
-   网页端在浏览器访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)，Controller 已经提供网页。
-   在任一客户端输入账号名创建账号；打开账号时，Controller 会启动独立的 Docker Host 容器，
+1. **打开 Kami。** 在浏览器访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)，Controller 已经提供网页。
+   从源码构建的桌面端也连接同一个 Controller。输入账号名创建账号；打开账号时，Controller 会启动独立的 Docker Host 容器，
    并直接进入带有欢迎消息的主会话。
 2. 在 **Model settings** 通过协议下拉框选择 **OpenAI Responses** 或 **Anthropic Messages**，填写端点地址、API Key 和至少一个模型 ID，
    返回主会话即可发消息；**New chat** 用于创建独立主题的会话。
@@ -233,7 +220,7 @@ docker compose up -d
 Tailscale 会让手机和运行 Controller 的电脑加入同一个私有网络
 （tailnet）。手机离开家里的 Wi-Fi 后，仍然可以通过这个网络访问 Controller。
 
-1. **在电脑和手机上下载 Tailscale。** 在运行 Controller 的电脑上打开 [Tailscale 官方下载页](https://tailscale.com/download)，选择对应的操作系统。手机也从该页面进入 iOS App Store 或 Android Google Play 安装。Android 用户可在 [GitHub 最新正式版](https://github.com/danduma/kami/releases/latest)的 **Assets** 中下载 Kami APK。
+1. **在电脑和手机上下载 Tailscale。** 在运行 Controller 的电脑上打开 [Tailscale 官方下载页](https://tailscale.com/download)，选择对应的操作系统。手机也从该页面进入 iOS App Store 或 Android Google Play 安装。Kami 手机 App 目前需[从源码构建](mobile/README.md)，也可直接在手机浏览器中使用网页端。
 2. **两端登录同一个 Tailscale 账号。** 按提示允许系统添加 VPN 配置，并在电脑和手机上开启连接。登录后，设备会加入同一个 tailnet。在电脑的 **Devices** 页面确认两台设备都在线，点选电脑即可看到它的 MagicDNS 地址。也可以打开 [Tailscale 设备管理页](https://login.tailscale.com/admin/machines) 核对。
 
    <img src="docs/showcase/tailscale-devices.png" width="800" alt="macOS 上的 Tailscale 设备列表，两台设备均已连接，右侧显示所选电脑的 MagicDNS 地址。账号和设备信息已替换为示例。">
@@ -414,7 +401,7 @@ Compose 负责启动 Redis 和内嵌前端的已发布 Controller。Agent 使用
 - **新增工具和部分第三方服务。** 在自定义 Host 中实现 Go Tool 接口，并加入 Host 的工具集合。把外部 SDK 和 HTTP 调用放在 `thirdparty/`，运行环境、模型、搜索和生图的适配放在 `providers/`。 [工具接口](harness/agent/native_contract.go) · [Host 工具组装](harness/assembly/native_runtime.go) · [供应商扩展指南](docs/providers.md)
 - **定制产品入口。** 通过 HTTP 和 SSE 接入自己的聊天前端或消息渠道，由产品层处理账号认证、连接权限，以及预订和付款等操作的用户确认。 [API 文档](docs/api.md)
 
-[文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [AGPL-3.0 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 ## 支持与贡献
 
