@@ -19,7 +19,7 @@ const keptCapabilities = uint64(1)<<unix.CAP_CHOWN | 1<<unix.CAP_DAC_OVERRIDE | 
 
 // dropPrivileges gives up for good what Landlock does not cover. It needs
 // no_new_privs, which also keeps a later program from getting any of it back.
-func dropPrivileges() error {
+func dropPrivileges(owner bool) error {
 	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
 	var data [2]unix.CapUserData
 	if err := unix.Capget(&header, &data[0]); err != nil {
@@ -37,34 +37,53 @@ func dropPrivileges() error {
 	if err := unix.Capset(&header, &data[0]); err != nil {
 		return fmt.Errorf("drop capabilities: %w", err)
 	}
-	return filterCalls()
+	return filterCalls(owner)
 }
 
-// filterCalls refuses the one system call that lists every session's sockets by
-// name. Without it, and without /proc/net, their random names stay unknown, which
-// matters because Landlock limits connecting to them only from ABI 9.
-func filterCalls() error {
-	architecture, number := uint32(unix.AUDIT_ARCH_AARCH64), uint32(unix.SYS_SOCKET)
+// filterCalls refuses the system calls that tell the names of other sessions'
+// files. Listing the sockets of the computer is one of them. Without it, and
+// without /proc/net, their random names stay unknown, which matters because
+// Landlock limits connecting to them only from ABI 9. Watching a folder is another,
+// which Landlock does not limit at all; a program that works for other people
+// cannot do that anywhere.
+func filterCalls(owner bool) error {
+	architecture := uint32(unix.AUDIT_ARCH_AARCH64)
+	refused := []uint32{unix.SYS_INOTIFY_INIT1, unix.SYS_FANOTIFY_INIT}
 	if runtime.GOARCH == "amd64" {
+		const olderInotifyInit = 253 // arm64 has no such call, so the name is missing there
 		architecture = unix.AUDIT_ARCH_X86_64
+		refused = append(refused, olderInotifyInit)
+	}
+	if owner {
+		refused = nil
 	}
 	const x32 = 0x40000000 // the same calls under other numbers
 	refuse := bpf.RetConstant{Val: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)}
 	allow := bpf.RetConstant{Val: unix.SECCOMP_RET_ALLOW}
 	// struct seccomp_data: number, architecture, instruction pointer, arguments.
-	program, err := bpf.Assemble([]bpf.Instruction{
+	filterProgram := []bpf.Instruction{
 		bpf.LoadAbsolute{Off: 4, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: architecture, SkipFalse: 8},
-		bpf.LoadAbsolute{Off: 0, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpGreaterOrEqual, Val: x32, SkipTrue: 6},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: number, SkipFalse: 4},
-		bpf.LoadAbsolute{Off: 16, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.AF_NETLINK, SkipFalse: 2},
-		bpf.LoadAbsolute{Off: 32, Size: 4},
-		bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.NETLINK_SOCK_DIAG, SkipTrue: 1},
-		allow,
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: architecture, SkipTrue: 1},
 		refuse,
-	})
+		bpf.LoadAbsolute{Off: 0, Size: 4},
+		bpf.JumpIf{Cond: bpf.JumpLessThan, Val: x32, SkipTrue: 1},
+		refuse,
+	}
+	for _, number := range refused {
+		filterProgram = append(filterProgram, bpf.JumpIf{Cond: bpf.JumpNotEqual, Val: number, SkipTrue: 1}, refuse)
+	}
+	filterProgram = append(filterProgram,
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.SYS_SOCKET, SkipTrue: 1},
+		allow,
+		bpf.LoadAbsolute{Off: 16, Size: 4},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.AF_NETLINK, SkipTrue: 1},
+		allow,
+		bpf.LoadAbsolute{Off: 32, Size: 4},
+		bpf.JumpIf{Cond: bpf.JumpEqual, Val: unix.NETLINK_SOCK_DIAG, SkipFalse: 1},
+		refuse,
+		allow,
+	)
+	program, err := bpf.Assemble(filterProgram)
 	if err != nil {
 		return err
 	}

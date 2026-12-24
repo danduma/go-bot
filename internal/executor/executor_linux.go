@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -53,7 +54,7 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 	if err := ctx.Err(); err != nil {
 		return tools.ShellResult{}, err
 	}
-	temp, err := shellSandboxTemp(ctx)
+	temp, err := e.sandboxTemp(ctx)
 	if err != nil {
 		return tools.ShellResult{}, err
 	}
@@ -112,7 +113,7 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 			fmt.Errorf("command parent exited but an output pipe remained open; descendant effects may be unknown: %w", err))
 	}
 	if exit != nil {
-		if permission.From(ctx).Restricted() && result.ExitCode == 125 && strings.HasPrefix(result.Stderr, sandboxFailurePrefix) {
+		if (e.bounds != nil || permission.From(ctx).Restricted()) && result.ExitCode == 125 && strings.HasPrefix(result.Stderr, sandboxFailurePrefix) {
 			return result, sandboxUnavailable(result.Stderr)
 		}
 		return result, nil
@@ -122,6 +123,15 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 
 // command prepares the shell with the session's own home, confined or not.
 func (e Executor) command(ctx context.Context, temp, command string) (*exec.Cmd, error) {
+	if e.bounds != nil {
+		cmd, err := sandboxRun(ctx, "shell", confinement{Access: e.bounds.shell(permission.From(ctx).Mode, temp)}, command)
+		if err != nil {
+			return nil, err
+		}
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}, e.home...)
+		cmd.Env = append(append(cmd.Env, e.environment...), "TMPDIR="+temp, "AGENT_BROWSER_SOCKET_DIR="+temp)
+		return cmd, nil
+	}
 	if !permission.From(ctx).Restricted() {
 		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 		cmd.Env = append(append(shellEnvironment(), e.home...), e.environment...)
@@ -138,6 +148,22 @@ func (e Executor) command(ctx context.Context, temp, command string) (*exec.Cmd,
 		cmd.Env = append(cmd.Env, "TMPDIR="+temp, "AGENT_BROWSER_SOCKET_DIR="+temp)
 	}
 	return cmd, nil
+}
+
+// shell narrows bounds to a permission mode and adds the command's own folder.
+func (a Access) shell(mode permission.Mode, temp string) Access {
+	a.Own = append(slices.Clone(a.Own), temp)
+	if mode == permission.ReadOnly {
+		a.Look, a.Write = append(slices.Clone(a.Look), a.Write...), nil
+	}
+	return a
+}
+
+func (e Executor) sandboxTemp(ctx context.Context) (string, error) {
+	if e.bounds == nil && permission.From(ctx).Mode != permission.WorkspaceWrite {
+		return "", nil
+	}
+	return os.MkdirTemp("/tmp", "kami-sandbox-")
 }
 
 // The direct shell can exit before a same-group child. Cancellation waits a

@@ -12,6 +12,7 @@ type Executor struct {
 	// too, so that no command falls back to another session's home.
 	home        []string
 	environment []string
+	bounds      *Access
 }
 
 // shellEnvironment inherits the worker container's environment. Container

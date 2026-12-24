@@ -30,6 +30,8 @@ const landlockWrite = unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_
 
 const landlockRead = unix.LANDLOCK_ACCESS_FS_EXECUTE | unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_READ_DIR
 
+const landlockRuleNetPort = 2 // LANDLOCK_RULE_NET_PORT, which the unix package lacks
+
 // Landlock covers truncating files since ABI 3. Without that a confined program
 // could empty any file, so nothing confined runs on an older kernel.
 const (
@@ -103,7 +105,12 @@ func restrictThread(limits confinement) error {
 		return err
 	}
 	rights, scopes := landlockLimits(abi, !limits.ReadAll)
+	// Landlock limits TCP since ABI 4, by port and not by address.
+	closePorts := abi >= 4 && !limits.ReadAll && !limits.Owner
 	attr := [3]uint64{rights, 0, scopes}
+	if closePorts {
+		attr[1] = unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
+	}
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {
 		return errno
@@ -128,17 +135,44 @@ func restrictThread(limits confinement) error {
 			return fmt.Errorf("%s: %w", rule.path, err)
 		}
 	}
+	if closePorts {
+		if err := closeChosenPorts(int(fd)); err != nil {
+			return err
+		}
+	}
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return err
 	}
 	if !limits.ReadAll {
-		if err := dropPrivileges(); err != nil {
+		if err := dropPrivileges(limits.Owner); err != nil {
 			return err
 		}
 	}
 	_, _, errno = unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, fd, 0, 0)
 	if errno != 0 {
 		return errno
+	}
+	return nil
+}
+
+// closeChosenPorts allows connecting to every port except those that the system
+// hands out to programs that do not ask for a certain one. Chromium takes commands
+// on such a port without a password, and the owner may be signed in there.
+func closeChosenPorts(ruleset int) error {
+	first, last := 32768, 60999
+	if data, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+		if _, err := fmt.Sscan(string(data), &first, &last); err != nil {
+			return fmt.Errorf("read the range of ports: %w", err)
+		}
+	}
+	for port := range 1 << 16 {
+		if port >= first && port <= last {
+			continue
+		}
+		attr := [2]uint64{unix.LANDLOCK_ACCESS_NET_CONNECT_TCP, uint64(port)}
+		if _, _, errno := unix.Syscall6(unix.SYS_LANDLOCK_ADD_RULE, uintptr(ruleset), landlockRuleNetPort, uintptr(unsafe.Pointer(&attr)), 0, 0, 0); errno != 0 {
+			return fmt.Errorf("allow port %d: %w", port, errno)
+		}
 	}
 	return nil
 }
@@ -326,11 +360,4 @@ func confineMutation(ctx context.Context) context.Context {
 			return err
 		}
 	})
-}
-
-func shellSandboxTemp(ctx context.Context) (string, error) {
-	if permission.From(ctx).Mode != permission.WorkspaceWrite {
-		return "", nil
-	}
-	return os.MkdirTemp("/tmp", "kami-sandbox-")
 }

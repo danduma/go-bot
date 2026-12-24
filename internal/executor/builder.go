@@ -20,6 +20,10 @@ import (
 type Builder struct {
 	// HomeEnvironment returns the HomeEnvironment of the session's own home.
 	HomeEnvironment func(sessionID string) []string
+	// Bounds limits the shell of a session, in every permission mode, to what the
+	// Access lists. The shell then gets no variables of the Host's. A session
+	// without bounds gets nil.
+	Bounds func(sessionID string) *Access
 	// SessionEnvironment provides ordinary process settings at runtime assembly.
 	SessionEnvironment func(string) []string
 	RuntimeMode        string
@@ -90,11 +94,15 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	if b.HomeEnvironment != nil {
 		home = b.HomeEnvironment(sessionID)
 	}
+	var bounds *Access
+	if b.Bounds != nil {
+		bounds = b.Bounds(sessionID)
+	}
 	resources := assembly.Resources{
 		Files:           agentfs.ContainerView{DefaultWorkdir: cwd},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
-		Shell:           Executor{verified: true, home: home, environment: environment},
+		Shell:           Executor{verified: true, home: home, environment: environment, bounds: bounds},
 		DefaultWorkdir:  cwd,
 		Jobs:            jobRegistry,
 		Skills:          b.Skills,

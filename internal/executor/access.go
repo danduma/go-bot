@@ -23,6 +23,9 @@ type Access struct {
 	Read []string `json:"read,omitempty"`
 	// Look holds folders of a task that it may read but not change.
 	Look []string `json:"look,omitempty"`
+	// Connect holds folders of sockets that the program may connect to. Kernels
+	// before ABI 9 cannot limit this, and there it changes nothing.
+	Connect []string `json:"connect,omitempty"`
 	// Hidden holds what no program may see unless Own or Read names it.
 	Hidden []string `json:"hidden,omitempty"`
 	// Owner is for work in which only the owner takes part. It may read

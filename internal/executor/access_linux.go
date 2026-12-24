@@ -132,6 +132,12 @@ func (a Access) rules(rights uint64) ([]rule, error) {
 		out = append(out, readRule(path, info.IsDir()))
 	}
 
+	if connect := rights & unix.LANDLOCK_ACCESS_FS_RESOLVE_UNIX; connect != 0 {
+		for _, path := range a.Connect {
+			out = append(out, rule{path: path, access: connect, folder: true})
+		}
+	}
+
 	roots := systemFolders
 	if a.Owner {
 		roots = []string{"/"}
