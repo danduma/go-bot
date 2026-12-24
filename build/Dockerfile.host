@@ -1,5 +1,8 @@
 # syntax=docker/dockerfile:1.7
 FROM node:24.22.3-trixie-slim AS node
+# Node aborts under emulation, so everything npm does runs on the build machine
+# and asks for the target's packages instead.
+FROM --platform=$BUILDPLATFORM node:24.22.3-trixie-slim AS node-build
 # Bootstrap modern trust roots before Debian's ca-certificates package exists.
 RUN node -e 'process.stdout.write(require("tls").rootCertificates.join("\n"))' > /tmp/bootstrap-ca.crt
 
@@ -8,7 +11,8 @@ ADD https://github.com/VoltAgent/awesome-design-md.git#990a5dcc995de6690a4af28ad
 
 # Pure Cordis runtime dependencies; installation does not load business plugins
 # and lifecycle scripts remain disabled. The Host starts Node only as needed.
-FROM node AS cordis
+FROM node-build AS cordis
+ARG TARGETARCH
 WORKDIR /opt/cordis
 COPY extensions/cordis/package.json extensions/cordis/pnpm-lock.yaml extensions/cordis/pnpm-workspace.yaml ./
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -18,7 +22,9 @@ RUN --mount=type=secret,id=build_ca,required=false \
 COPY extensions/cordis/src/ ./src/
 COPY build/spaces/package.json build/spaces/package-lock.json /opt/spaces/
 COPY build/spaces/sdk/ /opt/spaces/sdk/
-RUN npm --cafile=/tmp/bootstrap-ca.crt --prefix /opt/spaces ci --ignore-scripts --no-audit --no-fund
+RUN cpu="$(echo "$TARGETARCH" | sed 's/^amd64$/x64/')" \
+    && npm --cafile=/tmp/bootstrap-ca.crt --prefix /opt/spaces ci --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund \
+    && npm --cafile=/tmp/bootstrap-ca.crt install --global --prefix /opt/node-tools --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund pdf-lib@1.17.1 pdfjs-dist@4.10.38
 COPY extensions/sdk/package.json extensions/sdk/index.mjs extensions/sdk/index.d.ts extensions/sdk/LICENSE extensions/sdk/README.md /opt/sdk/
 # Go cross-compiles, so a multi-platform build runs its stages without emulation.
 FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS toolchain
@@ -36,7 +42,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 FROM debian:trixie-slim AS computer
 ENV DEBIAN_FRONTEND=noninteractive
-COPY --from=node /tmp/bootstrap-ca.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=node-build /tmp/bootstrap-ca.crt /etc/ssl/certs/ca-certificates.crt
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then cat /run/secrets/build_ca >> /etc/ssl/certs/ca-certificates.crt; fi; \
     sed -i 's#http://deb.debian.org#https://deb.debian.org#g' /etc/apt/sources.list.d/debian.sources \
@@ -53,8 +59,8 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 ENV HOME=/root PATH="/opt/agent-venv/bin:${PATH}"
-RUN python -m pip install --cert /etc/ssl/certs/ca-certificates.crt --no-cache-dir PyYAML==6.0.3 pypdf==7.3.1 pdfplumber==0.11.11 reportlab==5.1.3 PyMuPDF==2.2 pypdfium2==5.15.2 python-pptx==1.0.2 numpy==2.5.5 lxml==6.2.1 defusedxml==0.7.1 pdf2image==1.17.1 Pillow==13.0.0 pytesseract==0.3.13 \
-    && npm --cafile=/etc/ssl/certs/ca-certificates.crt install --global --ignore-scripts --no-audit --no-fund pdf-lib@1.17.1 pdfjs-dist@4.10.38
+RUN python -m pip install --cert /etc/ssl/certs/ca-certificates.crt --no-cache-dir PyYAML==6.0.3 pypdf==7.3.1 pdfplumber==0.11.11 reportlab==5.1.3 PyMuPDF==2.2 pypdfium2==5.15.2 python-pptx==1.0.2 numpy==2.5.5 lxml==6.2.1 defusedxml==0.7.1 pdf2image==1.17.1 Pillow==13.0.0 pytesseract==0.3.13
+COPY --from=cordis /opt/node-tools/lib/node_modules/ /usr/local/lib/node_modules/
 COPY build/fontconfig/60-office-fonts.conf /etc/fonts/conf.d/60-office-fonts.conf
 RUN mkdir -p /root/harness && fc-cache -f
 
@@ -67,8 +73,8 @@ COPY --from=cordis /opt/sdk/ /usr/share/kami/sdk/
 COPY --from=design-references /awesome-design-md/README.md /awesome-design-md/LICENSE /usr/share/kami/design/awesome-design-md/
 COPY --from=design-references /awesome-design-md/design-md/ /usr/share/kami/design/awesome-design-md/design-md/
 COPY --from=cordis /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
-RUN node -e 'const fs = require("node:fs"), path = require("node:path"); const root = "/usr/local/lib/node_modules/pnpm"; fs.symlinkSync(path.join(root, require(root + "/package.json").bin.pnpm), "/usr/local/bin/pnpm")' \
-    && pnpm --version
+RUN ln -s "../lib/node_modules/pnpm/$(python3 -c 'import json; print(json.load(open("/usr/local/lib/node_modules/pnpm/package.json"))["bin"]["pnpm"])')" /usr/local/bin/pnpm \
+    && test -x /usr/local/bin/pnpm
 
 ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/spaces/node_modules PATH="/usr/share/kami/spaces/node_modules/.bin:${PATH}" \
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
