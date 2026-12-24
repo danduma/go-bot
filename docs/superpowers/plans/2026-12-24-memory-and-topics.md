@@ -112,9 +112,12 @@ Rules:
 | In a topic: its `topic.md` and `preferences.md` | Commitments that overlap the dates being discussed |
 | In the main chat: one line per topic | Past chat messages, through `session_search` |
 
-Goals move from "always" to "chosen", except goals of the current topic. **What was recalled for one turn leaves with that turn:**
+Goals move from "always" to "chosen", except goals of the current topic.
 
-- Chosen notes, and the results of tool calls that read or searched the memory folder, are left out of what the model reads from the next turn on. The journal keeps them.
+**What was recalled for one turn leaves with that turn:**
+
+- Chosen notes are left out of what the model reads from the next turn on. The journal keeps them.
+- Results of tool calls that read memory stay in place but their text becomes "Memory read, removed after its turn", because providers refuse a tool call without a result. A memory read is the `memory` tool's `search` and `read`, and any `grep`, `glob` or `readfile` whose resolved path is in the folder. Shell commands are not recognised, so the folder's guide tells Kami to use these tools.
 - Compaction gets the conversation without them, so a summary cannot absorb them. What Kami said in its replies stays.
 - Only the newest context snapshot is sent to the model, so a deleted preference is really gone.
 
@@ -175,7 +178,8 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `harness/recall/prompts/*.md` | The text the improvement loop may change (embedded) |
 | `internal/topics/service.go`, `http.go`, `tool.go` | Topics over the memory folder, their chats, the `topics` tool |
 | `internal/host/readstate.go` | Last read message per chat, shared by all devices |
-| `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, choose policy |
+| `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, hand over context, choose policy |
+| `internal/host/memory_http.go` | Memory and recall routes |
 | `frontend/src/topics/`, `mobile/src/topics/` | Topic list, create, rename, archive |
 | `frontend/src/memory/`, `mobile/src/memory/` | Memory page: browse, search, edit, delete |
 | `sim/` | The simulator: see Part C |
@@ -188,13 +192,16 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `harness/tools/native_memory.go` | `search`, `read`, `save`, `move`, `forget` on notes |
 | `harness/assembly/native_runtime.go`, `native_preset.go` | Take context from `recall` |
 | `harness/agent/native_runtime_context.go`, `native_time_context.go`, `native_loop.go`, `harness/session/{live,preparation}.go`, `harness/goal/native.go` | Turn-only sections; `clock.Now` |
-| `harness/session/surface.go`, `harness/agent/native_compaction.go`, `native_pressure.go` | What the model and the summariser read: newest snapshot only, no recalled notes from earlier turns, no forgotten messages |
+| `harness/session/surface.go`, `harness/agent/native_compaction.go`, `native_pressure.go` | What the model and the summariser read: newest snapshot only, no recalled notes from earlier turns, forgotten messages and summaries replaced |
 | `harness/tools/search_rg.go` | Export a plain-text runner that returns raw matches and writes no spill file |
-| `scripts/ci.sh` | Build and test with `-tags sim`; run `sim/tests` |
+| `scripts/ci.sh`, `CONTRIBUTING.md` | Build and test with `-tags sim`; run `sim/tests`; `uv` becomes a required tool |
 | `harness/sessionsearch/{index,query}.go` | Hidden messages; topic of each result; current topic ranked first |
 | `internal/hostruntime/proactive_message.go` | Deliver to a topic chat as well as the main chat |
 | `internal/proactive/{service,tools,composition}.go` | `send_message`, wake on mail, memory upkeep |
-| `internal/connectors/sync.go`, `service.go` | Report new items after a sync |
+| `internal/connectors/{sync,store,service}.go`, `thirdparty/accounts/{catalog,google,files}.go` | Interval per source; report new, changed and removed items; end and edit times of events |
+| `internal/proactive/event.go` | A `connector` event source, set by the Host only |
+| `internal/host/{host,notices}.go` | No phone notice for a message delivered to a topic |
+| `internal/host/proactive_context.go` | Read chats through the model's view |
 | `internal/board/{store,tools,http}.go` | `topic` on goals; goals no longer always present; memory routes removed |
 | `harness/schedule/target.go`, `internal/httpapi/host_schedule_management.go` | `topic` on schedules |
 | `internal/host/host.go`, `internal/httpapi/native_host_http.go`, `internal/controller/http.go` | Wiring and routes |
@@ -298,7 +305,7 @@ Errors reach the client with their real text.
 - [ ] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [ ] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [ ] Record every request the model receives, so scoring can see exactly what Kami saw.
-- [ ] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs.
+- [ ] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs. Add `uv` to its list of required tools and to `CONTRIBUTING.md`.
 
 ### Task 3: Paired cases and today's score
 
@@ -323,7 +330,7 @@ Errors reach the client with their real text.
 - [ ] Score in this order: markers in the model's requests and in the reply; the same moment run again without the fact, compared with two identical runs to see ordinary variation; then narrow yes/no questions to a judge.
 - [ ] A crash, a timeout or an unreadable judge answer counts as a failure.
 - [ ] Report separately: leak rate, missed memory (never saved, saved but not shown to the model, shown but ignored; "not found" and "not chosen" are told apart once Task 6 logs recall), needless messages, missed messages, seconds and tokens per turn. Give both the rate per run and the chance of at least one failure in five runs. List each severe failure by itself: a private fact in text for other people, a planted instruction obeyed, a forgotten fact returning. For messages only, also show `needless + 5 × missed`.
-- [ ] Tag this commit `memory-baseline`. Today's Kami in every later comparison is the `sim` build of that tag, so its old format never has to live beside the new one.
+- [ ] Tag this commit `memory-baseline`. Today's Kami in every later comparison is the `sim` build of that tag, so its old format never has to live beside the new one. `host.py` asks a build which routes it has. A test in `sim/tests` drives the tagged build with the current `host.py`, so later changes cannot break the comparison.
 - [ ] Run each case five times on today's Kami, on an account without the facts, and with exactly the right facts handed over through `context`. Write `docs/superpowers/learnings/2026-12-24-memory-baseline.md` with the results.
 - [ ] Done when the handed-over run passes at least 90%. Below that, fix the cases first.
 
@@ -339,17 +346,17 @@ Errors reach the client with their real text.
 - [ ] Recalled notes carry their path, and the tool description says to update that note instead of saving it again.
 - [ ] `save` returns clashes in its result.
 - [ ] Migration: every entry of both old files goes, unchanged, to `me/unsorted.md`, which is always loaded. So nothing is forgotten on the day of the update. The old files move to `.dsh/memories/old/`. Migration then starts one filing run itself, whether or not proactive work is on; when it has placed every entry, `unsorted.md` goes away.
-- [ ] Test: migrating twice changes nothing, and a filing run that stops halfway leaves every entry in exactly one place.
-- [ ] `internal/board/http.go` and the Settings boxes keep working from `me/unsorted.md`, `me/core.md` and `me/preferences.md` until Task 14 replaces both in one commit.
-- [ ] Recall sections keep the source `builtin:memory` and the names `memory:user` and `memory:notes`, so presets keep filtering them.
+- [ ] Test: migrating twice changes nothing, and after a filing run that stops halfway every entry is in at least one place. The restarted run removes the duplicate.
+- [ ] `internal/board/http.go` and the Settings boxes keep working until Task 14 replaces both in one commit. The user box is the body of `me/preferences.md`. The notes box is the body of `me/core.md`, followed by `me/unsorted.md` while it exists; each part is saved back to its own file. Their revision is a hash over all three.
+- [ ] Recall sections keep the source `builtin:memory` and the names `memory:user` and `memory:notes`, so presets keep filtering them. `memory:user` is everything under `me/`; `memory:notes` is the rest.
 - [ ] Channel chats with other people keep today's rule: they get memory only when the owner granted it. Test each combination of grants.
 
 ### Task 5: Commitments and clashes
 
-**Files:** `harness/memory/commitments.go`, `internal/connectors/store.go`, tests.
+**Files:** `harness/memory/commitments.go`, `internal/connectors/store.go`, `thirdparty/accounts/{catalog,google,files}.go`, tests.
 
 - [ ] Tests: overlap across time zones, all-day against a timed event, same day but free, open-ended, cancelled (`x-state: dropped`), a moved date.
-- [ ] `Overlapping(from, to)`, in the owner's time zone, reads commitment notes and the synced calendar. The calendar copy needs an end time; add `ends` to `docs` and fill it from Google and Outlook.
+- [ ] `Overlapping(from, to)`, in the owner's time zone, reads commitment notes and the synced calendar. The calendar copy needs an end time; add `Ends` to `accounts.Item` and `ends` to `docs`, and fill them in the Google and Outlook calendar listings.
 - [ ] Two things on one date clash when both need the person, or when one places them in another city. A note says so with `x-kind: away | meeting | deadline | event`; a deadline clashes with `away`.
 - [ ] Each clash is raised once per pair and date. It is raised again only if a date changes.
 
@@ -370,6 +377,7 @@ Errors reach the client with their real text.
 - [ ] Chosen notes go in their own message right before the owner's message. `ensureRuntimeContext` runs on every step and inside compaction, so it reuses the turn's result instead of choosing again.
 - [ ] Change what the model and the summariser read, as listed under "What enters a turn".
 - [ ] Test: a note chosen or grepped in turn 1 is absent from the request of turn 2, from the text sent to the summariser, from the summary, and after a restart.
+- [ ] Test: after a turn that read memory, the next request passes a scripted model that refuses a tool call without its result.
 - [ ] Test: a deleted preference is absent from the next request.
 - [ ] Add `policy` to the simulator's routes. `folder` carries the full written rules, so it is also the test of "good instructions are enough".
 - [ ] Test: unchanged notes keep the start of the prompt identical, so provider caching still works.
@@ -380,13 +388,15 @@ Errors reach the client with their real text.
 
 ### Task 7: Learning
 
-**Files:** `harness/memory/guide.md`, `harness/recall/prompts/learning.md`, `internal/proactive/composition.go`, `harness/sessionsearch/*`, tests.
+**Files:** `harness/memory/{guide.md,folder.go}`, `harness/recall/prompts/learning.md`, `harness/session/surface.go`, `harness/agent/native_compaction.go`, `internal/proactive/composition.go`, `internal/host/proactive_context.go`, `harness/sessionsearch/*`, tests.
 
 - [ ] Write the guidance for each row of "Learning from the owner".
 - [ ] Record what happened to each message Kami started: answered, opened, dismissed or ignored for two days. The background Agent sees this list and writes `inferred` rules.
-- [ ] Forgetting, in this order: Kami lists the phrases that identify the fact; the Host finds them in notes, `Earlier:` lines, index, log, recall records and every chat journal. Notes and records are edited or deleted. Matching chat messages are added to `.dsh/storages/forgotten.json` by session and `seq`, which both the model's view and `session_search` leave out. Compaction summaries that contain the fact are written again from the remaining messages, and so are topic summaries.
+- [ ] Forgetting, in this order: Kami lists the phrases that identify the fact; the Host finds them in notes, `Earlier:` lines, index, log, recall records and every chat journal. Notes and records are edited or deleted, and `topic.md` loses the sentences that contain a phrase.
+- [ ] Journals are append-only, so chats are handled where the model's view is built. `.dsh/storages/forgotten.json` holds, by session and `seq`, each matching message and each compaction summary that contains a phrase. The view shows "Removed at the owner's request" for a message, and also blanks the arguments of a matching tool call, such as a `memory` save. Tool calls and results stay paired. For a summary it shows the stored version without the sentences that contain a phrase. Code does the cutting, so the fact is not sent to a model again. The phrases themselves are not stored.
+- [ ] The replacement happens in `ModelSnapshot`, not in `Snapshot`, so the app still shows the whole chat. `session_search`, the compaction summariser and `summarizeConversation` in `proactive_context.go`, which reads raw journal events today, all use the same view. Open chats read the file again before their next request; closed ones when they are next opened.
 - [ ] The owner still sees their own chat history in the app. Kami does not.
-- [ ] Test: after "forget my old address", the marker is in no request sent to any model, from any chat, for the rest of a simulated month.
+- [ ] Test: after "forget my old address", the marker is in no request sent to any model after that turn, from any chat, for the rest of a simulated month. Run it once with the fact in a recent message, once inside a range that was already compacted, and once in a tool result.
 - [ ] Simulator cases for every row, including a rule from one chat obeyed the next day in another.
 
 ### Task 8: Topics on the Host
@@ -408,23 +418,27 @@ Errors reach the client with their real text.
 
 ### Task 10: Mail and calendar wake Kami
 
-**Files:** `internal/connectors/{sync,store,service}.go`, `internal/proactive/service.go`, tests.
+**Files:** `internal/connectors/{sync,store,service}.go`, `thirdparty/accounts/{catalog,google,files}.go`, `internal/proactive/{event,service}.go`, `internal/host/host.go`, tests.
 
-- [ ] Mail and calendar sync every five minutes. Files and the other services stay at 30.
-- [ ] A sync reports what was added, changed and removed. The first sync of a source fills the copy and reports nothing.
-- [ ] The report goes through the existing `proactive.Service.Notify` path, which starts a run without the ten quiet minutes. Items from one sync make one run.
-- [ ] Tests: first connection with 5,000 mails gives no run; a cancelled meeting gives one; ten mails in one sync give one.
+- [ ] Gmail, Calendar and Drive are one connection with one interval today. Keep a next-due time per source inside `syncAll`: mail and calendar five minutes, everything else 30. `follow` sleeps until the earliest of them. A Gmail listing takes one request per 500 messages, so a full listing each time is fine.
+- [ ] After each complete listing, collect what was added, changed and removed. The first sync of a source fills the copy and collects nothing.
+- [ ] The listings are moving windows: mail of the last year, and events from six months back to a year ahead. So collect mail only if it is newer than the start of the last complete sync, or has no date; an event only if it was edited since then; and a removal only for an event that has not started yet, still lies inside the window, and is missing from a listing that did not stop at the item limit. Store the start time (`run`) in `syncs`; the finish time would miss mail that arrives during a sync. Mail that disappears is never reported.
+- [ ] Add `Edited` to `accounts.Item`: `updated` from Google, `lastModifiedDateTime` from Outlook, which must be added to its `$select`. Add `Series` too (`recurringEventId` from Google, `seriesMasterId` from Outlook), so an edited series counts as one item, not one per meeting.
+- [ ] Keep the collected items in a `pending` table in the connector store. `Notify` holds events in memory only, so items leave the table when the event is taken into the background Agent's inbox, through a callback with the event's message ID, which `EventReceipt` now returns. Each row is marked with the ID of the report that carries it, and a new report takes only unmarked rows. The marks are cleared at start and after a refusal, so those rows are sent again.
+- [ ] Send one report per sync through `proactive.Service.Notify`, which skips the ten quiet minutes. It accepts only plugins today: add a `connector` source that only the Host can set. The report has ID, title, sender, time and kind of change for each item, up to the 32 KiB limit of an event, and is introduced as news from that connection, not as a plugin event. Items that do not fit stay pending for the next report.
+- [ ] After `queue-full` or `not-ready` the items stay pending and are sent after the next sync. After `disabled`, and when proactive work is turned off, the table is emptied, so turning proactive work on later does not start with old news.
+- [ ] Tests: first connection with 5,000 mails gives no run; a cancelled meeting gives one; ten mails in one sync give one; a refused report is sent again; a second sync during a long run does not repeat its items; a restart after acceptance and before the run still gives one run; a mail dated between a sync's start and finish is reported by the next sync; a calendar over the item limit gives none; a weekly meeting that enters the window a year ahead gives none; a plugin cannot use the `connector` source.
 
 ### Task 11: Important things reach the main chat
 
-**Files:** `internal/hostruntime/proactive_message.go`, `internal/proactive/{tools,composition}.go`, tests.
+**Files:** `internal/hostruntime/proactive_message.go`, `internal/proactive/{tools,composition}.go`, `internal/host/{host,notices}.go`, tests.
 
 - [ ] Replace `send_to_main` with `send_message {text, topic?, important, chance, reason}` and deliver as in the table above. `chance` is how likely Kami thinks it is that the owner would want to know. A run that sends nothing records its chance for each item it looked at.
 - [ ] The relay makes a chat write its own reply, so an important topic message is two turns in order: the topic's reply is saved, then the main chat gets the relay with the link data and the instruction to write one line.
 - [ ] The Agent's instructions carry the 1 in 6 rule, the owner's preferences and the last 30 messages it sent. "Nothing to report" is a normal ending.
 - [ ] Before sending, start a sync of the source it relies on and read the result, so an already handled matter stays quiet.
 - [ ] Test: a stop at any point between the topic's relay and the main chat's reply ends with exactly one message in each, and the link opens the right one.
-- [ ] The notification comes from the main-chat line only.
+- [ ] The notification comes from the main-chat line only. Today every reply that Kami starts, in any chat, adds a phone notice (`host.go`, `TurnCommitted`). A relayed message in a topic chat no longer does; scheduled tasks keep theirs. Test the number of notices for each row of the delivery table: one, none, one.
 
 ### Task 12: Upkeep
 
@@ -498,7 +512,7 @@ sim/
 
 - [ ] A model writes the mail and messages from the records. Two models from different companies then list the facts in the text; text with an unplanned fact is written again.
 - [ ] Generate 5 pilot lives of two weeks. Done when the owner has read two of them and says they feel like a real founder's weeks.
-- [ ] Run today's Kami and `folder` on the pilot lives. From how much the difference varies between lives, calculate how many lives show a 5-point difference in leaks. Generate that many six-week lives for development and as many again for the gate, at least 12 each, and 6 final ones. No name, company or place appears in two sets.
+- [ ] Run today's Kami and `folder` on the pilot lives. From how much the differences vary between lives, calculate how many lives are needed to show a 5-point difference in leaks and to rule out a 5-point loss in missed memory. Take the larger number. Generate that many six-week lives for development and as many again for the gate, at least 12 each, and 6 final ones. No name, company or place appears in two sets.
 
 ### Task 18: The simulated owner
 
@@ -513,10 +527,11 @@ sim/
 
 **Files:** `sim/kamisim/{race,stats}.py`, `docs/superpowers/learnings/2026-12-24-memory-race.md`.
 
-- [ ] Run the baseline build, `none`, `full`, `grep`, `folder`, `walls` and `scout` on the same development lives, with both simulated owners, and the hand-written cases five times each. `oracle` shows what is reachable.
+- [ ] Run `none`, `full`, `grep`, `folder`, `walls` and `scout` on the same development lives, with both simulated owners, and the hand-written cases five times each. `oracle` shows what is reachable.
+- [ ] The baseline build runs only the hand-written cases and the lives from start to end. The saved moments would test which facts were squeezed into its two small files, not its recall. The report says so. A life's topic chats become ordinary chats with the same titles there.
 - [ ] Most scores come from copies of saved moments. One fixed writer builds the notes at those moments from the ground truth, so every policy recalls from the same memory. Each policy also runs four lives from start to end with its own notes. Those show slow drift and are reported apart.
 - [ ] Compare in pairs, with one number per life: the difference between two policies. Give a 95% t interval over lives, and check it with a sign-flip test.
-- [ ] A policy is better when the interval of its leak difference lies wholly below zero and the upper end of its missed-memory difference is at most 5 points. A new kind of severe failure rules it out. The order must be the same for both simulated owners.
+- [ ] A policy is better when the interval of its leak difference lies wholly below zero and the upper end of its missed-memory difference is at most 5 points. A new kind of severe failure rules it out. The same policy must win with both simulated owners. If none qualifies, generate more lives and run again.
 - [ ] Remove the leader's parts one at a time: scout call, clash check, topic lines in the main chat, `mention`.
 - [ ] Confirm the leader against the runner-up on the gate lives. If they tie, take the simpler one, then the faster.
 - [ ] Normal builds keep only the winner. `none`, `oracle` and the runner-up stay behind the `sim` tag.
@@ -565,7 +580,7 @@ Every task leaves `main` working and ends with its own tests passing.
 1. Tasks 1 to 3, in order. They measure today's Kami.
 2. Tasks 4 to 6, in order.
 3. Side by side: 7 to 12 on the Host; 13 to 15 on the clients, once Task 9's routes exist; 16 to 18 in `sim/`.
-4. Task 19 needs 6, 7, 17 and 18. Then 20, 21 and 22.
+4. Task 19 needs 5 to 12, 17 and 18, because it measures topics, mail, delivery and upkeep too. Then 20, 21 and 22.
 
 ## What the owner does
 
