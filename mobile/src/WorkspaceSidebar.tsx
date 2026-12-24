@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { BookOpen, Briefcase, ChevronRight, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Store, Wallet, Images, Settings2 } from 'lucide-react-native'
+import { ChevronRight, MessageCircle, Plus, Store, Images, Settings2 } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { AppRow } from '../../frontend/src/apps/bridge'
-import { appIconName } from '../../frontend/src/apps/icons'
+import { appIcon } from './appIcons'
 import { Button, Field, Hint, Sheet, SheetScroll, useReducedMotion } from './ui'
 import { AppActionsSheet } from './AppActionsSheet'
 import { useAppCache } from '../../frontend/src/apps/cacheContext'
 import { useLocale } from './locale'
 
-const appIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 type Props = {
   api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedApp?: string; selectedMarket: boolean;
   topInset: number; bottomInset: number
@@ -151,7 +150,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
       <Text style={[styles.caption, styles.appsCaption]}>{t('Apps')}</Text>
       <ScrollView testID="workspace-apps-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
       {apps.filter(row => !appCache.isDeleted(row.id)).map(row => {
-        const Icon = appIcons[appIconName(row.type)]
+        const Icon = appIcon(row.type)
         return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedApp }}
           onLongPress={() => setAppActions(row)} onPress={() => { setChoice('app:' + row.id); close(() => onApp(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedApp && styles.appSelected, pressed && styles.pressed]}>
           <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>

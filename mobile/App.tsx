@@ -11,7 +11,7 @@ import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, P
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Goal as GoalIcon, Languages, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
+import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
 import { Chat, type Outgoing } from './src/Chat'
 import { BoardScreen } from './src/board/Board'
@@ -50,11 +50,11 @@ function connectionError(error: unknown) {
 }
 
 const tabs = [
-  { id: 'chat', label: '聊天', Icon: MessageCircle }, { id: 'feed', label: 'Feed', Icon: Newspaper }, { id: 'ideas', label: 'Ideas', Icon: Lightbulb },
+  { id: 'chat', label: '聊天', Icon: MessageCircle }, { id: 'apps', label: 'Apps', Icon: LayoutGrid }, { id: 'feed', label: 'Feed', Icon: Newspaper }, { id: 'ideas', label: 'Ideas', Icon: Lightbulb },
   { id: 'goals', label: 'Goals', Icon: GoalIcon },
 ] as const
 type Tab = 'chat' | 'me'
-type Pane = { app?: string; market?: boolean; board?: BoardPage }
+type Pane = { apps?: boolean; app?: string; market?: boolean; board?: BoardPage }
 
 export default function App() {
   return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><ChiefProvider><Main /></ChiefProvider></LocaleProvider></SafeAreaProvider>
@@ -157,14 +157,19 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const [appId, setAppId] = useState<string>()
   useEffect(() => appCache.subscribe('@apps', () => setAppId(current => current && appCache.isDeleted(current) ? undefined : current)), [appCache])
   const [appMarketOpen, setAppMarketOpen] = useState(false)
+  // The Apps list stays open under an app or the market opened from it.
+  const [appsOpen, setAppsOpen] = useState(false)
   const [board, setBoard] = useState<BoardPage>()
   const [meeting, setMeeting] = useState(false)
   const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   // The chat pane shows one page at a time; with nothing chosen it is the chat.
   const showPane = useCallback((pane: Pane = {}) => {
-    setAppId(pane.app); setAppMarketOpen(!!pane.market); setBoard(pane.board)
+    setAppsOpen(!!pane.apps); setAppId(pane.app); setAppMarketOpen(!!pane.market); setBoard(pane.board)
   }, [])
+  const openApp = useCallback((id: string) => { setAppId(id); void appCache.refresh(id).catch(() => {}) }, [appCache])
+  const closeApp = useCallback(() => setAppId(undefined), [])
+  const closeApps = useCallback(() => setAppsOpen(false), [])
   const compactApp = !!appId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
@@ -192,7 +197,8 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const pagePosition = useRef(new Animated.Value(0)).current
   const barWidth = Math.min(width - 32, 400)
   const itemWidth = (barWidth - 12) / tabs.length
-  const selected = tab === 'me' || appId || appMarketOpen ? undefined : board ?? 'chat'
+  const page = appId || appMarketOpen || appsOpen ? 'apps' : board ?? 'chat'
+  const selected = tab === 'me' ? undefined : page
   const selectedIndex = tabs.findIndex(item => item.id === selected)
   const pillPosition = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -279,7 +285,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     return () => listener.remove()
   }, [tab, board, navigationVisible, showPane])
   function choosePage(id: typeof tabs[number]['id']) {
-    const change = () => showPane(id === 'chat' ? {} : { board: id })
+    const change = () => showPane(id === 'chat' ? {} : id === 'apps' ? { apps: true } : { board: id })
     setReturnToChat(false)
     if (tab === 'chat') { Keyboard.dismiss(); change(); return }
     if (leaveGuard.current) leaveGuard.current(() => { setSection(null); setTab('chat'); change() })
@@ -298,7 +304,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
       <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedApp={appId} selectedMarket={appMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
         close={closeNavigation} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
-        onChat={id => { showPane(); setSession(id) }} onApp={id => { showPane({ app: id }); void appCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
+        onChat={id => { showPane(); setSession(id) }} onApp={id => { showPane(); openApp(id) }} onModelSettings={openModelSettings} />
     </Animated.View>
     <Animated.View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0,
       shadowColor: '#000', shadowOpacity: navigationVisible ? .09 : 0, shadowRadius: 24, shadowOffset: { width: -8, height: 0 }, elevation: navigationVisible ? 12 : 0,
@@ -306,13 +312,13 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: appId || appMarketOpen || board ? 'none' : 'flex' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={setAppId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: page === 'chat' ? 'flex' : 'none' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={setAppId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
         {appMarketOpen && <AppMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setAppMarketOpen(false)} />}
-        {appId && <Apps api={api} active={tab === 'chat'} selectedId={appId} sidebar bottomInset={compactApp ? Math.max(inset.bottom, 8) : bottomInset}
-          onExit={() => setAppId(undefined)} />}
+        {(appId || appsOpen && !appMarketOpen) && <Apps active={tab === 'chat'} selectedId={appId} bottomInset={compactApp ? Math.max(inset.bottom, 8) : bottomInset}
+          onExit={appId ? closeApp : closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onCreate={() => showPane()} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} exitAccount={exitAccount} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}

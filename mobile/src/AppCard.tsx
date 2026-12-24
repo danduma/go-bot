@@ -1,21 +1,19 @@
 import { chatCardSurface } from './chatAppearance'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { BookOpen, Briefcase, ChessKnight, HeartPulse, Layers2, LayoutDashboard, Map, ShoppingCart, Wallet } from 'lucide-react-native'
-import { appIconName } from '../../frontend/src/apps/icons'
+import { appIcon } from './appIcons'
 import type { AppPresentation } from '../../frontend/src/apps/bridge'
 import { useCachedApp, useAppCache } from '../../frontend/src/apps/cacheContext'
 import { AppDocument } from './AppDocument'
 import { useVideoVisibility } from './VideoViewport'
 import { useLocale } from './locale'
 import { useReducedMotion } from './ui'
-const icons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 export function AppCard({ app, onOpen }: { app: AppPresentation; onOpen: (id: string) => void }) {
   const { t } = useLocale(), reduced = useReducedMotion()
   const cache = useAppCache(), entry = useCachedApp(app.id), view = entry.view
   const root = useRef<ComponentRef<typeof View>>(null), visibility = useVideoVisibility(root)
   const [width, setWidth] = useState(288)
-  const Icon = icons[appIconName(view?.app.type)], title = view?.app.title ?? t('App')
+  const Icon = appIcon(view?.app.type), title = view?.app.title ?? t('App')
   return <Pressable ref={root} collapsable={false} accessibilityRole="button" accessibilityLabel={t('Open app: {title}', { title })} onPress={() => onOpen(app.id)}
     style={({ pressed }) => [styles.card, { opacity: pressed ? .94 : 1, transform: [{ scale: pressed && !reduced ? .985 : 1 }] }]}>
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={styles.preview} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
