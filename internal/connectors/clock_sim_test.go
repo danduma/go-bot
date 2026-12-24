@@ -42,9 +42,7 @@ func TestSyncFollowsTheSimulatedClock(t *testing.T) {
 	f.web.mu.Lock()
 	listed = nil
 	f.web.mu.Unlock()
-	if err := clock.Advance(t.Context(), start.Add(3*time.Hour+30*time.Minute), nil); err != nil {
-		t.Fatal(err)
-	}
+	advance(t, start.Add(3*time.Hour+30*time.Minute))
 	f.web.mu.Lock()
 	defer f.web.mu.Unlock()
 	if len(listed) != 3 || !listed[0].Equal(start.Add(time.Hour)) || !listed[2].Equal(start.Add(3*time.Hour)) {
