@@ -174,6 +174,11 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 	if err := json.Unmarshal(run("exec", redisName, "redis-cli", "--json", "HGETALL", "user:legacy"), &preserved); err != nil {
 		t.Fatal(err)
 	}
+	// The operator set a password above. Nothing else may differ.
+	if !strings.HasPrefix(preserved["passwordHash"], "$argon2id$") {
+		t.Fatal("the legacy account has no password hash")
+	}
+	delete(preserved, "passwordHash")
 	if !reflect.DeepEqual(preserved, legacy) {
 		t.Fatal("Controller changed legacy data without permission")
 	}
