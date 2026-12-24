@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": "./index.mjs",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "description": "Example plugin contributing an HTTP server to Kami's built-in MCP manager",
   "kami": {
     "api": "1"

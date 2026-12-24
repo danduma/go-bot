@@ -1,8 +1,40 @@
 # Third-party notices
 
-Kami's own code is distributed under the [MIT License](LICENSE). The project
+Kami's own code is distributed under the [GNU Affero General Public License v3.0 or later](LICENSE)
+(`AGPL-3.0-or-later`), and has been since the project took the name Kami in commit
+`134ea18` on 23 December 2026. The project
 was extracted from LifeClaw's server-side native Host. The upstream material and bundled components below retain
 their respective licenses and copyright notices.
+
+## Go Bot and Go Harness
+
+Project: https://github.com/xyc999-ai/go-bot
+
+Kami was originally based on Go Bot, formerly Go Harness. Everything published
+under those names is MIT-licensed. Preserve the following MIT notice with material
+derived from it.
+
+MIT License
+
+Copyright (c) 2026 Go Harness contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## DeepSeek Harness
 
@@ -98,7 +130,7 @@ Vite 8.4.1 (MIT), TypeScript 7.0.2 (Apache-2.0) and corresponding type
 packages (MIT) for ordinary application development. Exact dependency versions,
 integrity hashes and license identifiers are in build/spaces/package-lock.json;
 upstream licenses remain in the installed node_modules tree. The local
-@kami/spaces browser SDK is Kami code under this project's MIT license.
+@kami/spaces browser SDK is Kami code under this project's license.
 Applications bundle the dependencies they use with their own build tools.
 
 ## Browser bundle

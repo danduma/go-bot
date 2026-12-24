@@ -80,7 +80,7 @@ screenshots.
 
 ## Licensing
 
-[MIT License](../LICENSE) · [Third-party notices](../THIRD_PARTY_NOTICES.md) · [Security policy](../SECURITY.md)
+[AGPL-3.0 License](../LICENSE) · [Third-party notices](../THIRD_PARTY_NOTICES.md) · [Security policy](../SECURITY.md)
 
 ## Development checks
 

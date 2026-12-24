@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": "./index.mjs",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "description": "Example service consumer that registers a model tool",
   "kami": {
     "api": "1"

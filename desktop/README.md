@@ -245,7 +245,7 @@ The macOS smoke tests launch each packaged app, so the x64 build needs Rosetta
 on Apple Silicon. Notarization waits up to 90 minutes for Apple.
 
 The renderer includes font, icon and dependency license notices; the source
-snapshot retains the project's MIT license. Generated files, dependencies,
+snapshot retains the project's AGPL-3.0 license. Generated files, dependencies,
 connection profiles and tokens must not be committed.
 
 Expanded conversation sidebars can be resized by dragging their right edge.

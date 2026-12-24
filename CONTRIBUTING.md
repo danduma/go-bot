@@ -118,4 +118,5 @@ the public runtime contract. Never commit private environment profiles or genera
 Document behavior changes, data compatibility and checks performed. For large
 protocol or format changes, explain the design and migration in the pull request;
 a separate issue or proposal is optional. Contributions to Kami
-are provided under the [MIT License](LICENSE) unless stated otherwise.
+are provided under the [GNU Affero General Public License v3.0 or later](LICENSE)
+unless stated otherwise.

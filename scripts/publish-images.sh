@@ -22,7 +22,7 @@ for role in controller host; do
     --label "org.opencontainers.image.source=https://github.com/danduma/kami" \
     --label "org.opencontainers.image.version=$version" \
     --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-    --label "org.opencontainers.image.licenses=MIT" .
+    --label "org.opencontainers.image.licenses=AGPL-3.0-or-later" .
 done
 # Move latest only after both roles are published for both architectures.
 if [[ "$latest" == true ]]; then

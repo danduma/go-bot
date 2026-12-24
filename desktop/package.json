@@ -4,7 +4,7 @@
   "version": "0.0.13",
   "description": "Kami desktop client",
   "author": "Kami contributors",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "private": true,
   "main": "electron/main.cjs",
   "engines": {

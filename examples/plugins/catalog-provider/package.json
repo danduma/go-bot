@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": "./index.mjs",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "description": "Example of a Cordis service unknown to the Go core",
   "kami": {
     "api": "1"
