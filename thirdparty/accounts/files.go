@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"kami/harness/clock"
 )
 
 const graph = "https://graph.microsoft.com/v1.0"
@@ -30,7 +32,7 @@ func listOutlook(ctx context.Context, c *Client, emit func(Item) error) error {
 		}
 		skip[folder.ID] = true
 	}
-	address := graph + "/me/messages?" + url.Values{"$select": {"id,changeKey,subject,from,receivedDateTime,webLink,parentFolderId"}, "$top": {"500"}, "$orderby": {"receivedDateTime desc"}, "$filter": {"receivedDateTime ge " + time.Now().UTC().AddDate(-1, 0, 0).Format(time.RFC3339)}}.Encode()
+	address := graph + "/me/messages?" + url.Values{"$select": {"id,changeKey,subject,from,receivedDateTime,webLink,parentFolderId"}, "$top": {"500"}, "$orderby": {"receivedDateTime desc"}, "$filter": {"receivedDateTime ge " + clock.Now().UTC().AddDate(-1, 0, 0).Format(time.RFC3339)}}.Encode()
 	for address != "" {
 		var page struct {
 			Value []struct {
@@ -75,7 +77,7 @@ func listOutlook(ctx context.Context, c *Client, emit func(Item) error) error {
 }
 
 func listOutlookCalendar(ctx context.Context, c *Client, emit func(Item) error) error {
-	now := time.Now().UTC()
+	now := clock.Now().UTC()
 	address := graph + "/me/calendarView?" + url.Values{"startDateTime": {now.AddDate(0, -6, 0).Format(time.RFC3339)}, "endDateTime": {now.AddDate(1, 0, 0).Format(time.RFC3339)}, "$top": {"500"}, "$select": {"id,changeKey,subject,bodyPreview,start,end,location,organizer,attendees,webLink"}}.Encode()
 	for address != "" {
 		var page struct {

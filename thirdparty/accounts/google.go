@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"kami/harness/clock"
 )
 
 const gmailAPI = "https://gmail.googleapis.com/gmail/v1/users/me/"
@@ -109,7 +111,7 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 			return err
 		}
 		for _, calendar := range list.Items {
-			now := time.Now().UTC()
+			now := clock.Now().UTC()
 			query := url.Values{"singleEvents": {"true"}, "maxResults": {"2500"}, "timeMin": {now.AddDate(0, -6, 0).Format(time.RFC3339)}, "timeMax": {now.AddDate(1, 0, 0).Format(time.RFC3339)}}
 			for {
 				var page struct {

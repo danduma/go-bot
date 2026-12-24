@@ -5,6 +5,8 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"kami/harness/clock"
 )
 
 // HostExecution checks a held execution or finds the last accepted reminder
@@ -158,6 +160,7 @@ func (s *Service) RunNow(ctx context.Context, id string) (Entry, error) {
 type changeNotice struct {
 	sessions []string
 	text     string
+	release  func() // of the clock.Hold that lasts until it is delivered
 }
 
 func (s *Service) queueNoticeLocked(task Task, actor, change string) {
@@ -179,6 +182,7 @@ func (s *Service) queueNoticeLocked(task Task, actor, change string) {
 	if len(notice.sessions) == 0 {
 		return
 	}
+	notice.release = clock.Hold()
 	s.noticeQueue = append(s.noticeQueue, notice)
 	select {
 	case s.notices <- struct{}{}:
@@ -199,6 +203,7 @@ func (s *Service) deliverNotices(ctx context.Context) {
 					log.Printf("Schedule: notify Session %s: %v", id, err)
 				}
 			}
+			notice.release()
 		}
 	}
 	for {

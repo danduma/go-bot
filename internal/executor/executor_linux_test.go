@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"kami/harness/agent"
+	"kami/harness/permission"
 )
 
 func TestExecutorCancelGivesProcessGroupTermGrace(t *testing.T) {
@@ -145,5 +146,25 @@ while :; do sleep 0.1; done
 		}
 	case <-time.After(8 * time.Second):
 		t.Fatal("child survived parent exit and process group escalation")
+	}
+}
+
+// Each session's shell uses its own home, whatever the Host process uses, and
+// also when its file access is confined.
+func TestShellUsesTheSessionsHome(t *testing.T) {
+	t.Setenv("HOME", "/owner/home")
+	t.Setenv("NPM_CONFIG_PREFIX", "/owner/home/.local")
+	t.Setenv("PATH", "/owner/home/.local/bin:/usr/bin:/bin")
+	workdir := t.TempDir()
+	shell := Executor{verified: true, home: HomeEnvironment("/shared/home", nil, nil, "/usr/bin:/bin", "")}
+	for _, mode := range []permission.Mode{permission.FullAccess, permission.WorkspaceWrite, permission.ReadOnly} {
+		ctx := permission.WithScope(t.Context(), permission.Scope{Mode: mode, Root: workdir})
+		result, err := shell.Run(ctx, `echo "$HOME $NPM_CONFIG_PREFIX $PATH"; env`, workdir, 65536)
+		if err != nil || result.ExitCode != 0 {
+			t.Fatal(mode, err, result.Stderr)
+		}
+		if want := "/shared/home /shared/home/.local /shared/home/.local/bin:/usr/bin:/bin\n"; !strings.HasPrefix(result.Stdout, want) || strings.Contains(result.Stdout, "/owner/") {
+			t.Errorf("%s: %s", mode, result.Stdout)
+		}
 	}
 }

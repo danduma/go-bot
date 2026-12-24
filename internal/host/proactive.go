@@ -17,6 +17,7 @@ import (
 	"kami/harness/agent"
 	"kami/harness/assembly"
 	"kami/harness/attachments"
+	"kami/harness/clock"
 	sessionformat "kami/harness/session"
 	"kami/internal/board"
 	"kami/internal/durablefs"
@@ -239,7 +240,7 @@ func safeBackgroundModelError(err error) error {
 }
 
 func (b *backgroundService) collectContext(ctx context.Context, state proactive.State) error {
-	activity := b.collectConversationSummaries(ctx, state.MainSessionID, time.Now())
+	activity := b.collectConversationSummaries(ctx, state.MainSessionID, clock.Now())
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -301,11 +302,11 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.State, reason proactive.WakeReason) (proactive.Completed, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	clock, err := b.live.Agent.SampleTimeContext()
+	now, err := b.live.Agent.SampleTimeContext()
 	if err != nil {
 		return proactive.Completed{}, errors.New("background_clock_unavailable")
 	}
-	if _, err := b.live.Agent.InjectMessage(ctx, clock); err != nil {
+	if _, err := b.live.Agent.InjectMessage(ctx, now); err != nil {
 		return proactive.Completed{}, errors.New("background_admission_failed")
 	}
 	if len(b.live.Session.Inbox().NextTurn) == 0 {

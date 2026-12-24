@@ -66,6 +66,7 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 		if err != nil {
 			return tools.ShellResult{}, err
 		}
+		cmd.Env = append(cmd.Env, e.home...)
 		// A confined command must not connect to a browser daemon from a
 		// preceding full-access invocation or inherit Host service credentials.
 		if temp != "" {
@@ -73,7 +74,7 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 		}
 	} else {
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", command)
-		cmd.Env = append(shellEnvironment(), e.environment...)
+		cmd.Env = append(append(shellEnvironment(), e.home...), e.environment...)
 	}
 	cmd.Dir = workdir
 	cmd.Stdin = nil

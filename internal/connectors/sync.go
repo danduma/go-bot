@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"kami/harness/clock"
 	"kami/thirdparty/accounts"
 )
 
@@ -17,15 +18,15 @@ var errFull = errors.New("source is full")
 
 // follow keeps the searchable copy of one connection current.
 func (s *Service) follow(id string, l *live) {
-	pause := time.Duration(0)
+	timer := clock.NewTimer(0)
+	defer timer.Stop()
 	for {
 		select {
 		case <-l.ctx.Done():
 			return
 		case <-l.sync:
-		case <-time.After(pause):
+		case <-timer.C:
 		}
-		pause = s.options.Every
 		// Two connections at a time leave the computer usable.
 		select {
 		case <-l.ctx.Done():
@@ -34,6 +35,7 @@ func (s *Service) follow(id string, l *live) {
 		}
 		s.mark(l, true)
 		err := s.syncAll(l.ctx, id)
+		timer.Reset(s.options.Every)
 		s.mark(l, false)
 		<-s.slots
 		if err != nil && l.ctx.Err() == nil {
@@ -73,6 +75,8 @@ func (s *Service) syncAll(ctx context.Context, id string) error {
 		if !slices.Contains(c.Index, source.ID) {
 			continue
 		}
+		// A number for this run, not a date. Simulated time may stand still
+		// between two runs, and equal numbers would keep deleted items.
 		run := time.Now().UnixNano()
 		err := s.syncSource(ctx, client, id, source, run)
 		if ctx.Err() != nil {

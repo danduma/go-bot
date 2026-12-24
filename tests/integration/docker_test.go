@@ -183,7 +183,7 @@ func TestDockerHostConversationRecoveryAndFiles(t *testing.T) {
 	}
 	if _, e = (dockerapi.Client{}).Run(ctx, nil, "exec", instance.Ref.ID, "sh", "-ec", `
 		test -z "$ALIBABA_CLOUD_ACCESS_KEY_SECRET" && test -z "$CONTROLLER_API_TOKEN"
-		test "$HOME" = /root && test "$DSH_HOME" = /root/harness/.dsh
+		test "$HOME" = /root/harness/home && test "$DSH_HOME" = /root/harness/.dsh
 		test "$DSH_AGENTS_HOME" = /root/harness/.agents && test "$PWD" = /root/harness
 		for bundle in officecli officecli-docx officecli-xlsx officecli-pptx officecli-academic-paper officecli-data-dashboard officecli-financial-model officecli-pitch-deck officecli-word-form morph-ppt morph-ppt-3d; do
 		  test -s "$DSH_HOME/plugins/profile/node_modules/@kami/plugin-officecli/skills/$bundle/SKILL.md"

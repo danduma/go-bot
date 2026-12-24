@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 	"kami/harness/session"
 )
 
@@ -39,14 +40,14 @@ func (a *NativeLoop) EnableTimeContext(zone string, refresh time.Duration) error
 }
 
 func (a *NativeLoop) ensureTimeContext(ctx context.Context, turn uint64, step int) error {
-	clock := a.timeContext
-	if clock == nil {
+	settings := a.timeContext
+	if settings == nil {
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	now := time.Now()
+	now := clock.Now()
 	state := a.session.TimeContext()
 	lastMessage, lastInjection, lastTurnInjection := state.BeforeStepMessage, state.LastInjection, state.LastTurnInjection
 	hasMessage, hasInjection, hasTurnInjection := state.HasBeforeStepMessage, state.HasInjection, state.HasTurnInjection
@@ -54,8 +55,8 @@ func (a *NativeLoop) ensureTimeContext(ctx context.Context, turn uint64, step in
 	for _, zone := range state.BrowserTimeZones {
 		browserZones[zone] = struct{}{}
 	}
-	if clock.refresh > 0 && hasInjection && now.UnixMilli() >= lastInjection &&
-		now.Sub(time.UnixMilli(lastInjection)) < clock.refresh {
+	if settings.refresh > 0 && hasInjection && now.UnixMilli() >= lastInjection &&
+		now.Sub(time.UnixMilli(lastInjection)) < settings.refresh {
 		return nil
 	}
 	previous := int64(0)
@@ -71,7 +72,7 @@ func (a *NativeLoop) ensureTimeContext(ctx context.Context, turn uint64, step in
 	if available {
 		elapsed = nativeTimeDuration(now.Sub(time.UnixMilli(previous)))
 	}
-	message, err := sampleNativeTimeContext(clock, now, turn, step, baseline, elapsed, browserZones)
+	message, err := sampleNativeTimeContext(settings, now, turn, step, baseline, elapsed, browserZones)
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func (a *NativeLoop) SampleTimeContext() (json.RawMessage, error) {
 	if a.timeContext == nil {
 		return nil, errors.New("time-context is not enabled for this Agent")
 	}
-	now := time.Now()
+	now := clock.Now()
 	turn := a.session.TurnBoundary(sessionformat.LiveCut).LastTurn + 1
 	state := a.session.TimeContext()
 	previous, available := state.LastMessage, state.HasMessage

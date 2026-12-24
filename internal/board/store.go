@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 	"kami/internal/durablefs"
 	"kami/internal/localstate"
 )
@@ -112,7 +113,7 @@ type Store struct {
 var ErrStorage = errors.New("board storage is unavailable")
 
 func Open(path string) (*Store, error) {
-	s := &Store{path: path, now: time.Now}
+	s := &Store{path: path, now: clock.Now}
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err

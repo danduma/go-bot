@@ -17,6 +17,8 @@ import (
 // Builder is installed only in the container worker binary. The Host shares one
 // filesystem skill provider with its Sessions.
 type Builder struct {
+	// HomeEnvironment returns the HomeEnvironment of the session's own home.
+	HomeEnvironment func(sessionID string) []string
 	// SessionEnvironment provides ordinary process settings at runtime assembly.
 	SessionEnvironment func(string) []string
 	RuntimeMode        string
@@ -80,11 +82,15 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	if b.SessionEnvironment != nil {
 		environment = append(environment, b.SessionEnvironment(sessionID)...)
 	}
+	var home []string
+	if b.HomeEnvironment != nil {
+		home = b.HomeEnvironment(sessionID)
+	}
 	resources := assembly.Resources{
 		Files:           agentfs.ContainerView{DefaultWorkdir: cwd},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
-		Shell:           Executor{verified: true, environment: environment},
+		Shell:           Executor{verified: true, home: home, environment: environment},
 		DefaultWorkdir:  cwd,
 		Jobs:            jobRegistry,
 		Skills:          b.Skills,

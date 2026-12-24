@@ -2,13 +2,14 @@ package sessionformat
 
 import (
 	"encoding/json"
-	"time"
+
+	"kami/harness/clock"
 )
 
 // AppendBatch validates the complete suffix before making it visible. The
 // journal remains Go-owned and is persisted separately by Flush/checkpoints.
 func (s *LiveSession) AppendBatch(inputs []EventInput) ([]Event, error) {
-	return s.appendInputs(inputs, time.Now().UnixMilli())
+	return s.appendInputs(inputs, clock.Now().UnixMilli())
 }
 func (s *LiveSession) appendInputs(inputs []EventInput, timestamp int64) ([]Event, error) {
 	s.appendMu.Lock()

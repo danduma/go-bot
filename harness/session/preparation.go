@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
-	"time"
+
+	"kami/harness/clock"
 )
 
 // Preparation owns one validated, unpublished Go Session. It has no writer or
@@ -20,7 +21,7 @@ type Preparation struct {
 // explicit replay seed and receives an end-seed marker. It does not repair an
 // interrupted turn: only resume owns that operation.
 func PrepareSession(header Header, seed []Event, inherited *uint64) (*Preparation, error) {
-	return prepareSessionAt(header, seed, inherited, time.Now().UnixMilli())
+	return prepareSessionAt(header, seed, inherited, clock.Now().UnixMilli())
 }
 
 func prepareSessionAt(header Header, seed []Event, inherited *uint64, timestamp int64) (*Preparation, error) {

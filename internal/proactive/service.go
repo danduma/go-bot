@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 	"kami/internal/durablefs"
 	"kami/internal/localstate"
 )
@@ -75,13 +76,15 @@ type Service struct {
 	storage       Storage
 	hooks         Hooks
 	now           func() time.Time
-	wake          chan struct{}
+	wake          chan func() // carries the release of a clock.Hold
 	enabled       bool
 	configured    bool
 	enablePending bool // a user off→on transition, not initial Host synchronization
 	requested     bool // the user asked for a run now
 	running       bool
 	driving       bool
+	timer         *clock.Timer // the driver's; it alone uses timer and release
+	release       func()
 	cancel        context.CancelFunc
 	changeVersion uint64        // process-local collection boundary, not an event queue
 	pendingEvents []PluginEvent // bounded runtime-only handoff to the ordinary inbox
@@ -114,13 +117,15 @@ func NewService(storage Storage, hooks Hooks) (*Service, error) {
 			return nil, err
 		}
 	}
-	return &Service{state: state, storage: storage, hooks: hooks, now: time.Now, wake: make(chan struct{}, 1)}, nil
+	return &Service{state: state, storage: storage, hooks: hooks, now: clock.Now, wake: make(chan func(), 1)}, nil
 }
 
 func (s *Service) signal() {
+	release := clock.Hold()
 	select {
-	case s.wake <- struct{}{}:
+	case s.wake <- release:
 	default:
+		release()
 	}
 }
 
@@ -442,7 +447,15 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	s.driving = true
 	s.mu.Unlock()
+	s.timer, s.release = clock.NewTimer(0), clock.Hold()
 	defer func() {
+		s.timer.Stop()
+		s.release()
+		select {
+		case release := <-s.wake:
+			release()
+		default:
+		}
 		s.mu.Lock()
 		s.driving = false
 		s.mu.Unlock()
@@ -469,6 +482,25 @@ func (s *Service) Run(ctx context.Context) error {
 
 const saveRetry = 30 * time.Second
 
+// pause waits for a wake or, unless at is zero, for that time. It reports
+// whether the time came. The driver waits for work nowhere else, so simulated
+// time stands still until it is back here.
+func (s *Service) pause(ctx context.Context, at time.Time) bool {
+	if at.IsZero() {
+		s.timer.Stop()
+	} else {
+		s.timer.Reset(at.Sub(s.now()))
+	}
+	s.release()
+	select {
+	case <-ctx.Done():
+	case s.release = <-s.wake:
+	case <-s.timer.C:
+		return true
+	}
+	return false
+}
+
 // drive returns an error only when state could not be saved.
 func (s *Service) drive(ctx context.Context) error {
 	if s.hooks.Recover != nil {
@@ -488,18 +520,12 @@ func (s *Service) drive(ctx context.Context) error {
 		state, enabled, enablePending, requested, pendingEvent := s.snapshotLocked(), s.enabled, s.enablePending, s.requested, len(s.pendingEvents) > 0
 		s.mu.Unlock()
 		if !enabled || state.MainSessionID == "" {
-			select {
-			case <-ctx.Done():
-			case <-s.wake:
-			}
+			s.pause(ctx, time.Time{})
 			continue
 		}
 		if state.DeliveryMessageID != "" {
 			if state.LastError != "" {
-				select {
-				case <-ctx.Done():
-				case <-s.wake:
-				}
+				s.pause(ctx, time.Time{})
 				continue
 			}
 			if err := s.deliverLegacyNotification(ctx); err != nil {
@@ -533,21 +559,11 @@ func (s *Service) drive(ctx context.Context) error {
 			}
 		}
 		if at.IsZero() {
-			select {
-			case <-ctx.Done():
-			case <-s.wake:
-			}
+			s.pause(ctx, time.Time{})
 			continue
 		}
-		timer := time.NewTimer(max(0, at.Sub(s.now())))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !s.pause(ctx, at) {
 			continue
-		case <-s.wake:
-			timer.Stop()
-			continue
-		case <-timer.C:
 		}
 		if err := s.runOnce(ctx, reason); err != nil {
 			if ctx.Err() != nil {

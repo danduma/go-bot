@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"kami/harness/clock"
 )
 
 // Store persists the Schedule domain independently of v4 Session logs.
@@ -94,7 +96,7 @@ type Service struct {
 	mu                 sync.Mutex
 	tasks              map[string]Task
 	order              []string
-	wake               chan struct{}
+	wake               chan func() // carries the release of a clock.Hold
 	done               chan struct{}
 	changed            chan struct{}
 	cancelMu           sync.Mutex
@@ -124,7 +126,7 @@ func NewService(store Store, deliver Deliver) (*Service, error) {
 	}
 	return &Service{store: store, deliver: func(ctx context.Context, _ string, text string) (string, error) {
 		return deliver(ctx, text)
-	}, now: time.Now, tasks: make(map[string]Task), wake: make(chan struct{}, 1)}, nil
+	}, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1)}, nil
 }
 
 // NewHostService owns one task table and timer for every Session of a user.
@@ -134,7 +136,7 @@ func NewHostService(store Store, prepare HostPrepare, deliver HostDeliver) (*Ser
 	if store == nil || prepare == nil || deliver == nil {
 		return nil, errors.New("Host Schedule requires storage, Session activation, and delivery")
 	}
-	return &Service{store: store, prepare: prepare, deliver: deliver, hostWide: true, now: time.Now, tasks: make(map[string]Task), wake: make(chan struct{}, 1)}, nil
+	return &Service{store: store, prepare: prepare, deliver: deliver, hostWide: true, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1)}, nil
 }
 
 // SetSessionCreator configures the embedding's idempotent restore-or-create
@@ -195,7 +197,7 @@ func (s *Service) Start(ctx context.Context) error {
 		s.noticesDone = make(chan struct{})
 		go s.deliverNotices(runCtx)
 	}
-	go s.run(runCtx)
+	go s.run(runCtx, clock.Hold())
 	return nil
 }
 
@@ -225,9 +227,11 @@ func (s *Service) Close() {
 }
 
 func (s *Service) signal() {
+	release := clock.Hold()
 	select {
-	case s.wake <- struct{}{}:
+	case s.wake <- release:
 	default:
+		release()
 	}
 }
 
@@ -720,8 +724,20 @@ func (r deliveryRetry) next(occurrence string, now time.Time) deliveryRetry {
 	return deliveryRetry{occurrence, r.count + 1, now.Add(delay)}
 }
 
-func (s *Service) run(ctx context.Context) {
+// run keeps simulated time still while it works: a fired timer holds the clock
+// until Stop or Reset, and a wake until its release.
+func (s *Service) run(ctx context.Context, release func()) {
 	defer close(s.done)
+	timer := clock.NewTimer(0)
+	defer func() {
+		timer.Stop()
+		release()
+		select {
+		case release := <-s.wake:
+			release()
+		default:
+		}
+	}()
 	failed := map[string]bool{}
 	retries := map[string]deliveryRetry{}
 	for ctx.Err() == nil {
@@ -732,12 +748,12 @@ func (s *Service) run(ctx context.Context) {
 			if every == 0 {
 				every = saveRetry
 			}
-			timer := time.NewTimer(every)
+			retry := time.NewTimer(every)
 			select {
 			case <-ctx.Done():
-				timer.Stop()
+				retry.Stop()
 				return
-			case <-timer.C:
+			case <-retry.C:
 				s.recoverSave(ctx)
 			}
 			continue
@@ -779,10 +795,12 @@ func (s *Service) run(ctx context.Context) {
 		}
 		s.mu.Unlock()
 		if earliest.IsZero() {
+			timer.Stop()
+			release()
 			select {
 			case <-ctx.Done():
 				return
-			case <-s.wake:
+			case release = <-s.wake:
 				failed = map[string]bool{}
 				continue
 			}
@@ -801,13 +819,12 @@ func (s *Service) run(ctx context.Context) {
 		if delay > maxTimer {
 			delay = maxTimer
 		}
-		timer := time.NewTimer(delay)
+		timer.Reset(delay)
+		release()
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return
-		case <-s.wake:
-			timer.Stop()
+		case release = <-s.wake:
 			failed = map[string]bool{}
 		case <-timer.C:
 			// A later timer starts a new drive, just like upstream requestDrive.

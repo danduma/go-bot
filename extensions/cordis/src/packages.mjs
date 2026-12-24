@@ -13,7 +13,7 @@ const hostSDKName = '@kami/plugin-sdk'
 const sharedCordis = dirname(createRequire(import.meta.url).resolve('@deepseek-ai/cordis/package.json'))
 const hostSDKPath = fileURLToPath(new URL('../../sdk/', import.meta.url))
 const MAX_OUTPUT = 1 << 20
-const allowedEnv = ['PATH','HOME','LANG','LC_ALL','TMPDIR','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','http_proxy','https_proxy','no_proxy','SSL_CERT_FILE','SSL_CERT_DIR','NODE_EXTRA_CA_CERTS']
+const allowedEnv = ['PATH','HOME','NPM_CONFIG_PREFIX','LANG','LC_ALL','TMPDIR','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','http_proxy','https_proxy','no_proxy','SSL_CERT_FILE','SSL_CERT_DIR','NODE_EXTRA_CA_CERTS']
 export function baseEnvironment() {
   return Object.fromEntries(allowedEnv.filter(name => process.env[name] !== undefined).map(name => [name,process.env[name]]))
 }

@@ -1,0 +1,8 @@
+// Read by every apt command in the Host image.
+// The Host installs saved packages in the background after an image update, so
+// another apt command waits for its turn instead of failing.
+DPkg::Lock::Timeout "300";
+// Keep the list of packages to install again after an image update.
+DPkg::Pre-Install-Pkgs {"/usr/share/kami/apt/record-packages before || true";};
+DPkg::Tools::Options::/usr/share/kami/apt/record-packages::Version "3";
+DPkg::Post-Invoke {"/usr/share/kami/apt/record-packages after || true";};

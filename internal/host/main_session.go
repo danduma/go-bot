@@ -6,10 +6,10 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"os"
-	"time"
 
 	"kami/harness/agentpreset"
 	"kami/harness/assembly"
+	"kami/harness/clock"
 	"kami/harness/session"
 	"kami/internal/clientlocale"
 	"kami/internal/durablefs"
@@ -30,7 +30,7 @@ func ensureMainJournal(ctx context.Context, root, id, locale string, claim sessi
 		return err
 	}
 	store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: claim}
-	now := time.Now().UnixMilli()
+	now := clock.Now().UnixMilli()
 	message, err := json.Marshal(map[string]any{"stream": []any{}, "message": map[string]any{
 		"id": uuid.NewString(), "role": "assistant", "source": map[string]string{"kind": "kami/welcome"}, "content": []map[string]string{{"type": "text", "text": mainWelcome(locale)}},
 	}})

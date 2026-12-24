@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 	"kami/harness/session"
 )
 
@@ -85,7 +86,7 @@ func (s *NativeService) Create(ctx context.Context, objective string, maxRounds 
 	if found && current.Goal.Phase != "complete" {
 		return NativeView{}, fmt.Errorf("%w: an unfinished goal already exists", ErrInvalidTransition)
 	}
-	now := time.Now().UnixMilli()
+	now := clock.Now().UnixMilli()
 	change := sessionformat.GoalChange{
 		Kind: "goal/change", Version: 1, Operation: "create",
 		Goal: &sessionformat.GoalSnapshot{
@@ -191,7 +192,7 @@ func (s *NativeService) Clear(ctx context.Context, ref sessionformat.GoalRef) (s
 		return sessionformat.GoalRef{}, err
 	}
 	tombstone := sessionformat.GoalRef{ID: current.Goal.ID, Revision: current.Goal.Revision + 1}
-	now := max(time.Now().UnixMilli(), current.UpdatedAt)
+	now := max(clock.Now().UnixMilli(), current.UpdatedAt)
 	change := sessionformat.GoalChange{
 		Kind: "goal/change", Version: 1, Operation: "clear",
 		Cleared: &tombstone, ClearedAt: now,
@@ -230,7 +231,7 @@ func (s *NativeService) commitCurrentLocked(ctx context.Context, current NativeV
 		Kind: "goal/change", Version: 1, Operation: operation,
 		Goal: &next, RoundsStarted: current.RoundsStarted,
 		CreatedAt: current.CreatedAt,
-		UpdatedAt: max(time.Now().UnixMilli(), current.UpdatedAt),
+		UpdatedAt: max(clock.Now().UnixMilli(), current.UpdatedAt),
 	}
 	return s.commitLocked(ctx, change, activation)
 }

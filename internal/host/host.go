@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -93,6 +94,19 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err != nil {
 		return err
 	}
+	// Plugins run on the Node and pnpm of the image, whatever the owner installs.
+	node, nodeErr := exec.LookPath("node")
+	pnpm, pnpmErr := exec.LookPath("pnpm")
+	if err := errors.Join(nodeErr, pnpmErr); err != nil {
+		return err
+	}
+	homes, err := openPersistentHomes(ctx, root, imagePython)
+	if err != nil {
+		return fmt.Errorf("open persistent home: %w", err)
+	}
+	if err := homes.adopt(); err != nil {
+		return err
+	}
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}
 	var connectorRef atomic.Pointer[connectors.Service]
 	builder.SessionEnvironment = func(id string) []string {
@@ -104,6 +118,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return environment
 	}
 	var channelRef atomic.Pointer[channelHosts]
+	ownSession := func(id string) bool { return ownsSession(metadata, channelRef.Load(), id) }
+	builder.HomeEnvironment = func(id string) []string { return homes.environment(ownSession(id)) }
 	search := &hostWebSearch{defaultFactory: newSearchProvider}
 	imageGeneration := &hostImageGeneration{}
 	dshHome := filepath.Join(root, skills.UserDSHHomeDir)
@@ -181,6 +197,12 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	restored := make(chan struct{})
+	go func() {
+		defer close(restored)
+		homes.restore(runCtx)
+	}()
+	defer func() { cancel(); <-restored }()
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
 	defer modelOAuth.Close()
@@ -200,7 +222,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	defer connectorService.Close()
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
-		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Main: "/usr/share/kami/cordis/src/main.mjs", Home: "/root", DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
+		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Node: node, Main: "/usr/share/kami/cordis/src/main.mjs", Home: homes.owner.directory, DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
 			ProactiveChanged: func() error {
 				if background := backgroundRef.Load(); background != nil {
 					return background.changed()
@@ -213,7 +235,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				}
 				return proactive.EventReceipt{Reason: "not-ready"}, nil
 			}},
-		PackageMain: "/usr/share/kami/cordis/src/package-main.mjs", Changed: capabilitiesChanged,
+		PackageMain: "/usr/share/kami/cordis/src/package-main.mjs", PNPM: pnpm, Changed: capabilitiesChanged,
 	})
 	if err != nil {
 		return err
@@ -404,7 +426,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					if text != "" {
 						sections = append(sections, agent.RuntimeContextSection{Name: "session-context", Text: text, Source: "builtin:session-context"})
 					}
-					return sections, nil
+					return append(sections, homes.sections(ownSession(id))...), nil
 				},
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
@@ -468,7 +490,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		flows := commonAuthorization.List()
 		data, _ := json.Marshal(map[string]any{"credentialEntries": records[:min(len(records), 64)], "authorizationMethods": flows[:min(len(flows), 64)], "truncated": len(records) > 64 || len(flows) > 64})
-		return []agent.RuntimeContextSection{{Name: "proactive:connections", Text: "Known authorization entry points and credential-presence metadata only. These do not prove that an external service is usable; native CLI grants can live outside this store. Actual available tools/skills and their outcomes remain authoritative. No secret values are included: " + string(data)}}, nil
+		connections := []agent.RuntimeContextSection{{Name: "proactive:connections", Text: "Known authorization entry points and credential-presence metadata only. These do not prove that an external service is usable; native CLI grants can live outside this store. Actual available tools/skills and their outcomes remain authoritative. No secret values are included: " + string(data)}}
+		return append(connections, homes.sections(true)...), nil
 	}
 	unsubscribeCredentials := credentialStore.Subscribe(func(credentials.Update) { noteBackgroundChange() })
 	unsubscribeAuthorization := commonAuthorization.Subscribe(func(string, string) { noteBackgroundChange() })

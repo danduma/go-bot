@@ -21,6 +21,14 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   test ! -e /usr/share/kami/plugins
   test -s /usr/share/kami/cordis/package.json
   test -s /usr/share/kami/sdk/index.mjs
+  # Installed tools live on the data volume; see build/apt and build/host-launcher.
+  test "$HOME" = /root/harness/home
+  test ! -e "$HOME/.packages"
+  tini --version
+  test -x /usr/local/bin/host
+  test -x /usr/local/lib/kami/host
+  grep -qx chromium /usr/share/kami/apt/image-packages.txt
+  test "$(apt-config dump --format "%v" DPkg::Lock::Timeout)" = 300
   chromium --headless --no-sandbox --disable-dev-shm-usage --no-zygote --screenshot=/tmp/browser.png "data:text/html,<h1>Kami</h1>" >/dev/null 2>&1
   test -s /tmp/browser.png
   echo "Base environment and packaged plugin smoke: OK"

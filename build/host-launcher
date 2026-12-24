@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installed as /usr/local/bin/host, the path that Docker, ECI and the Controller
+# all start. ECI names it as the command and so skips the image's entrypoint,
+# which is why tini is started here. tini passes signals to the Host and collects
+# processes that agents leave behind, also when Docker's own init is process 1.
+exec /usr/bin/tini -s -- /usr/local/lib/kami/host "$@"

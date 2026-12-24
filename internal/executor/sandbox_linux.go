@@ -166,7 +166,7 @@ func sandboxCommand(ctx context.Context, action, temp string, extra ...string) (
 	args := []string{sandboxRunner, action, string(scope.Mode), scope.Root, temp}
 	args = append(args, extra...)
 	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/root", "LANG=C.UTF-8"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}
 	return cmd, nil
 }
 

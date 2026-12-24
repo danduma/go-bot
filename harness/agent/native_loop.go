@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"kami/harness/clock"
 	agentcontent "kami/harness/content"
 	"kami/harness/session"
 	"kami/internal/modeldata"
@@ -285,7 +286,7 @@ func (a *NativeLoop) completeAttemptModel(ctx context.Context, turn uint64, step
 		if unmarshalErr := json.Unmarshal(encoded, &snapshot); unmarshalErr != nil {
 			return unmarshalErr
 		}
-		stamp := time.Now().UnixMilli()
+		stamp := clock.Now().UnixMilli()
 		a.streamMu.Lock()
 		index := accumulator.chunks
 		accumulator.push(ModelStreamChunk(snapshot), stamp)
@@ -1054,7 +1055,7 @@ func (a *NativeLoop) logAssistant(turn uint64, step int, response modeldata.Assi
 	}
 	stream := response.StreamRecords
 	streamed := stream != nil
-	stamp := time.Now().UnixMilli()
+	stamp := clock.Now().UnixMilli()
 	if !streamed {
 		stream = make([]any, 0, len(content)*2+2)
 		for index, block := range content {

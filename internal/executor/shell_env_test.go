@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,5 +23,22 @@ func TestShellEnvironmentInheritsContainerEnvironment(t *testing.T) {
 		if !strings.Contains(joined, "\n"+want+"\n") {
 			t.Fatalf("missing inherited shell environment %q in %q", want, joined)
 		}
+	}
+}
+
+func TestHomeEnvironmentPutsTheHomeBeforeTheImage(t *testing.T) {
+	got := HomeEnvironment("/data/home", []string{"/data/home/.local/venv/bin"}, []string{"/data/agents/bin"}, "/usr/local/bin:/usr/bin", "/usr/local/lib/node_modules")
+	want := []string{
+		"HOME=/data/home",
+		"PATH=/data/home/.local/venv/bin:/data/home/.local/bin:/data/agents/bin:/usr/local/bin:/usr/bin",
+		"NPM_CONFIG_PREFIX=/data/home/.local",
+		"NODE_PATH=/data/home/.local/lib/node_modules:/usr/local/lib/node_modules",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("home environment = %q, want %q", got, want)
+	}
+	// An empty entry would make the shell search the current folder.
+	if got := HomeEnvironment("/data/home", nil, nil, "/usr/bin", "")[3]; got != "NODE_PATH=/data/home/.local/lib/node_modules" {
+		t.Fatal(got)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"kami/harness/clock"
 	"kami/thirdparty/accounts"
 
 	_ "modernc.org/sqlite"
@@ -188,7 +189,7 @@ func (s *store) finish(connection, source string, run int64, failure string) err
 		err = s.exec("DELETE FROM docs WHERE connection=? AND source=? AND seen<>?", connection, source, run)
 	}
 	return errors.Join(err, s.exec(`INSERT INTO syncs(connection,source,finished,error) VALUES(?,?,?,?)
-		ON CONFLICT(connection,source) DO UPDATE SET finished=CASE WHEN excluded.error='' THEN excluded.finished ELSE finished END, error=excluded.error`, connection, source, time.Now().Unix(), failure))
+		ON CONFLICT(connection,source) DO UPDATE SET finished=CASE WHEN excluded.error='' THEN excluded.finished ELSE finished END, error=excluded.error`, connection, source, clock.Now().Unix(), failure))
 }
 
 type Indexed struct {

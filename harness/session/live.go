@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"time"
+
+	"kami/harness/clock"
 )
 
 // EventJournal commits a contiguous suffix of already accepted v4 events.
@@ -337,7 +338,7 @@ func (s *LiveSession) Inbox() InboxState {
 }
 
 func (s *LiveSession) Append(input EventInput) (Event, error) {
-	return s.appendAt(input, time.Now().UnixMilli())
+	return s.appendAt(input, clock.Now().UnixMilli())
 }
 
 // appendAt is reserved for deterministic synthetic repair events. Ordinary

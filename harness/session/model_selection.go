@@ -3,7 +3,8 @@ package sessionformat
 import (
 	"encoding/json"
 	"errors"
-	"time"
+
+	"kami/harness/clock"
 )
 
 // ModelSelection is an explicit route choice, not a resolved adapter config.
@@ -126,6 +127,6 @@ func (s *LiveSession) SelectModel(selection ModelSelection) error {
 		return err
 	}
 	data, _ := json.Marshal(selection)
-	_, err = s.appendInputsLocked([]EventInput{{Type: "model/selection", Data: data}}, time.Now().UnixMilli())
+	_, err = s.appendInputsLocked([]EventInput{{Type: "model/selection", Data: data}}, clock.Now().UnixMilli())
 	return err
 }

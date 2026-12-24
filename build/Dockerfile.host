@@ -46,7 +46,7 @@ RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then cat /run/secrets/build_ca >> /etc/ssl/certs/ca-certificates.crt; fi; \
     sed -i 's#http://deb.debian.org#https://deb.debian.org#g' /etc/apt/sources.list.d/debian.sources \
     && apt-get -o Acquire::https::CaInfo=/etc/ssl/certs/ca-certificates.crt -o Acquire::Retries=5 update && apt-get -o Acquire::https::CaInfo=/etc/ssl/certs/ca-certificates.crt -o Acquire::Retries=5 install -y --no-install-recommends \
-      ca-certificates bash git curl ripgrep tzdata libatomic1 python3 python3-pip python3-venv ffmpeg \
+      ca-certificates bash git curl ripgrep tini tzdata libatomic1 python3 python3-pip python3-venv ffmpeg \
       chromium libicu76 fontconfig fonts-liberation fonts-noto-cjk fonts-crosextra-carlito fonts-crosextra-caladea \
       libreoffice-writer libreoffice-calc libreoffice-impress poppler-utils poppler-data qpdf mupdf-tools \
       tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-chi-tra \
@@ -78,7 +78,13 @@ RUN ln -s "../lib/node_modules/pnpm/$(python3 -c 'import json; print(json.load(o
 ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/apps/node_modules PATH="/usr/share/kami/apps/node_modules/.bin:${PATH}" \
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
     AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
-COPY --from=compile /out/host /usr/local/bin/host
+# What is installed later belongs on the data volume; see build/apt.
+COPY build/apt/record-packages /usr/share/kami/apt/record-packages
+COPY build/apt/90kami /etc/apt/apt.conf.d/90kami
+RUN apt-mark showmanual > /usr/share/kami/apt/image-packages.txt && test -s /usr/share/kami/apt/image-packages.txt
+ENV HOME=/root/harness/home
+COPY build/host-launcher /usr/local/bin/host
+COPY --from=compile /out/host /usr/local/lib/kami/host
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/
 COPY build/web-markdown/NOTICES /usr/share/doc/kami/web-markdown-NOTICES
 WORKDIR /root/harness
