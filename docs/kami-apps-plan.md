@@ -122,6 +122,9 @@ skill uses them by default. Games and anything with its own look can ignore them
 
 **Finding apps.** An Apps tab with an icon grid, pinned first, plus search, a topic
 filter, "Ask Kami for an app" and the market. On the phone it replaces the Bots tab.
+An app has an optional `topic`, and its conversation starts with that topic's notes and
+rules. App conversations sit in a folded Apps group in the chat list. Typing `@` and an
+app's name in any chat gives Kami that app and its records for the next turns.
 
 **Pinned to the main chat.** Pinned apps appear in one row at the top of the main
 chat, or of their topic. An app can set a short live line under its icon with
@@ -140,10 +143,11 @@ usable while the work runs, then switches to the new build.
   remembers the code. A second request joins the running one. Until CLI workers
   exist, Kami builds apps itself, as it builds Spaces today.
 - **The app's own rules**, such as "always dark", are kept in `AGENTS.md` in its
-  source folder, which every CLI reads.
+  source folder, which every CLI reads. Kami adds that file to the app's conversation.
 - **Undo.** The Host keeps the last 10 builds, each with its source and a copy of
   the records. Undo restores the build *and* its source, so the next request does
-  not build on the change just rejected. Records stay as they are; restoring old
+  not build on the change just rejected. The app's CLI session is told which build was
+  undone and to read the files again. Records stay as they are; restoring old
   records is a separate, confirmed action.
 - **Checks before publishing.** The Host opens the build in the Chromium already
   in its image, at phone size in light and dark. A page that throws on load, is
@@ -166,6 +170,9 @@ This is what makes dashboards real. All of it runs on the Host.
 - **Kami's tools inside jobs.** Jobs use the same `kami tools call` command that
   the CLI plan gives its workers. A dashboard can therefore show the calendar, mail
   or any other connected account without a second integration.
+- **Changes in accounts.** A job may change a connected account only as far as that
+  connection allows. What cannot be undone waits for approval in the app's conversation and
+  under the bell: see [Approvals](conversations-and-agents.md#approvals-and-the-bell).
 - **`kami.ask(prompt, schema)`**: a model call returning data in a given shape. Its
   use is shown per app.
 
@@ -192,12 +199,12 @@ Everything ships in the first release. The order only keeps `main` working.
 | 2. Builds | Numbered builds, phone storage, change events | Second open makes no request; airplane mode works; a build cut off halfway leaves the old one running |
 | 3. Records | Per-app database, phone copy, sync, queries from chat | Two devices edit offline and both sets of changes survive; a killed app loses nothing |
 | 4. Live information | Fetch, jobs, Kami's tools, model calls | A dashboard with weather and today's calendar stays current for a day with no Agent runs |
-| 5. Native feel | Shell, theme, controls, Apps tab, pinned row | The same app looks right in light and dark on phone, web and desktop |
+| 5. Native feel | Shell, theme, controls, Apps tab, pinned row, `topic` on apps, Apps group, `@` for apps | The same app looks right in light and dark on phone, web and desktop |
 | 6. Change and undo | App conversation, CLI worker, checks, undo, error screen | A deliberately broken change never replaces a working app; undo followed by another change keeps the undone part out |
 
 The trial can run beside step 1. Steps 4 and 5 can run side by side after step 3.
-Kami's tools in jobs need Task 9 of the CLI plan, app workers need its Task 10, and
-an app's topic needs Task 8 of the memory plan.
+Kami's tools in jobs need Tasks 9 and 9A of the CLI plan, app workers need its Task 10,
+and an app's topic, which step 5 adds, needs Task 8 of the memory plan.
 
 **Speed target**, to be measured on a real phone: a stored app shows its first
 screen within 300 ms of the tap, and an app still in memory within 100 ms.

@@ -126,7 +126,7 @@ Goals move from "always" to "chosen", except goals of the current topic.
 - Compaction gets the conversation without them, so a summary cannot absorb them. What Kami said in its replies stays.
 - Only the newest context snapshot is sent to the model, so a deleted preference is really gone.
 
-**When recall runs:** once for each owner message or message from the background Agent that starts a turn, before the first model step. A message that joins a running turn runs it again for that message. Later steps reuse the result. The background Agent and child Agents get the "Always" column and read notes themselves. A CLI task gets the "Always" column of the place that asked, plus the notes chosen for the turn that started it.
+**When recall runs:** once for each owner message or message from the background Agent that starts a turn, before the first model step. A message that joins a running turn runs it again for that message. Later steps reuse the result. The background Agent gets the "Always" column and reads notes itself. A CLI task gets the "Always" column of the place that asked, plus the notes chosen for the turn that started it.
 
 The question for every other note is: **would leaving this out make the answer wrong, unsafe or worse for the person?** Being related is not enough. The test is the same in every chat.
 
@@ -202,7 +202,7 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `scripts/ci.sh`, `CONTRIBUTING.md` | Build and test with `-tags sim`; run `sim/tests`; `uv` becomes a required tool |
 | `harness/sessionsearch/{index,query}.go` | Hidden messages; topic of each result; current topic ranked first |
 | `internal/hostruntime/proactive_message.go` | Deliver to a topic chat as well as the main chat |
-| `internal/proactive/{service,tools,composition}.go` | `send_message`, wake on mail, memory upkeep |
+| `internal/proactive/{service,tools,composition}.go` | `message_owner`, wake on mail, memory upkeep |
 | `internal/connectors/{sync,store,service}.go`, `thirdparty/accounts/{catalog,google,files}.go` | Interval per source; report new, changed and removed items; end and edit times of events |
 | `internal/proactive/event.go` | A `connector` event source, set by the Host only |
 | `internal/host/{host,notices}.go` | No phone notice for a message delivered to a topic |
@@ -313,6 +313,7 @@ Errors reach the client with their real text.
 - [ ] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [ ] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [ ] Record every request the model receives, so scoring can see exactly what Kami saw.
+- [ ] CLI workers use the real clock and their own connection to the model, so they could see past the simulated time. In `sim` builds a scripted worker, `clifixture` from the CLI plan, takes their place. What Kami sends to it is recorded and scored like a model request. In runs on the real days, moments that needed a worker are reported apart.
 - [ ] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs. Add `uv` to its list of required tools and to `CONTRIBUTING.md`.
 
 ### Task 2A: The owner's inbox as it was
@@ -325,6 +326,7 @@ Every call to Google goes through the `Transport` in `connectors.Options`: sync,
 
 - [ ] The owner signs in to Google once on a `sim` Host on this Mac, with the read-only scopes. The client key is `../brain/client_secret_desktop.json`. The data folder is in `~/kami-sim-private/`. Google itself refuses any change made with that sign-in.
 - [ ] The gate passes the service's `OAuth.Token` address through untouched, because sign-in and hourly renewal are `POST` calls there. Token expiry stays on real time.
+- [ ] **Before Task 1:** save `history.list` with a small script of its own and the read-only sign-in, then again every few days. Gmail drops it after about a week, so this does not wait for the `sim` Host. The script writes to `~/kami-sim-private/`, and the route below imports it.
 - [ ] A route in the `sim` Host saves mail and calendar into `mailbox.sqlite` with the stored sign-in: all message IDs and dates, full messages of the last 13 months, older ones when a search first finds them, and what `history.list` still has about reading and archiving. Mail in Trash and Spam is left out: if the owner binned it, it was not important.
 - [ ] Google allows 6,000 units per minute per user and a full message costs 60, so about 100 messages a minute. Save the history first, because Gmail keeps it for only about a week, and again every few days. The save paces itself and continues where it stopped. Normal Gmail sync also waits for the next minute: today `raw` gives up after about 15 seconds.
 - [ ] Each run starts from a copy of the signed-in folder with the simulated time already set and with `docs` and `syncs` emptied in the connector database (`connections` stays), so the first sync brings in nothing from the future.
@@ -477,8 +479,9 @@ What the simulator takes from this:
 - [ ] Forgetting, in this order: Kami lists the phrases that identify the fact; the Host finds them in notes, `Earlier:` lines, index, log, recall records and every chat journal. Notes and records are edited or deleted, and `topic.md` loses the sentences that contain a phrase.
 - [ ] Journals are append-only, so chats are handled where the model's view is built. `.dsh/storages/forgotten.json` holds, by session and `seq`, each matching message and each compaction summary that contains a phrase. The view shows "Removed at the owner's request" for a message, and also blanks the arguments of a matching tool call, such as a `memory` save. Tool calls and results stay paired. For a summary it shows the stored version without the sentences that contain a phrase. Code does the cutting, so the fact is not sent to a model again. The phrases themselves are not stored.
 - [ ] The replacement happens in `ModelSnapshot`, not in `Snapshot`, so the app still shows the whole chat. `session_search`, the compaction summariser and `summarizeConversation` in `proactive_context.go`, which reads raw journal events today, all use the same view. Open chats read the file again before their next request; closed ones when they are next opened.
+- [ ] CLI sessions keep their own copy. Those whose journal contains a phrase are closed after their turn; the CLI's session, Kami's journal text and any exported transcript are deleted. The next message starts a new session with a handover built from the cut view. This includes the lasting session of an app.
 - [ ] The owner still sees their own chat history in the app. Kami does not.
-- [ ] Test: after "forget my old address", the marker is in no request sent to any model after that turn, from any chat, for the rest of a simulated month. Run it once with the fact in a recent message, once inside a range that was already compacted, and once in a tool result.
+- [ ] Test: after "forget my old address", the marker is in no request sent to any model after that turn, from any chat, for the rest of a simulated month. Run it once with the fact in a recent message, once inside a range that was already compacted, once in a tool result, and once in an app's CLI session.
 - [ ] Simulator cases for every row, including a rule from one chat obeyed the next day in another.
 
 ### Task 8: Topics on the Host
@@ -489,7 +492,7 @@ What the simulator takes from this:
 - [ ] A topic chat is an ordinary personal chat with a `topic`. Its title is the topic's name and is not generated.
 - [ ] `topics` tool for Kami: list, create, rename. Kami creates one when the owner asks, and offers one when a subject keeps returning in the main chat.
 - [ ] In the main chat, what belongs to a topic is saved in that topic's folder.
-- [ ] A side chat started in a topic belongs to it. A side chat that was quiet for a week leaves the list and stays searchable; a new message brings it back. An app's chat uses the app's topic, once the Apps plan has added that field.
+- [ ] A side chat started in a topic belongs to it. A side chat that was quiet for a week leaves the list and stays searchable; a new message brings it back. The `topic` field on apps belongs to step 5 of the Apps plan, which needs this task.
 - [ ] `@` followed by a topic's name in a message is stored as the topic's slug, so a rename does not break it.
 
 ### Task 9: Topic labels, duties and unread marks
@@ -500,8 +503,8 @@ What the simulator takes from this:
 - [ ] A duty is a note in `topics/<slug>/duties/`, of type `Duty`: `x-when` is `schedule` or `news`, `x-schedule` holds the times, `x-state` is `active` or `paused`, and the body says what to do and what needs the owner's approval first.
 - [ ] The `topics` tool gets `set_duty`, `pause_duty` and `remove_duty`. Each writes the note; `duties.go` then makes the schedule. The owner only has to tell Kami.
 - [ ] The note is the truth. After each index rebuild and at start, `duties.go` creates, changes, pauses or removes the schedule of each duty to match its note. A schedule carries its duty's path, and the Tasks page changes it by changing the note. The `schedule_*` tools answer that such a schedule is changed with `set_duty`.
-- [ ] A `schedule` duty runs in the topic's chat, and that turn's reply is its result. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Task 11's `send_message` gets an optional `duty`, and that message is its result; Task 11 tests this. The last result and time are kept in `.dsh/storages/duties.json`.
-- [ ] Approval is part of the conversation: Kami posts what it wants to do in the topic and acts when the owner says yes there. The Host keeps no state for it.
+- [ ] A `schedule` duty runs in the topic's chat, and that turn's reply is its result. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Task 11's `message_owner` gets an optional `duty`, and that message is its result; Task 11 tests this. The last result and time are kept in `.dsh/storages/duties.json`.
+- [ ] Changes that cannot be undone, and anything the duty itself says needs approval, use the approvals of Task 9A in the CLI plan, asked in the topic's chat. A "yes" there is enough. A duty can ask for more approval, never for less.
 - [ ] Starters: the `topics` tool can create a topic with suggested duties from `internal/topics/starters/*.md`, first for "Marketing" and "Competitor watch". Kami asks which duties to turn on.
 - [ ] Channels can carry a `topic` too, with the channel's own access rules unchanged. `@` for apps belongs to the Apps plan.
 - [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing in the note, by telling Kami, or in the header stops both; it stays paused after a restart; deleting the note removes the schedule; Kami asks before an action that needs approval and does it after "yes".
@@ -525,7 +528,7 @@ What the simulator takes from this:
 
 **Files:** `internal/hostruntime/proactive_message.go`, `internal/proactive/{tools,composition}.go`, `internal/host/{host,notices}.go`, tests.
 
-- [ ] Replace `send_to_main` with `send_message {text, topic?, duty?, important, chance, reason}` and deliver as in the table above. `chance` is how likely Kami thinks it is that the owner would want to know. A run that sends nothing records its chance for each item it looked at.
+- [ ] Replace `send_to_main` with `message_owner {text, topic?, duty?, important, chance, reason}` and deliver as in the table above. `send_message` stays the name for messages between agents. The chat plan's checker uses the same delivery, in the chat it checked. `chance` is how likely Kami thinks it is that the owner would want to know. A run that sends nothing records its chance for each item it looked at.
 - [ ] The relay makes a chat write its own reply, so an important topic message is two turns in order: the topic's reply is saved, then the main chat gets the relay with the link data and the instruction to write one line.
 - [ ] The Agent's instructions carry the 1 in 6 rule, the owner's preferences and the last 30 messages it sent. "Nothing to report" is a normal ending.
 - [ ] Before sending, start a sync of the source it relies on and read the result, so an already handled matter stays quiet.

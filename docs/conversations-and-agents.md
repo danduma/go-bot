@@ -1,9 +1,9 @@
 # Conversations, topics, apps and agents
 
-Status: agreed direction, 24 December 2026; not built yet. It sets one model for three plans:
+Status: agreed direction, 24 December 2026; not built yet. It sets one model for four plans:
 [CLI agents](superpowers/plans/2026-12-24-cli-agents.md),
-[memory and topics](superpowers/plans/2026-12-24-memory-and-topics.md) and
-[Kami Apps](kami-apps-plan.md).
+[memory and topics](superpowers/plans/2026-12-24-memory-and-topics.md),
+[Kami Apps](kami-apps-plan.md) and [chat experience](chat-experience-plan.md).
 
 ## The model
 
@@ -171,6 +171,32 @@ They are removed. What was useful in them has a better home:
 The texts of the built-in teams and roles are in Git history, in
 `internal/team/definitions/builtin` before the commit that removed Teams.
 
+## Approvals and the bell
+
+**Kami asks only before a change in a connected account that cannot be undone.**
+
+| Asks first | Does it without asking |
+| --- | --- |
+| Send an email or message, invite people, publish, pay, delete a file | Label, archive, write a draft, edit something that keeps its earlier version |
+
+- The Host decides which kind a request is, from the service's catalogue. The model
+  does not. A request the catalogue does not know counts as one that cannot be undone.
+- A new connection still starts on "Only read". This rule applies once the owner
+  allows changes. "Make changes without asking" stays as a choice.
+- **Where it appears:** in the chat that started the work, whoever does the work: Kami,
+  a CLI worker, a duty or an app's job. It shows the exact request with **Allow once**
+  and **Don't allow**. Typing "yes" there works too, when it is the only one waiting in
+  that chat.
+- **The chat gets a mark, and a bell lists everything waiting for the owner**, from
+  every chat: approvals, questions, and sign-ins that need them. An item opens its chat
+  at that point. Answering on one device clears it on all.
+- **It can wait for days.** The request is saved on the Host and survives a restart.
+  The work goes on with other things or waits, and the outcome arrives as a message.
+- **It happens once.** The Host makes the approved change itself, exactly as shown. If
+  it stops in the middle and cannot tell whether the change was made, it says so and
+  does not try again.
+- Channels used by other people stay read-only.
+
 ## Screens
 
 **Phone tabs:** Chat, Apps, Feed, Ideas, Goals. Apps takes the place of Bots, so
@@ -183,6 +209,7 @@ nothing has to be merged.
   Unread marks on each. A topic's own side chats are listed inside it.
 - **Running work:** a bot in the chat that asked, and one "2 working" button in the
   header that lists everything running, from any place.
+- **Bell:** in the header of every screen, with the number of things waiting.
 - **Apps:** grid, search, filter by topic, "Ask Kami for an app", market.
 
 Web and desktop have the same parts, with Apps replacing both Spaces and Teams in
@@ -232,20 +259,23 @@ plan already has.
 | Decisions | "Helper Bots are outside this plan" becomes "Bots are tasks; see this document" |
 | Memory folder | No folder per app; its rules are in its source. An app's topic decides which notes its chat starts with |
 | Recall | `Turn` also carries the app, so its chat gets the topic's rules |
-| Tasks 8, 9 | `topic` on apps, side chats and channels as well as goals and schedules. Duties and topic starters. `@` brings in a topic |
+| Tasks 8, 9 | `topic` on side chats and channels as well as goals and schedules; the Apps plan adds it to apps. Duties and topic starters. `@` brings in a topic |
 | Tasks 13, 15 | Sidebar is Kami, Topics, Chats, Apps. "New chat" and "Make this a topic" stay; quiet side chats leave the list after a week |
 | Tasks 4, 22 | No migration: the owner has never used Kami |
 | Task 21 | There are no real Kami chats to test on. Gmail still works; chats need another source |
 
-## Order across the three plans
+**Chat experience**: long work goes to a CLI task, approvals follow this document, and
+its cards share one implementation with the task and sign-in cards.
+
+## Order across the four plans
 
 1. **Clear the ground (done).** Remove Teams and rename Spaces to Apps.
    This goes first because every later step edits the same files.
 2. **Side by side.** The app view, builds and records; the CLI drivers and tasks;
-   the memory baseline and folder. They barely overlap.
+   the memory baseline and folder; reactions, cards and speech. They barely overlap.
 3. **Join them.** Topics, app conversations, apps built by CLI workers, live
    data through Kami's tools, bots as tasks.
-4. **Release once**, with all of it working.
+4. **Release once**, with all four plans working.
 
 Apps can be built by Kami itself, as it does today, until step 3. So no plan
 waits for another before then.
@@ -259,6 +289,9 @@ waits for another before then.
 - Agents can message each other and see each other's work, using OmniHarness's mechanism.
 - Agents have bounded access to files.
 - `@` brings a topic into any chat.
+- Approval is needed only for changes that cannot be undone. It is asked in the same chat, which gets a mark, and a bell lists everything waiting.
+- A "yes" in the chat is enough.
+- All four plans are built and released together.
 - Customer support is separate: Kami on its own channel, with its own access.
 
 ## Sources

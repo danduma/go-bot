@@ -45,7 +45,7 @@ and the older plans still use that name.
 | [Long-term memory](hermes-agent-memory-design.zh-CN.md) | Memory files, prompt integration and SQLite FTS5 recall |
 | [Memory runtime context](memory-runtime-context-plan.zh-CN.md) | Saved facts as runtime snapshots, fixed system guidance and preset controls |
 | [Schedules and workspaces](schedule-parity-plan.zh-CN.md) | Delivery, working directories and archival |
-| [Conversations, topics, apps and agents](conversations-and-agents.md) | Proposal: one Kami, one conversation per place, bots as running tasks, and how three plans fit together |
+| [Conversations, topics, apps and agents](conversations-and-agents.md) | Proposal: one Kami, one conversation per place, bots as running tasks, approvals, and how four plans fit together |
 | [Kami Apps](kami-apps-plan.md) | Proposal, with the rename from Spaces done: offline builds on the phone, per-app records, native shell, in-app changes with undo, live dashboards |
 | [Public app market](public-spaces.zh-CN.md) | Public repository, Release CI, Host installation and cross-platform market |
 | [Apps implementation](spaces-implementation.zh-CN.md) | Host data and APIs, React publishing, cross-platform containers and app-builder Skill |

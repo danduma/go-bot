@@ -35,7 +35,8 @@
 | Agents talking to each other | OmniHarness's agent messaging, ported to Go: `list_peers` and `send_message` (Task 12). Messages are for coordination only. No rooms and no broadcasts. |
 | Teams | Removed first, before this plan starts. Topics replace them; see [the shared model](../../conversations-and-agents.md). |
 | Saved data | None to migrate. Kami has not been used yet. |
-| Permissions inside workers | No approval prompts. Bounded files: an agent reads what it needs and writes only in its task folder, its session and account folders, its temporary folder and the shared home. This uses the Landlock sandbox Kami already has, around the CLI's whole process. |
+| Changes in connected accounts | Approval only for what cannot be undone, asked in the chat that started the task and listed under the bell. See [Approvals and the bell](../../conversations-and-agents.md#approvals-and-the-bell) and Task 9A. |
+| Permissions inside workers | No approval prompts for files and commands. Bounded files: an agent reads what it needs and writes only in its task folder, its session and account folders, its temporary folder and the shared home. This uses the Landlock sandbox Kami already has, around the CLI's whole process. |
 
 ## Verified facts
 
@@ -256,7 +257,7 @@ First, because it changes `HOME` and `PATH` for everything after it.
 - [ ] Write failing tests: the store survives a reopen; two writers do not lose an account; a crash before the rename keeps the old file; an unknown newer field is preserved on rewrite; two Codex accounts get different `CODEX_HOME` values; every variable listed above is absent from a CLI's environment; `agy` gets its private `HOME` even though the shell sets another, and sees the shared `.gitconfig`.
 - [ ] Implement `Spec`, `Store` and `Environment(cli, account)`. An account has `id`, `cli`, `name`, `note` ("when to use it"), `enabled`, `source` (`signed-in` or `kami-settings`), `createdAt`. Ids are short random strings, never an email.
 - [ ] Link `skills` (Claude) or `.agents/skills` (others) in each account folder to `/root/harness/.agents/skills`, so skills installed in Kami appear in every CLI. Test each path against the installed CLI and record it in `spec.go`.
-- [ ] `process.go`: start through the executor `Builder` in `workspace-write` mode with the task's folder as its root, or `read-only` when the parent session is. Extend `restrictThread` from one writable folder to a list: the task folder, any extra folder named when the task was started, the Git directory behind a worktree, the account and session folders, the temporary folder, and the shared home (or `home-restricted`). `installs` is readable, and Kami's socket and the network are reachable. Test with each real CLI on Linux: it edits, commits, and installs a package, and a write to another task's folder is refused. Own process group; drain stderr into a ring buffer; read lines without a length limit (events can be many megabytes).
+- [ ] `process.go`: start through the executor `Builder` in `workspace-write` mode with the task's folder as its root, or `read-only` when the parent session is. Extend `restrictThread` from one writable folder to a list: the task folder, any extra folder named when the task was started, the Git directory behind a worktree, the account and session folders, the temporary folder, and the shared home (or `home-restricted`). `installs` is readable, and Kami's socket and the network are reachable. Test with each real CLI on Linux: it edits, commits, and installs a package, and a write to another task's folder is refused. A task started from a channel with other people is bounded in reading too: only system files, `installs`, its task folder, its own session folder, the account it runs on, `home-restricted` and the temporary folder. Test that it cannot read the memory folder, other sessions or other accounts' logins. Own process group; drain stderr into a ring buffer; read lines without a length limit (events can be many megabytes).
 - [ ] Stopping: interrupt the turn, wait up to 5 seconds, then SIGTERM, then SIGKILL. Then stop any process that still has this session's `KAMI_SESSION` value in its environment, because tools can leave the process group.
 - [ ] Build `clifixture`: a program that reads a recorded conversation, checks what it receives and replays the answers with their timing.
 - [ ] Commit `feat(agents): store CLI accounts and define the driver contract`.
@@ -350,7 +351,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - [ ] At most 6 turns run at once in one Host (8 GiB shared with Chromium). Others wait as `queued`, first in first out. A steer or stop never waits. At most 10 CLI processes stay open; idle ones are closed first when a new one needs room, and the process of a one-off task closes when the task ends, unless a background command still runs in it.
 - [ ] Recovery at Host start: queued runs go back in the queue in order, open questions and unsent notices are sent again, and turns interrupted by a shutdown are marked as such, so they are not taken for a user's stop. For each run that was running or waiting on background work: open the CLI session, read `History`, and settle messages by the rules above. Background commands died with the container, and the message to the CLI says so. If the CLI had already finished the turn, take its result and do not ask it to continue. If only a background command was lost, tell the CLI that. Otherwise send "Kami restarted. Check what is already done, then continue.". In every case, a message that never arrived is sent as well, also when the turn before it had finished. If the CLI session cannot be found, use the handover text from moving accounts. Fail the run after two recoveries in a row without any progress in between.
 - [ ] Crash tests: stop the Host right after the message is written, after it is sent, after the turn ends, and after the parent is told. Each gives exactly one execution and one result.
-- [ ] Report running and queued runs, background work of `waiting` runs and open sign-ins through `ExtraActivity`. After a run completes, a dev server it left running does not keep the Host awake. Without this the Controller sees an idle Host and stops it while workers are busy. On shutdown stop taking new work, interrupt the turns and leave the runs for recovery.
+- [ ] Report running and queued runs, background work of `waiting` runs and open sign-ins through `ExtraActivity`. After a run completes, a dev server it left running does not keep the Host awake. Nothing in the Controller stops an idle Host today; this keeps the activity report true for whatever reads it. On shutdown stop taking new work, interrupt the turns and leave the runs for recovery.
 - [ ] Commit `feat(agents): run CLI sessions through the engine bridge`.
 
 ### Task 9: Kami's tools inside the CLIs
@@ -364,6 +365,21 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - [ ] The same operations work from any shell as `kami tools list` and `kami tools call <name> --json '…'`. The skill explains both, and `kami skills get kami` prints it.
 - [ ] Tests: list and call through a real MCP client and once from each real CLI; the caller's scope is respected (a channel worker cannot read the owner's private connectors); a large result arrives as a file; the socket restarts and the next call works; an answer arrives before, during and after the end of the turn; two questions in one run both reach the parent.
 - [ ] Commit `feat(agents): offer Kami's tools to CLI workers`.
+
+### Task 9A: Approvals and the bell
+
+Today `approve` in `internal/connectors/tool.go` needs a live chat turn, so a worker or a job is always refused.
+
+**Files:** `internal/approvals/{service,http}.go`, `internal/connectors/{tool,approval,service}.go`, `thirdparty/accounts/catalog.go`, `internal/host/host.go`, `api/openapi.yaml`, tests.
+
+- [ ] The catalogue marks which requests of each service can be undone. Anything not marked needs approval, including tools of MCP servers that are not marked read-only.
+- [ ] A saved request holds id, chat, task, job or duty, connection, exact request, reason and state: `waiting`, `allowed`, `refused`, `done`, `failed` or `unclear`. The caller gets "Waiting for the owner; the outcome will arrive as a message" at once, so no tool time limit applies. A run whose turn ends first is `waiting`.
+- [ ] The Host carries out an allowed request itself, once. After a restart in the middle, the state is `unclear` and the owner is told.
+- [ ] A typed "yes" or "no" counts only from the owner, in that chat, sent after the request, when exactly one is waiting there. The Host matches it; the model cannot approve.
+- [ ] Stopping a task or deleting a chat withdraws its requests. Switching a connection back to "Only read" does too.
+- [ ] `GET /v1/waiting` lists approvals, open questions and sign-ins that need the owner; `POST /v1/approvals/{id}` answers one. Changes go out on the Host event stream, and a new item gives one phone notification.
+- [ ] Tests: a worker, a job, a `news` duty and Kami's own turn each ask in the right chat; a label is changed without asking; an unknown request asks; two devices answer at once and one change is made; a restart while waiting; a "yes" with two requests waiting approves neither.
+- [ ] Commit `feat(approvals): ask in the chat and list what waits for the owner`.
 
 ### Task 10: Kami's tools for running tasks
 
@@ -383,7 +399,8 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 - [ ] A finished or failed task, and a question, reach the parent session as a message that wakes it, using the notice rules above. Results over 32 KB are cut in the message; the rest is available through `read_agent`.
 - [ ] A task records the place that asked (main chat, topic or app) and, for app work, the app. The topic's notes and rules go in the orchestrator's standing context. An app keeps one session, so its next change continues it.
-- [ ] `include_conversation` writes the parent transcript to a file in the task folder and names it in the prompt. It replaces `subagent_fork`.
+- [ ] `include_conversation` writes the parent transcript to a file in the task folder and names it in the prompt. It uses the same view of the chat as the model, so forgotten facts and notes recalled for earlier turns are not in it. It replaces `subagent_fork`.
+- [ ] The background Agent gets `subagent`, `send_message`, `interrupt_agent`, `list_agents` and `read_agent`, which `internal/proactive/composition.go` denies today, so a duty can have work done. A result wakes it, and it decides what to tell the owner.
 - [ ] `worktree: true` runs `git worktree add /root/harness/workspaces/worktrees/<taskId> -b kami/<taskId>` from the current commit, and the result names the branch. Remove the worktree when the task is deleted only if it is clean and merged. Without `worktree`, tasks share the folder as today.
 - [ ] Runtime context gets a short "Agents you can use" section: each account's CLI, name, note and main models, and "used up until 14:00" when that applies. Exact quota is in `agents_status`, so the prompt cache stays valid.
 - [ ] Tests: two tasks on two accounts run together; a message to a task that finished a moment earlier continues it; a second result from a continued task also reaches the parent; stopping the parent chat's turn does not stop its tasks; deleting the chat does.
@@ -445,7 +462,8 @@ The web app has its own components and no shadcn/ui, so these follow the existin
 - [ ] Settings → Agents lists accounts grouped by CLI: name, plan, state, a bar per quota window with "resets 14:00", and the number of running tasks. Opening a row shows the note, models, version, and rename, sign in again, turn off and remove. Accounts can be reordered.
 - [ ] "Add account": choose the CLI → "Installing…" → "Open sign-in page" and a code field, or for Codex a code to copy → done. Closing the dialog keeps the attempt; reopening returns to it. An expired attempt offers a new one.
 - [ ] Empty state: "Kami needs at least one agent to do bigger work", with the four choices, and "OpenCode is ready with your API key" when that is true.
-- [ ] Task card in chat: the orchestrator's bot with its helpers beside it, current step, time running, Stop, and agent, account and model in small print. The result and the log, with messages between agents, open in place. There is no message field: the user tells Kami in the chat, and Kami passes it on. A running-task count in the chat header lists the tasks of every place.
+- [ ] Task card in chat: the orchestrator's bot with its helpers beside it, current step, time running, Stop, and agent, account and model in small print. The result and the log, with messages between agents, open in place. There is no message field: the user tells Kami in the chat, and Kami passes it on. A running-task count in the chat header lists the tasks of every place. The card is the chat plan's Progress card, and the sign-in card is its Connect card: one implementation each.
+- [ ] Bell in the header with the number waiting; its list opens the chat at the request. Chats with something waiting have a mark in the list. The approval card shows the exact request, **Allow once** and **Don't allow**.
 - [ ] `AgentsManager` owns snapshot, sign-ins and tasks. Components subscribe to one account or task, so a text update does not redraw the page.
 - [ ] Persistence: accounts, order, names, notes and on/off are saved in `agents.json` through the API as they change. Open rows are not saved.
 - [ ] Unit tests: an older snapshot is ignored; an event for a removed account does not bring it back; a sign-in result for a cancelled attempt is ignored; reconnect reloads.
@@ -456,7 +474,7 @@ The web app has its own components and no shadcn/ui, so these follow the existin
 
 **Files:** `mobile/src/agents/*`, `mobile/src/Me.tsx`, tests.
 
-- [ ] The same account list, sign-in and task cards, using the shared `agentCalls.ts`. Sign-in opens the system browser; on return to the app the code field is focused and offers to paste. Codex's code can be copied before leaving.
+- [ ] The same account list, sign-in, task cards, approval cards, chat marks and bell, using the shared `agentCalls.ts`. A notification opens the waiting request. Sign-in opens the system browser; on return to the app the code field is focused and offers to paste. Codex's code can be copied before leaving.
 - [ ] Coming back after the system closed the app returns to the open attempt, because it lives on the Host.
 - [ ] Tests as for Connections; check once on an iOS simulator and an Android emulator.
 - [ ] Commit `feat(mobile): manage agents and follow their work`.
@@ -473,7 +491,7 @@ The web app has its own components and no shadcn/ui, so these follow the existin
 
 ## Order and dependencies
 
-Tasks 1 → 2 → 3 → 4 come first. Tasks 5 and 6 can then run in parallel. Task 7 needs 4–6, and Task 8 needs 7. Tasks 9 → 10 → 11 → 12 → 13 follow in that order. Task 14 needs 10. Tasks 15 and 16 need 14 and can run in parallel. Task 17 is last.
+Tasks 1 → 2 → 3 → 4 come first. Tasks 5 and 6 can then run in parallel. Task 7 needs 4–6, and Task 8 needs 7. Tasks 9 → 9A → 10 → 11 → 12 → 13 follow in that order. Task 14 needs 10. Tasks 15 and 16 need 14 and can run in parallel. Task 17 is last.
 
 Native workers go only in Task 13, after `subagent` and `workflow` have moved, so `main` always has working delegation.
 

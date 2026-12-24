@@ -1,7 +1,8 @@
 # Chat experience plan
 
 Status: in progress, 24 December 2026. The Host and Web part of step 0 and the
-first speed fixes are done; the rest is a proposal.
+first speed fixes are done; the rest is a proposal. It ships together with the CLI, memory
+and Apps plans, under the [shared model](conversations-and-agents.md).
 
 Goal: talking to Kami should feel like messaging a quick, capable friend. The
 reference is a review of a two-week conversation with Meta's Muse app. Facts
@@ -37,8 +38,8 @@ about Kami below come from reading the code, except where a measurement is given
 Two roles for each main-chat message:
 
 - **Front**: the main Agent on a fast model with low reasoning effort. It answers
-  directly, and hands anything long to a child Agent with "On it" plus the
-  constraints it understood. The chat stays free for the next message.
+  directly, and hands anything long to a [CLI task](superpowers/plans/2026-12-24-cli-agents.md)
+  with "On it" plus the constraints it understood. The chat stays free for the next message.
 - **Checker**: a separate run after the turn ends, on a stronger model. It gets
   the question, the answer, the tool evidence and any newer messages, and may
   only read and search. It returns one of: nothing, correction, or addition.
@@ -58,7 +59,8 @@ Rules that keep the checker useful:
 
 This needs its own runner. The existing proactive service is one serial driver
 with long quiet windows. Delivery can reuse the durable, deduplicated
-`DeliverProactive` path. That path currently makes the main Agent write the final
+`DeliverProactive` path, which the memory plan extends to topics, and posts in the chat
+it checked. That path currently makes the main Agent write the final
 message, which keeps one voice but costs one more model call.
 
 ### 2. Reactions
@@ -92,7 +94,7 @@ So: adopt its ideas and component format, not a dependency yet.
 - The model fills in data; the app owns layout. This is what keeps cards quick,
   consistent and free of bloat. Free-form interfaces remain the job of Apps.
 - An action either sends a visible user message or calls a named Host operation.
-  Anything that changes an outside account keeps the current permission checks.
+  A change in an outside account follows [Approvals](conversations-and-agents.md#approvals-and-the-bell).
 - Unknown types and versions show their plain-text fallback.
 
 | Card | Interactions |
@@ -107,7 +109,8 @@ So: adopt its ideas and component format, not a dependency yet.
 | Tracks | Open, add to playlist |
 | Link preview | Open |
 
-Build the first four, then add others when a real conversation needs them.
+Build the first four, then add others when a real conversation needs them. Progress is the
+CLI plan's task card, and its sign-in card is a Connect card: one implementation each.
 
 ### 4. Connectors
 
@@ -220,7 +223,7 @@ there is text. Move model and permission controls into the menu. Replace
 | 3. Cards | `show_card` and the first four cards | Same card works on both clients, after restart and on an older client |
 | 4. Connectors | Connect card with resume, guided Google Personal mode, Spotify plugin | From "connect Spotify" to a playlist without leaving the chat, apart from sign-in |
 | 5. Speech | Recorded test, chosen service, streaming dictation, then calls | Clearly fewer corrections than the device recogniser on the same recordings |
-| 6. Good manners | Morning and evening rhythm, per-topic mute, "already handled" replies, first-week tips that skip known features | A dismissed topic does not return; no message lands mid-exchange |
+| 6. Good manners | Morning and evening rhythm as duties, muting through the memory plan's learned rules, "already handled" replies, first-week tips that skip known features | A dismissed topic does not return; no message lands mid-exchange |
 
 Steps 4 and 5 do not depend on 2 or 3 and can move earlier. Only the connect
 card needs the card tool.
@@ -234,9 +237,9 @@ card needs the card tool.
 
 ## Open decisions
 
-1. Is this for the owner only, or for other people too? It decides the Google route.
-2. Which model answers first, and which checks? Compare them on the test set.
-3. May audio go to an outside transcription service?
+1. Which model answers first, and which checks? Compare them on the test set.
+2. How long may choosing memories take? The target is first text within 1.5 seconds, and
+   the memory plan's recommended policy adds a model call before it.
 
 ## Sources
 
