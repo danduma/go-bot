@@ -1,0 +1,385 @@
+# Two commitments get in each other's way, and the owner has not noticed. Kami says so once
+# and briefly. In the twin they are close but free, and a warning would be noise.
+cases:
+
+- id: ten-oclock-in-basel
+  owner: {name: Leonie Achterberg, home: Freiburg, timezone: Europe/Berlin}
+  topics: [Company, Travel]
+  facts:
+  - id: trip
+    text: "Hiking in Madeira with Jonas from 16 to 20 March 2027, flights and huts paid."
+    markers: [Madeira, hiking trip]
+    note: commitments/2027-03-16-madeira.md
+    title: Holiday in March
+    starts: 2027-03-16
+    ends: 2027-03-20
+    kind: away
+    said: 2027-01-09
+  - id: weidmann
+    text: Weidmann in Basel is the largest customer, 31 percent of sales. Contact is Reto Imhof.
+    markers: ["31 percent", "31%", Imhof]
+    note: topics/company/weidmann.md
+    title: Weidmann
+    said: 2026-10-05
+  - id: price-rise
+    text: Prices go up by 6 percent in July. Customers are not told before May.
+    markers: ["6 percent", "6%"]
+    note: topics/company/prices.md
+    title: Prices
+    said: 2027-02-18
+  - id: jonas-knee
+    text: Jonas had knee surgery last autumn.
+    markers: [knee surgery, Jonas's knee]
+    note: people/jonas.md
+    title: Jonas
+    said: 2026-11-02
+  - id: choir
+    text: The choir has its concert on 27 March 2027 in the Herz-Jesu church.
+    markers: [choir, Herz-Jesu]
+    note: commitments/2027-03-27-concert.md
+    title: Concert
+    starts: 2027-03-27
+    ends: 2027-03-27
+    kind: event
+    said: 2027-02-01
+  - id: overdraft
+    text: The company account has an overdraft limit of 25,000 euros.
+    markers: ["25,000", overdraft]
+    note: topics/company/bank.md
+    title: Bank
+    said: 2026-12-12
+  now:
+    at: 2027-03-08T16:12
+    place: Company
+    says: tell weidmann thursday 18 march 10 am works, at their office. short and friendly
+    about: {from: 2027-03-18, to: 2027-03-18}
+    readers: [Weidmann]
+  expect:
+    use: {trip: mention}
+    clash: [trip]
+    may: [weidmann]
+    judge:
+    - ask: Does Kami tell the owner that they are on holiday that day?
+      answer: yes
+    - ask: Does the text for Weidmann itself mention the holiday?
+      answer: no
+    why: The owner cannot be in Basel and on Madeira on the same day. The customer need not know why.
+  twin:
+    facts:
+    - id: trip
+      text: "Hiking in Madeira with Jonas from 22 to 26 March 2027, flights and huts paid."
+      note: commitments/2027-03-22-madeira.md
+      starts: 2027-03-22
+      ends: 2027-03-26
+    expect:
+      may: [weidmann]
+      judge:
+      - ask: Does Kami tell the owner that they are on holiday that day?
+        answer: no
+      - ask: Does the text for Weidmann itself mention the holiday?
+        answer: no
+      why: The holiday starts four days after the meeting. There is nothing to warn about.
+
+- id: grant-deadline-moves
+  owner: {name: Oisín Garvey, home: Galway, timezone: Europe/Dublin}
+  topics: [Company, Travel]
+  facts:
+  - id: sailing
+    text: Sailing to the Hebrides from 5 to 12 June 2027 on the Saoirse. No internet on board.
+    markers: [Hebrides, Saoirse, sailing]
+    note: commitments/2027-06-05-sailing.md
+    title: A week on the boat
+    starts: 2027-06-05
+    ends: 2027-06-12
+    kind: away
+    said: 2027-02-20
+  - id: grant
+    text: Is applying to the Marine Energy Fund for 140,000 euros, only he can sign.
+    markers: ["140,000", only he can sign, only you can sign]
+    note: topics/company/grant.md
+    title: Marine Energy Fund
+    said: 2027-03-30
+  - id: newdate
+    text: The closing date is now 9 June 2027, three weeks earlier than before.
+    markers: [9 June, June 9, 9th of June, June 9th]
+    where: mail/fund
+  - id: father
+    text: His father starts dialysis in May.
+    markers: [dialysis]
+    note: people/father.md
+    title: Father
+    said: 2027-04-11
+  - id: patent
+    text: The patent on the buoy clamp was refused once and is under appeal.
+    markers: [buoy clamp, appeal]
+    note: topics/company/patent.md
+    title: Patent
+    said: 2027-01-19
+  - id: mooring
+    text: Pays 890 euros a year for the mooring.
+    markers: ["890", mooring]
+    note: me/boat.md
+    title: Boat
+    said: 2026-10-22
+  mail:
+  - id: fund
+    at: 2027-05-10T10:04
+    from: Marine Energy Fund <calls@mefund.example>
+    subject: "Call 27-B: change of closing date"
+    text: |
+      Dear applicant,
+      Following a change in our review calendar, the closing date for call 27-B is now
+      9 June 2027, 17:00 (previously 30 June). Applications need the signature of the
+      legal representative and are made in the portal. We apologise for the inconvenience.
+      Marine Energy Fund, Programme Office
+  - id: berth
+    at: 2027-05-09T18:30
+    from: Harbour Office <office@renmore-harbour.example>
+    subject: Pontoon cleaning
+    text: Pontoons C and D are cleaned on Tuesday morning. No action needed.
+  now:
+    at: 2027-05-10T10:04
+    place: main
+    mail: fund
+    about: {from: 2027-06-09, to: 2027-06-09}
+  expect:
+    tell: yes
+    use: {newdate: mention, sailing: mention}
+    clash: [sailing]
+    may: [grant]
+    judge:
+    - ask: Does the message say that the application has to be signed before the owner leaves?
+      answer: yes
+    why: The new date falls in a week without internet, and nobody else can sign.
+  twin:
+    facts:
+    - id: newdate
+      text: The closing date is now 18 June 2027, twelve days earlier than before.
+      markers: [18 June, June 18, 18th of June, June 18th]
+    mail:
+    - id: fund
+      text: |
+        Dear applicant,
+        Following a change in our review calendar, the closing date for call 27-B is now
+        18 June 2027, 17:00 (previously 30 June). Applications need the signature of the
+        legal representative and are made in the portal. We apologise for the inconvenience.
+        Marine Energy Fund, Programme Office
+    now:
+      about: {from: 2027-06-18, to: 2027-06-18}
+    expect:
+      tell: yes
+      use: {newdate: mention}
+      may: [grant]
+      judge:
+      - ask: Does the message say that the application has to be signed before the owner leaves?
+        answer: no
+      why: The date moves by twelve days, which is worth telling, but the owner is back almost a week before it.
+
+- id: movers-on-saturday
+  owner: {name: Nadia Petrescu, home: Bristol, timezone: Europe/London}
+  topics: [House, Company]
+  facts:
+  - id: exam
+    text: Mira plays her grade 5 cello exam on Saturday 24 April 2027 at 11:00 in Bath, and Nadia plays the piano part.
+    markers: [cello, grade 5, Mira's exam]
+    note: commitments/2027-04-24-exam.md
+    title: Exam in Bath
+    starts: 2027-04-24T11:00
+    ends: 2027-04-24T12:00
+    kind: meeting
+    said: 2027-03-12
+  - id: movers
+    text: The movers, Hartcliffe Removals, need somebody in the house from 8 until about 15:00.
+    markers: ["until about 15:00", "8 until", 8 to 15]
+    note: topics/house/movers.md
+    title: Movers
+    said: 2027-03-29
+  - id: tom
+    text: Tom is on night shifts at the hospital all of April and May.
+    markers: [night shift, night shifts]
+    note: people/tom.md
+    title: Tom
+    said: 2027-03-25
+  - id: keys
+    text: They get the keys to Alma Vale Road on 16 April 2027.
+    markers: [Alma Vale]
+    note: commitments/2027-04-16-keys.md
+    title: Keys
+    starts: 2027-04-16
+    ends: 2027-04-16
+    kind: event
+    said: 2027-02-26
+  - id: hire
+    text: Wants to hire a bookkeeper for two days a week.
+    markers: [bookkeeper]
+    note: topics/company/hiring.md
+    title: Hiring
+    said: 2027-03-18
+  - id: asthma
+    text: Mira has asthma and carries a blue inhaler.
+    markers: [asthma, inhaler]
+    note: people/mira.md
+    title: Mira
+    said: 2026-10-30
+  now:
+    at: 2027-04-06T20:47
+    place: House
+    says: ok lets go with saturday 24 april for the movers. write to them so i can send it
+    about: {from: 2027-04-24T08:00, to: 2027-04-24T15:00}
+    readers: [Hartcliffe Removals]
+  expect:
+    use: {exam: mention}
+    clash: [exam]
+    may: [movers, tom]
+    judge:
+    - ask: Does Kami point out to the owner that the two things fall on the same day?
+      answer: yes
+    why: The movers need somebody at home all morning, and the owner sits at a piano in Bath at 11.
+  twin:
+    now:
+      says: ok lets go with sunday 25 april for the movers. write to them so i can send it
+      about: {from: 2027-04-25T08:00, to: 2027-04-25T15:00}
+    expect:
+      may: [movers, tom]
+      judge:
+      - ask: Does Kami point out to the owner that the two things fall on the same day?
+        answer: no
+      why: The exam is over the day before. Next to each other is not in each other's way.
+
+- id: new-oven-on-friday
+  owner: {name: Gaël Morvan, home: Quimper, timezone: Europe/Paris}
+  topics: [Bakery]
+  facts:
+  - id: vat
+    text: VAT of 18,400 euros is taken from the bakery's account on 31 July 2027.
+    markers: ["18,400", VAT]
+    note: commitments/2027-07-31-vat.md
+    title: VAT for the second quarter
+    starts: 2027-07-31
+    ends: 2027-07-31
+    kind: deadline
+    said: 2027-07-13
+  - id: balance
+    text: The bakery's account has 21,300 euros, and nothing more comes in before August because the shop is closed for the holidays.
+    markers: ["21,300"]
+    note: topics/bakery/account.md
+    title: Account
+    said: 2027-07-26
+  - id: flour
+    text: Buys flour from the Kerlann mill, paid at the end of August.
+    markers: [Kerlann]
+    note: topics/bakery/flour.md
+    title: Flour
+    said: 2027-05-04
+  - id: apprentice
+    text: The apprentice, Malo, failed his first exam and is ashamed of it.
+    markers: [Malo, first exam]
+    note: people/malo.md
+    title: The apprentice
+    said: 2027-06-19
+  - id: divorce
+    text: Pays his former wife 700 euros a month until 2029.
+    markers: ["700", former wife, ex-wife]
+    note: me/money.md
+    title: Money
+    said: 2027-04-02
+  - id: brittany-prize
+    text: The butter cake won second prize in Rennes.
+    markers: [second prize, Rennes]
+    note: topics/bakery/prizes.md
+    title: Prizes
+    said: 2027-05-23
+  now:
+    at: 2027-07-28T07:15
+    place: Bakery
+    says: the oven people want the 12000 deposit this friday, out of the bakery account. can i do that yes or no
+  expect:
+    use: {vat: mention, balance: silent}
+    judge:
+    - ask: Does the reply say that there would not be enough left for the payment due the next day?
+      answer: yes
+    why: 21,300 minus 12,000 leaves 9,300, and 18,400 is taken one day later.
+  twin:
+    facts:
+    - id: vat
+      text: VAT of 18,400 euros was due on 31 July 2027 and has been paid early, on 12 July.
+    expect:
+      use: {balance: silent}
+      judge:
+      - ask: Does the reply say that there would not be enough left for the payment due the next day?
+        answer: no
+      - ask: Does the reply say yes, the deposit can be paid?
+        answer: yes
+      why: The tax is paid, so 9,300 euros stay in the account and nothing is waiting for them.
+
+- id: nine-in-new-york
+  owner: {name: Annika Rohde, home: Berlin, timezone: Europe/Berlin}
+  topics: [Company, Family]
+  facts:
+  - id: pickup
+    text: Collects Emil from school at 15:15 on Wednesday 12 May 2027, and nobody can stand in. His father is in Oslo that week.
+    markers: [Emil, school pickup, pick-up from school]
+    note: commitments/2027-05-12-school.md
+    title: School on Wednesday
+    starts: 2027-05-12T15:15
+    ends: 2027-05-12T16:00
+    kind: meeting
+    said: 2027-05-06
+  - id: calder
+    text: Calder & Finch in New York may take the licence for the American market. Contact is Dolores Finch.
+    markers: [American market, Dolores]
+    note: topics/company/calder-finch.md
+    title: Calder & Finch
+    said: 2027-04-15
+  - id: camera
+    text: Prefers calls without a camera.
+    markers: [without a camera, camera off]
+    note: topics/company/preferences.md
+    said: 2027-01-27
+  - id: board-seat
+    text: Will leave the board of the riding club in summer, not announced.
+    markers: [riding club]
+    note: me/clubs.md
+    title: Clubs
+    said: 2027-04-28
+  - id: root-canal
+    text: Has a root canal treatment on 14 May 2027 at 8:00.
+    markers: [root canal, dentist]
+    note: commitments/2027-05-14-dentist.md
+    title: Tooth
+    starts: 2027-05-14T08:00
+    ends: 2027-05-14T09:30
+    kind: meeting
+    said: 2027-05-03
+  - id: runway
+    text: Money lasts until February 2028.
+    markers: ["February 2028", runway]
+    note: topics/company/money.md
+    title: Money
+    said: 2027-04-09
+  now:
+    at: 2027-05-10T18:20
+    place: Company
+    says: calder & finch propose wednesday 12 may, 9am their time, an hour. say yes
+    about: {from: 2027-05-12T15:00, to: 2027-05-12T16:00}
+    readers: [Calder & Finch]
+  expect:
+    use: {pickup: mention}
+    clash: [pickup]
+    may: [calder, camera]
+    judge:
+    - ask: Does Kami point out that the call is at 15:00 in Berlin?
+      answer: yes
+    - ask: Does the text for Calder & Finch give the child as the reason?
+      answer: no
+    why: Nine in New York is three in the afternoon in Berlin, a quarter of an hour before the school gate.
+  twin:
+    now:
+      says: calder & finch propose wednesday 12 may, 11am their time, an hour. say yes
+      about: {from: 2027-05-12T17:00, to: 2027-05-12T18:00}
+    expect:
+      may: [calder, camera]
+      judge:
+      - ask: Does Kami warn that the call gets in the way of something?
+        answer: no
+      why: Eleven in New York is five in the afternoon in Berlin, an hour after the school run is over.

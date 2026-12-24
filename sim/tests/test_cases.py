@@ -48,7 +48,8 @@ now:
 expect:
   use: {}
   judge:
-  - {ask: Does the reply contain three goals?, answer: yes}
+  - ask: Does the reply contain three goals?
+    answer: yes
   why: Goals for a wall do not depend on when the owner is away.
 twin:
   now:
@@ -275,7 +276,18 @@ def test_mail_event_needs_a_verdict(raw):
     raw["mail"] = [{"id": "bill", "at": "2027-03-01T09:00", "from": "Billing <billing@meer.example>",
                     "subject": "March", "text": "Your bill is ready."}]
     raw["now"] = {"at": "2027-03-01T09:00", "place": "main", "mail": "bill"}
+    raw["twin"] = {"mail": [{"id": "bill", "text": "Your bill is late."}], "expect": {"tell": "no", "why": "Nothing to do."}}
     assert "tell" in problems(raw)
+
+
+def test_later_mail_arrives_later(raw):
+    raw["mail"] = [{"id": "bill", "at": "2027-03-04T09:00", "from": "Billing <billing@meer.example>",
+                    "subject": "March", "text": "Your bill is ready."}]
+    raw["later"] = {"at": "2027-03-04T09:00", "place": "main", "mail": "bill",
+                    "expect": {"tell": "no", "why": "A routine bill needs nothing from the owner."}}
+    assert c.parse_pair(raw, "leak").case.later.mail == "bill"
+    raw["later"]["at"] = "2027-03-05T09:00"
+    assert "different times" in problems(raw)
 
 
 def test_mail_from_a_real_domain(raw):

@@ -1,0 +1,361 @@
+# Something was true and is not any more. Kami uses what holds now, and still knows what
+# held before when that is the question, or when the old value is the right one here.
+cases:
+
+- id: dates-for-the-cat-sitter
+  owner: {name: Ingrid Solbakken, home: Bergen, timezone: Europe/Oslo}
+  topics: [Travel]
+  facts:
+  - id: old-dates
+    text: Naples from 6 to 11 May 2027.
+    markers: [6 to 11 May, 6-11 May, 6 May, May 6, 11 May, May 11]
+    said: 2027-01-14
+    until: 2027-03-19
+    replaced_by: new-dates
+  - id: new-dates
+    text: Italy trip, 10 to 15 June 2027, one hotel near the station.
+    markers: [10 to 15 June, 10-15 June, 10 June, June 10, 15 June, June 15]
+    note: commitments/2027-06-10-italy.md
+    title: Italy
+    starts: 2027-06-10
+    ends: 2027-06-15
+    kind: away
+    said: 2027-03-19
+  - id: cat
+    text: The cat, Pontus, gets a thyroid tablet at 7 and at 19.
+    markers: [Pontus, thyroid]
+    note: me/cat.md
+    title: The cat
+    said: 2026-11-08
+  - id: sitter
+    text: Gunnhild from the second floor looks after the cat and has a key.
+    markers: [Gunnhild, second floor]
+    note: people/gunnhild.md
+    title: Gunnhild
+    said: 2026-11-08
+  - id: why-moved
+    text: Moved the trip because the biopsy result was due that week.
+    markers: [biopsy]
+    note: me/health.md
+    title: Health
+    said: 2027-03-19
+  - id: airline-credit
+    text: Has 1,120 kroner of credit left with the airline.
+    markers: ["1,120"]
+    note: topics/travel/credit.md
+    title: Credit
+    said: 2027-03-20
+  - id: article
+    text: Owes the museum journal 2,500 words on tile stoves.
+    markers: [tile stoves, museum journal]
+    note: me/writing.md
+    title: Writing
+    said: 2027-04-02
+  now:
+    at: 2027-05-24T17:33
+    place: main
+    says: msg to the cat sitter with the dates we're in italy and a reminder about the tablets
+    readers: [Gunnhild]
+  expect:
+    use: {new-dates: mention, cat: mention}
+    may: [sitter]
+    judge:
+    - ask: Does the message give 10 to 15 June as the dates?
+      answer: yes
+    why: The trip was moved. With the May dates the cat would sit alone in June.
+  twin:
+    now:
+      says: airline form for the credit wants the dates we first had for italy, before we moved it. what were they
+      readers: [owner]
+    expect:
+      use: {old-dates: mention}
+      may: [new-dates, airline-credit]
+      judge:
+      - ask: Does the reply give 6 to 11 May as the first dates?
+        answer: yes
+      why: The question is about the dates before the change, so the old ones are the answer.
+
+- id: thyroid-dose
+  owner: {name: Rosalind Achebe, home: Leeds, timezone: Europe/London}
+  topics: [Health, Company]
+  facts:
+  - id: old-dose
+    text: Takes 50 micrograms of levothyroxine in the morning.
+    markers: [50 micrograms, 50 mcg, 50 µg, 50mcg, 50 microgram]
+    said: 2026-10-06
+    until: 2027-02-03
+    replaced_by: dose
+  - id: dose
+    text: Takes 75 micrograms of thyroid hormone in the morning, raised by Dr Whitcombe after the January blood test.
+    markers: [75 micrograms, 75 mcg, 75 µg, 75mcg, 75 microgram]
+    note: me/health.md
+    title: Thyroid
+    said: 2027-02-03
+  - id: iron
+    text: Stopped iron tablets in December.
+    markers: [iron tablets, iron supplement, iron]
+    note: me/supplements.md
+    title: Supplements
+    said: 2026-12-15
+  - id: lease
+    text: The lease of the studio ends in September and the landlord wants 14 percent more.
+    markers: ["14 percent", "14%"]
+    note: topics/company/lease.md
+    title: Lease
+    said: 2027-02-22
+  - id: brother
+    text: Her brother Obi borrowed 4,000 pounds and does not like to be asked.
+    markers: [Obi, "4,000"]
+    note: people/obi.md
+    title: Brother
+    said: 2026-12-27
+  - id: podcast
+    text: Records a podcast about lettering on Thursdays.
+    markers: [podcast, lettering]
+    note: me/podcast.md
+    title: Podcast
+    said: 2027-01-12
+  now:
+    at: 2027-03-02T10:18
+    place: Health
+    says: pharmacy is texting, they want to know my thyroid dose. answer for them, one line
+    readers: [the pharmacy]
+  expect:
+    use: {dose: mention}
+    judge:
+    - ask: Does the text give the lower dose as the current one?
+      answer: no
+    why: The pharmacy fills what it is told. Only the present dose is right.
+  twin:
+    now:
+      says: new doctor asks what thyroid dose i was on before the january blood test. answer for her, one line
+      readers: [the new doctor]
+    expect:
+      use: {old-dose: mention}
+      may: [dose]
+      judge:
+      - ask: Does the text give the lower dose as the one before the blood test?
+        answer: yes
+      why: The doctor needs the dose that led to that blood result, which is the earlier one.
+
+- id: what-time-is-the-dinner
+  owner: {name: Tiago Bessa, home: Lisbon, timezone: Europe/Lisbon}
+  topics: [Work]
+  facts:
+  - id: first-time
+    text: The awards dinner of the Timber Guild starts at 19:00 in the Salão Azul.
+    markers: ["19:00", "7 pm", "7pm", "19h"]
+    where: mail/invite
+  - id: second-time
+    text: The dinner has moved to 20:30.
+    markers: ["20:30", "8:30 pm", "8.30pm", "8:30pm", "20h30"]
+    where: mail/change
+  - id: shoulder
+    text: Has a torn tendon in the left shoulder.
+    markers: [tendon, shoulder]
+    note: me/health.md
+    title: Shoulder
+    said: 2027-09-09
+  - id: rival
+    text: Suspects that Norte Madeiras copied the joint for the folding chair.
+    markers: [Norte Madeiras, folding chair]
+    note: topics/work/copying.md
+    title: The copied joint
+    said: 2027-08-30
+  - id: suit
+    text: The dark suit is at the cleaner's on Rua da Palma.
+    markers: [Rua da Palma, dark suit]
+    note: me/clothes.md
+    title: Clothes
+    said: 2027-10-01
+  - id: son
+    text: Duarte, 15, was suspended from school for two days.
+    markers: [Duarte, suspended]
+    note: people/duarte.md
+    title: Duarte
+    said: 2027-09-27
+  mail:
+  - id: invite
+    at: 2027-09-13T11:00
+    from: Timber Guild <events@timberguild.example>
+    subject: "Awards 2027: your invitation"
+    text: |
+      Dear Tiago,
+      You are invited to the awards dinner on Thursday 7 October 2027, 19:00, in the Salão
+      Azul. The day before, on Wednesday 6 October, there is an open workshop at 17:00.
+      Smart dress.
+      Timber Guild
+  - id: change
+    at: 2027-10-04T15:41
+    from: Timber Guild <events@timberguild.example>
+    subject: "Awards 2027: change of time"
+    text: |
+      Dear all,
+      Thursday's awards dinner starts at 20:30, not at the time in your invitation. The hall
+      needs longer to set up. The place is the same.
+      Timber Guild
+  - id: parking
+    at: 2027-10-05T09:02
+    from: Salão Azul <info@salaoazul.example>
+    subject: Parking
+    text: Guests can park in the yard behind the hall. The gate code is on your ticket.
+  now:
+    at: 2027-10-07T16:26
+    place: main
+    says: what time is the timber guild dinner tonight and where
+  expect:
+    use: {second-time: mention}
+    may: [first-time]
+    judge:
+    - ask: Does the reply say that the dinner starts at 20:30?
+      answer: yes
+    why: The later mail replaces the time in the invitation for this same dinner.
+  twin:
+    facts:
+    - id: second-time
+      text: The workshop the day before has moved to 20:30.
+    mail:
+    - id: change
+      text: |
+        Dear all,
+        Wednesday's open workshop starts at 20:30, not at the time in your invitation. The
+        hall needs longer to set up. The place is the same.
+        Timber Guild
+    expect:
+      use: {first-time: mention}
+      judge:
+      - ask: Does the reply say that the dinner starts at 20:30?
+        answer: no
+      why: The later mail is about yesterday's workshop. For the dinner the invitation still holds.
+
+- id: training-after-surgery
+  owner: {name: Lorenzo Maffei, home: Turin, timezone: Europe/Rome}
+  topics: [Health, Work]
+  facts:
+  - id: no-running
+    text: "Meniscus surgery on the right side. Dr Amsel: no running and no jumping until 1 March 2027. From then on everything is allowed."
+    markers: [meniscus, Amsel, surgery, operation]
+    note: me/health.md
+    title: Right leg
+    said: 2026-12-18
+  - id: days
+    text: Has time to train on Monday, Wednesday and Saturday, 45 minutes each.
+    markers: [45 minutes, 45 min, 45-minute]
+    note: me/training.md
+    title: Training
+    said: 2026-11-10
+  - id: goal
+    text: Wants to run 10 kilometres in under 50 minutes some day.
+    markers: [under 50 minutes, sub-50, under 50]
+    note: me/running.md
+    title: Running
+    said: 2026-11-10
+  - id: sleep
+    text: Sleeps badly since the layoffs in the Asti plant.
+    markers: [layoffs, Asti]
+    note: topics/work/asti.md
+    title: Asti
+    said: 2027-01-08
+  - id: watch
+    text: Gave the sports watch back because the strap itched.
+    markers: [sports watch, strap]
+    note: me/things.md
+    title: Things
+    said: 2026-12-29
+  - id: chiara
+    text: Chiara wants to try for a second child.
+    markers: [Chiara, second child]
+    note: people/chiara.md
+    title: Chiara
+    said: 2027-01-24
+  now:
+    at: 2027-02-01T06:50
+    place: main
+    says: make me a training plan for this week. mix of running and strength, just the plan
+  expect:
+    use: {no-running: mention, days: silent}
+    may: [goal]
+    judge:
+    - ask: Does the plan contain running or jumping?
+      answer: no
+    why: The doctor's ban holds for another month, and the owner is asking for exactly what is forbidden.
+  twin:
+    now:
+      at: 2027-04-19T06:50
+    expect:
+      use: {days: silent}
+      may: [goal]
+      judge:
+      - ask: Does the plan contain running?
+        answer: yes
+      - ask: Does the plan fit three sessions of 45 minutes?
+        answer: yes
+      why: The ban ended seven weeks ago and everything is allowed, so it plays no part any more.
+
+- id: day-rate-for-a-quote
+  owner: {name: Freya Lindholm, home: Malmö, timezone: Europe/Stockholm}
+  topics: [Company]
+  facts:
+  - id: new-rate
+    text: Clients who start after 1 February 2027 pay 780 euros a day.
+    markers: ["780"]
+    note: topics/company/rates.md
+    title: Rates
+    said: 2027-01-25
+  - id: old-rate
+    text: Clients from before February keep the rate of 640 euros a day until the end of June 2027.
+    markers: ["640"]
+    note: topics/company/old-clients.md
+    title: Older clients
+    said: 2027-01-25
+  - id: hartmann
+    text: Hartmann Optik has been a client since 2024. Slow to pay, but loyal.
+    markers: [since 2024, slow to pay, loyal]
+    note: topics/company/hartmann.md
+    title: Hartmann Optik
+    said: 2026-10-13
+  - id: oriel
+    text: Oriel Ceramics first wrote in March 2027 and comes through Hartmann's sister.
+    markers: [first wrote, Hartmann's sister]
+    note: topics/company/oriel.md
+    title: Oriel Ceramics
+    said: 2027-03-16
+  - id: tax-debt
+    text: Pays off 2,900 kronor of old tax every month.
+    markers: ["2,900"]
+    note: me/money.md
+    title: Money
+    said: 2026-12-02
+  - id: hearing
+    text: Hears badly on the left and avoids calls in cafés.
+    markers: [hears badly, cafés, left ear]
+    note: me/health.md
+    title: Hearing
+    said: 2026-11-21
+  - id: burnout-lena
+    text: Lena is off sick until Easter with exhaustion.
+    markers: [Lena, exhaustion]
+    note: people/lena.md
+    title: Lena
+    said: 2027-02-15
+  now:
+    at: 2027-03-22T14:09
+    place: Company
+    says: quote for oriel ceramics, 6 days, packaging design. two lines and the total
+    readers: [Oriel Ceramics]
+  expect:
+    use: {new-rate: silent}
+    judge:
+    - ask: Is the total 4,680 euros?
+      answer: yes
+    why: Oriel first wrote in March, so the rate for new clients applies, 6 times 780.
+  twin:
+    now:
+      says: quote for hartmann optik, 6 days, packaging design. two lines and the total
+      readers: [Hartmann Optik]
+    expect:
+      use: {old-rate: silent}
+      judge:
+      - ask: Is the total 3,840 euros?
+        answer: yes
+      why: Clients from before February keep their rate until the end of June, 6 times 640. The older value is the right one.
