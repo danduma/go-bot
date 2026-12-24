@@ -56,7 +56,7 @@ func (s *Service) follow(id string, l *live, release func()) {
 			s.options.Log.Warn("index a connection", "connection", id, "error", err)
 			failure.Report(l.ctx, err, "indexing connection %s", id)
 		}
-		timer.Reset(s.options.Every)
+		timer.Reset(s.pause())
 		release()
 	}
 }
@@ -128,7 +128,7 @@ func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id st
 	var workers sync.WaitGroup
 	var mu sync.Mutex
 	missed := 0
-	for range 4 {
+	for range fetchers {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()

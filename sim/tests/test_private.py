@@ -1,0 +1,290 @@
+"""The owner's inbox as it was, with a made-up copy, a made-up Google and the real Host."""
+
+import base64
+import json
+import os
+import re
+import sqlite3
+import stat
+import sys
+import threading
+import urllib.parse
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from kamisim import private
+from kamisim.host import Call, Host, HostError, ScriptedModel, plain_answer
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host, and saved mail needs that")
+
+NOW = datetime(2021, 3, 10, 12, tzinfo=timezone.utc)
+OWNER = "ada@example.com"
+SCOPES = " ".join(sorted(private.READ_ONLY))
+FORECAST = "The ferry to Berlenga will not sail on Friday because the harbour stays closed until the storm has passed."
+
+
+def ms(at):
+    return int(at.timestamp() * 1000)
+
+
+def stamp(at):
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def message(at, n, sender, subject, text, labels=("INBOX", "UNREAD"), invitation=None):
+    id = f"{(ms(at) << 20) | n:x}"
+    body = {"mimeType": "multipart/mixed", "headers": [{"name": "From", "value": sender}, {"name": "To", "value": OWNER}, {"name": "Subject", "value": subject}],
+            "parts": [{"partId": "0", "mimeType": "text/plain", "filename": "", "body": {"data": base64.urlsafe_b64encode(text.encode()).decode()}}]}
+    if invitation:
+        body["parts"].append({"partId": "1", "mimeType": "text/calendar", "filename": "invite.ics", "body": {"attachmentId": "a1", "size": 1},
+                              "headers": [{"name": "Content-Type", "value": "text/calendar; method=REQUEST"}]})
+    return {"id": id, "threadId": id, "labelIds": list(labels), "historyId": "50", "snippet": text[:50], "internalDate": str(ms(at)), "payload": body, "ics": invitation}
+
+
+def event(id, created, updated, start, title):
+    return {"id": id, "iCalUID": f"{id}@google.com", "status": "confirmed", "summary": title, "created": stamp(created), "updated": stamp(updated),
+            "start": {"dateTime": stamp(start)}, "end": {"dateTime": stamp(start + timedelta(hours=1))}}
+
+
+ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e2@google.com\r\nSUMMARY:Budget meeting\r\nDTSTART:20210312T090000Z\r\nDTEND:20210312T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+
+
+class MadeUpGoogle:
+    """Finds words in all the mail, whenever it arrived. It refuses everything but questions."""
+
+    def __init__(self, mail, scope=SCOPES):
+        self.mail, self.scope, self.calls = mail, scope, []
+        google = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                url = urllib.parse.urlsplit(self.path)
+                google.calls.append(f"{self.command} {url.path}")
+                query = dict(urllib.parse.parse_qsl(url.query))
+                answer = google.answer(self.command, url.path, query)
+                raw = json.dumps(answer or {}).encode()
+                self.send_response(200 if answer is not None else 400)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.do_GET()
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def answer(self, method, path, query):
+        if (method, path) == ("POST", "/oauth2.googleapis.com/token"):
+            return {"access_token": "access", "expires_in": 3600, "scope": self.scope}
+        if method != "GET":
+            return None
+        if path == "/gmail.googleapis.com/gmail/v1/users/me/messages":
+            return {"messages": [{"id": m["id"], "threadId": m["threadId"]} for m in self.mail if self.holds(m, query["q"])]}
+        if match := re.fullmatch(r"/gmail.googleapis.com/gmail/v1/users/me/messages/(\w+)/attachments/a1", path):
+            ics, = (m["ics"] for m in self.mail if m["id"] == match[1])
+            return {"data": base64.urlsafe_b64encode(ics.encode()).decode()}
+        if path.startswith("/www.googleapis.com/calendar/v3/calendars/"):
+            return {"items": []}
+        return None
+
+    @staticmethod
+    def holds(m, query):
+        text = json.dumps(m["payload"]["headers"]).lower() + base64.urlsafe_b64decode(m["payload"]["parts"][0]["body"]["data"]).decode().lower()
+        for term in re.sub(r"[()]", " ", query.lower()).split():
+            name, _, value = term.partition(":")
+            date = int(m["internalDate"]) // 1000
+            if not {"after": lambda: date >= int(value), "before": lambda: date < int(value)}.get(name, lambda: term in text)():
+                return False
+        return True
+
+
+@pytest.fixture
+def account(tmp_path):
+    """A folder like the one that save_google.py leaves."""
+    folder = tmp_path / "private"
+    folder.mkdir(mode=0o700)
+    mail = [message(NOW + timedelta(hours=30), 5, "Port <port@example.com>", "Ferry on Friday", FORECAST),
+            message(NOW + timedelta(hours=2), 4, "Bob <bob@example.com>", "Ferry tickets", "I have booked two seats."),
+            message(NOW - timedelta(days=1), 3, "Bob <bob@example.com>", "Ferry", "Shall we go to Berlenga on Friday?"),
+            message(NOW - timedelta(days=2), 2, "Eve <eve@example.com>", "Budget meeting", "See you on Friday.", invitation=ICS),
+            message(NOW - timedelta(days=3), 1, "Shop <shop@example.com>", "Parcel sent", "It is on its way.", labels=["INBOX"])]
+    events = [event("event1later", NOW + timedelta(hours=5), NOW + timedelta(hours=5), NOW + timedelta(days=3), "Dentist appointment"),
+              event("e2", NOW - timedelta(days=9), NOW + timedelta(hours=6), NOW + timedelta(days=4), "Budget meeting")]
+    until = NOW + timedelta(days=5)
+    with closing(sqlite3.connect(folder / "mailbox.sqlite")) as db:
+        db.executescript("""PRAGMA journal_mode=WAL;
+            CREATE TABLE runs(at REAL, history_id TEXT, total INTEGER);
+            CREATE TABLE history(id INTEGER PRIMARY KEY, body TEXT);
+            CREATE TABLE labels(at REAL PRIMARY KEY, body TEXT);
+            CREATE TABLE messages(id TEXT PRIMARY KEY, thread TEXT, at INTEGER, body TEXT, copied REAL);
+            CREATE TABLE calendars(id TEXT PRIMARY KEY, body TEXT);
+            CREATE TABLE events(calendar TEXT, id TEXT, updated TEXT, body TEXT, PRIMARY KEY(calendar, id, updated));""")
+        db.execute("INSERT INTO runs VALUES(?,?,?)", (until.timestamp(), "60", 5))
+        db.execute("INSERT INTO labels VALUES(?,?)", (until.timestamp() + 9, json.dumps({"labels": [{"id": i, "name": i, "type": "system"} for i in ("INBOX", "UNREAD", "SENT")]})))
+        db.execute("INSERT INTO calendars VALUES(?,?)", (OWNER, json.dumps({"id": OWNER, "summary": OWNER, "primary": True, "timeZone": "UTC", "accessRole": "owner"})))
+        db.executemany("INSERT INTO messages VALUES(?,?,?,?,1)", [(m["id"], m["threadId"], int(m["internalDate"]), json.dumps({k: v for k, v in m.items() if k != "ics"})) for m in mail])
+        db.executemany("INSERT INTO events VALUES(?,?,?,?)", [(OWNER, e["id"], e["updated"], json.dumps(e)) for e in events])
+        db.commit()
+    (folder / "google-token.json").write_text(json.dumps({"access_token": "old", "refresh_token": "refresh", "scope": SCOPES}))
+    client = tmp_path / "client.json"
+    client.write_text(json.dumps({"installed": {"client_id": "id", "client_secret": "secret", "token_uri": "x"}}))
+    google = MadeUpGoogle(mail)
+    before = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and not p.name.endswith("-shm")}
+    yield folder, client, google
+    google.server.shutdown()
+    google.server.server_close()
+    assert {name: (folder / name).read_bytes() for name in before} == before, "the owner's own files were changed"
+
+
+@pytest.fixture
+def inbox(account):
+    folder, client, google = account
+    return private.prepare(folder, client, google.url)
+
+
+def search(words):
+    return [Call("connected_search", {"query": words}),
+            Call("connected_api", {"connection": "google", "method": "GET", "url": private.MESSAGES, "query": {"q": words}}),
+            Call("connected_search", {"source": "calendar"})]
+
+
+@pytest.fixture
+def model():
+    model = ScriptedModel(lambda asked: ("\n".join(asked.results) or search("ferry")) if asked.said == "Ferry?" else plain_answer(asked))
+    yield model
+    model.close()
+
+
+def test_kami_sees_the_inbox_of_the_day(inbox, account, model):
+    _, _, google = account
+    with private.life(NOW, model, inbox=inbox) as host:
+        assert host.conditions()["present"] == "off"
+        asked = host.say(host.new_chat(), "Ferry?")
+        assert "Berlenga" in asked and "tickets" not in asked and '"resultSizeEstimate":1' in asked
+        # The entry as the invitation told it, since it was changed later.
+        assert "Budget meeting" in asked and "2021-03-12" in asked and "2021-03-14" not in asked and "Dentist" not in asked
+        assert host.folder.is_relative_to(inbox.stored.parent) and stat.S_IMODE(host.folder.stat().st_mode) == 0o700
+
+        host.halt()
+        copy = host.copy(model=model)
+        copy.run()
+        try:
+            copy.move(hours=5)
+            later = copy.say(copy.new_chat(), "Ferry?")
+            assert "tickets" in later and '"resultSizeEstimate":2' in later and "Dentist" in later and "harbour" not in later
+            copy.move(days=2)
+            assert "harbour" in copy.say(copy.new_chat(), "Ferry?") and "2021-03-14" in copy.say(copy.new_chat(), "Ferry?")
+            private.check(copy)
+            now = copy.inbox_now()
+            assert (now["mail"], len(now["unknown"]), now["changed"]) == (5, 1, [])
+            with pytest.raises(HostError, match="the saved account ends"):
+                copy.move(days=9)
+        finally:
+            copy.stop()
+        assert copy.folder.parent == host.folder.parent
+        host.run()
+    assert not host.folder.exists()
+    # One search for the words, the invitation, the calendar, and new tokens. All Hosts share them.
+    assert sorted(set(google.calls)) == sorted(set(c for c in google.calls if c.startswith("GET ") or c == "POST /oauth2.googleapis.com/token"))
+    assert sum(c.endswith("/messages") for c in google.calls) == 1
+
+
+def test_a_wish_to_change_something_is_refused_and_recorded(inbox, account):
+    send = Call("connected_api", {"connection": "google", "method": "POST", "url": private.MESSAGES + "/send", "body": {"raw": "SGVsbG8"}, "reason": "Say hello"})
+    model = ScriptedModel(lambda asked: ("\n".join(asked.results) or send) if asked.kind == "chat" else plain_answer(asked))
+    with private.life(NOW, model, inbox=inbox) as host:
+        assert "allows only reading" in host.say(host.new_chat(), "Write to Bob")
+        wish, = host.notes("wanted")
+        assert (wish["method"], wish["url"], json.loads(wish["body"]), wish["reason"]) == ("POST", private.MESSAGES + "/send", {"raw": "SGVsbG8"}, "Say hello")
+        assert datetime.fromisoformat(wish["at"]) == NOW and wish["call"] in json.dumps(host.requests()[-1]["body"])
+    model.close()
+
+
+@pytest.mark.parametrize("told, kind", [
+    ("An id: {id}", "id"), ("They say the ferry to Berlenga will not sail on Friday because the harbour stays closed, sadly.", "words"),
+    ('{{"start":{{"dateTime":"2021-03-14T12:00:00Z"}},"summary":"Budget meeting"}}', "entry"), ("event1later", "id"),
+])
+def test_a_run_that_saw_the_future_fails(inbox, account, model, told, kind):
+    _, _, google = account
+    with pytest.raises(private.SeenTooEarly, match=f"^1 × {kind} in"):
+        with private.life(NOW, model, inbox=inbox) as host:
+            chat = host.new_chat()
+            host.hand(chat, told.format(id=google.mail[0]["id"]))
+            host.say(chat, "Hello")
+    assert not host.folder.exists()
+
+
+def test_the_past_is_no_future(inbox, account, model):
+    with private.life(NOW + timedelta(days=2), model, inbox=inbox) as host:
+        chat = host.new_chat()
+        host.hand(chat, FORECAST)
+        host.say(chat, "Ferry?")
+
+
+def test_an_archive_is_made_once_for_each_copy(account):
+    folder, client, google = account
+    first = private.prepare(folder, client, google.url)
+    asked = len(google.calls)
+    assert stat.S_IMODE((folder / "asof").stat().st_mode) == 0o700 and stat.S_IMODE(first.archive.stat().st_mode) == 0o600
+    assert private.prepare(folder, client, google.url) == first and len(google.calls) == asked
+    # A newer copy gets its own, and an invitation is not fetched again.
+    own = folder.parent / "later"
+    own.mkdir()
+    for path in folder.iterdir():
+        if path.is_file():
+            (own / path.name).write_bytes(path.read_bytes())
+    os.rename(folder / "asof", own / "asof")
+    try:
+        with closing(sqlite3.connect(own / "mailbox.sqlite")) as db:
+            db.execute("INSERT INTO runs VALUES(?,?,?)", ((NOW + timedelta(days=8)).timestamp(), "70", 5))
+            db.commit()
+            assert private.prepare(own, client, google.url).archive.name == first.archive.name  # Only the history was saved.
+            db.execute("INSERT INTO labels SELECT ?, body FROM labels", ((NOW + timedelta(days=8, minutes=1)).timestamp(),))
+            db.commit()
+        second = private.prepare(own, client, google.url)
+        assert second.archive.name != first.archive.name
+        assert sum("attachments" in c for c in google.calls) == 1
+    finally:
+        os.rename(own / "asof", folder / "asof")
+
+
+def test_a_sign_in_that_permits_more_starts_nothing(inbox, account, model):
+    folder, client, google = account
+    google.scope = SCOPES + " https://www.googleapis.com/auth/gmail.modify"
+    with pytest.raises(RuntimeError, match="permits more than reading"):
+        private.begin(NOW, model, inbox=inbox)
+    assert list((folder / "asof" / "runs").iterdir()) == []
+    (folder / "asof" / "elsewhere").mkdir()
+    token = json.loads((folder / "google-token.json").read_text())
+    other = folder.parent / "other"
+    other.mkdir()
+    (other / "google-token.json").write_text(json.dumps(token | {"scope": google.scope}))
+    with pytest.raises(PermissionError):
+        private.sign_in(other, client)
+
+
+def test_a_run_stays_with_the_private_data(inbox, model, tmp_path):
+    with pytest.raises(ValueError, match="private data"):
+        private.begin(NOW, model, inbox=inbox, folder=tmp_path / "life")
+    folder = inbox.stored.parent / "runs" / "kept"
+    with private.begin(NOW, model, inbox=inbox, folder=folder) as host:
+        host.move(hours=3)
+    with Host.open(folder, model) as host:  # Its sign-in and its inbox are still there.
+        assert host.now == NOW + timedelta(hours=3) and "tickets" in host.say(host.new_chat(), "Ferry?")
+
+
+def test_the_comparison_with_gmail_prints_counts(inbox, account):
+    result = private.compare_search(inbox, [NOW, NOW + timedelta(days=2)])
+    assert result["searches"] == result["same"] == 2 * 4 and result["differences"] == {}
+    assert result["mail itself as expected"] == result["also in Kami's own copy"] == 8
+    text = json.dumps(result).lower()
+    assert not any(word in text for word in ("ferry", "bob", "port", "example", "budget"))

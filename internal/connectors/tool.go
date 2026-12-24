@@ -384,6 +384,7 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	}
 	if !client.Service.ReadsOnly(in) {
 		if err := permit(ctx, c, t.scope, a.Reason, func() string { return requestDetail(a, in) }); err != nil {
+			t.service.refused(ctx, c, a, in)
 			return "", err
 		}
 	}

@@ -39,11 +39,13 @@ var simFormats = map[string]string{
 // for them is told that this Host cannot do it.
 func (s *simulation) routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"clock":   s.clockHTTP,
-		"items":   s.itemsHTTP,
-		"idle":    s.idleHTTP,
-		"context": s.contextHTTP,
-		"chats":   s.chatsHTTP,
+		"clock":    s.clockHTTP,
+		"items":    s.itemsHTTP,
+		"idle":     s.idleHTTP,
+		"context":  s.contextHTTP,
+		"chats":    s.chatsHTTP,
+		"failures": s.failuresHTTP,
+		"inbox":    s.inboxHTTP,
 	}
 }
 
@@ -210,16 +212,9 @@ func (s *simulation) answerWhenIdle(w http.ResponseWriter, r *http.Request, with
 		settingsJSON(w, status, map[string]string{"error": err.Error(), "now": now})
 		return
 	}
-	failed, err := s.failures.tell()
-	if err != nil {
-		failed = append(failed, err.Error())
-	}
-	// Told every time, because no background work happens until someone turns
-	// it off and on again.
-	if background := s.host.Load().background.service.Status(); background.Phase == "error" || background.Phase == "waiting-for-model" {
-		failed = append(failed, "background work has stopped: "+background.Error)
-	}
-	if len(failed) > 0 {
+	// That background work has stopped is told every time, because nothing
+	// happens in it until someone turns it off and on again.
+	if failed := s.failed(true); len(failed) > 0 {
 		settingsJSON(w, 502, map[string]string{"error": strings.Join(failed, "; "), "now": now})
 		return
 	}
@@ -233,6 +228,53 @@ func (s *simulation) answerWhenIdle(w http.ResponseWriter, r *http.Request, with
 		state = "waiting"
 	}
 	settingsJSON(w, 200, map[string]any{"now": now, "state": state, "questions": openQuestions(work)})
+}
+
+// failed lists what the driver has not been told yet. Background work that has
+// stopped is in it once, or always with again.
+func (s *simulation) failed(again bool) []string {
+	failed, err := s.failures.tell()
+	if err != nil {
+		failed = append(failed, err.Error())
+	}
+	stopped := ""
+	if background := s.host.Load().background.service.Status(); background.Phase == "error" || background.Phase == "waiting-for-model" {
+		stopped = "background work has stopped: " + background.Error
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if stopped != "" && (again || stopped != s.toldStopped) {
+		failed = append(failed, stopped)
+	}
+	s.toldStopped = stopped
+	return failed
+}
+
+// failuresHTTP is for a driver that is about to leave: it waits like idle, and
+// tells only what it has not told before.
+func (s *simulation) failuresHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		simFailure(w, 405, "use GET")
+		return
+	}
+	limit, err := time.ParseDuration(r.URL.Query().Get("within"))
+	if err != nil || limit < 0 {
+		simFailure(w, 400, "give `within`, how long to wait in real time, such as 60s")
+		return
+	}
+	unfinished := ""
+	if limit > 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		if err := s.advance(ctx, func(now time.Time) time.Time { return now }); err != nil {
+			unfinished = err.Error()
+		}
+	}
+	failed := s.failed(false)
+	if unfinished != "" {
+		failed = append(failed, unfinished)
+	}
+	settingsJSON(w, 200, map[string]any{"failures": append([]string{}, failed...)})
 }
 
 func openQuestions(work hostruntime.Work) []hostruntime.WaitingQuestion {
@@ -271,8 +313,8 @@ func (s *simulation) clockHTTP(w http.ResponseWriter, r *http.Request) {
 // ---- what the Host is given
 
 // contextHTTP hands the model a text for the next turn of a chat, next to what
-// Kami itself tells it about the moment. The text replaces one that waits. It
-// is kept in memory only, so it goes with a stopped Host.
+// Kami itself tells it about the moment. The text replaces one that waits, and
+// a restart does not lose it.
 func (s *simulation) contextHTTP(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Chat string `json:"chat"`
@@ -291,7 +333,10 @@ func (s *simulation) contextHTTP(w http.ResponseWriter, r *http.Request) {
 		simFailure(w, 404, "there is no chat "+input.Chat)
 		return
 	}
-	s.hand(input.Chat, input.Name, input.Text)
+	if err := s.hand(input.Chat, input.Name, input.Text); err != nil {
+		simFailure(w, 500, err.Error())
+		return
+	}
 	settingsJSON(w, 200, map[string]string{"chat": input.Chat})
 }
 

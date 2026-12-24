@@ -14,9 +14,15 @@ ends, when this program ends, and when this program is killed.
 The model is a scripted one unless `model` names a real one. Every request that any model
 gets is in `requests()`.
 
+Today's internet knows how the simulated days went on. With `present=False` a Host has no web
+search and no page reader, its model gets no tool that runs at the provider, and the system lets
+it reach only the model. With the owner's saved mail (`inbox`, see private.py) that is always so.
+What was off is in `conditions()`.
+
 Kami goes on when a turn, a title, a summary, a reminder or its background work fails, so
 `run`, `idle`, `say` and `move` raise a HostError 502 for it. Each failure is told once, also
-after a halt; background work that has stopped is told until it is turned off and on again.
+after a halt; background work that has stopped is told until it is turned off and on again. Leaving
+the `with` block waits like `idle` and tells what nobody has been told yet.
 
 What a simulated Host cannot do, because it runs without the image: shell commands and
 changes to files (both need the Linux container), plugins, and Python packages.
@@ -40,10 +46,13 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from .door import Door
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SIM = "/internal/sim/"
@@ -282,21 +291,65 @@ def _delete_unused(binary: Path):
         os.close(file)
 
 
-def _confined(binary: Path, folder: Path, model) -> list[str]:
-    """The command, with the system's refusal to touch anything that is the owner's."""
+GOOGLE = ("gmail.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com")
+
+
+@dataclass(frozen=True)
+class Inbox:
+    """The owner's saved mail and calendar, which a Host sees as they were at its time.
+
+    private.py makes one from what save_google.py has saved. The files are shared by all Hosts:
+    `archive` is only read, and `stored` is a folder that keeps what Google has answered.
+    """
+
+    archive: Path
+    stored: Path
+    sign_in: dict | None = field(default=None, repr=False)  # clientId, clientSecret and refresh
+    google: str = ""  # A made-up Google on this computer, for tests.
+
+
+def _way_out(model, inbox) -> tuple[list[int], list[str]]:
+    """What a Host without the present may still reach: ports here, and hosts elsewhere."""
+    ports, hosts = [], []
+    address = urllib.parse.urlsplit(model.url)
+    if address.hostname in ("127.0.0.1", "localhost", "::1"):
+        ports.append(address.port)
+    elif address.scheme == "https" and address.port in (None, 443):
+        hosts.append(address.hostname)
+    else:
+        raise ValueError("a model elsewhere needs an https address on the usual port")
+    if inbox and inbox.google:
+        ports.append(urllib.parse.urlsplit(inbox.google).port)
+    elif inbox:
+        hosts += GOOGLE
+    return ports, hosts
+
+
+def _confined(binary: Path, folder: Path, model, inbox=None, ports=None) -> list[str]:
+    """The command, with the system's refusal to touch anything that is the owner's.
+
+    `ports` are the only ones on this computer that it may reach, and nothing elsewhere.
+    """
     if sys.platform != "darwin":
-        if not model.local:
-            raise RuntimeError("a real model could read this computer's files; use a Mac, where the Host is confined")
+        if not model.local or inbox:
+            raise RuntimeError("a real model could read this computer's files, and saved mail could leave it; use a Mac, where the Host is confined")
         return [str(binary)]
     quoted = {"home": Path.home().resolve(), "folder": folder, "binary": binary}
     home, own, program = (json.dumps(str(p)) for p in quoted.values())
-    outside = f'(allow network-outbound (remote ip "localhost:{model.port}"))' if model.local else "(allow network-outbound)"
+    if ports is None and not model.local:
+        outside = "(allow network-outbound)"
+    else:
+        outside = "\n".join(f'(allow network-outbound (remote ip "localhost:{port}"))' for port in ports or [model.port])
+    saved = ""
+    if inbox:
+        saved = f"(allow file-read-data (literal {json.dumps(str(inbox.archive))}))\n(allow file-read* file-write* (subpath {json.dumps(str(inbox.stored))}))"
     profile = f"""(version 1)
 (allow default)
 (deny file-read-data file-write* (subpath {home}))
 (deny file-write*)
 (allow file-read-data (literal {program}))
 (allow file-read* file-write* (subpath {own}))
+{saved}
 (allow file-write* (subpath "/dev"))
 (deny network-outbound)
 {outside}
@@ -354,7 +407,7 @@ def _despite(error, step):
 class Host:
     """One Host with its folder. Make it with `start`, `open` or `copy`."""
 
-    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False):
+    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False, inbox: Inbox | None = None, present=True):
         self.folder = Path(folder).resolve()
         room = DATA_PATH_LENGTH - len(str(self.folder)) - 1
         if room < len("data"):
@@ -362,6 +415,8 @@ class Host:
         self.data = self.folder / "data".ljust(room, "-")
         self.state = self.folder / "state"
         self.binary, self.zone, self.keep = binary, zone, keep
+        self.inbox, self.present = inbox, present and not inbox
+        self.door: Door | None = None
         self._own_model = model is None
         self.model = model or ScriptedModel()
         self.token = secrets.token_hex(16)
@@ -373,20 +428,29 @@ class Host:
     # -- starting and stopping
 
     @classmethod
-    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None) -> Host:
+    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None, present=True) -> Host:
         """A new account at the time `at`. A folder of your own is kept; a temporary one is deleted.
 
         `main` are the messages of the main chat so far, as for `write_chat`. Without them it starts
-        with Kami's welcome.
+        with Kami's welcome. `present=False` cuts it off from today's internet.
         """
-        host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None)
+        host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None, present=present)
         return host._started(at, main)
 
     @classmethod
     def open(cls, folder: Path, model=None, *, zone: str | None = None, binary: Path | None = None) -> Host:
-        """Continues a stopped Host in its folder, at the time it had reached and in its time zone."""
-        zone = zone or (Path(folder) / "state" / "zone").read_text()
-        return cls(folder, binary or build(), model, zone=zone, keep=True)._started()
+        """Continues a stopped Host in its folder, at the time it had reached and in its time zone.
+
+        What it could not reach stays out of its reach, and saved mail stays connected.
+        """
+        state = Path(folder) / "state"
+        zone = zone or (state / "zone").read_text()
+        inbox = None
+        if (state / "inbox.json").exists():
+            saved = json.loads((state / "inbox.json").read_text())
+            inbox = Inbox(Path(saved["archive"]), Path(saved["stored"]), None, saved["google"])
+        present = json.loads((state / "conditions.json").read_text())["present"] == "on"
+        return cls(folder, binary or build(), model, zone=zone, keep=True, inbox=inbox, present=present)._started()
 
     def _started(self, *arguments) -> Host:
         """Nobody else has this Host yet, so nobody else could stop it."""
@@ -417,7 +481,7 @@ class Host:
             if main:
                 self.write_chat(main, main=True)
             self.main = self.call("POST", "/internal/host/sessions/main", {"locale": "en"})["mainSessionId"]
-            self.idle()
+            self.idle(600 if self.inbox else 60)  # The first sync reads thousands of messages.
         except BaseException as error:
             _despite(error, self.halt)
             raise
@@ -443,6 +507,7 @@ class Host:
             each.mkdir(parents=True, exist_ok=True)
         (self.state / "zone").write_text(self.zone)
         self._give_model()
+        self._give_inbox()
         search = shutil.which("rg")
         tools = [str(Path(search).parent)] if search else []
         # Nothing of this program's own environment: it may hold keys, proxies and folders.
@@ -456,9 +521,20 @@ class Host:
         }
         if at:
             environment["KAMI_SIM_TIME"] = _stamp(at)
+        ports = None
+        before = self.state / "conditions.json"
+        if before.exists() and self.conditions()["present"] == "off":
+            self.present = False  # What was said or done here came from a time without it.
+        if not self.present:
+            ports, hosts = _way_out(self.model, self.inbox)
+            if hosts:
+                self.door = Door(hosts)
+                ports.append(self.door.port)
+                environment["HTTPS_PROXY"] = f"http://127.0.0.1:{self.door.port}"
+            environment |= {"KAMI_SIM_PRESENT": "off", "KAMI_SIM_REACHABLE": json.dumps([f"127.0.0.1:{port}" for port in ports] + hosts)}
         with open(self.folder / "log", "ab") as log:
             self._begin = log.tell()
-            self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model), stdin=subprocess.PIPE, stdout=log, stderr=log,
+            self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model, self.inbox, ports), stdin=subprocess.PIPE, stdout=log, stderr=log,
                                             cwd=self.data, env=environment, start_new_session=True, pass_fds=(lock,))
         self._not_copied = ""
 
@@ -481,6 +557,16 @@ class Host:
         path.touch(0o600)
         path.write_text(json.dumps({"url": model.url, "key": model.key, "name": model.name, "protocol": model.protocol,
                                     "effort": getattr(model, "effort", "")}))
+
+    def _give_inbox(self):
+        if not self.inbox:
+            return
+        inbox = self.inbox
+        (self.state / "inbox.json").write_text(json.dumps({"archive": str(inbox.archive), "stored": str(inbox.stored), "google": inbox.google}))
+        if inbox.sign_in:  # Taken away by the Host, like the model.
+            path = self.state / "sign-in.json"
+            path.touch(0o600)
+            path.write_text(json.dumps(inbox.sign_in))
 
     def stop(self):
         """Stops the Host and deletes a temporary folder. Stopping twice is fine."""
@@ -523,6 +609,8 @@ class Host:
                 pass
             process.wait()
             process.stdin.close()
+            if self.door:
+                self.door.close()
 
     def _lost_by_halting(self) -> str:
         try:
@@ -534,8 +622,32 @@ class Host:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
-        self.stop()
+    def __exit__(self, _, error, __):
+        try:
+            untold = self._untold(wait=error is None)
+        except Exception as problem:  # Such as a Host that has ended by itself.
+            untold = [f"whether something failed at the end is unknown: {problem}"]
+        if error is None:
+            if not untold:
+                self.stop()
+                return
+            error = HostError(502, {"error": "; ".join(untold)})
+            error.__cause__ = next(iter(self.model.errors), None)
+            _despite(error, self._stop_after_failure)
+            raise error
+        for each in untold:
+            error.add_note(f"The Host had failed before: {each}")
+        _despite(error, self.stop)
+
+    def _untold(self, wait: bool) -> list[str]:
+        """The failures that nobody has been told yet. A turn that still runs is one at the end."""
+        if self.process:
+            return self._sim("GET", "failures", query=f"?within={120 if wait else 0}s", within=130 if wait else 5)["failures"]
+        path = self.state / "failures.json"
+        return (json.loads(path.read_text()) or []) if path.exists() else []
+
+    def _stop_after_failure(self):
+        _all([self.halt, self._close_model, self._delete])  # The script's error is told already.
 
     def copy(self, folder: Path | None = None, model=None) -> Host:
         """A stopped Host of the same account at the same moment. `run` starts it.
@@ -555,12 +667,14 @@ class Host:
             os.close(lock)
 
     def _copy(self, folder, model) -> Host:
-        new = Host(folder or tempfile.mkdtemp(prefix="kami-sim-"), self.binary, model, zone=self.zone, keep=folder is not None)
+        # Saved mail stays where the owner keeps it.
+        folder_or_temporary = folder or tempfile.mkdtemp(prefix="kami-sim-", dir=self.folder.parent if self.inbox else None)
+        new = Host(folder_or_temporary, self.binary, model, zone=self.zone, keep=folder is not None, inbox=self.inbox, present=self.present)
         try:
-            shutil.copytree(self.data, new.data, symlinks=True)
+            _clone(self.data, new.data)
             new.state.mkdir()
-            for name in ("clock", "zone", "failures.json"):
-                if name != "failures.json" or (self.state / name).exists():
+            for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json"):
+                if name in ("clock", "zone") or (self.state / name).exists():
                     shutil.copy2(self.state / name, new.state / name)
             _move(new.data, str(self.data), str(new.data))
         except BaseException:
@@ -675,7 +789,7 @@ class Host:
         self._sim("POST", "items", {"account": account, "mail": mail, "calendar": list(calendar)})
 
     def hand(self, chat: str, text: str, name="facts"):
-        """Shows the model a text in the next turn of a chat, and only there."""
+        """Shows the model a text in the next turn of a chat, and only there. A restart keeps it."""
         self._sim("POST", "context", {"chat": chat, "name": name, "text": text})
 
     # -- reading
@@ -692,6 +806,21 @@ class Host:
         path = self.state / "requests.jsonl"
         lines = [json.loads(line) for line in path.read_text().splitlines()]
         return [r for r in lines if all(r.get(k) == v for k, v in wanted.items())]
+
+    def conditions(self) -> dict:
+        """What this run could reach of today: `present` is on or off."""
+        return json.loads((self.state / "conditions.json").read_text())
+
+    def inbox_now(self) -> dict:
+        """What can be seen of the saved account at this moment, and what is not known about it."""
+        return self._sim("GET", "inbox")
+
+    def notes(self, kind: str) -> list[dict]:
+        """`wanted`: changes that Kami tried to make; `unavailable`: questions that the saved
+        account could not answer as the real one would have; `asked`: requests to Google itself."""
+        path = self.state / "inbox.jsonl"
+        lines = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [line for line in lines if line["kind"] == kind]
 
     def log(self) -> str:
         return (self.folder / "log").read_text(errors="replace")
@@ -732,6 +861,15 @@ def _stamp(at: datetime) -> str:
 def _time(text: str) -> datetime:
     # The Host gives nanoseconds, which Python does not keep.
     return datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", text))
+
+
+def _clone(source: Path, target: Path):
+    """Copies a folder. On a Mac both share their space on the disk until one of them changes."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        subprocess.run(["/bin/cp", "-Rpc", source, target], check=True)
+    else:
+        shutil.copytree(source, target, symlinks=True)
 
 
 def _move(data: Path, old: str, new: str):

@@ -195,7 +195,7 @@ Everything ships in the first release. The order only keeps `main` working.
 
 | Step | Deliver | Done when |
 | --- | --- | --- |
-| 0. Trial | The native app view on iOS and Android, tried with a React app, a WebAssembly app and a 3D game | All three open in airplane mode on both systems, or the approach changes |
+| 0. Trial (done on simulated phones, see below) | The native app view on iOS and Android, tried with a React app, a WebAssembly app and a 3D game | All three open in airplane mode on both systems, or the approach changes |
 | 1. Rename (done, except the public catalog) | Apps everywhere, no old names left | A search for the old names finds only history; `make ci` passes |
 | 2. Builds | Numbered builds, phone storage, change events | Second open makes no request; airplane mode works; a build cut off halfway leaves the old one running |
 | 3. Records | Per-app database, phone copy, sync, queries from chat | Two devices edit offline and both sets of changes survive; a killed app loses nothing |
@@ -207,6 +207,70 @@ Files, tests and order are in the build plan.
 
 **Speed target**, to be measured on a real phone: a stored app shows its first
 screen within 300 ms of the tap, and an app still in memory within 100 ms.
+
+## What the trial found
+
+25 December 2026. The view is `mobile/modules/app-view`. It was tried in release builds with
+three small apps (React with a lazy chunk, a module worker and a video; a Go program as
+WebAssembly; a three.js scene) and one hostile app, on an iPhone 17 simulator with iOS 26.2 and
+an Android 15 emulator with WebView 124. **The approach holds. No real phone has run it yet.**
+
+| Check | iPhone simulator | Android emulator |
+| --- | --- | --- |
+| Address of an app | `kami-app://<id>` | `https://app-<id>.invalid` |
+| Opens with no network | Yes: no development server, and nothing reached a listener on the Mac | Yes: airplane mode, all network interfaces off |
+| React, WebAssembly, 3D scene | All three run | All three run |
+| Lazy chunk, module worker | Yes | Yes |
+| `localStorage`, IndexedDB, private files | Survive a restart, separate per app | The same, but see APP 3 below |
+| Secure-context features (`crypto.subtle` and so on) | Yes | Yes |
+| Video seeking | Yes, right picture after each jump | Yes |
+| Back | Kami's button works. **Edge swipe not proven:** test swipes do not trigger any iOS edge swipe, not even Apple's own | Back key and edge gesture work, and at the first screen Kami gets the press |
+| Dark mode | Follows, also while the app is open, without a restart | The same |
+| Page crashes | Kami is told and stays open (checked in the Mac's WebKit) | The same, and Reload brings the app back |
+| Not available | Service workers, the Cache API, cookies, shared memory for WebAssembly threads | Service workers, shared memory for WebAssembly threads |
+
+**Why a custom scheme on iOS, not a server on the phone.** Both gave workers, storage, video and a
+secure context. The server lost on storage: the port is part of the origin, so a random port
+loses everything at each start, and on a fixed port all apps share one store.
+`<app>.localhost` did not load. A server can also be reached by other apps on the phone, and
+only a secret path protects it. The scheme handler is a public WebKit interface. Apple does not
+let it serve `https`, which costs only the Cache API and service workers. The fallback is
+not needed.
+
+**What a hostile app could not do:** read another app's files or storage, `file://`, `content://`,
+or anything outside its folder (`..`, encoded paths, links); open a window; leave its own address by link,
+script, form or refresh; use the message channel from a frame; use the camera, location or
+dialogs; or reach an address that is not on its list, also after a redirect, by the usual ways.
+
+**What it still can do.** A web view cannot promise that nothing gets out:
+
+- **WebRTC** can reach any server. No setting or page policy turns it off. The view removes it from the
+  page, but a page written to do so gets it back through a frame. This was measured on both systems.
+- **Android: `<link rel="preconnect">`** still opens an empty connection, and the host name can carry data.
+  iOS stops it.
+- Android gives motion sensor events without asking.
+
+So the list of addresses in `kami.json` stops honest mistakes and simple theft, not a determined
+author. What such an app can send is what it holds itself: its own records and what is typed into it.
+APP 7 should refuse market builds that contain `RTCPeerConnection` or `preconnect`, and the
+install screen should not promise more than this.
+
+**For the next steps:**
+
+- **APP 2.** The view takes the app's ID and a folder; another folder restarts the app. It needs Android's
+  WebView from about 2023 and otherwise reports `unsupported`. What a page
+  stored is deleted with `deleteAppData`, which can refuse until Kami's next start, so remember the ID
+  and try again. On iOS 16 it cannot be deleted.
+- **APP 3.** Page storage is a convenience, not a safe place: on Android what an app stores in its first seconds can be
+  lost if Kami is killed. Records must not depend on it.
+- **APP 5.** `alert`, `confirm` and `prompt` do nothing and answer "no", so `kami.ui` must offer them. Outside links are
+  reported, not opened; ask first, because a script can press a link itself. File pickers on Android
+  and full-screen video are not built. Pages may not contain frames, as on the web today.
+
+**Still needs a real phone.** iPhone: the edge swipe, 3D speed and memory, silent and
+background behaviour of video, and the 300 ms target. The last iOS build (a store per app, deleting
+it, crash and reload) ran only in the Mac's WebKit, because the simulator stopped
+opening any app. Android: 3D speed, a phone whose WebView is old, and the 300 ms target.
 
 ## Not included
 

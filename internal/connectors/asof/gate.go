@@ -63,6 +63,7 @@ type Gate struct {
 	// asking lets one question at a time go to Google, so that its limits hold.
 	asking sync.Mutex
 	asked  time.Time
+	pace   time.Duration
 
 	mu      sync.Mutex
 	notes   *os.File
@@ -76,7 +77,9 @@ func Open(o Options) (*Gate, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &Gate{archive: a, google: o.Google, noted: map[string]bool{}}
+	g := &Gate{archive: a, google: o.Google, noted: map[string]bool{},
+		// A little under 100 a minute, which is what the quota allows for whole messages.
+		pace: 650 * time.Millisecond}
 	g.stored, err = sql.Open("sqlite", "file:"+filepath.Join(o.Stored, "google.sqlite")+"?_pragma=busy_timeout(20000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
 	if err == nil {
 		g.stored.SetMaxOpenConns(1)
@@ -318,7 +321,9 @@ func (g *Gate) answer(r *http.Request, body []byte) (any, error) {
 		}
 		q.path = append(q.path, name)
 	}
-	begins := func(parts ...string) bool { return len(q.path) > len(parts) && slices.Equal(q.path[:len(parts)], parts) }
+	begins := func(parts ...string) bool {
+		return len(q.path) > len(parts) && slices.Equal(q.path[:len(parts)], parts)
+	}
 	calendar := r.URL.Host == calendarHost && begins("calendar", "v3")
 	if calendar && q.method == http.MethodPost && strings.EqualFold(strings.Join(q.path[2:], "/"), "freeBusy") {
 		return g.freeBusy(q)
@@ -416,8 +421,7 @@ func (g *Gate) ask(q *question, address string, query url.Values) ([]byte, error
 		}
 	}
 	for attempt := 0; ; attempt++ {
-		// A little under 100 a minute, which is what the quota allows for whole messages.
-		if err := pause(time.Until(g.asked.Add(650 * time.Millisecond))); err != nil {
+		if err := pause(time.Until(g.asked.Add(g.pace))); err != nil {
 			return nil, err
 		}
 		r, err := http.NewRequestWithContext(q.ctx, http.MethodGet, address+"?"+query.Encode(), nil)

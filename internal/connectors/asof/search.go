@@ -318,9 +318,9 @@ func aboutMessage(t term) bool {
 	case not:
 		return aboutMessage(t.of)
 	case allOf:
-		return !slices.ContainsFunc(t, func(each term) bool { return !aboutMessage(each) })
+		return len(t) > 0 && !slices.ContainsFunc(t, func(each term) bool { return !aboutMessage(each) })
 	case anyOf:
-		return !slices.ContainsFunc(t, func(each term) bool { return !aboutMessage(each) })
+		return len(t) > 0 && !slices.ContainsFunc(t, func(each term) bool { return !aboutMessage(each) })
 	}
 	return false
 }
@@ -339,6 +339,8 @@ func written(t term, now int64) string {
 	}
 	switch t := t.(type) {
 	case word:
+		return string(t)
+	case unanswerable:
 		return string(t)
 	case labelled:
 		return t.typed
@@ -445,7 +447,7 @@ func compile(ctx context.Context, t term, now int64, ask asker, cannot func(stri
 		of, err := compile(ctx, t.of, now, ask, cannot)
 		return func(m *mail, s state) bool { return !of(m, s) }, err
 	case anyOf:
-		if aboutMessage(t) && len(t) > 0 {
+		if aboutMessage(t) {
 			return compile(ctx, word(written(t, now)), now, ask, cannot)
 		}
 		parts, err := compileAll(ctx, t, now, ask, cannot)

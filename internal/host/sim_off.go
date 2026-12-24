@@ -9,8 +9,10 @@ import (
 	"kami/harness/agent"
 	sessionformat "kami/harness/session"
 	"kami/harness/skills"
+	"kami/harness/tools"
 	"kami/internal/accountsettings"
 	"kami/internal/config"
+	"kami/internal/connectors"
 	"kami/internal/executor"
 )
 
@@ -35,6 +37,14 @@ func (*simulation) homes(ctx context.Context, root string) (*persistentHomes, er
 func (*simulation) useModel(context.Context, *accountsettings.Store) error { return nil }
 
 func (*simulation) record(transport http.RoundTripper) http.RoundTripper { return transport }
+
+func (*simulation) web(fetch tools.WebFetcher, search tools.WebSearcher) (tools.WebFetcher, tools.WebSearcher) {
+	return fetch, search
+}
+
+func (*simulation) google() http.RoundTripper { return nil }
+
+func (*simulation) openInbox(context.Context, *connectors.Service) error { return nil }
 
 func (*simulation) sections(_ string, sections []agent.RuntimeContextSection) []agent.RuntimeContextSection {
 	return sections

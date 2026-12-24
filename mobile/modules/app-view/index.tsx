@@ -39,7 +39,9 @@ export const AppView = requireNativeView<AppViewProps>('KamiAppView')
 
 /**
  * Deletes what the app's page stored on this phone: localStorage, IndexedDB and files.
- * Rejects while the app is still open, just after it closes, and always on iOS 16.
+ * Rejects while the app is open. On iOS also for a moment after it closes, and always on iOS 16.
+ * On Android it rejects until Kami has been restarted, if the app was opened since Kami started.
+ * So remember the ID and try again when Kami next starts.
  */
 export function deleteAppData(appId: string): Promise<void> {
   return requireNativeModule<{ deleteData(appId: string): Promise<void> }>('KamiAppView').deleteData(appId)

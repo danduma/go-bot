@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"kami/harness/agent"
 	"kami/harness/clock"
 	"kami/harness/failure"
 	"kami/harness/sessiontitle"
@@ -49,6 +48,8 @@ type simulation struct {
 	requests  *requestRecord
 	failures  *failureList
 	model     simModel
+	present   *present
+	inbox     *simInbox // nil without the owner's saved account
 
 	// moving holds one item while time moves or the Host is waited for.
 	moving  chan struct{}
@@ -57,8 +58,12 @@ type simulation struct {
 	arrived atomic.Uint64 // requests that can change something
 	served  atomic.Uint64
 
-	mu     sync.Mutex
-	handed map[string]*handedContext // by chat
+	mu         sync.Mutex
+	handed     map[string]*handedContext // by chat
+	handedFile string
+	// toldStopped is why background work had stopped when the driver last heard
+	// about it.
+	toldStopped string
 }
 
 // openSimulation stops the clock, so it comes before everything that uses one.
@@ -79,7 +84,6 @@ func openSimulation() (*simulation, error) {
 		where:     place{data: data, agentsHome: filepath.Join(data, ".agents"), searchIndex: filepath.Join(state, "session-search.sqlite"), listen: net.JoinHostPort("127.0.0.1", strconv.FormatUint(port, 10))},
 		clockFile: filepath.Join(state, "clock"),
 		moving:    make(chan struct{}, 1),
-		handed:    map[string]*handedContext{},
 	}
 	now, err := s.beginning()
 	if err != nil {
@@ -93,6 +97,18 @@ func openSimulation() (*simulation, error) {
 	}
 	if s.failures, err = openFailureList(filepath.Join(state, "failures.json")); err != nil {
 		return nil, err
+	}
+	if err := s.openHanded(filepath.Join(state, "handed.json")); err != nil {
+		return nil, err
+	}
+	if s.present, err = openPresent(state); err != nil {
+		return nil, err
+	}
+	if s.inbox, err = openSimInbox(state); err != nil {
+		return nil, err
+	}
+	if s.inbox != nil && !s.present.closed {
+		return nil, errors.New("with the owner's saved account, today's internet must be off")
 	}
 	clock.Start(now)
 	sessiontitle.BeforeAnswer.Store(true)
@@ -225,22 +241,7 @@ func (s *simulation) homes(_ context.Context, root string) (*persistentHomes, er
 }
 
 func (s *simulation) record(transport http.RoundTripper) http.RoundTripper {
-	return recordingTransport{s.requests, transport}
-}
-
-// handedContext is a text for one turn of one chat.
-type handedContext struct {
-	name, text string
-	// after is the turn that was running when the text came, and turn the one
-	// that got it. Both count from one; zero is none.
-	after, turn uint64
-}
-
-// hand keeps a text for the next turn that starts in the chat.
-func (s *simulation) hand(chat, name, text string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.handed[chat] = &handedContext{name: name, text: text, after: s.openTurn(chat)}
+	return s.present.only(recordingTransport{s.requests, transport})
 }
 
 func (s *simulation) openTurn(chat string) uint64 {
@@ -257,26 +258,4 @@ func (s *simulation) openTurn(chat string) uint64 {
 		return 0
 	}
 	return start + 1
-}
-
-// sections adds the handed text to what Kami itself tells the chat, in every
-// step of the one turn it is for.
-func (s *simulation) sections(chat string, sections []agent.RuntimeContextSection) []agent.RuntimeContextSection {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	handed := s.handed[chat]
-	if handed == nil {
-		return sections
-	}
-	turn := s.openTurn(chat)
-	switch {
-	case turn == 0 || turn == handed.after:
-		return sections
-	case handed.turn == 0:
-		handed.turn = turn
-	case handed.turn != turn:
-		delete(s.handed, chat)
-		return sections
-	}
-	return append(sections, agent.RuntimeContextSection{Name: handed.name, Text: handed.text, Source: "builtin:session-context"})
 }

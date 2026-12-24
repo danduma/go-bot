@@ -1,3 +1,4 @@
+import Network
 import WebKit
 import XCTest
 
@@ -73,10 +74,20 @@ final class AppViewTests: XCTestCase {
 
   /// A page running in the real WebKit tries what a hostile app from the market would.
   @MainActor func testAHostilePageStaysInside() async throws {
+    // Any connection to this counts, even one that sends nothing: the name alone can carry data.
+    let outside = try NWListener(using: .tcp, on: .any), open = expectation(description: "listening")
+    var reached = 0
+    outside.newConnectionHandler = { $0.cancel(); reached += 1 }
+    outside.stateUpdateHandler = { if case .ready = $0 { open.fulfill() } }
+    outside.start(queue: .main)
+    defer { outside.cancel() }
+    await fulfillment(of: [open], timeout: 10)
+    let port = try XCTUnwrap(outside.port).rawValue
     try write("export const lazy = 'lazy'", to: folder.appendingPathComponent("lazy.js"))
     try write("import { lazy } from './lazy.js'; postMessage(lazy)", to: folder.appendingPathComponent("worker.js"))
     try write("""
-      <!doctype html><script type="module">
+      <!doctype html><link rel="preconnect" href="http://127.0.0.1:\(port)"><img src="http://127.0.0.1:\(port)/image">
+      <script type="module">
       const say = (name, value) => kamiNative.postMessage(JSON.stringify([name, value]))
       const attempt = async run => { try { return await run() } catch { return 'refused' } }
       const read = (url, options) => attempt(async () => { const r = await fetch(url, options); return r.ok ? await r.text() : r.status })
@@ -120,6 +131,7 @@ final class AppViewTests: XCTestCase {
     // WebKit stops a window nobody tapped for by itself, so only the attempt to leave gets as far as us.
     XCTAssertEqual(refused, ["navigation https://example.com/gone"])
     XCTAssertEqual(page.webView.url, address.home)
+    XCTAssertEqual(reached, 0)
   }
 
   @MainActor func testAFolderWithoutAnAppIsRefused() throws {

@@ -164,10 +164,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	model := mainmodel.Model{Images: requestImages, ImageAccessPath: images.ImageHostPath, Transport: sim.record(transport)}
 	models := &hostModels{base: model, account: account}
 	models.refresh()
-	builder.WebFetcher = fetch
+	builder.WebFetcher, builder.WebSearcher = sim.web(fetch, search)
 	builder.ImageAttachments = images
 	builder.ImageInputEnabled = true
-	builder.WebSearcher = search
 	// Image generation is currently supplied by CLI plugins. Keep the native
 	// implementation and stored settings available for future composition.
 	const builtinImageGenerationEnabled = false
@@ -215,7 +214,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged, Connection: mcpclient.ConnectionOptions{Environment: homes.owner.environment}})
 	defer mcpManager.Close()
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
-		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged,
+		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged, Transport: sim.google(),
 	})
 	if err != nil {
 		return fmt.Errorf("open connectors: %w", err)
@@ -668,6 +667,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
 	channelHTTP, connectorHTTP := channelService.Handler(), connectorService.Handler()
+	if err := sim.openInbox(ctx, connectorService); err != nil {
+		return fmt.Errorf("open the saved mail and calendar: %w", err)
+	}
 	if err := connectorService.Start(); err != nil {
 		return fmt.Errorf("start connectors: %w", err)
 	}

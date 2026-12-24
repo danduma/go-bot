@@ -6,6 +6,7 @@ import os
 import random
 import re
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from kamisim import host as hosts
+from kamisim.door import Door
 from kamisim.host import Call, Custom, Host, HostError, Raw, ScriptedModel, Unsupported, comparable, plain_answer, written
 
 START = datetime(2031, 3, 4, 8, tzinfo=timezone.utc)
@@ -337,6 +339,91 @@ def test_a_handed_text_is_there_for_one_turn(host, model):
         host.hand("11111111-1111-4111-8111-111111111111", "Nobody reads this.")
 
 
+def test_a_handed_text_outlives_a_restart(host, model):
+    chat = host.new_chat()
+    host.hand(chat, "The owner drinks only green tea.")
+    host.halt()
+    copy = host.copy(model=model)
+    host.run()
+    copy.run()
+    try:
+        for each in (host, copy):
+            each.say(chat, "Hello")
+            each.halt()
+            each.run()  # Used up, and this is known after a restart too.
+            each.say(chat, "Hello again")
+            latest = [[p["text"] for i in r["body"]["input"] for p in i.get("content") or [] if "Current runtime context." in p.get("text", "")][-1]
+                      for r in each.requests(chat=chat, purpose="chat")]
+            assert ["green tea" in text for text in latest] == [True, False]
+    finally:
+        copy.stop()
+
+
+# ---- without today's internet
+
+def test_a_run_without_the_present(model, tmp_path):
+    folder = tmp_path / "life"
+
+    def tools(host):
+        host.say(host.new_chat(), "Hello")
+        return {t["name"] for t in host.requests(purpose="chat")[-1]["body"]["tools"]}
+
+    with Host.start(START, model) as host:
+        assert {"web_search", "web_fetch"} <= tools(host) and host.conditions()["present"] == "on"
+    with Host.start(START, model, folder=folder, present=False) as host:
+        assert not {"web_search", "web_fetch"} & tools(host)
+        said = host.conditions()
+        assert said["present"] == "off" and {"web_search", "web_fetch"} <= set(said["off"])
+        assert said["reachable"] == [f"127.0.0.1:{model.port}"]
+    with Host.open(folder, model) as host:  # It cannot be turned on afterwards.
+        assert host.conditions()["present"] == "off" and not {"web_search", "web_fetch"} & tools(host)
+        host.halt()
+        copy = host.copy(model=model)
+        try:
+            copy.run()
+            assert copy.conditions()["present"] == "off" and not {"web_search", "web_fetch"} & tools(copy)
+        finally:
+            copy.stop()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host")
+def test_the_system_refuses_every_other_address(model, tmp_path):
+    """What a run needs is reached through the door, and nothing goes past it."""
+    door = Door(["gmail.googleapis.com"])
+    try:
+        def ask(*arguments):
+            command = hosts._confined(Path("/usr/bin/curl"), tmp_path, model, None, [door.port])
+            return subprocess.run([*command, "-s", "-o", "/dev/null", "-m", "10", "-w", "%{http_connect}", *arguments], capture_output=True, text=True)
+
+        past = ask("https://1.1.1.1/")
+        assert past.returncode != 0 and past.stdout == "000"
+        through = ask("-x", f"http://127.0.0.1:{door.port}", "https://example.com/")
+        assert through.returncode != 0 and through.stdout == "403"
+        assert door.refused == ["CONNECT example.com:443"]
+    finally:
+        door.close()
+
+
+def test_the_door_joins_both_sides(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        connect = socket.create_connection
+        monkeypatch.setattr("kamisim.door.socket.create_connection", lambda address, **more: connect(server.getsockname(), **more))
+        door = Door(["known.example"])
+        with connect(("127.0.0.1", door.port), timeout=5) as client:
+            client.sendall(b"CONNECT known.example:443 HTTP/1.1\r\nHost: known.example:443\r\n\r\n")
+            other, _ = server.accept()
+            with other:
+                assert client.recv(100).startswith(b"HTTP/1.1 200")
+                client.sendall(b"question")
+                assert other.recv(100) == b"question"
+                other.sendall(b"answer")
+                assert client.recv(100) == b"answer"
+            assert client.recv(100) == b""
+        door.close()
+        with pytest.raises(OSError):
+            connect(("127.0.0.1", door.port), timeout=5).close()
+
+
 def test_a_written_chat_goes_on_like_a_held_one(host):
     day = START - timedelta(days=30)
     lines = [("owner", day, "I moved to Porto."), ("owner", day + timedelta(minutes=1), "Last week."), ("kami", day + timedelta(minutes=2), "Welcome to Porto!"),
@@ -540,6 +627,48 @@ def test_a_failure_is_known_after_a_restart(host, model):
             assert each.say(chat, "Again") == "You wrote: Again"
     finally:
         copy.stop()
+
+
+@pytest.mark.parametrize("halted", [False, True], ids=["running", "halted"])
+def test_leaving_tells_a_failure_that_nobody_has_heard_of(model, halted):
+    model.lines["Hello"] = lambda asked: time.sleep(0.2) or REFUSED
+    with pytest.raises(HostError, match="502: .*a turn of chat .*refused") as caught:
+        with Host.start(START, model) as host:
+            chat = host.new_chat()
+            host.send(chat, "Hello")
+            if halted:
+                limit = time.monotonic() + 20
+                while not any(e.get("type") == "turn/end" for e in host.journal(chat)) and time.monotonic() < limit:
+                    time.sleep(0.01)
+                host.halt()
+    assert str(caught.value).count("a turn of chat") == 1
+    assert not host.process and not host.folder.exists()
+
+
+def test_leaving_tells_a_failure_only_once(model):
+    model.lines["Hello"] = lambda asked: REFUSED
+    with Host.start(START, model) as host:
+        with pytest.raises(HostError, match="refused"):
+            host.say(host.new_chat(), "Hello")
+    model.lines["background"] = lambda asked: REFUSED
+    with Host.start(START, model) as host:
+        host.background(True)
+        with pytest.raises(HostError, match="background work has stopped"):
+            host.move(days=1)
+
+
+def test_leaving_does_not_hide_an_error(model):
+    model.lines["Hello"] = lambda asked: REFUSED
+    with pytest.raises(ZeroDivisionError) as caught:
+        with Host.start(START, model) as host:
+            chat = host.new_chat()
+            host.send(chat, "Hello")
+            limit = time.monotonic() + 20
+            while not any(e.get("type") == "turn/end" for e in host.journal(chat)) and time.monotonic() < limit:
+                time.sleep(0.01)
+            1 / 0
+    assert any("a turn of chat" in note for note in caught.value.__notes__)
+    assert not host.folder.exists()
 
 
 def test_a_copy_cannot_take_an_open_question_along(host, model):

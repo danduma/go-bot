@@ -276,9 +276,12 @@ func (a *archive) dateHistory() {
 			next, c.after = c.at, c.at
 		}
 	}
-	a.first = 1
 	if len(a.history) > 0 {
 		a.first = a.history[0].id
+		return
+	}
+	for _, m := range a.mail {
+		a.first = max(a.first, m.history+1)
 	}
 }
 
