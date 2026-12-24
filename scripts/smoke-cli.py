@@ -17,7 +17,9 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ""
 PROJECT = f"harness-smoke-{uuid.uuid4().hex[:8]}"
-HOST_FIELDS = {"desiredState", "hostId", "hostToken", "hostEndpoint"}
+HOST_FIELDS = {"desiredState", "hostId", "hostToken", "hostEndpoint", "passwordHash"}
+# Session tokens of the accounts signed in below.
+TOKENS = {}
 SETTINGS_FIELDS = {"profile", "mainSessionId", "models", "sessionModels", "webSearch", "imageGeneration", "proactive"}
 
 
@@ -62,6 +64,9 @@ def call(method, path, user=None, payload=None, expected=200):
     headers = {"Content-Type": "application/json"}
     if user:
         headers["X-User-ID"] = user
+        headers["Authorization"] = "Bearer " + TOKENS.get(user, "")
+    if path in ("/v1/accounts", "/v1/session"):
+        headers["X-Kami-Session"] = "token"
     data = json.dumps(payload).encode() if payload is not None else None
     request = urllib.request.Request(BASE + path, data, headers, method=method)
     try:
@@ -134,6 +139,7 @@ def main():
             raw = compose("exec", "-T", "redis", "redis-cli", "--json", "HGETALL", f"user:{user}")
             fields = json.loads(raw)
             assert set(fields) <= HOST_FIELDS, "Redis retained Host-owned settings"
+            assert fields.pop("passwordHash").startswith("$argon2id$")
             return {key: value for key, value in fields.items() if value != ""}
 
         def account_settings(user):
@@ -154,12 +160,15 @@ def main():
             assert profile.read_text() == profile_text
             assert "Kami" in call("GET", "/")
             assert redis("DBSIZE") == "0"
-            call("POST", "/v1/host/start", "unknown", expected=404)
+            call("POST", "/v1/host/start", "unknown", expected=401)
 
             for account in (alice, bob):
                 model = {"apiKey": f"fixture-{account}", "baseUrl": f"https://models.example/{account}/v1", "name": account, "models": [account]}
-                payload = {"userId": account}
-                call("POST", "/v1/accounts", payload=payload, expected=201)
+                payload = {"userId": account, "password": f"password of {account}"}
+                call("POST", "/v1/accounts", payload={"userId": account}, expected=400)
+                TOKENS[account] = call("POST", "/v1/accounts", payload=payload, expected=201)["token"]
+                call("GET", "/v1/host", expected=401)
+                call("POST", "/v1/session", payload={**payload, "password": "wrong"}, expected=401)
                 call("POST", "/v1/accounts", payload=payload, expected=409)
                 assert redis("TYPE", f"user:{account}") == "hash"
                 created = record(account)
@@ -181,8 +190,8 @@ def main():
                 market_view = call("GET", "/v1/settings/plugins?refresh=true", account)
                 assert market_view["catalog"][0]["pluginId"] == "smoke"
                 icon = market_view["catalog"][0]["icon"]
-                assert "userId=" + account in icon
-                with urllib.request.urlopen(BASE + icon, timeout=10) as response:
+                request = urllib.request.Request(BASE + icon, headers={"Authorization": "Bearer " + TOKENS[account]})
+                with urllib.request.urlopen(request, timeout=10) as response:
                     assert response.status == 200 and b"<svg" in response.read()
                 port = run("docker", "port", names[account], "8080/tcp").rsplit(":", 1)[-1]
                 saved = record(account)
@@ -235,7 +244,10 @@ def main():
                 assert not account_settings(alice)[field].get("entries")
                 record(alice)
                 record(bob)
-            assert set(redis("KEYS", "*").splitlines()) == {f"user:{alice}", f"user:{bob}"}
+            stored = redis("KEYS", "*").splitlines()
+            assert {key for key in stored if key.startswith("user:")} == {f"user:{alice}", f"user:{bob}"}
+            assert sorted(key.split(":")[0] for key in stored if not key.startswith("sign-ins:")) == ["app-access"] * 2 + ["session"] * 2 + ["user"] * 2
+            assert not any(token in key for token in TOKENS.values() for key in stored)
             assert names[alice] != names[bob]
             host_ports = {
                 run("docker", "port", name, "8080/tcp").rsplit(":", 1)[-1]
@@ -305,7 +317,10 @@ def main():
                 assert selection == model_selections[account]
                 call("DELETE", "/v1/host/instance", account, expected=204)
                 assert record(account) == {"desiredState": "stopped"}
-            assert redis("DBSIZE") == "2"
+            assert len(redis("KEYS", "user:*").splitlines()) == 2
+            call("DELETE", "/v1/session", alice, expected=204)
+            call("GET", "/v1/host", alice, expected=401)
+            call("GET", "/v1/host", bob)
             print("Compose smoke passed: lifecycle-only Redis, Host settings and credentials, isolated accounts, restarts and container replacement.")
         except Exception:
             print(compose("logs", "--tail", "25", "controller"))
