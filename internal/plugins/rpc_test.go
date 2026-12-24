@@ -109,7 +109,8 @@ func TestRPCCancellationAndOversizedResult(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("remote call was not cancelled")
 	}
-	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	// Encoding 16 MiB takes seconds with the race detector; this only catches a hang.
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
 	defer stop()
 	var result any
 	err := node.call(ctx, "oversized", nil, &result)
