@@ -226,41 +226,17 @@ func TestDockerHostStopsCleanlyUnderTini(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 			defer cancel()
-			volume := "kami-tini-" + uuid.NewString()
-			arguments := append([]string{"run", "--detach", "--mount", "type=volume,source=" + volume + ",target=/root/harness",
-				"-e", "HOST_ACCOUNT_ID=tini-fixture", "-e", "HOST_ID=" + uuid.NewString(), "-e", "HOST_API_TOKEN=" + uuid.NewString(), "-e", "HOST_DATA_MOUNTED=true"}, options...)
-			raw, err := docker.Run(ctx, nil, arguments...)
-			if err != nil {
+			container := createFixtureHost(t, options...)
+			if _, err := docker.Run(ctx, nil, "start", container); err != nil {
 				t.Fatal(err)
 			}
-			container := strings.TrimSpace(string(raw))
-			t.Cleanup(func() {
-				cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
-				defer done()
-				_, _ = docker.Run(cleanup, nil, "rm", "--force", container)
-				if _, err := docker.Run(cleanup, nil, "volume", "rm", volume); err != nil {
-					t.Error(err)
-				}
-			})
-			logs := func() string {
-				out, err := docker.Run(ctx, nil, "logs", container)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(out)
-			}
-			for !strings.Contains(logs(), "Host ready") {
-				if ctx.Err() != nil {
-					t.Fatal("the Host did not start")
-				}
-				time.Sleep(200 * time.Millisecond)
-			}
+			waitForHostLog(ctx, t, container, "Host ready", 1)
 			// A process whose parent is gone, as a CLI's helper may be.
 			if _, err := docker.Run(ctx, nil, "exec", container, "sh", "-c", "(setsid sleep 0.2 &)"); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(time.Second)
-			raw, err = docker.Run(ctx, nil, "exec", container, "sh", "-c", `for p in /proc/[0-9]*; do printf '%s %s\n' "$(cut -d' ' -f3 < $p/stat 2>/dev/null)" "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)"; done`)
+			raw, err := docker.Run(ctx, nil, "exec", container, "sh", "-c", `for p in /proc/[0-9]*; do printf '%s %s\n' "$(cut -d' ' -f3 < $p/stat 2>/dev/null)" "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)"; done`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -279,10 +255,127 @@ func TestDockerHostStopsCleanlyUnderTini(t *testing.T) {
 			}
 			// 143 or 137 would mean that a signal ended the Host before it closed its files.
 			if code := strings.TrimSpace(string(raw)); code != "0" || took > 18*time.Second {
-				t.Fatalf("the Host ended with code %s after %s:\n%s", code, took, logs())
+				t.Fatalf("the Host ended with code %s after %s:\n%s", code, took, hostLog(ctx, t, container))
 			}
 			t.Logf("stopped after %s", took.Round(time.Millisecond))
 		})
+	}
+}
+
+// createFixtureHost makes a Host with an empty volume, without starting it.
+// options are the image and what precedes it.
+func createFixtureHost(t *testing.T, options ...string) string {
+	t.Helper()
+	docker, volume := dockerapi.Client{}, "kami-home-test-"+uuid.NewString()
+	raw, err := docker.Run(t.Context(), nil, append([]string{"create", "--mount", "type=volume,source=" + volume + ",target=/root/harness",
+		"-e", "HOST_ACCOUNT_ID=home-fixture", "-e", "HOST_ID=" + uuid.NewString(), "-e", "HOST_API_TOKEN=" + uuid.NewString(), "-e", "HOST_DATA_MOUNTED=true"}, options...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	container := strings.TrimSpace(string(raw))
+	t.Cleanup(func() {
+		cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
+		defer done()
+		_, _ = docker.Run(cleanup, nil, "rm", "--force", container)
+		if _, err := docker.Run(cleanup, nil, "volume", "rm", volume); err != nil {
+			t.Error(err)
+		}
+	})
+	return container
+}
+
+func hostLog(ctx context.Context, t *testing.T, container string) string {
+	t.Helper()
+	out, err := (dockerapi.Client{}).Run(ctx, nil, "logs", container)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+// waitForHostLog waits until the Host has logged text count times.
+func waitForHostLog(ctx context.Context, t *testing.T, container, text string, count int) {
+	t.Helper()
+	for strings.Count(hostLog(ctx, t, container), text) < count {
+		if ctx.Err() != nil {
+			t.Fatalf("the Host did not log %q", text)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// The container is killed when dpkg has unpacked jq but not the libraries that
+// jq needs. The same container must recover by itself, and the repair must leave
+// alone what the owner has.
+func TestDockerRestoreRecoversFromAKillWhileUnpacking(t *testing.T) {
+	if os.Getenv("RUN_DOCKER_INTEGRATION") != "1" {
+		t.Skip("set RUN_DOCKER_INTEGRATION=1; requires the built Host image and a network")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+	defer cancel()
+	docker := dockerapi.Client{}
+	container := createFixtureHost(t, "--init", dockerFixtureConfig().Runtime.Image)
+	files := t.TempDir()
+	for name, text := range map[string]string{
+		"harness/home/.packages/apt.txt": "jq\ntree\n",
+		"apt/99stop":                     "Dir::Bin::dpkg \"/root/apt/dpkg\";\n",
+		// Stands in for dpkg once: it unpacks one package of the several it is
+		// given, and goes no further.
+		"apt/dpkg": `#!/bin/bash
+if [[ " $* " == *" --unpack "* && ! -e /root/apt/unpacked ]]; then
+  jq="$(find "${@: -1}" "$(dirname "${@: -1}")" -name '*jq_*.deb' ! -name '*libjq*' | head -1)"
+  /usr/bin/dpkg --unpack "$jq" >/dev/null && touch /root/apt/unpacked
+  exec sleep infinity
+fi
+exec /usr/bin/dpkg "$@"
+`,
+	} {
+		path := filepath.Join(files, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(arguments ...string) string {
+		t.Helper()
+		out, err := docker.Run(ctx, nil, arguments...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	shell := func(command string) string {
+		t.Helper()
+		return run("exec", container, "bash", "-c", command)
+	}
+	const packages = `dpkg-query -W -f='${Package}=${db:Status-Status} ' jq libjq1 tree owners-tool 2>/dev/null; tr '\n' ' ' < /root/harness/home/.packages/apt.txt`
+	run("cp", files+"/.", container+":/root")
+	run("cp", filepath.Join(files, "apt", "99stop"), container+":/etc/apt/apt.conf.d/99stop")
+	run("start", container)
+	shell("for i in $(seq 600); do [ -e /root/apt/unpacked ] && exit; sleep 0.2; done; exit 1")
+	if got := shell(packages); got != "jq=unpacked libjq1=not-installed jq tree" {
+		t.Fatal("the test did not stop dpkg halfway:", got)
+	}
+	run("kill", container)
+	run("start", container)
+	shell("for i in $(seq 100); do command -v tree && exit; sleep 1; done; apt-get check; exit 1")
+	if got := shell(packages + `; echo '{"a":7}' | jq .a`); got != "jq=installed libjq1=installed tree=installed jq tree 7" {
+		t.Fatal(got)
+	}
+
+	// The owner unpacked a package that nothing can complete. apt's own repair is
+	// to remove it.
+	shell(`set -e; mkdir -p /tmp/deb/DEBIAN
+printf 'Package: owners-tool\nVersion: 1\nArchitecture: all\nMaintainer: owner\nDescription: test\nDepends: exists-nowhere\n' > /tmp/deb/DEBIAN/control
+dpkg-deb --build /tmp/deb /tmp/owners-tool.deb; dpkg --unpack /tmp/owners-tool.deb
+apt-get install --fix-broken --simulate | grep 'Remv owners-tool'
+echo zip >> /root/harness/home/.packages/apt.txt`)
+	run("restart", "--time", "20", container)
+	waitForHostLog(ctx, t, container, "repair an interrupted installation", 1)
+	if got := shell(packages); got != "jq=installed libjq1=installed owners-tool=unpacked tree=installed jq tree zip" {
+		t.Fatal("the repair touched the owner's package:", got)
 	}
 }
 

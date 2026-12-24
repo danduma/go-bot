@@ -20,7 +20,7 @@ export type AppViewProps = {
   folder: string
   /** Outside addresses the app may get data from, such as `https://api.example.com`. Only https and wss. */
   allowed: string[]
-  /** Runs in the page before the app's own code. */
+  /** Runs in the page before the app's own code. A change is used at the next start and does not restart the app. */
   startScript: string
   /** Text the page sent with `kamiNative.postMessage`. The app wrote it: check it before use. */
   onMessage?(event: { nativeEvent: { data: string } }): void

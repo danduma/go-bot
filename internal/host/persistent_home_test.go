@@ -338,15 +338,17 @@ func testDamagedHomeDoesNotStopTheHost(t *testing.T, image string) {
 		do     func(home, venv string) error
 	}
 	both := map[string]damage{
-		"home is a file":             {told: "", do: func(home, _ string) error { return replace(home, write) }},
-		"home is a lost link":        {told: "", do: func(home, _ string) error { return replace(home, dangling) }},
-		".local is a file":           {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), write) }},
-		".local is a pipe":           {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), pipe) }},
-		".local/bin is a lost link":  {told: ".local/bin", do: func(home, _ string) error { return replace(filepath.Join(home, ".local", "bin"), dangling) }},
-		"Python folder is a file":    {python: true, do: func(_, venv string) error { return replace(venv, write) }},
-		"Python folder links itself": {python: true, do: func(_, venv string) error { return replace(venv, func(path string) error { return os.Symlink(path, path) }) }},
-		"Python's bin is a file":     {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin"), write) }},
-		"Python is a folder":         {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin", "python3"), folder) }},
+		"home is a file":            {told: "", do: func(home, _ string) error { return replace(home, write) }},
+		"home is a lost link":       {told: "", do: func(home, _ string) error { return replace(home, dangling) }},
+		".local is a file":          {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), write) }},
+		".local is a pipe":          {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), pipe) }},
+		".local/bin is a lost link": {told: ".local/bin", do: func(home, _ string) error { return replace(filepath.Join(home, ".local", "bin"), dangling) }},
+		"Python folder is a file":   {python: true, do: func(_, venv string) error { return replace(venv, write) }},
+		"Python folder links itself": {python: true, do: func(_, venv string) error {
+			return replace(venv, func(path string) error { return os.Symlink(path, path) })
+		}},
+		"Python's bin is a file": {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin"), write) }},
+		"Python is a folder":     {python: true, do: func(_, venv string) error { return replace(filepath.Join(venv, "bin", "python3"), folder) }},
 		"Python is garbage": {python: true, do: func(_, venv string) error {
 			link, _ := filepath.Glob(filepath.Join(venv, "lib", "python*", "site-packages", pythonLink))
 			return errors.Join(os.Remove(link[0]), replace(filepath.Join(venv, "bin", "python3"), func(path string) error {
@@ -355,9 +357,9 @@ func testDamagedHomeDoesNotStopTheHost(t *testing.T, image string) {
 		}},
 	}
 	owners := map[string]damage{
-		".packages is a file":     {told: ".packages", do: func(home, _ string) error { return replace(filepath.Join(home, ".packages"), write) }},
-		"package list is a pipe":  {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), pipe) }},
-		"package list is a folder": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), folder) }},
+		".packages is a file":         {told: ".packages", do: func(home, _ string) error { return replace(filepath.Join(home, ".packages"), write) }},
+		"package list is a pipe":      {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), pipe) }},
+		"package list is a folder":    {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), folder) }},
 		"package list is a lost link": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), dangling) }},
 	}
 	restricted := map[string]damage{
@@ -484,7 +486,10 @@ func testHomeThatCannotBeRepairedDoesNotStopTheHost(t *testing.T, image string) 
 			t.Fatal(notice)
 		}
 	}
-	homes.restore(t.Context())
+	// Nothing can be restored either; the attempts must neither crash nor wait.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	homes.restore(ctx)
 }
 
 func testHostRunsTheImagesPrograms(t *testing.T, image string) {

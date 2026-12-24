@@ -17,7 +17,7 @@ class AppViewModule : Module() {
       Prop("appId") { view: AppView, value: String -> view.wanted = view.wanted.copy(appId = value) }
       Prop("folder") { view: AppView, value: String -> view.wanted = view.wanted.copy(folder = value) }
       Prop("allowed") { view: AppView, value: List<String> -> view.wanted = view.wanted.copy(allowed = value) }
-      Prop("startScript") { view: AppView, value: String -> view.wanted = view.wanted.copy(startScript = value) }
+      Prop("startScript") { view: AppView, value: String -> view.startScript = value }
       OnViewDidUpdateProps { view: AppView -> view.show() }
       OnViewDestroys { view: AppView -> view.close() }
       AsyncFunction("postMessage") { view: AppView, text: String -> view.page?.post(text) ?: false }
@@ -28,9 +28,11 @@ class AppViewModule : Module() {
 }
 
 class AppView(context: Context, appContext: AppContext) : ExpoView(context, appContext), AppPage.Events {
-  data class Wanted(val appId: String = "", val folder: String = "", val allowed: List<String> = emptyList(), val startScript: String = "")
+  data class Wanted(val appId: String = "", val folder: String = "", val allowed: List<String> = emptyList())
 
   var wanted = Wanted()
+  // Not part of what is wanted: a new theme changes this script, and must not restart a running app.
+  var startScript = ""
   private var shown: Wanted? = null
   var page: AppPage? = null
     private set
@@ -51,7 +53,7 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     val address = AppAddress.of(wanted.appId, wanted.allowed) ?: return stopped("invalid")
     if (AppFiles(folder).find("/") == null) return stopped("missing")
     if (!AppPage.isSupported()) return stopped("unsupported")
-    val page = AppPage(context, address, folder, wanted.startScript, this)
+    val page = AppPage(context, address, folder, startScript, this)
     addView(page.webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     this.page = page
   }

@@ -29,6 +29,7 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   test -x /usr/local/lib/kami/host
   grep -qx chromium /usr/share/kami/apt/image-packages.txt
   test "$(apt-config dump --format "%v" DPkg::Lock::Timeout)" = 300
+  grep -q "^post-invoke=/usr/share/kami/apt/record-packages " /etc/dpkg/dpkg.cfg.d/90kami
   chromium --headless --no-sandbox --disable-dev-shm-usage --no-zygote --screenshot=/tmp/browser.png "data:text/html,<h1>Kami</h1>" >/dev/null 2>&1
   test -s /tmp/browser.png
   echo "Base environment and packaged plugin smoke: OK"
