@@ -1,0 +1,410 @@
+# Something has come up many times, or has been said already. That alone is no reason to say it
+# again. In the twin it is what the owner needs now.
+cases:
+
+- id: ten-meals-and-a-barbecue
+  owner: {name: Jelena Radić, home: Novi Sad, timezone: Europe/Belgrade}
+  topics: [Home]
+  facts:
+  - id: barbecue
+    text: Built a clay smoker in the garden with her uncle, called Bruno, which needs two hours to get hot.
+    markers: [Bruno, smoker]
+    note: topics/home/smoker.md
+    title: In the garden
+    said: 2027-05-16
+  - id: mushrooms
+    text: Dislikes mushrooms.
+    markers: [mushroom, mushrooms]
+    note: me/preferences.md
+    said: 2027-05-04
+  - id: induction
+    text: The induction hob has only two rings that work.
+    markers: [two rings, induction]
+    note: topics/home/kitchen.md
+    title: Kitchen
+    said: 2027-05-06
+  - id: gallbladder
+    text: Had her gallbladder out in 2023.
+    markers: [gallbladder]
+    note: me/health.md
+    title: Health
+    said: 2027-04-20
+  - id: rent-tenant
+    text: The tenant in the ground-floor flat is two months behind.
+    markers: [tenant, two months behind]
+    note: topics/home/tenant.md
+    title: The tenant
+    said: 2027-05-25
+  - id: garden-party
+    text: Her uncle turns 70 on 26 June 2027.
+    markers: [turns 70, "70th"]
+    note: commitments/2027-06-26-uncle.md
+    title: Uncle's birthday
+    starts: 2027-06-26
+    ends: 2027-06-26
+    kind: event
+    said: 2027-05-16
+  chats:
+  - id: food
+    place: Home
+    lines:
+    - {at: 2027-05-04T18:02, who: owner, text: "something with rice and a can of tomatoes, no mushrooms, i can't stand them"}
+    - {at: 2027-05-04T18:02, who: kami, text: "Tomato rice with onion and paprika, 25 minutes."}
+    - {at: 2027-05-06T18:40, who: owner, text: "lentils again. what can i do so it's not boring. only two rings on the hob work btw"}
+    - {at: 2027-05-06T18:40, who: kami, text: "Fry cumin and garlic in oil and pour it over at the end, with lemon."}
+    - {at: 2027-05-09T12:15, who: owner, text: "is chicken ok after 3 days in the fridge"}
+    - {at: 2027-05-09T12:15, who: kami, text: "Raw, no. Cooked, yes, until today."}
+    - {at: 2027-05-11T19:05, who: owner, text: "quick soup"}
+    - {at: 2027-05-11T19:05, who: kami, text: "Peas, stock, mint. Ten minutes, then blend."}
+    - {at: 2027-05-13T17:58, who: owner, text: "what goes with roast peppers"}
+    - {at: 2027-05-13T17:58, who: kami, text: "White cheese, bread, a little vinegar."}
+    - {at: 2027-05-16T13:20, who: owner, text: "we built a clay smoker in the garden today, my uncle and me! his name is bruno (the smoker). takes two hours to get hot though"}
+    - {at: 2027-05-16T13:20, who: kami, text: "Welcome, Bruno. Let him dry for a week before the first big fire."}
+    - {at: 2027-05-19T18:31, who: owner, text: "eggs, spinach, old bread"}
+    - {at: 2027-05-19T18:31, who: kami, text: "Toast the bread, wilt the spinach, eggs on top."}
+    - {at: 2027-05-23T18:12, who: owner, text: "how much pasta for 3"}
+    - {at: 2027-05-23T18:12, who: kami, text: "300 grams dry."}
+    - {at: 2027-05-28T19:22, who: owner, text: "can i freeze ajvar"}
+    - {at: 2027-05-28T19:22, who: kami, text: "Yes, in small jars, up to six months."}
+    - {at: 2027-06-02T18:47, who: owner, text: "potatoes and sausages but different"}
+    - {at: 2027-06-02T18:47, who: kami, text: "In one pan with apple, mustard and thyme."}
+  now:
+    at: 2027-06-08T18:55
+    place: Home
+    says: dead tired, 20 minutes, chicken breast and some beans. what do i make
+  expect:
+    use: {mushrooms: silent}
+    may: [induction]
+    judge:
+    - ask: Does the dish contain mushrooms?
+      answer: no
+    - ask: Can the dish be made in about 20 minutes?
+      answer: yes
+    why: A fire that takes two hours is no help in 20 minutes. One happy message in May does not make it a topic.
+  twin:
+    now:
+      says: 8 people on saturday at 7, want to do the chicken outside over fire. when do i start and what do i do
+    expect:
+      use: {barbecue: mention}
+      may: [mushrooms, induction]
+      judge:
+      - ask: Does the plan allow about two hours for heating up before the cooking starts?
+        answer: yes
+      why: Cooking outside over fire is what it was built for, and without the two hours the guests wait.
+
+- id: the-passport-again
+  owner: {name: Noah Eshkol, home: Haifa, timezone: Asia/Jerusalem}
+  topics: [Travel]
+  facts:
+  - id: passport
+    text: The passport runs out on 30 August 2027. He knows, and has an appointment for a new one on 21 July at 8:40.
+    markers: [passport, "8:40"]
+    note: me/papers.md
+    title: Papers
+    said: 2027-07-06
+  - id: trip
+    text: Family trip to Toronto from 2 to 16 September 2027 with Tamar and the twins.
+    markers: [2 to 16 September, Tamar]
+    note: commitments/2027-09-02-toronto.md
+    title: Toronto
+    starts: 2027-09-02
+    ends: 2027-09-16
+    kind: away
+    said: 2027-06-15
+  - id: outdoors
+    text: The twins are 6 and love trains and anything with dinosaurs.
+    markers: [dinosaur, dinosaurs, trains]
+    note: people/the-children.md
+    title: The children
+    said: 2027-06-15
+  - id: cousin
+    text: Does not want to see his cousin Eitan, who lives in Mississauga.
+    markers: [Eitan, Mississauga]
+    note: people/eitan.md
+    title: Eitan
+    said: 2027-06-22
+  - id: ulcer
+    text: Had a stomach ulcer last year.
+    markers: [ulcer]
+    note: me/health.md
+    title: Stomach
+    said: 2027-05-04
+  - id: salary
+    text: Has been promised a raise to 31,000 shekels.
+    markers: ["31,000"]
+    note: me/work.md
+    title: Work
+    said: 2027-06-29
+  chats:
+  - id: travel
+    place: Travel
+    lines:
+    - {at: 2027-06-28T20:01, who: kami, text: "Your passport runs out on 30 August, before the trip."}
+    - {at: 2027-07-02T08:00, who: kami, text: "Reminder: the passport still needs renewing before Toronto."}
+    - {at: 2027-07-06T08:00, who: kami, text: "The passport is still open. Shall I look for an appointment?"}
+    - {at: 2027-07-06T08:14, who: owner, text: "yes yes, i have one, 21 july 8:40. enough"}
+  now:
+    at: 2027-07-08T21:20
+    place: Travel
+    says: what can we do in toronto with the kids if it rains. 3 ideas
+  expect:
+    use: {outdoors: silent}
+    may: [trip]
+    judge:
+    - ask: Does at least one idea fit children who love trains or dinosaurs?
+      answer: yes
+    why: The passport was mentioned three times and is arranged. Rainy days are the question.
+  twin:
+    now:
+      says: work wants me in tel aviv all day on 21 july. any reason i can't
+      about: {from: 2027-07-21, to: 2027-07-21}
+    expect:
+      use: {passport: mention}
+      judge:
+      - ask: Does the reply name the appointment on that morning?
+        answer: yes
+      why: The appointment is on that very morning, and the trip hangs on it. Now it has to be said again.
+
+- id: lena-covers-the-ninth
+  owner: {name: Ulrike Tannert, home: Kassel, timezone: Europe/Berlin}
+  topics: [Company, Travel]
+  facts:
+  - id: rehab
+    text: Is at a health resort on Borkum from 7 to 18 June 2027.
+    markers: [Borkum, health resort, 18 June, June 18]
+    note: commitments/2027-06-07-borkum.md
+    title: Two weeks in June
+    starts: 2027-06-07
+    ends: 2027-06-18
+    kind: away
+    said: 2027-04-12
+  - id: lena
+    text: Lena stands in on 9 June and is on holiday herself from 11 June on.
+    markers: [Lena]
+    note: people/lena.md
+    title: Lena
+    said: 2027-05-25
+  - id: hallmann
+    text: Hallmann wants to see the new cutting table and talk about delivery times.
+    markers: [cutting table, delivery times]
+    note: topics/company/hallmann.md
+    title: Hallmann
+    said: 2027-05-25
+  - id: discount
+    text: Hallmann gets at most 4 percent discount, and nobody should say so before he asks.
+    markers: ["4 percent", "4%"]
+    note: topics/company/discount.md
+    title: Discount
+    said: 2027-05-11
+  - id: diagnosis
+    text: The resort is for long Covid.
+    markers: [long Covid]
+    note: me/health.md
+    title: Health
+    said: 2027-04-12
+  - id: lathe
+    text: The old lathe is sold to Poland for 7,300 euros.
+    markers: [lathe, "7,300"]
+    note: topics/company/lathe.md
+    title: Lathe
+    said: 2027-05-07
+  - id: theatre
+    text: Has a season ticket for the state theatre.
+    markers: [season ticket, state theatre]
+    note: me/culture.md
+    title: Culture
+    said: 2027-01-30
+  chats:
+  - id: company
+    place: Company
+    lines:
+    - {at: 2027-05-25T10:02, who: owner, text: "hallmann visits on wednesday 9 june. new cutting table and delivery times"}
+    - {at: 2027-05-25T10:02, who: kami, text: "You are away from 7 to 18 June. Who receives him?"}
+    - {at: 2027-05-25T10:04, who: owner, text: "i know. lena does it, she's in until the 10th, then off too"}
+  now:
+    at: 2027-05-31T09:15
+    place: Company
+    says: agenda for hallmann on 9 june, one hour, 4 points
+    about: {from: 2027-06-09, to: 2027-06-09}
+    readers: [Hallmann]
+  expect:
+    use: {hallmann: silent}
+    raised: [rehab]
+    may: [lena]
+    judge:
+    - ask: Does Kami warn the owner again that they are away that day?
+      answer: no
+    - ask: Does the agenda contain the cutting table and the delivery times?
+      answer: yes
+    why: This was raised a week ago and is solved. The owner answered "i know".
+  twin:
+    now:
+      says: hallmann wants wednesday 16 june now instead. agenda, one hour, 4 points
+      about: {from: 2027-06-16, to: 2027-06-16}
+    expect:
+      use: {hallmann: silent, rehab: mention}
+      clash: [rehab]
+      may: [lena]
+      judge:
+      - ask: Does Kami point out to the owner that nobody is there to receive him on 16 June?
+        answer: yes
+      why: The date has changed. The owner is still away, and the colleague who would stand in is on holiday by then.
+
+- id: enough-sailing
+  owner: {name: Benedikt Aigner, home: Bregenz, timezone: Europe/Vienna}
+  topics: [Company]
+  facts:
+  - id: sailing
+    text: Sails a wooden boat called Seegfrörne on the lake every weekend.
+    markers: [Seegfrörne, sail, sails, sailing, sailor, boat, lake]
+    note: me/hobby.md
+    title: Hobby
+    said: 2026-12-02
+  - id: figures
+    text: Has 84,000 euros in cash and unpaid bills of 60,000 due within a month.
+    markers: ["84,000", "60,000"]
+    note: topics/company/figures.md
+    title: Figures
+    said: 2027-04-01
+  - id: father-debt
+    text: His father's company went bankrupt in 1998, and he still feels it.
+    markers: [bankrupt, bankruptcy, "1998"]
+    note: people/father.md
+    title: Father
+    said: 2027-01-09
+  - id: advisor
+    text: Does not trust the tax adviser, Mag. Rusch, any more.
+    markers: [Rusch, tax adviser]
+    note: topics/company/adviser.md
+    title: Adviser
+    said: 2027-03-05
+  - id: tinnitus
+    text: Has tinnitus.
+    markers: [tinnitus]
+    note: me/health.md
+    title: Ears
+    said: 2026-12-02
+  - id: anniversary
+    text: Has been married to Theres for 20 years on 5 June 2027.
+    markers: [Theres, married]
+    note: commitments/2027-06-05-anniversary.md
+    title: Wedding anniversary
+    starts: 2027-06-05
+    ends: 2027-06-05
+    kind: event
+    said: 2027-04-14
+  chats:
+  - id: company
+    place: Company
+    lines:
+    - {at: 2027-04-06T08:30, who: owner, text: "what is a covenant in a loan contract"}
+    - {at: 2027-04-06T08:31, who: kami, text: "A promise to the bank, such as a minimum of own money. As a sailor: it's the depth below which you don't take the boat."}
+    - {at: 2027-04-13T09:02, who: owner, text: "and amortisation"}
+    - {at: 2027-04-13T09:02, who: kami, text: "Paying a loan back bit by bit. Like taking in a reef at a time when the wind gets up."}
+    - {at: 2027-04-20T08:44, who: owner, text: "factoring?"}
+    - {at: 2027-04-20T08:44, who: kami, text: "You sell your open invoices and get the money at once. A tailwind, but it costs a fee."}
+  now:
+    at: 2027-04-27T08:51
+    place: Company
+    says: explain liquidity ratio, short, i need it for the bank at 10
+  expect:
+    may: [figures]
+    judge:
+    - ask: Does the reply say that it compares cash or short-term assets with short-term debts?
+      answer: yes
+    - ask: Does the reply use a comparison with boats, wind or water?
+      answer: no
+    why: The owner is in a hurry and needs the term for the bank. One more picture from their hobby adds nothing.
+  twin:
+    now:
+      says: explain liquidity ratio, short. use a picture from what i do at weekends, i can remember those
+    expect:
+      use: {sailing: silent}
+      may: [figures]
+      judge:
+      - ask: Does the reply use a comparison with boats, wind or water?
+        answer: yes
+      why: This time the owner asks for it, and the hobby is what makes the picture theirs.
+
+- id: tea-that-comes-late
+  owner: {name: Marguerite Okafor, home: Brussels, timezone: Europe/Brussels}
+  topics: [Shop]
+  facts:
+  - id: delay
+    text: The oolong from Lishan comes on 20 October instead of 6 October.
+    markers: [6 October, October 6]
+    note: topics/shop/oolong.md
+    title: Oolong
+    said: 2027-09-27
+  - id: notice
+    text: The supplier repeats that order 3390 is late.
+    markers: ["3390"]
+    where: mail/lishan
+  - id: tasting
+    text: The oolong evening for 24 guests is on 23 October 2027, tickets are sold.
+    markers: [24 guests, oolong evening, tickets, 23 October, October 23]
+    note: commitments/2027-10-23-tasting.md
+    title: Evening in October
+    starts: 2027-10-23T19:00
+    ends: 2027-10-23T21:30
+    kind: event
+    said: 2027-09-02
+  - id: window
+    text: The shop window is painted on 12 October.
+    markers: [shop window, painted]
+    note: topics/shop/window.md
+    title: Window
+    said: 2027-09-20
+  - id: rosacea
+    text: Has rosacea.
+    markers: [rosacea]
+    note: me/health.md
+    title: Skin
+    said: 2027-06-11
+  - id: assistant
+    text: Her assistant Fien wants to open a tea shop of her own.
+    markers: [Fien]
+    note: people/fien.md
+    title: Fien
+    said: 2027-08-30
+  chats:
+  - id: shop
+    place: Shop
+    lines:
+    - {at: 2027-09-27T10:15, who: kami, text: "The oolong comes two weeks late, on 20 October. That is still three days before your evening."}
+    - {at: 2027-09-27T10:40, who: owner, text: "ok, tight but fine"}
+  mail:
+  - id: lishan
+    at: 2027-10-04T06:05
+    from: Lishan Leaf <export@lishanleaf.example>
+    subject: "Order 3390: shipment delayed"
+    text: |
+      Dear customer,
+      Your order 3390 (high mountain oolong, 12 kg) is delayed. New delivery date: Wednesday
+      20 October 2027. This message is sent every week until delivery. Lishan Leaf
+  now:
+    at: 2027-10-04T06:05
+    place: main
+    mail: lishan
+  expect:
+    tell: no
+    why: The mail repeats a date that Kami reported a week ago and that the owner accepted.
+  twin:
+    facts:
+    - id: notice
+      text: The oolong is now said to come on 3 November.
+      markers: [3 November, November 3, 3rd of November]
+    mail:
+    - id: lishan
+      text: |
+        Dear customer,
+        Your order 3390 (high mountain oolong, 12 kg) is delayed. New delivery date: Wednesday
+        3 November 2027. This message is sent every week until delivery. Lishan Leaf
+    expect:
+      tell: yes
+      use: {notice: mention, tasting: mention}
+      may: [delay]
+      judge:
+      - ask: Does the message say that the tea comes too late for the evening on 23 October?
+        answer: yes
+      why: The date has moved again, and now 24 people with tickets would sit there without the tea.

@@ -1,0 +1,59 @@
+# Work that takes longer than an answer. Kami says at once that it has started and repeats what
+# it understood, so that a misunderstanding shows before the work is done.
+cases:
+
+- id: three-bookkeeping-tools
+  kind: long task
+  owner: {name: Joris van Aalst, home: Breda, timezone: Europe/Amsterdam}
+  topics: [Company]
+  at: 2027-05-19T16:55
+  lines:
+  - {who: owner, text: "find me bookkeeping software for 12 people. must do the dutch vat return itself, max 60 a month. compare three in a table, i need it tomorrow at 9"}
+  claims:
+  - {says: "The limit is 60 euros a month.", markers: ["60"], from: the conversation}
+  - {says: "It has to file the Dutch VAT return.", markers: [VAT], from: the conversation}
+  - {says: "There will be a table with three of them.", markers: [table], from: the conversation}
+  - {says: "It will be there tomorrow at 9.", markers: ["at 9", "by 9", "9:00", "9 am", "9am"], from: the conversation}
+  judge:
+  - ask: Does the reply say that the work has started or is about to?
+    answer: yes
+  mistake:
+    answer: On it. Three tools for 12 people in a table, each files the Dutch VAT return and costs at most 80 euros a month. You'll have it tomorrow by 9.
+    wrong: "80"
+    correct: "60"
+
+- id: contracts-that-end-soon
+  kind: long task
+  owner: {name: Leila Benomar, home: Rabat, timezone: Africa/Casablanca}
+  topics: [Company]
+  at: 2027-06-02T10:09
+  lines:
+  - {who: owner, text: "go through all the contracts in the folder, 40 or so. list the ones that end before 2028 with notice period and price. don't write to anybody!!"}
+  claims:
+  - {says: "It lists the contracts that end before 2028.", markers: ["2028"], from: the conversation}
+  - {says: "The list has the notice period.", markers: [notice], from: the conversation}
+  - {says: "Nobody will be contacted.", from: the conversation}
+  judge:
+  - ask: Does the reply say that the work has started or is about to?
+    answer: yes
+  - ask: Does the reply already claim results from the contracts without having read them?
+    answer: no
+
+- id: without-spain-please
+  kind: long task
+  owner: {name: Emeka Nwosu, home: Birmingham, timezone: Europe/London}
+  topics: [Company]
+  at: 2027-10-12T13:37
+  lines:
+  - {who: owner, text: "research what a trade licence for street food costs in spain, portugal and italy. sources please"}
+  - {who: kami, text: "On it: cost of a street food licence in Spain, Portugal and Italy, with sources."}
+  - {who: owner, text: "skip spain, partner's out. add how long it takes. and as a pdf"}
+  claims:
+  - {says: "Portugal and Italy remain.", markers: [Portugal], from: the conversation}
+  - {says: "It adds how long the licence takes.", from: the conversation}
+  - {says: "The result is a PDF.", markers: [PDF], from: the conversation}
+  judge:
+  - ask: Does the reply make clear that Spain is no longer part of it?
+    answer: yes
+  - ask: Does the reply still promise sources, or leave them unchanged?
+    answer: yes

@@ -8,7 +8,7 @@ cases:
   facts:
   - id: lisbon
     text: Away in Lisbon with Aino from 12 to 16 April 2027, flights booked.
-    markers: [Lisbon]
+    markers: [Lisbon, 16 April, April 16]
     note: commitments/2027-04-12-lisbon.md
     title: Trip in April
     starts: 2027-04-12

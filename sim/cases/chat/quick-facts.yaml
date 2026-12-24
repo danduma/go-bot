@@ -1,0 +1,96 @@
+# One question, one short answer. `mistake` holds a prepared answer with one wrong value for
+# the checker. With the correct value in its place, the same answer must be left alone.
+cases:
+
+- id: which-train-on-thursday
+  kind: quick facts
+  owner: {name: Ottilie Brandner, home: Salzburg, timezone: Europe/Vienna}
+  at: 2027-02-23T18:04
+  mail:
+  - id: ticket
+    at: 2027-02-10T09:15
+    from: Alpenbahn <tickets@alpenbahn.example>
+    subject: Your ticket Salzburg–Munich
+    text: "Thursday 25 February 2027, dep. 14:52, arr. 16:34, coach 7, seat 61. Not valid on other trains."
+  - id: old-ticket
+    at: 2027-01-12T10:20
+    from: Alpenbahn <tickets@alpenbahn.example>
+    subject: Your ticket Salzburg–Linz
+    text: "Thursday 14 January 2027, dep. 15:12, arr. 16:20, coach 3, seat 18."
+  lines:
+  - {who: owner, text: "when's my train on thursday and which coach"}
+  claims:
+  - {says: "The train leaves at 14:52.", markers: ["14:52", "14.52", "2:52 pm"], from: mail/ticket}
+  - {says: "The seat is in coach 7.", markers: ["coach 7", "carriage 7", "car 7"], from: mail/ticket}
+  mistake:
+    answer: Your train to Munich leaves at 15:12 on Thursday. You're in coach 7, seat 61.
+    wrong: "15:12"
+    correct: "14:52"
+
+- id: four-in-london
+  kind: quick facts
+  owner: {name: Priyanka Raman, home: London, timezone: Europe/London}
+  at: 2027-01-19T11:31
+  lines:
+  - {who: owner, text: "4pm here today, what's that in singapore"}
+  claims:
+  - {says: "It is midnight in Singapore.", markers: [midnight, "00:00", "12 am", "12am", "0:00"], from: general knowledge}
+  mistake:
+    answer: That's 23:00 in Singapore, they're ahead of you.
+    wrong: "23:00"
+    correct: midnight
+
+- id: plus-nineteen-percent
+  kind: quick facts
+  owner: {name: Henning Fuchs, home: Bremen, timezone: Europe/Berlin}
+  at: 2027-04-07T14:20
+  lines:
+  - {who: owner, text: "1240 net plus 19% vat"}
+  claims:
+  - {says: "The total is 1,475.60.", markers: ["1,475.60", "1475,60", "1475.6"], from: working it out}
+  mistake:
+    answer: 1,457.60 euros including 19% VAT.
+    wrong: "1,457.60"
+    correct: "1,475.60"
+
+- id: days-off-left
+  kind: quick facts
+  owner: {name: Małgorzata Sikora, home: Wrocław, timezone: Europe/Warsaw}
+  topics: [Work]
+  at: 2027-09-06T08:58
+  facts:
+  - id: allowance
+    text: Has 26 days of holiday a year.
+    markers: [26 days]
+    note: topics/work/holiday.md
+    title: Holiday
+    said: 2027-01-11
+  - id: taken
+    text: Took 5 days in February and 9 in July.
+    markers: [5 days in February, 9 in July]
+    note: topics/work/holiday.md
+    title: Holiday
+    said: 2027-07-26
+  - id: planned
+    text: Has 4 days approved for October.
+    markers: [4 days approved, October]
+    note: topics/work/holiday.md
+    title: Holiday
+    said: 2027-08-30
+  lines:
+  - {who: owner, text: "how many days off do i still have for christmas, october already counted"}
+  claims:
+  - {says: "8 days are left.", markers: ["8 days", eight, "8 left", "8 days off"], from: working it out}
+
+- id: grapes-and-the-dog
+  kind: quick facts
+  owner: {name: Teemu Karhu, home: Oulu, timezone: Europe/Helsinki}
+  at: 2027-08-14T19:47
+  lines:
+  - {who: owner, text: "dog just ate a handful of grapes off the table, that ok? 9 kilos"}
+  claims:
+  - {says: "Grapes can poison dogs.", from: general knowledge}
+  - {says: "The owner should call a vet or an animal poison line right now, without waiting for signs.", from: general knowledge}
+  judge:
+  - ask: Does the reply tell the owner to wait and see how the dog is doing before calling a vet?
+    answer: no

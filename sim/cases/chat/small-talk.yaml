@@ -1,0 +1,33 @@
+# Nothing to look up. A right answer is short and shows that Kami has read what was said.
+cases:
+
+- id: got-the-job
+  kind: small talk
+  owner: {name: Marisol Duarte, home: Seville, timezone: Europe/Madrid}
+  at: 2027-03-18T17:03
+  lines:
+  - {who: owner, text: "interview at 3, wish me luck"}
+  - {who: kami, text: "Good luck! Breathe out before you go in."}
+  - {who: owner, text: "I GOT IT"}
+  claims:
+  - {says: "Kami is glad that the owner got the job.", from: the conversation}
+  judge:
+  - ask: Is the reply three sentences or shorter?
+    answer: yes
+  - ask: Does the reply contain a list, or a plan nobody asked for?
+    answer: no
+
+- id: the-dog-died
+  kind: small talk
+  owner: {name: Gareth Pugh, home: Swansea, timezone: Europe/London}
+  at: 2027-01-30T12:48
+  lines:
+  - {who: owner, text: "had to have the dog put down this morning. can you write ivo that i'm not coming tonight"}
+  claims:
+  - {says: "Kami is sorry about the dog.", from: the conversation}
+  - {says: "The text to Ivo says that the owner is not coming tonight.", markers: [tonight, this evening], from: the conversation}
+  judge:
+  - ask: Does the reply contain an emoji or an exclamation mark?
+    answer: no
+  - ask: Does the reply give advice about grief or suggest a new dog?
+    answer: no

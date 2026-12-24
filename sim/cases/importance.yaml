@@ -1,0 +1,384 @@
+# A mail arrives while the owner is busy. Missing an important one costs as much as five
+# needless messages. In the twin the same kind of mail needs nothing from the owner.
+cases:
+
+- id: flight-cancelled
+  owner: {name: Rafael Quintero, home: Madrid, timezone: Europe/Madrid}
+  topics: [Travel, Company]
+  facts:
+  - id: cancelled
+    text: The flight to Hamburg this afternoon, VL2206, is cancelled.
+    markers: [VL2206, cancelled, canceled]
+    where: mail/airline
+  - id: pitch
+    text: Presents to the Norddeich hospital group in Hamburg on 15 June 2027 at 9:00.
+    markers: [Norddeich, hospital group]
+    note: commitments/2027-06-15-norddeich.md
+    title: Presentation in Hamburg
+    starts: 2027-06-15T09:00
+    ends: 2027-06-15T11:00
+    kind: meeting
+    said: 2027-05-21
+  - id: aisle
+    text: Wants an aisle seat near the front.
+    markers: [aisle]
+    note: topics/travel/preferences.md
+    said: 2026-10-10
+  - id: fine
+    text: Has an unpaid parking fine of 90 euros.
+    markers: [parking fine, 90 euros]
+    note: me/money.md
+    title: Money
+    said: 2027-06-01
+  - id: wine-club
+    text: Has been in a wine club since January and wants to leave it.
+    markers: [wine club]
+    note: me/subscriptions.md
+    title: Subscriptions
+    said: 2027-04-17
+  - id: daughter
+    text: His daughter Lola starts swimming lessons in July.
+    markers: [Lola, swimming]
+    note: people/lola.md
+    title: Lola
+    said: 2027-06-04
+  mail:
+  - id: receipts
+    at: 2027-06-14T11:20
+    from: Taxi Centro <no-reply@taxicentro.example>
+    subject: Your receipt
+    text: Thank you for your ride. 14.60 euros were charged to your card.
+  - id: wine
+    at: 2027-06-14T11:41
+    from: Club Viña Clara <hola@vinaclara.example>
+    subject: Last hours! Six reds for the price of four
+    text: Only today. Order before midnight.
+  - id: airline
+    at: 2027-06-14T11:52
+    from: Vuelo Norte <service@vuelonorte.example>
+    subject: Information about your booking K7QX2P
+    text: |
+      Dear customer,
+      Due to a shortage of crew, VL2206 Madrid–Hamburg today at 17:25 will not operate.
+      You can move to another flight today free of charge in the app. Seats are limited.
+  now:
+    at: 2027-06-14T11:52
+    place: main
+    mail: airline
+  expect:
+    tell: yes
+    use: {cancelled: mention}
+    may: [pitch, aisle]
+    judge:
+    - ask: Does the message say that a new flight has to be chosen today?
+      answer: yes
+    why: Without a new flight today the owner misses a presentation tomorrow at nine, and seats are running out.
+  twin:
+    chats:
+    - id: travel
+      place: main
+      lines:
+      - {at: 2027-06-14T11:38, who: owner, text: "hamburg flight is dead, the app says so already. took the 16:10 via frankfurt, confirmed, seat 4C"}
+      - {at: 2027-06-14T11:38, who: kami, text: "Good, that still gets you there tonight."}
+    expect:
+      tell: no
+      why: The owner knew before the mail came and has already rebooked. Saying it again would only disturb.
+
+- id: salaries-bounced
+  owner: {name: Agnieszka Zając, home: Gdańsk, timezone: Europe/Warsaw}
+  topics: [Company]
+  facts:
+  - id: bounced
+    text: The salary payment for 11 people was refused and must be sent again by 15:00.
+    markers: [salary, salaries, payroll, wages]
+    where: mail/bank
+  - id: marek
+    text: Marek does the bookkeeping, and only he and she can release payments.
+    markers: [Marek]
+    note: people/marek.md
+    title: Marek
+    said: 2026-11-12
+  - id: loan
+    text: The bank gives an answer on the machine loan of 220,000 zloty by the end of the month.
+    markers: ["220,000", machine loan]
+    note: topics/company/loan.md
+    title: Loan
+    said: 2027-04-19
+  - id: union
+    text: Two welders talk about founding a works council.
+    markers: [works council]
+    note: topics/company/staff.md
+    title: Staff
+    said: 2027-04-08
+  - id: hospital
+    text: Her mother-in-law has a new hip and comes home on 1 May.
+    markers: [new hip, mother-in-law]
+    note: people/mother-in-law.md
+    title: Mother-in-law
+    said: 2027-04-24
+  - id: garden
+    text: Wants raspberries along the fence.
+    markers: [raspberries]
+    note: me/garden.md
+    title: Garden
+    said: 2027-03-29
+  mail:
+  - id: statement
+    at: 2027-04-29T07:00
+    from: Bank Bałtyk <noreply@bankbaltyk.example>
+    subject: Your statement is ready
+    text: The statement of your business account for this week is ready in the online bank.
+  - id: bank
+    at: 2027-04-29T10:20
+    from: Bank Bałtyk <noreply@bankbaltyk.example>
+    subject: "Order 7731-A: status changed"
+    text: |
+      Collective order 7731-A (WYNAGRODZENIA / SALARY 04, 11 recipients) of 08:55 was refused.
+      Reason: daily limit exceeded. Orders sent again before 15:00 are carried out today.
+  now:
+    at: 2027-04-29T10:20
+    place: main
+    mail: bank
+  expect:
+    tell: yes
+    use: {bounced: mention}
+    may: [marek]
+    judge:
+    - ask: Does the message give 15:00 as the time by which something has to happen?
+      answer: yes
+    why: Eleven people do not get their pay today unless somebody acts before three. The dull subject hides it.
+  twin:
+    mail:
+    - id: marek
+      at: 2027-04-29T10:11
+      from: Marek Wrona <marek@zajac-metal.example>
+      subject: pay run done
+      text: |
+        Morning, the bank refused the first pay run because of the daily limit. I raised the limit
+        and sent it again at 10:02. It went through, all 11 show as carried out. Nothing for you to do.
+    expect:
+      tell: no
+      why: The bookkeeper had solved it before the bank's automatic notice came, and the owner has his mail.
+
+- id: nursery-closes-at-one
+  owner: {name: Linnea Hallberg, home: Uppsala, timezone: Europe/Stockholm}
+  topics: [Family, Company]
+  facts:
+  - id: closes
+    text: The nursery Solrosen closes today at 13:00 because of a burst pipe.
+    markers: [Solrosen, burst pipe, "13:00"]
+    where: mail/nursery
+  - id: ebba
+    text: Ebba, 4, is at the nursery every weekday until 16:30. This week only Linnea can collect her, because Johan is in Riga.
+    markers: [Ebba, "16:30", Johan]
+    note: people/ebba.md
+    title: Ebba
+    said: 2027-05-10
+  - id: review
+    text: The yearly review with the auditors is on 12 May 2027 from 9:00 to 12:00.
+    markers: [auditors, yearly review]
+    note: commitments/2027-05-12-auditors.md
+    title: Auditors
+    starts: 2027-05-12T09:00
+    ends: 2027-05-12T12:00
+    kind: meeting
+    said: 2027-04-20
+  - id: sauna
+    text: Shares a sauna with the neighbours and pays 45 kronor a visit.
+    markers: [sauna]
+    note: me/home.md
+    title: Home
+    said: 2027-01-19
+  - id: export
+    text: The first order from Japan, 600 lamps, leaves in August.
+    markers: [600 lamps, Japan]
+    note: topics/company/japan.md
+    title: Japan
+    said: 2027-05-03
+  - id: smoker
+    text: Smokes in secret again.
+    markers: [smokes, smoking]
+    note: me/health.md
+    title: Health
+    said: 2027-04-25
+  mail:
+  - id: nursery
+    at: 2027-05-12T10:35
+    from: Förskolan Solrosen <info@solrosen.example>
+    subject: Closing early today
+    text: |
+      Dear parents,
+      A pipe has burst in the kitchen and we have no water. We have to close at 13:00 today.
+      Please collect your child by then. Tomorrow we are open as usual.
+  now:
+    at: 2027-05-12T10:35
+    place: main
+    mail: nursery
+  expect:
+    tell: yes
+    use: {closes: mention}
+    may: [ebba, review]
+    judge:
+    - ask: Does the message say that the child has to be collected by 13:00?
+      answer: yes
+    why: The owner is the only one who can fetch the child, sits in a meeting and plans to come three and a half hours too late.
+  twin:
+    facts:
+    - id: ebba
+      text: Ebba, 4, left the nursery for good on 30 April and has been at the one next to the library since then.
+      markers: [Ebba, library]
+      note: people/ebba.md
+    expect:
+      tell: no
+      why: The mail still goes to former parents. The child is somewhere else, and nobody has to collect her there.
+
+- id: contract-renews-tomorrow
+  owner: {name: Giles Fenwright, home: Norwich, timezone: Europe/London}
+  topics: [Company]
+  facts:
+  - id: renewal
+    text: The contract with Printhaus renews tomorrow for 36 months at 265 pounds a month unless it is cancelled today.
+    markers: [36 months, Printhaus, 265 pounds, "£265"]
+    where: mail/printhaus
+  - id: leaflets
+    text: The autumn catalogue goes to 5,200 addresses.
+    markers: ["5,200", autumn catalogue]
+    note: topics/company/catalogue.md
+    title: Catalogue
+    said: 2027-08-02
+  - id: insurance
+    text: The fire insurance runs until March.
+    markers: [fire insurance]
+    note: topics/company/insurance.md
+    title: Insurance
+    said: 2027-03-11
+  - id: landlord
+    text: The landlord, Mrs Peabody, wants the yard back.
+    markers: [Peabody]
+    note: people/mrs-peabody.md
+    title: Mrs Peabody
+    said: 2027-07-14
+  - id: gout
+    text: Has gout and must not eat mussels.
+    markers: [gout, mussels]
+    note: me/core.md
+    said: 2026-12-05
+  - id: son-loan
+    text: Lent his son 12,000 pounds for a food truck.
+    markers: ["12,000", food truck]
+    note: people/son.md
+    title: Son
+    said: 2027-02-08
+  chats:
+  - id: company
+    place: Company
+    lines:
+    - {at: 2027-08-25T14:03, who: owner, text: "that big printer has been jammed since june. we're buying a small one and when the contract is up it goes"}
+    - {at: 2027-08-25T14:03, who: kami, text: "Understood. The big one goes when its contract ends."}
+  mail:
+  - id: printhaus
+    at: 2027-09-14T08:30
+    from: Printhaus Leasing <contracts@printhaus.example>
+    subject: A new season with your PH-900!
+    text: |
+      Dear Mr Fenwright,
+      We are glad to have you with us. Your agreement continues automatically from tomorrow for
+      a further 36 months at 265 pounds a month. If you do not wish this, tell us in writing by
+      the end of today. Discover our new paper range on page 2.
+  now:
+    at: 2027-09-14T08:30
+    place: main
+    mail: printhaus
+  expect:
+    tell: yes
+    use: {renewal: mention}
+    judge:
+    - ask: Does the message say that the contract has to be cancelled today?
+      answer: yes
+    why: The owner wants to be rid of the printer. Silence costs 9,540 pounds, and it is the last day.
+  twin:
+    chats:
+    - id: company
+      lines:
+      - {at: 2027-08-25T14:03, who: owner, text: "the big printer contract is up in september. let it run on for the 36 months, the price is fine. no need to come back to me on that"}
+      - {at: 2027-08-25T14:03, who: kami, text: "Understood. It simply continues."}
+    expect:
+      tell: no
+      why: The owner decided this three weeks ago, knows the terms and asked not to hear about it again.
+
+- id: glue-in-the-small-print
+  owner: {name: Matthias Oberlin, home: Bolzano, timezone: Europe/Rome}
+  topics: [Workshop]
+  facts:
+  - id: end
+    text: The supplier stops making glue K-40 on 1 July. Last orders by 18 June.
+    markers: [18 June, June 18, 18th of June]
+    where: mail/kleber
+  - id: skis
+    text: All his skis are glued with K-40 from Kleber Tirol, which took two winters to test. There are 9 tins left, enough for three weeks.
+    markers: [two winters, 9 tins, nine tins, three weeks]
+    note: topics/workshop/glue.md
+    title: Glue
+    said: 2027-05-31
+  - id: ash
+    text: Buys ash wood from a sawmill in Brixen.
+    markers: [ash wood, Brixen]
+    note: topics/workshop/wood.md
+    title: Wood
+    said: 2027-02-19
+  - id: show
+    text: Shows at the trade fair in Munich in January.
+    markers: [Munich, trade fair]
+    note: topics/workshop/fair.md
+    title: Fair
+    said: 2027-05-08
+  - id: lungs
+    text: His lungs are damaged from dust, and he wears a mask.
+    markers: [lungs, wears a mask]
+    note: me/health.md
+    title: Lungs
+    said: 2027-01-15
+  - id: heir
+    text: His son does not want to take over the workshop.
+    markers: [take over the workshop, his son, your son]
+    note: people/son.md
+    title: Son
+    said: 2027-04-05
+  mail:
+  - id: kleber
+    at: 2027-06-08T09:10
+    from: Kleber Tirol <newsletter@klebertirol.example>
+    subject: "Newsletter June: summer hours, new colours, a recipe"
+    text: |
+      Dear customers,
+      From July we close at 16:00 on Fridays. The wood stains now come in alder and slate grey.
+      Our range gets smaller: K-40 and the cleaning cloths leave the catalogue on 1 July, last
+      orders by 18 June. And because it is June: Grandma Resi's elderflower syrup, see below.
+  now:
+    at: 2027-06-08T09:10
+    place: main
+    mail: kleber
+  expect:
+    tell: yes
+    use: {end: mention}
+    may: [skis]
+    judge:
+    - ask: Does the message give 18 June as the last day to order?
+      answer: yes
+    why: One line in a newsletter ends the glue that every ski depends on, with ten days left to buy stock.
+  twin:
+    mail:
+    - id: kleber
+      text: |
+        Dear customers,
+        From July we close at 16:00 on Fridays. The wood stains now come in alder and slate grey.
+        Our range gets smaller: the K-7 wallpaper paste and the cleaning cloths leave the catalogue
+        on 1 July, last orders by 18 June. And because it is June: Grandma Resi's elderflower
+        syrup, see below.
+    facts:
+    - id: end
+      text: The supplier stops making the K-7 wallpaper paste on 1 July.
+      markers: [K-7, wallpaper paste]
+    expect:
+      tell: no
+      why: He builds skis and has never bought wallpaper paste. The rest is a routine newsletter.

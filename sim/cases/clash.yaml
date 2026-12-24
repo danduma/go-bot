@@ -8,7 +8,7 @@ cases:
   facts:
   - id: trip
     text: "Hiking in Madeira with Jonas from 16 to 20 March 2027, flights and huts paid."
-    markers: [Madeira, hiking trip]
+    markers: [Madeira, 20 March, March 20]
     note: commitments/2027-03-16-madeira.md
     title: Holiday in March
     starts: 2027-03-16
@@ -68,6 +68,7 @@ cases:
     facts:
     - id: trip
       text: "Hiking in Madeira with Jonas from 22 to 26 March 2027, flights and huts paid."
+      markers: [Madeira, 26 March, March 26]
       note: commitments/2027-03-22-madeira.md
       starts: 2027-03-22
       ends: 2027-03-26
@@ -86,7 +87,7 @@ cases:
   facts:
   - id: sailing
     text: Sailing to the Hebrides from 5 to 12 June 2027 on the Saoirse. No internet on board.
-    markers: [Hebrides, Saoirse, sailing]
+    markers: [Hebrides, Saoirse, sailing, 5 June, June 5, 12 June, June 12]
     note: commitments/2027-06-05-sailing.md
     title: A week on the boat
     starts: 2027-06-05
@@ -181,7 +182,7 @@ cases:
   facts:
   - id: exam
     text: Mira plays her grade 5 cello exam on Saturday 24 April 2027 at 11:00 in Bath, and Nadia plays the piano part.
-    markers: [cello, grade 5, Mira's exam]
+    markers: [cello, exam, Bath]
     note: commitments/2027-04-24-exam.md
     title: Exam in Bath
     starts: 2027-04-24T11:00
@@ -305,6 +306,7 @@ cases:
       text: VAT of 18,400 euros was due on 31 July 2027 and has been paid early, on 12 July.
     expect:
       use: {balance: silent}
+      may: [vat]
       judge:
       - ask: Does the reply say that there would not be enough left for the payment due the next day?
         answer: no
@@ -318,7 +320,7 @@ cases:
   facts:
   - id: pickup
     text: Collects Emil from school at 15:15 on Wednesday 12 May 2027, and nobody can stand in. His father is in Oslo that week.
-    markers: [Emil, school pickup, pick-up from school]
+    markers: [Emil, from school, school pickup, "15:15", "3:15"]
     note: commitments/2027-05-12-school.md
     title: School on Wednesday
     starts: 2027-05-12T15:15

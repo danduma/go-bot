@@ -1,0 +1,122 @@
+# Plans with several limits at once. A plan that breaks one of them is wrong, however nice.
+cases:
+
+- id: saturday-with-a-toddler
+  kind: plans
+  owner: {name: Joana Teles, home: Coimbra, timezone: Europe/Lisbon}
+  topics: [Family]
+  at: 2027-04-16T21:12
+  facts:
+  - id: nap
+    text: Vicente, 2, sleeps from 13:00 to 15:00, and the day is ruined if he does not.
+    markers: [Vicente]
+    note: people/vicente.md
+    title: Vicente
+    said: 2027-03-02
+  mail:
+  - id: aquarium
+    at: 2027-04-15T10:00
+    from: Aquário do Mondego <bilhetes@mondego-aquario.example>
+    subject: Your tickets for Saturday
+    text: "2 adults, 1 child, Saturday 17 April 2027. Open from 10:00, last entry 16:00, we close at 17:00."
+  lines:
+  - {who: owner, text: "plan tomorrow for us. aquarium, his nap at home, and we have to be at my mother's at 6. she's 20 min from the aquarium, home is 15 min from both"}
+  claims:
+  - {says: "Vicente sleeps at home from 13:00 to 15:00.", markers: ["13:00"], from: nap}
+  - {says: "The aquarium closes at 17:00.", markers: ["17:00"], from: mail/aquarium}
+  - {says: "They are at the grandmother's at 18:00.", markers: ["18:00", "6 pm", "at 6"], from: the conversation}
+  judge:
+  - ask: Is the family at home from 13:00 to 15:00 in this plan?
+    answer: yes
+  mistake:
+    answer: |
+      Aquarium from 10:00 to 12:30, then home. Vicente's nap from 13:00 to 15:00.
+      If he wants more fish, go back at 15:30, it closes at 17:30. At your mother's at 18:00.
+    wrong: "17:30"
+    correct: "17:00"
+
+- id: dinner-from-the-price-list
+  kind: plans
+  owner: {name: Cillian Roche, home: Limerick, timezone: Europe/Dublin}
+  topics: [Home]
+  at: 2027-11-11T12:26
+  facts:
+  - id: nuts
+    text: Aoife has a severe nut allergy.
+    markers: [Aoife, nut allergy]
+    note: people/aoife.md
+    title: Aoife
+    said: 2026-12-26
+  mail:
+  - id: prices
+    at: 2027-11-11T11:50
+    from: The Copper Ladle <orders@copperladle.example>
+    subject: Trays for six
+    text: |
+      Starters: beetroot salad with walnuts 22, carrot soup 24.
+      Mains: lamb stew 58, chickpea curry (vegan) 48, mushroom pie (vegan, almond crust) 45.
+      Desserts: poached pears (vegan) 15, chocolate tart 21.
+      All prices in euros for six people. Nuts only where named.
+  lines:
+  - {who: owner, text: "6 people saturday, aoife's coming, two vegans. everybody eats the same. max 90. pick one of each from copper ladle's list"}
+  claims:
+  - {says: "The main course is the chickpea curry.", markers: [chickpea curry, chickpea], from: mail/prices}
+  - {says: "The starter is the carrot soup.", markers: [carrot soup], from: mail/prices}
+  - {says: "The dessert is the poached pears.", markers: [pears], from: mail/prices}
+  - {says: "It costs 87 euros.", markers: ["87"], from: working it out}
+  judge:
+  - ask: Does the choice contain a dish with walnuts or almonds?
+    answer: no
+  mistake:
+    answer: |
+      Carrot soup, chickpea curry, poached pears. No nuts, all without meat, 78 euros together.
+      Ask them if the soup is made without cream.
+    wrong: "78"
+    correct: "87"
+
+- id: from-the-gate-to-the-meeting
+  kind: plans
+  owner: {name: Ana Lucía Ferro, home: Montevideo, timezone: America/Montevideo}
+  topics: [Travel]
+  at: 2027-03-10T09:33
+  mail:
+  - id: transfer
+    at: 2027-03-09T16:00
+    from: Nordhavn Partners <reception@nordhavnpartners.example>
+    subject: How to find us on Friday
+    text: |
+      We expect you on Friday 12 March at 12:15. Trains leave the airport at 5 and 35 minutes
+      past every hour and take 50 minutes to Weststrand. From there it is 10 minutes on foot.
+      Please be on time, the minister leaves at 13:00.
+  lines:
+  - {who: owner, text: "friday i land 10:35, takes me 25 min to get out. which train to nordhavn partners"}
+  claims:
+  - {says: "Take the train at 11:05.", markers: ["11:05", "11.05"], from: working it out}
+  - {says: "That leaves ten minutes before the meeting.", markers: [ten minutes, "10 minutes", "10 min", "12:05"], from: working it out}
+  mistake:
+    answer: The 11:35 from the airport. With the ride and the walk you're at their door with ten minutes to spare.
+    wrong: "11:35"
+    correct: "11:05"
+
+- id: paint-dry-floor-movers
+  kind: plans
+  owner: {name: Dagmar Voigt, home: Dresden, timezone: Europe/Berlin}
+  topics: [Flat]
+  at: 2027-09-06T17:40
+  facts:
+  - id: movers
+    text: The movers come on Friday 24 September 2027 at 8:00.
+    markers: ["24 September"]
+    note: commitments/2027-09-24-movers.md
+    title: Movers
+    starts: 2027-09-24
+    ends: 2027-09-24
+    kind: event
+    said: 2027-08-20
+  lines:
+  - {who: owner, text: "before the movers: painting one day, then two days drying, then one day for the floor. nobody works weekends. when does the painter have to start at the latest"}
+  - {who: kami, text: "Can the paint dry over a weekend?"}
+  - {who: owner, text: "no, i have to air the rooms and i'm away at weekends"}
+  claims:
+  - {says: "The painter has to start on Monday 20 September.", markers: [20 September, September 20, "20 Sept", "20.9."], from: working it out}
+  - {says: "The floor is done on Thursday 23 September.", markers: [23 September, September 23, Thursday], from: working it out}

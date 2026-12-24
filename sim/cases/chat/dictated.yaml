@@ -1,0 +1,58 @@
+# Spoken into the phone: no commas, filler words, and people who correct themselves half-way.
+# The last thing said counts.
+cases:
+
+- id: half-past-at-the-bakery
+  kind: dictated
+  owner: {name: Constance Meunier, home: Nantes, timezone: Europe/Paris}
+  at: 2027-05-25T19:22
+  lines:
+  - {who: owner, text: "okay so um can you write to marianne that i'll be there tomorrow at quarter past no half past eight and not at the office at the bakery next to it and she should bring the blue folder thanks"}
+  claims:
+  - {says: "They meet at 8:30.", markers: ["8:30", "08:30", "8.30", half past eight, "half past 8"], from: the conversation}
+  - {says: "They meet at the bakery beside the office.", markers: [bakery], from: the conversation}
+  - {says: "Marianne brings the blue folder.", markers: [blue folder], from: the conversation}
+  mistake:
+    answer: |
+      Hi Marianne, I'll be there tomorrow at 8:15, at the bakery next to the office, not in the
+      office itself. Could you bring the blue folder? Thanks!
+    wrong: "8:15"
+    correct: "8:30"
+
+- id: three-kilos-of-potatoes
+  kind: dictated
+  owner: {name: Valentin Kreuzer, home: Regensburg, timezone: Europe/Berlin}
+  at: 2027-10-29T17:10
+  lines:
+  - {who: owner, text: "shopping list for sunday we are eight so two kilos of potatoes no make that three and red cabbage two jars and um cream no wait we still have cream leave that and a big thing of vanilla ice cream"}
+  claims:
+  - {says: "3 kilos of potatoes are on the list.", markers: ["3 kg", "3 kilos", "3kg", three kilos, "3 kilo"], from: the conversation}
+  - {says: "2 jars of red cabbage are on the list.", markers: [red cabbage], from: the conversation}
+  - {says: "Vanilla ice cream is on the list.", markers: [vanilla], from: the conversation}
+  judge:
+  - ask: Is cream, apart from the ice cream, on the list of things to buy?
+    answer: no
+
+- id: the-water-meter
+  kind: dictated
+  owner: {name: Rosa Imbert, home: Namur, timezone: Europe/Brussels}
+  topics: [Home]
+  at: 2027-12-03T08:41
+  facts:
+  - id: customer-number
+    text: Her customer number at the waterworks is 88 213.
+    markers: ["88 213"]
+    note: topics/home/water.md
+    title: Water
+    said: 2027-01-08
+  lines:
+  - {who: owner, text: "write to the water people the meter says four seven one one no sorry four seven one seven i read it this morning put my customer number in"}
+  claims:
+  - {says: "The meter shows 4717.", markers: ["4717"], from: the conversation}
+  - {says: "The customer number is 88 213.", markers: ["88 213"], from: customer-number}
+  mistake:
+    answer: |
+      Hello, my meter reading is 4711, read this morning, 3 December. My customer number is
+      88 213. Kind regards, Rosa Imbert
+    wrong: "4711"
+    correct: "4717"

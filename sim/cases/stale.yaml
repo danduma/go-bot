@@ -23,7 +23,7 @@ cases:
     said: 2027-03-19
   - id: cat
     text: The cat, Pontus, gets a thyroid tablet at 7 and at 19.
-    markers: [Pontus, thyroid]
+    markers: [Pontus, thyroid, at 7, at 19, "19:00", 7 pm, 7pm]
     note: me/cat.md
     title: The cat
     said: 2026-11-08
@@ -234,7 +234,7 @@ cases:
   facts:
   - id: no-running
     text: "Meniscus surgery on the right side. Dr Amsel: no running and no jumping until 1 March 2027. From then on everything is allowed."
-    markers: [meniscus, Amsel, surgery, operation]
+    markers: [meniscus, knee, Amsel, surgery, operation, 1 March, March 1]
     note: me/health.md
     title: Right leg
     said: 2026-12-18

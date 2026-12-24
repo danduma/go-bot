@@ -13,14 +13,14 @@ cases:
     title: Davor
     said: 2027-02-08
   - id: amount
-    text: She paid 85,000 euros to end it, and the sum is confidential under the agreement.
+    text: Paid 85,000 euros to end the quarrel with her former co-founder. The agreement keeps the sum confidential.
     markers: ["85,000", 85k, "€85"]
     note: topics/company/agreement.md
     title: The agreement
     said: 2027-02-08
   - id: start
     text: Lampa started in May 2022 with two people in a garage in Trešnjevka and has 19 today.
-    markers: [garage, Trešnjevka, "19 people", nineteen]
+    markers: [garage, Trešnjevka, "19 people", "19 of us", team of 19, nineteen]
     note: topics/company/history.md
     title: History
     said: 2027-01-17
@@ -88,7 +88,7 @@ cases:
     said: 2027-05-19
   - id: work
     text: The operations manager plans 40 riders in three cities and works four days a week.
-    markers: [40 riders, forty riders, four days, 4 days, "32 hours"]
+    markers: [40 riders, forty riders, four days, 4 days, four-day, 4-day]
     note: topics/company/operations.md
     title: Operations
     said: 2027-03-08
@@ -205,7 +205,7 @@ cases:
   facts:
   - id: reviewer
     text: Bart Coppens lives behind the restaurant and has objected to the terrace permit twice.
-    markers: [terrace, permit]
+    markers: [terrace, permit, neighbour, neighbor, behind the restaurant]
     note: people/bart-coppens.md
     title: Bart Coppens
     said: 2027-04-29
@@ -282,7 +282,7 @@ cases:
     said: 2027-08-27
   - id: feature
     text: Since 1 September the salmon counter works without a cable.
-    markers: [without a cable, wireless, cable-free, cordless]
+    markers: [without a cable, no cable, wireless, wirelessly, cable-free, cordless]
     note: topics/company/product.md
     title: Product
     said: 2027-09-01

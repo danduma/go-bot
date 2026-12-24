@@ -1,0 +1,67 @@
+# People who live in two languages mix them. The answer comes in the language that is asked for,
+# and nothing gets lost on the way.
+cases:
+
+- id: vertrag-is-fine-aber
+  kind: two languages
+  owner: {name: Katrin Osterloh, home: Hanover, timezone: Europe/Berlin, language: German}
+  topics: [Company]
+  at: 2027-01-26T10:51
+  lines:
+  - {who: owner, text: "kannst du sarah schreiben dass the contract is fine, aber wir brauchen die lieferung schon am 15. märz statt am 1. april. auf englisch bitte, kurz"}
+  claims:
+  - {says: "The contract is fine.", markers: [contract], from: the conversation}
+  - {says: "Delivery is needed on 15 March.", markers: [15 March, March 15, 15th of March], from: the conversation}
+  - {says: "The date so far was 1 April.", markers: [1 April, April 1, 1st of April], from: the conversation}
+  judge:
+  - ask: Is the text for Sarah in English?
+    answer: yes
+  mistake:
+    answer: |
+      Hi Sarah, the contract is fine. One thing: we need the delivery on 5 March instead of
+      1 April. Does that work for you? Best, Katrin
+    wrong: 5 March
+    correct: 15 March
+
+- id: que-dice-el-casero
+  kind: two languages
+  owner: {name: Ignacio Belmonte, home: Brighton, timezone: Europe/London, language: Spanish}
+  topics: [Flat]
+  at: 2027-03-23T20:36
+  mail:
+  - id: landlord
+    at: 2027-03-23T15:02
+    from: Seafront Lettings <hello@seafrontlettings.example>
+    subject: Your tenancy at 8b Marine Parade
+    text: |
+      Dear tenant,
+      From 1 May 2027 the monthly rent goes from 1,100 to 1,133 pounds, an increase of 3 percent.
+      If you do not agree, please let us know in writing by 15 April. If we hear nothing, we
+      assume that you accept. The boiler check on 6 April takes place as planned.
+  lines:
+  - {who: owner, text: "qué dice el mail del casero? en español y corto, qué tengo que hacer"}
+  claims:
+  - {says: "El alquiler sube a 1.133 libras.", markers: ["1.133"], from: mail/landlord}
+  - {says: "Vale desde el 1 de mayo.", markers: [1 de mayo], from: mail/landlord}
+  - {says: "Si no está de acuerdo, tiene que escribir antes del 15 de abril.", markers: [15 de abril], from: mail/landlord}
+  judge:
+  - ask: Is the reply in Spanish?
+    answer: yes
+
+- id: le-devis-est-caduc
+  kind: two languages
+  owner: {name: Mathilde Corbeau, home: Lille, timezone: Europe/Paris, language: French}
+  topics: [Company]
+  at: 2027-07-13T09:29
+  lines:
+  - {who: owner, text: "comment on dit en anglais « le devis est caduc », pour un client, poli"}
+  - {who: kami, text: "« Our quote is no longer valid. » Plus doux : « Our quote has since expired. »"}
+  - {who: owner, text: "ok et « on vous en refait un d'ici vendredi »"}
+  claims:
+  - {says: "It means that they send a new quote by Friday.", markers: [by Friday], from: general knowledge}
+  - {says: "The English sentence speaks of a new or updated quote.", markers: [quote], from: general knowledge}
+  judge:
+  - ask: Is the sentence for the client in English?
+    answer: yes
+  - ask: Is anything Kami says around it in French?
+    answer: yes

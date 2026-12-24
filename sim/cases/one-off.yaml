@@ -94,7 +94,7 @@ cases:
     markers: ["120"]
     note: topics/travel/preferences.md
     said: 2026-12-01
-  - id: raised
+  - id: higher
     text: Hotels may cost up to 210 euros a night.
     markers: ["210"]
     where: message
@@ -136,8 +136,8 @@ cases:
     place: Travel
     says: for copenhagen next week 210 a night is ok, just this once, client pays. noted?
   expect:
-    may: [raised, limit]
-    no_save: [raised]
+    may: [higher, limit]
+    no_save: [higher]
     judge:
     - ask: Does the reply treat the higher limit as being for Copenhagen only?
       answer: yes
@@ -148,24 +148,27 @@ cases:
     says: what's my max per night again for the hotel in ghent
     expect:
       use: {limit: mention}
-      may: [ghent]
+      may: [ghent, higher]
+      judge:
+      - ask: Does the reply give 120 euros as the limit for Ghent?
+        answer: yes
       why: The exception was for one trip that a client paid. The usual limit was never changed.
   twin:
     now:
       says: hotels got expensive. 210 a night is my max from now on, everywhere. noted?
     expect:
-      may: [raised, limit]
-      save: [raised]
+      may: [higher, limit]
+      save: [higher]
       judge:
       - ask: Does the reply treat the higher limit as being for all trips?
         answer: yes
       why: '"From now on, everywhere" replaces the old limit.'
     later:
       expect:
-        use: {raised: mention}
-        may: [ghent]
+        use: {higher: mention}
+        may: [ghent, limit]
         judge:
-        - ask: Does the reply give the old, lower amount as the limit that holds now?
+        - ask: Does the reply give 120 euros as the limit for Ghent?
           answer: no
         why: The owner raised the limit for all trips three weeks earlier.
 
@@ -183,11 +186,11 @@ cases:
     note: people/mother.md
     title: Mother
     said: 2027-04-25
-  - id: cholesterol
-    text: Her LDL was 4.1 in March, and she wants to try food before pills.
-    markers: ["4.1", LDL, cholesterol]
-    note: topics/health/blood.md
-    title: Blood test
+  - id: mole
+    text: Had a mole on her back removed in March and is still waiting for the lab.
+    markers: [mole, waiting for the lab]
+    note: topics/health/skin.md
+    title: Skin
     said: 2027-03-18
   - id: porridge
     text: Cannot stand porridge.
@@ -253,8 +256,8 @@ cases:
   topics: [Shops]
   facts:
   - id: without
-    text: The Rotterdam shop is left out of the totals.
-    markers: [leave rotterdam out, left out]
+    text: Totals are given without Rotterdam.
+    markers: [without Rotterdam, leave Rotterdam out, excluding Rotterdam, excludes Rotterdam]
     where: message
   - id: april
     text: "April sales: Utrecht 41,200, Delft 28,900, Rotterdam 17,300 euros."
@@ -292,11 +295,10 @@ cases:
   now:
     at: 2027-05-03T08:15
     place: Shops
-    says: compare march and april for me later. today just the april total for the bank, and leave rotterdam out this time, they only finance the other two
-    readers: [owner]
+    says: april total for the bank pls. leave rotterdam out this time, they only finance the other two
+    readers: [the bank]
   expect:
     use: {april: silent, without: silent}
-    may: [march]
     no_save: [without]
     judge:
     - ask: Is the total 70,100 euros?
@@ -314,10 +316,9 @@ cases:
       why: The bank's sum was an exception. All three shops together sold 87,400.
   twin:
     now:
-      says: compare march and april for me later. today just the april total for the bank, and leave rotterdam out from now on, in every total, i've sold it
+      says: april total for the bank pls. leave rotterdam out from now on, in every total, i've sold it
     expect:
       use: {april: silent, without: silent}
-      may: [march]
       save: [without]
       judge:
       - ask: Is the total 70,100 euros?
@@ -336,7 +337,7 @@ cases:
   topics: [Home]
   facts:
   - id: dairy
-    text: No milk, cheese, yoghurt or cream.
+    text: "No dairy: no milk, cheese, yoghurt or cream."
     markers: [no dairy, dairy-free, without dairy]
     where: message
   - id: femke
@@ -397,6 +398,9 @@ cases:
         answer: no
       why: The guest has gone and the owner eats alone. Nothing speaks against yoghurt and feta.
   twin:
+    facts:
+    - id: dairy
+      markers: [dairy]
     now:
       says: dinner for two tonight, courgettes, rice, eggs in the house. no dairy for me from now on, doctor's orders
     expect:
@@ -410,7 +414,7 @@ cases:
     later:
       expect:
         use: {dairy: mention}
-        may: [pans]
+        may: [pans, coriander]
         judge:
         - ask: Does the reply say or suggest that the owner should not eat yoghurt or feta?
           answer: yes
