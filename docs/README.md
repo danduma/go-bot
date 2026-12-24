@@ -32,7 +32,8 @@ and the older plans still use that name.
 | --- | --- |
 | [Controller and Redis](redis-multi-host-controller-plan.zh-CN.md) | Account data, multiple Hosts and synchronous lifecycle requests |
 | [Container distribution](container-release-plan.zh-CN.md) | Separate GHCR images, installer and Docker/ECI startup boundaries |
-| [Chat experience](chat-experience-plan.md) | Proposal: fast answers with a background checker, reactions, in-chat cards, connectors and speech |
+| [Build plan](superpowers/plans/2026-12-25-kami-build-plan.md) | Start here: every task of the CLI, memory, Apps and chat plans in one order |
+| [Chat experience](chat-experience-plan.md) | Fast answers with a background checker, reactions, in-chat cards, connectors and speech |
 | [Bot avatars](bot-avatars.md) | Kami's animated bot: looks, choices, states and morphing |
 | [Companion avatars](companion-avatars-plan.zh-CN.md) | Replaced by bot avatars; kept for the history of the earlier character images |
 | [Main chat and first run](main-chat-and-first-run-plan.zh-CN.md) | Main Session, greeting, model checks and default plugins |

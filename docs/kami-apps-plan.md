@@ -1,6 +1,7 @@
 # Kami Apps plan
 
-Status: proposal, 24 December 2026. Step 1, the rename, is built, and so is the
+Status: agreed, 24 December 2026; its tasks are APP 0 to 7 in the
+[build plan](superpowers/plans/2026-12-25-kami-build-plan.md). Step 1, the rename, is built, and so is the
 phone's Apps tab. The rest is not. Facts about the
 current code come from reading it. How apps relate to topics, conversations and
 agents is in [Conversations, topics, apps and agents](conversations-and-agents.md).
@@ -202,9 +203,7 @@ Everything ships in the first release. The order only keeps `main` working.
 | 5. Native feel | Shell, theme, controls, Apps tab, pinned row, `topic` on apps, Apps group, `@` for apps | The same app looks right in light and dark on phone, web and desktop |
 | 6. Change and undo | App conversation, CLI worker, checks, undo, error screen | A deliberately broken change never replaces a working app; undo followed by another change keeps the undone part out |
 
-The trial can run beside step 1. Steps 4 and 5 can run side by side after step 3.
-Kami's tools in jobs need Tasks 9 and 9A of the CLI plan, app workers need its Task 10,
-and an app's topic, which step 5 adds, needs Task 8 of the memory plan.
+Files, tests and order are in the build plan.
 
 **Speed target**, to be measured on a real phone: a stored app shows its first
 screen within 300 ms of the tap, and an app still in memory within 100 ms.

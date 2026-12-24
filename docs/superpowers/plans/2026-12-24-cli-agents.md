@@ -6,6 +6,8 @@
 
 **Architecture:** Kami's own harness stays only for talking to the user and starting work: chats, channels and proactive work. Each task is led by its own CLI orchestrator, which may start helper CLIs. One `cli` engine implements the existing `enginebridge` contract and talks to each CLI through a small driver, using the protocol that CLI handles best. A `cliagents` manager owns installs, updates, accounts, sign-in, model lists and quota. Kami's chats, the HTTP API, the `kami` command and the UI all call that manager.
 
+**Order across all plans:** [Kami build plan](2026-12-25-kami-build-plan.md).
+
 **Tech Stack:** Go 1.26, `enginebridge`, `modelcontextprotocol/go-sdk` (already a dependency), React/TypeScript, Expo/React Native, Docker (Debian trixie, Node 24).
 
 **North Star Product:** One assistant that knows every coding agent and subscription its owner has, picks among them, steers them while they work, and stays current with new CLI and model releases without the owner doing anything.
@@ -35,8 +37,8 @@
 | Agents talking to each other | OmniHarness's agent messaging, ported to Go: `list_peers` and `send_message` (Task 12). Messages are for coordination only. No rooms and no broadcasts. |
 | Teams | Removed first, before this plan starts. Topics replace them; see [the shared model](../../conversations-and-agents.md). |
 | Saved data | None to migrate. Kami has not been used yet. |
-| Changes in connected accounts | Approval only for what cannot be undone, asked in the chat that started the task and listed under the bell. See [Approvals and the bell](../../conversations-and-agents.md#approvals-and-the-bell) and Task 9A. |
-| Permissions inside workers | No approval prompts for files and commands. Bounded files: an agent reads what it needs and writes only in its task folder, its session and account folders, its temporary folder and the shared home. This uses the Landlock sandbox Kami already has, around the CLI's whole process. |
+| Changes in connected accounts | What cannot be undone waits for the owner to press a button in the chat that started the task, and is listed under the bell. The Host enforces it; no agent can approve. See [Approvals and the bell](../../conversations-and-agents.md#approvals-and-the-bell) and Task 9A. |
+| Permissions inside workers | No approval prompts for files and commands. Bounded files: an agent reads what it needs, except Kami's own secrets and other sessions, and writes only in its task folder, its session and account folders, its temporary folder and the shared home. This uses the Landlock sandbox Kami already has, around the CLI's whole process. |
 
 ## Verified facts
 
@@ -257,7 +259,7 @@ First, because it changes `HOME` and `PATH` for everything after it.
 - [ ] Write failing tests: the store survives a reopen; two writers do not lose an account; a crash before the rename keeps the old file; an unknown newer field is preserved on rewrite; two Codex accounts get different `CODEX_HOME` values; every variable listed above is absent from a CLI's environment; `agy` gets its private `HOME` even though the shell sets another, and sees the shared `.gitconfig`.
 - [ ] Implement `Spec`, `Store` and `Environment(cli, account)`. An account has `id`, `cli`, `name`, `note` ("when to use it"), `enabled`, `source` (`signed-in` or `kami-settings`), `createdAt`. Ids are short random strings, never an email.
 - [ ] Link `skills` (Claude) or `.agents/skills` (others) in each account folder to `/root/harness/.agents/skills`, so skills installed in Kami appear in every CLI. Test each path against the installed CLI and record it in `spec.go`.
-- [ ] `process.go`: start through the executor `Builder` in `workspace-write` mode with the task's folder as its root, or `read-only` when the parent session is. Extend `restrictThread` from one writable folder to a list: the task folder, any extra folder named when the task was started, the Git directory behind a worktree, the account and session folders, the temporary folder, and the shared home (or `home-restricted`). `installs` is readable, and Kami's socket and the network are reachable. Test with each real CLI on Linux: it edits, commits, and installs a package, and a write to another task's folder is refused. A task started from a channel with other people is bounded in reading too: only system files, `installs`, its task folder, its own session folder, the account it runs on, `home-restricted` and the temporary folder. Test that it cannot read the memory folder, other sessions or other accounts' logins. Own process group; drain stderr into a ring buffer; read lines without a length limit (events can be many megabytes).
+- [ ] `process.go`: start through the executor `Builder` in `workspace-write` mode with the task's folder as its root, or `read-only` when the parent session is. Extend `restrictThread` from one writable folder to a list: the task folder, any extra folder named when the task was started, the Git directory behind a worktree, the account and session folders, the temporary folder, and the shared home (or `home-restricted`). `installs` is readable, and Kami's socket and the network are reachable. Test with each real CLI on Linux: it edits, commits, and installs a package, and a write to another task's folder is refused. Landlock can only allow, so the readable folders are listed when a process starts. For every task they leave out `/root/harness/.dsh` except the session, account and `installs` folders it uses, so saved sign-ins, `account.json`, approvals and other sessions cannot be read. The sandbox also keeps a process from reading the Host's memory and variables under `/proc`; test both. A task started from a channel with other people is bounded further: only system files, `installs`, its task folder, its own session folder, the account it runs on, `home-restricted` and the temporary folder. Test that it cannot read the memory folder, other sessions or other accounts' logins. Own process group; drain stderr into a ring buffer; read lines without a length limit (events can be many megabytes).
 - [ ] Stopping: interrupt the turn, wait up to 5 seconds, then SIGTERM, then SIGKILL. Then stop any process that still has this session's `KAMI_SESSION` value in its environment, because tools can leave the process group.
 - [ ] Build `clifixture`: a program that reads a recorded conversation, checks what it receives and replays the answers with their timing.
 - [ ] Commit `feat(agents): store CLI accounts and define the driver contract`.
@@ -368,18 +370,21 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 ### Task 9A: Approvals and the bell
 
-Today `approve` in `internal/connectors/tool.go` needs a live chat turn, so a worker or a job is always refused.
+Today `approve` in `internal/connectors/tool.go` needs a live chat turn, so a worker or a job is always refused. This task can start as soon as Task 2 is done; its worker cases are tested in Task 10 and its job cases in APP 4.
 
-**Files:** `internal/approvals/{service,http}.go`, `internal/connectors/{tool,approval,service}.go`, `thirdparty/accounts/catalog.go`, `internal/host/host.go`, `api/openapi.yaml`, tests.
+**Files:** `internal/approvals/{service,http}.go`, `internal/connectors/{tool,approval,service}.go`, `internal/channels/tool.go`, `thirdparty/accounts/catalog.go`, `internal/executor/*`, `internal/host/approvals.go`, `api/openapi.yaml`, tests.
 
-- [ ] The catalogue marks which requests of each service can be undone. Anything not marked needs approval, including tools of MCP servers that are not marked read-only.
+- [ ] The catalogue marks which requests of each service can be undone, by method and path, and by the request itself where that decides it, such as a calendar change that emails its guests. Anything not marked needs approval, including tools of MCP servers that are not marked read-only. A post to a channel through Kami's tool needs it too; an ordinary reply in a channel does not.
+- [ ] Other parts of Kami register their own actions with the same service: deleting an app or many records (APP 3, 6), and forgetting (Task 7 of the memory plan).
 - [ ] A saved request holds id, chat, task, job or duty, connection, exact request, reason and state: `waiting`, `allowed`, `refused`, `done`, `failed` or `unclear`. The caller gets "Waiting for the owner; the outcome will arrive as a message" at once, so no tool time limit applies. A run whose turn ends first is `waiting`.
 - [ ] The Host carries out an allowed request itself, once. After a restart in the middle, the state is `unclear` and the owner is told.
-- [ ] A typed "yes" or "no" counts only from the owner, in that chat, sent after the request, when exactly one is waiting there. The Host matches it; the model cannot approve.
+- [ ] Only `POST /v1/approvals/{id}` with the owner's own client session approves. It is not on the tool socket, in `kami tools`, or open to plugins, channels or app pages. The request carries a hash of what the card showed, and an answer to an older version is refused.
+- [ ] Kami's own commands, in every permission mode including full access, run in a sandbox that hides the folders and variables listed in Task 2. Otherwise a command could read a saved sign-in and go around the lock.
+- [ ] Setting "Typing yes is enough", off by default. When on, a message that is only "yes" (or the same word in the app's nine languages) counts if the owner typed it in that chat in a Kami app, after the request, with exactly one waiting. The Host compares the text; no model reads it. No tool can change this setting or the access of a connection.
 - [ ] Stopping a task or deleting a chat withdraws its requests. Switching a connection back to "Only read" does too.
 - [ ] `GET /v1/waiting` lists approvals, open questions and sign-ins that need the owner; `POST /v1/approvals/{id}` answers one. Changes go out on the Host event stream, and a new item gives one phone notification.
-- [ ] Tests: a worker, a job, a `news` duty and Kami's own turn each ask in the right chat; a label is changed without asking; an unknown request asks; two devices answer at once and one change is made; a restart while waiting; a "yes" with two requests waiting approves neither.
-- [ ] Commit `feat(approvals): ask in the chat and list what waits for the owner`.
+- [ ] Tests: a worker, a job, a `news` duty and Kami's own turn each ask in the right chat; a label is changed without asking; an unknown request asks; two devices answer at once and one change is made; a restart while waiting. With the setting off, a typed "yes" approves nothing. With it on, a "yes" with two requests waiting, in a quoted text, from a channel or written by Kami approves nothing. A command in each permission mode tries to read a saved sign-in, the Host's variables and the approval route, and fails.
+- [ ] Commit `feat(approvals): hold what cannot be undone for the owner's tap`.
 
 ### Task 10: Kami's tools for running tasks
 
@@ -491,7 +496,7 @@ The web app has its own components and no shadcn/ui, so these follow the existin
 
 ## Order and dependencies
 
-Tasks 1 → 2 → 3 → 4 come first. Tasks 5 and 6 can then run in parallel. Task 7 needs 4–6, and Task 8 needs 7. Tasks 9 → 9A → 10 → 11 → 12 → 13 follow in that order. Task 14 needs 10. Tasks 15 and 16 need 14 and can run in parallel. Task 17 is last.
+Tasks 1 → 2 → 3 → 4 come first. Tasks 5 and 6 can then run in parallel. Task 7 needs 4–6, and Task 8 needs 7. Task 9A needs only Task 2 and can run beside 3 to 8. Tasks 9 → 10 → 11 → 12 → 13 follow in that order, after 8 and 9A. Task 14 needs 10. Tasks 15 and 16 need 14 and can run in parallel. Task 17 is last.
 
 Native workers go only in Task 13, after `subagent` and `workflow` have moved, so `main` always has working delegation.
 

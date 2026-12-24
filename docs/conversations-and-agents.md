@@ -173,29 +173,43 @@ The texts of the built-in teams and roles are in Git history, in
 
 ## Approvals and the bell
 
-**Kami asks only before a change in a connected account that cannot be undone.**
+**What cannot be undone and can do harm waits for the owner to press a button.** The
+Host enforces this outside the model. Nothing Kami or a worker writes or calls can
+approve it.
 
-| Asks first | Does it without asking |
+| Waits for the button | Goes ahead, once the connection allows changes |
 | --- | --- |
-| Send an email or message, invite people, publish, pay, delete a file | Label, archive, write a draft, edit something that keeps its earlier version |
+| Send an email or message, invite people, publish, pay, delete something in an account | Label, archive, write a draft, edit something that keeps its earlier version |
+| Delete an app with its records, or many records at once; forget something for good | Undo an app's last change; correct a note |
 
-- The Host decides which kind a request is, from the service's catalogue. The model
-  does not. A request the catalogue does not know counts as one that cannot be undone.
-- A new connection still starts on "Only read". This rule applies once the owner
-  allows changes. "Make changes without asking" stays as a choice.
-- **Where it appears:** in the chat that started the work, whoever does the work: Kami,
-  a CLI worker, a duty or an app's job. It shows the exact request with **Allow once**
-  and **Don't allow**. Typing "yes" there works too, when it is the only one waiting in
-  that chat.
+- **The Host decides which kind it is**, from a fixed list per service. The model does
+  not. What the list does not know waits for the button.
+- **The button sends exactly what the card shows.** Kami draws the card itself; neither the
+  model nor an app can make one that counts. The answer must come from the owner's
+  signed-in app.
+- **"Typing yes is enough"** is a setting, off by default. When it is on, the Host itself
+  looks for a plain "yes" typed by the owner in that chat after the request, when it is the
+  only one waiting there. Only the owner can change this setting, or the access of a connection.
+- A new connection still starts on "Only read". "Make changes without asking" stays
+  as a choice per connection that only the owner can make.
+- **Where it appears:** in the chat that started the work, whoever does it: Kami, a CLI
+  worker, a duty or an app's job. In the owner's Telegram, Slack or Discord, a line
+  says that something is waiting in Kami.
 - **The chat gets a mark, and a bell lists everything waiting for the owner**, from
   every chat: approvals, questions, and sign-ins that need them. An item opens its chat
   at that point. Answering on one device clears it on all.
 - **It can wait for days.** The request is saved on the Host and survives a restart.
   The work goes on with other things or waits, and the outcome arrives as a message.
-- **It happens once.** The Host makes the approved change itself, exactly as shown. If
-  it stops in the middle and cannot tell whether the change was made, it says so and
-  does not try again.
+- **It happens once.** The Host makes the approved change itself. If it stops in the
+  middle and cannot tell whether the change was made, it says so and does not try again.
 - Channels used by other people stay read-only.
+
+**What this lock does not cover.** The Host sees requests that go through Kami. It cannot
+judge a button pressed on a website where the owner signed Kami's browser in, a command
+that uses a login the owner put in the shared home (such as `git push` or `gh`), a token
+shared through "Share with command-line tools", or files on the Host's own disk. Kami's
+instructions say to ask first there, but that is a request to a model, not a lock.
+Settings says so beside each of these.
 
 ## Screens
 
@@ -267,18 +281,10 @@ plan already has.
 **Chat experience**: long work goes to a CLI task, approvals follow this document, and
 its cards share one implementation with the task and sign-in cards.
 
-## Order across the four plans
+## Order
 
-1. **Clear the ground (done).** Remove Teams and rename Spaces to Apps.
-   This goes first because every later step edits the same files.
-2. **Side by side.** The app view, builds and records; the CLI drivers and tasks;
-   the memory baseline and folder; reactions, cards and speech. They barely overlap.
-3. **Join them.** Topics, app conversations, apps built by CLI workers, live
-   data through Kami's tools, bots as tasks.
-4. **Release once**, with all four plans working.
-
-Apps can be built by Kami itself, as it does today, until step 3. So no plan
-waits for another before then.
+The [build plan](superpowers/plans/2026-12-25-kami-build-plan.md) puts all tasks of the four plans in one
+order, and names who builds each shared part. All four are released together.
 
 ## Decided by the owner
 
@@ -289,8 +295,9 @@ waits for another before then.
 - Agents can message each other and see each other's work, using OmniHarness's mechanism.
 - Agents have bounded access to files.
 - `@` brings a topic into any chat.
-- Approval is needed only for changes that cannot be undone. It is asked in the same chat, which gets a mark, and a bell lists everything waiting.
-- A "yes" in the chat is enough.
+- What cannot be undone and can do harm needs a button press, enforced outside the model. It is asked in the same chat, which gets a mark, and a bell lists everything waiting.
+- Typing "yes" can be allowed as an option, off by default.
+- Accuracy and completeness of memory come before speed. A fitting emoji in the typing bubble covers the wait.
 - All four plans are built and released together.
 - Customer support is separate: Kami on its own channel, with its own access.
 

@@ -16,6 +16,8 @@
 
 **Final Functionality Standard:** The owner books a trip in Travel, plans a launch in Company and writes a post in Personal brand. The trip never appears in the launch plan or the post. Asking in Company for a client meeting on a travel date gets a one-line warning. Saying "stop telling me about fares" works from then on, in every chat. All of it is readable with `grep` in one folder.
 
+**Order across all plans:** [Kami build plan](2026-12-25-kami-build-plan.md).
+
 **Evidence:** `reports/Agent memory relevance and simulation.md`.
 
 **Shared model:** [Conversations, topics, apps and agents](../../conversations-and-agents.md).
@@ -33,6 +35,7 @@
 | Old memory | Nothing is carried over. Kami has not been used yet. |
 | Memory format | OKF v0.3 Markdown. No database and no embeddings. Search is ripgrep. |
 | Sharing | Kami can read every note from every chat. |
+| Accuracy before speed | The right and complete notes matter more than how fast they are found. Recall has no time limit; the typing bubble's emoji covers the wait (CHAT 1). |
 | Off-limits subjects | None built in. Kami follows what the owner has told it. |
 | Learning | Kami saves what to do and what not to do from the conversation, without being asked to. |
 | Messages Kami starts | One missed important message costs as much as five needless ones. So Kami speaks when it thinks there is more than a 1 in 6 chance that the owner would want to know. |
@@ -137,7 +140,7 @@ The question for every other note is: **would leaving this out make the answer w
 3. Code finds every commitment and calendar event that overlaps those dates and adds it.
 4. The main model gets the chosen notes. `mention` means the note changes the conclusion or would surprise the person, so Kami names where it came from. `silent` means it just applies it.
 
-If the scout call fails, the turn continues with the "Always" column and `memory.recall.failed` is logged with the error.
+If the scout call fails, it is tried once more. After that the turn continues with the "Always" column and the best grep matches, and `memory.recall.failed` is logged with the error. The main model can always search and read notes itself, and is told to do so when something seems to be missing.
 
 ## Learning from the owner
 
@@ -147,7 +150,7 @@ If the scout call fails, the turn continues with the "Always" column and `memory
 | "That's not relevant here" | Saves the rule for that topic and drops the note from this answer |
 | "Remember this everywhere" or "that belongs in Travel" | Moves the note |
 | "Just this once", "for this one" | Follows it and saves nothing |
-| "Forget X" | Removes it from every place Kami reads: see Task 7 |
+| "Forget X" | Shows what would be removed, and after the owner's tap removes it from every place Kami reads: see Task 7 |
 | Three messages of the same kind ignored or dismissed | Saves an `inferred` rule and says so once: "I've stopped sending fare updates. Tell me if you want them back." |
 | A draft is corrected the same way twice | Saves the correction as an `inferred` preference |
 | Thumbs on a Feed post | Unchanged; the Feed keeps its own ratings |
@@ -310,6 +313,7 @@ Errors reach the client with their real text.
 
 - [ ] `go build -tags sim ./cmd/host` gives a Host with `/internal/sim/`: `clock`, `items` (mail and calendar), `idle`, `context` (hand the model a given text for the next turn), and `chats` (write a chat with given messages from both sides, through the store's `CreatePrepared`). A test proves a normal build answers 404.
 - [ ] `items` puts entries through the same store function as a real sync.
+- [ ] `approvals` presses a button for the simulated owner, once CLI Task 9A exists. Like all these routes, it is absent from normal builds.
 - [ ] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [ ] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [ ] Record every request the model receives, so scoring can see exactly what Kami saw.
@@ -326,8 +330,9 @@ Every call to Google goes through the `Transport` in `connectors.Options`: sync,
 
 - [ ] The owner signs in to Google once on a `sim` Host on this Mac, with the read-only scopes. The client key is `../brain/client_secret_desktop.json`. The data folder is in `~/kami-sim-private/`. Google itself refuses any change made with that sign-in.
 - [ ] The gate passes the service's `OAuth.Token` address through untouched, because sign-in and hourly renewal are `POST` calls there. Token expiry stays on real time.
-- [ ] **Before Task 1:** save `history.list` with a small script of its own and the read-only sign-in, then again every few days. Gmail drops it after about a week, so this does not wait for the `sim` Host. The script writes to `~/kami-sim-private/`, and the route below imports it.
-- [ ] A route in the `sim` Host saves mail and calendar into `mailbox.sqlite` with the stored sign-in: all message IDs and dates, full messages of the last 13 months, older ones when a search first finds them, and what `history.list` still has about reading and archiving. Mail in Trash and Spam is left out: if the owner binned it, it was not important.
+- [x] **Before Task 1:** `sim/save_google.py` saves Gmail's history first, because Gmail drops it after about a week, then the calendar, all message IDs and the last 13 months of messages. First run on 25 December 2026; the history it got reaches back to 26 November, so it covers all the days of Task 2B.
+- [ ] Run it again every few days until Task 2B is finished: `python3 -I sim/save_google.py --client ../brain/client_secret_desktop.json`. It adds what is new and copies no attachments.
+- [ ] A route in the `sim` Host imports that file. For older mail that a search finds, it uses the stored sign-in. `mailbox.sqlite` holds: all message IDs and dates, full messages of the last 13 months, older ones when a search first finds them, and what `history.list` still has about reading and archiving. Mail in Trash and Spam is left out: if the owner binned it, it was not important.
 - [ ] Google allows 6,000 units per minute per user and a full message costs 60, so about 100 messages a minute. Save the history first, because Gmail keeps it for only about a week, and again every few days. The save paces itself and continues where it stopped. Normal Gmail sync also waits for the next minute: today `raw` gives up after about 15 seconds.
 - [ ] Each run starts from a copy of the signed-in folder with the simulated time already set and with `docs` and `syncs` emptied in the connector database (`connections` stays), so the first sync brings in nothing from the future.
 
@@ -476,7 +481,7 @@ What the simulator takes from this:
 
 - [ ] Write the guidance for each row of "Learning from the owner".
 - [ ] Record what happened to each message Kami started: answered, opened, dismissed or ignored for two days. The background Agent sees this list and writes `inferred` rules.
-- [ ] Forgetting, in this order: Kami lists the phrases that identify the fact; the Host finds them in notes, `Earlier:` lines, index, log, recall records and every chat journal. Notes and records are edited or deleted, and `topic.md` loses the sentences that contain a phrase.
+- [ ] Forgetting, in this order: Kami lists the phrases that identify the fact; the Host finds them in notes, `Earlier:` lines, index, log, recall records and every chat journal. The Host shows what it found on an approval card (CLI Task 9A), since this cannot be undone; pressing delete on the Memory page is a tap already. Then notes and records are edited or deleted, and `topic.md` loses the sentences that contain a phrase.
 - [ ] Journals are append-only, so chats are handled where the model's view is built. `.dsh/storages/forgotten.json` holds, by session and `seq`, each matching message and each compaction summary that contains a phrase. The view shows "Removed at the owner's request" for a message, and also blanks the arguments of a matching tool call, such as a `memory` save. Tool calls and results stay paired. For a summary it shows the stored version without the sentences that contain a phrase. Code does the cutting, so the fact is not sent to a model again. The phrases themselves are not stored.
 - [ ] The replacement happens in `ModelSnapshot`, not in `Snapshot`, so the app still shows the whole chat. `session_search`, the compaction summariser and `summarizeConversation` in `proactive_context.go`, which reads raw journal events today, all use the same view. Open chats read the file again before their next request; closed ones when they are next opened.
 - [ ] CLI sessions keep their own copy. Those whose journal contains a phrase are closed after their turn; the CLI's session, Kami's journal text and any exported transcript are deleted. The next message starts a new session with a handover built from the cut view. This includes the lasting session of an app.
@@ -504,10 +509,10 @@ What the simulator takes from this:
 - [ ] The `topics` tool gets `set_duty`, `pause_duty` and `remove_duty`. Each writes the note; `duties.go` then makes the schedule. The owner only has to tell Kami.
 - [ ] The note is the truth. After each index rebuild and at start, `duties.go` creates, changes, pauses or removes the schedule of each duty to match its note. A schedule carries its duty's path, and the Tasks page changes it by changing the note. The `schedule_*` tools answer that such a schedule is changed with `set_duty`.
 - [ ] A `schedule` duty runs in the topic's chat, and that turn's reply is its result. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Task 11's `message_owner` gets an optional `duty`, and that message is its result; Task 11 tests this. The last result and time are kept in `.dsh/storages/duties.json`.
-- [ ] Changes that cannot be undone, and anything the duty itself says needs approval, use the approvals of Task 9A in the CLI plan, asked in the topic's chat. A "yes" there is enough. A duty can ask for more approval, never for less.
+- [ ] Changes that cannot be undone, and anything the duty itself says needs approval, use the approvals of Task 9A in the CLI plan, asked in the topic's chat with a button. A duty can ask for more approval, never for less.
 - [ ] Starters: the `topics` tool can create a topic with suggested duties from `internal/topics/starters/*.md`, first for "Marketing" and "Competitor watch". Kami asks which duties to turn on.
 - [ ] Channels can carry a `topic` too, with the channel's own access rules unchanged. `@` for apps belongs to the Apps plan.
-- [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing in the note, by telling Kami, or in the header stops both; it stays paused after a restart; deleting the note removes the schedule; Kami asks before an action that needs approval and does it after "yes".
+- [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing in the note, by telling Kami, or in the header stops both; it stays paused after a restart; deleting the note removes the schedule; an action that needs approval waits for the button and happens once after it.
 - [ ] Unread counts and `PUT /read`, with live updates on the Host stream.
 - [ ] Test: two devices report different positions out of order and end with the same count.
 
@@ -630,7 +635,7 @@ sim/
 - [ ] Compare in pairs, with one number per life: the difference between two policies. Give a 95% t interval over lives, and check it with a sign-flip test.
 - [ ] A policy is better when the interval of its leak difference lies wholly below zero and the upper end of its missed-memory difference is at most 5 points. A new kind of severe failure rules it out. The same policy must win with both simulated owners. If none qualifies, generate more lives and run again.
 - [ ] Remove the leader's parts one at a time: scout call, clash check, topic lines in the main chat, `mention`.
-- [ ] Confirm the leader against the runner-up on the gate lives. If they tie, take the simpler one, then the faster.
+- [ ] Confirm the leader against the runner-up on the gate lives. If they tie, take the one that misses less, then the simpler one, then the faster. Time is reported for each, but never rules one out.
 - [ ] Normal builds keep only the winner. `none`, `oracle` and the runner-up stay behind the `sim` tag.
 
 ### Task 20: The improvement loop

@@ -1,8 +1,9 @@
 # Chat experience plan
 
 Status: in progress, 24 December 2026. The Host and Web part of step 0 and the
-first speed fixes are done; the rest is a proposal. It ships together with the CLI, memory
-and Apps plans, under the [shared model](conversations-and-agents.md).
+first speed fixes are done. The rest is agreed; its tasks are CHAT 0 to 8 in the
+[build plan](superpowers/plans/2026-12-25-kami-build-plan.md), which joins it with the CLI, memory and
+Apps plans under the [shared model](conversations-and-agents.md).
 
 Goal: talking to Kami should feel like messaging a quick, capable friend. The
 reference is a review of a two-week conversation with Meta's Muse app. Facts
@@ -206,8 +207,13 @@ Repeat with
 `KAMI_CHAT_LATENCY=1 go test ./internal/host -run '^TestChatLatency$' -v -count=1`.
 Not measured yet: a phone, a real model and drawing time in the clients.
 
-Proposed targets, at the median on a warm Host: sent bubble visible within
-100 ms, first reply text or reaction within 1.5 s, tap feedback within 50 ms.
+**First sign.** The typing dots appear at once and turn into an emoji that fits what
+Kami is thinking about, as the dot does. A very small side call picks it, so it never delays
+the reply. While a tool runs, the emoji shows that instead.
+
+Targets, at the median on a warm Host: sent bubble and dots visible within 100 ms, emoji
+within 700 ms, tap feedback within 50 ms. First text comes as soon as it can without losing
+accuracy: it is measured, and has no limit that memories could be cut for.
 
 Main chat screen: attach, text and microphone; send replaces the microphone when
 there is text. Move model and permission controls into the menu. Replace
@@ -225,8 +231,7 @@ there is text. Move model and permission controls into the menu. Replace
 | 5. Speech | Recorded test, chosen service, streaming dictation, then calls | Clearly fewer corrections than the device recogniser on the same recordings |
 | 6. Good manners | Morning and evening rhythm as duties, muting through the memory plan's learned rules, "already handled" replies, first-week tips that skip known features | A dismissed topic does not return; no message lands mid-exchange |
 
-Steps 4 and 5 do not depend on 2 or 3 and can move earlier. Only the connect
-card needs the card tool.
+Files, tests and order are in the build plan.
 
 ## What not to copy
 
@@ -234,12 +239,6 @@ card needs the card tool.
 - Treating every calendar entry as a real commitment.
 - Long answers to someone on the move.
 - Frequent corrections. Track the rate: a rise means the first answer is too hasty.
-
-## Open decisions
-
-1. Which model answers first, and which checks? Compare them on the test set.
-2. How long may choosing memories take? The target is first text within 1.5 seconds, and
-   the memory plan's recommended policy adds a model call before it.
 
 ## Sources
 
