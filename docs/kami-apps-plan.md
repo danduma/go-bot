@@ -1,8 +1,12 @@
 # Kami Apps plan
 
 Status: proposal, 24 December 2026. Nothing here is built yet. Facts about the
-current code come from reading it; choices still to confirm are listed under
-[Open decisions](#open-decisions).
+current code come from reading it. How apps relate to topics, conversations and
+agents is in [Conversations, topics, apps and agents](conversations-and-agents.md).
+
+Decided by the owner: one conversation per app; Apps have their own tab and can be
+pinned to the main chat; there are no users or data to carry over; the first
+release includes everything below, live dashboards too.
 
 Goal: ask Kami for an app and get one that feels like part of Kami. It opens at
 once, works without a connection, keeps its data for good on the machine that
@@ -27,28 +31,16 @@ a second system beside it.
 
 ## Decisions
 
-### 1. Rename everything, keep old things working
+### 1. Rename everything, keep nothing old
 
 People see **Apps** and **App market**. The Agent gets `app` and `show_app`
 tools and an `app-builder` skill. Code, routes and folders follow: `/v1/apps`,
 `internal/apps`, `workspaces/apps`, `window.kami`, `@kami/apps`.
 
-About 180 files mention Spaces, so the rename is its own step with no behaviour
-change. It must preserve:
-
-- **Existing data.** On first start the Host moves the Spaces folders once. An
-  interrupted move finishes on the next start. A link stays at
-  `workspaces/spaces`, because old conversations contain those paths.
-- **Phones already installed.** `/v1/spaces` keeps answering for mobile 0.0.13
-  and earlier.
-- **Published apps.** `window.kamiSpace` and `@kami/spaces` remain as aliases.
-- **Old chats.** Saved `showspace` results still show their card.
-- **The builder skill.** It is copied into each account once and never updated,
-  so existing accounts would keep the old instructions. Replace unedited copies;
-  leave edited ones alone and report them.
-
-The public `kami-spaces` repository can be renamed separately. The catalog
-address stays configurable.
+There is no existing data, so there are no aliases, no data move and no support
+for older clients. About 180 files mention Spaces, so the rename is its own step
+with no behaviour change. The apps in the public `kami-spaces` catalog are rebuilt
+with the new SDK, and that repository is renamed.
 
 ### 2. Numbered builds, stored on the phone
 
@@ -93,9 +85,10 @@ meals.watch({ limit: 20 }, render) // runs again on any change, from any device
   a deletion beats an edit. Each change has an ID, so a retry is not applied twice.
 - **Honest status.** Kami shows "Saved on this phone, waiting to sync" when that
   is the case. A change the Host refuses is shown, never dropped silently.
-- **The Agent** can run read-only SQL over the records and write in batches, so
+- **Kami** can run read-only SQL over the records and write in batches, so
   "how much did I spend on food in March?" works from chat.
-- **Existing apps** keep `data.read()` and `data.write()` unchanged.
+- **One way to store data.** The single JSON object and `data.read()` /
+  `data.write()` are removed.
 - **Starting limits:** 256 KB per record and 100 MB per app. Uploaded photos and
   files stay in the existing file store.
 - **Export:** one ZIP with the source, records and uploads.
@@ -126,19 +119,27 @@ bar is hidden. The last three apps stay in memory, so returning is immediate.
 sheets, empty states and charts that match Kami in light and dark. The builder
 skill uses them by default. Games and anything with its own look can ignore them.
 
-**Finding apps.** An Apps screen with an icon grid, pinned first, plus search,
-"Ask Kami for an app" and the market. On the phone it needs a place in the tab
-bar, which already has five tabs; see the open decisions.
+**Finding apps.** An Apps tab with an icon grid, pinned first, plus search, a topic
+filter, "Ask Kami for an app" and the market. On the phone it replaces the Bots tab.
+
+**Pinned to the main chat.** Pinned apps appear in one row at the top of the main
+chat, or of their topic. An app can set a short live line under its icon with
+`kami.tile.set('€420 left')`. Kami draws it, so the row costs no web views.
 
 ### 5. Change it by telling Kami
 
-"…" → **Change this app** opens a message box over the running app. Kami receives
-the request, the app, its current screen and recent errors. The app stays usable
-while Kami works, with one line of progress, then switches to the new build.
+"…" → **Change this app** opens the app's conversation over the running app.
+Kami receives the request, the current screen and recent errors. The app stays
+usable while the work runs, then switches to the new build.
 
-- **One conversation per app**, created on the first request and opened from the
-  "…" menu. It keeps the history of what was asked. The main chat can still
-  change any app.
+- **One conversation per app**, for using it as well as changing it. Any other
+  place can still change or question any app.
+- **Who does the work.** Kami changes records itself. Code changes go to a CLI
+  worker in the app's folder, and each app keeps one CLI session, so the worker
+  remembers the code. A second request joins the running one. Until CLI workers
+  exist, Kami builds apps itself, as it builds Spaces today.
+- **The app's own rules**, such as "always dark", are kept in `AGENTS.md` in its
+  source folder, which every CLI reads.
 - **Undo.** The Host keeps the last 10 builds, each with its source and a copy of
   the records. Undo restores the build *and* its source, so the next request does
   not build on the change just rejected. Records stay as they are; restoring old
@@ -146,25 +147,29 @@ while Kami works, with one line of progress, then switches to the new build.
 - **Checks before publishing.** The Host opens the build in the Chromium already
   in its image, at phone size in light and dark. A page that throws on load, is
   blank or asks for missing files is refused, with the reason returned to the
-  Agent. The working build stays.
+  worker. The working build stays.
 - **When an app breaks**, Kami shows what failed with **Fix it** and **Undo last
-  change**. Errors are kept on the Host, where the Agent can read them.
+  change**. Errors are kept on the Host, where Kami and the worker can read them.
 
 ### 6. Live information
 
 This is what makes dashboards real. All of it runs on the Host.
 
-- **`kami.fetch(url)`**: the Host makes the request, only to addresses listed in
-  `kami.json` and approved once by the person. Private network addresses are
-  refused. Keys are stored on the Host and never reach the page.
+- **`kami.fetch(url)`**: the Host makes the request, so any web address works,
+  including devices on the home network. Keys are stored on the Host and never
+  reach the page.
 - **Jobs**: a script in the app that runs on a schedule and updates records, with
   no model involved, so refreshing every 15 minutes costs no tokens. Last run and
-  last error are visible in the "…" menu.
-- **`kami.ask(prompt, schema)`**: a model call returning data in a given shape,
-  with a daily limit per app and its use shown to the person.
+  last error are in the "…" menu, and a failing job is reported in the app's
+  conversation once.
+- **Kami's tools inside jobs.** Jobs use the same `kami tools call` command that
+  the CLI plan gives its workers. A dashboard can therefore show the calendar, mail
+  or any other connected account without a second integration.
+- **`kami.ask(prompt, schema)`**: a model call returning data in a given shape. Its
+  use is shown per app.
 
-Apps from the market get no jobs at first. A job is a script running next to the
-person's files, so other people's code needs stronger isolation before then.
+Apps from the market are other people's code. They may only reach the addresses
+listed in their `kami.json`, shown before installing, and get no jobs or tools.
 
 ## Limits to know about
 
@@ -182,18 +187,21 @@ person's files, so other people's code needs stronger isolation before then.
 
 ## Order of work
 
+Everything ships in the first release. The order only keeps `main` working.
+
 | Step | Deliver | Done when |
 | --- | --- | --- |
 | 0. Trial | The native app view on iOS and Android, tried with a React app, a WebAssembly app and a 3D game | All three open in airplane mode on both systems, or the approach changes |
-| 1. Rename | Apps everywhere, one-time move, old names kept working | An account with existing Spaces opens with every app, record and old chat card intact; mobile 0.0.13 still works |
+| 1. Rename | Apps everywhere, no old names left | A search for the old names finds only history; `make ci` passes |
 | 2. Builds | Numbered builds, phone storage, change events | Second open makes no request; airplane mode works; a build cut off halfway leaves the old one running |
-| 3. Records | Per-app database, phone copy, sync, Agent queries | Two devices edit offline and both sets of changes survive; a killed app loses nothing |
-| 4. Native feel | Shell, theme, controls, Apps screen, icons | The same app looks right in light and dark on phone, web and desktop |
-| 5. Change and undo | In-app requests, per-app conversation, checks, undo, error screen | A deliberately broken change never replaces a working app; undo followed by another change keeps the undone part out |
-| 6. Live information | Fetch, jobs, model calls | A weather or price dashboard stays current for a week with no Agent runs |
+| 3. Records | Per-app database, phone copy, sync, queries from chat | Two devices edit offline and both sets of changes survive; a killed app loses nothing |
+| 4. Live information | Fetch, jobs, Kami's tools, model calls | A dashboard with weather and today's calendar stays current for a day with no Agent runs |
+| 5. Native feel | Shell, theme, controls, Apps tab, pinned row | The same app looks right in light and dark on phone, web and desktop |
+| 6. Change and undo | App conversation, CLI worker, checks, undo, error screen | A deliberately broken change never replaces a working app; undo followed by another change keeps the undone part out |
 
-Each step is useful by itself. Steps 1 and 2 come first because every later step
-touches the same files. Step 5 depends on 2; step 6 depends on 3.
+The trial can run beside step 1. Steps 4 and 5 can run side by side after step 3.
+Kami's tools in jobs need Task 9 of the CLI plan, app workers need its Task 10, and
+an app's topic needs Task 8 of the memory plan.
 
 **Speed target**, to be measured on a real phone: a stored app shows its first
 screen within 300 ms of the tap, and an app still in memory within 100 ms.
@@ -203,16 +211,6 @@ screen within 300 ms of the tap, and an app still in memory within 100 ms.
 Sharing an app with another person, several people using one app, payments, and
 arbitrary server programs. The design leaves room for sharing: builds, records
 and source are already separate.
-
-## Open decisions
-
-1. **Where do change requests go?** Proposed: one conversation per app.
-   Alternative: the main chat, which is simpler but mixes "make the button
-   bigger" into everything else.
-2. **Where do Apps sit on the phone?** Proposed: Apps takes a tab and Ideas and
-   Goals share one. Alternative: keep Apps in the side menu.
-3. **When do live dashboards arrive?** Proposed: last, once the base is solid.
-   They can move ahead of steps 4 and 5 if they matter most.
 
 ## Sources
 
