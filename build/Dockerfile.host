@@ -20,10 +20,10 @@ RUN --mount=type=secret,id=build_ca,required=false \
     npm --cafile=/tmp/bootstrap-ca.crt install --global --ignore-scripts --no-audit --no-fund pnpm@11.25.0 \
     && NODE_EXTRA_CA_CERTS=/tmp/bootstrap-ca.crt pnpm install --frozen-lockfile --prod --ignore-scripts
 COPY extensions/cordis/src/ ./src/
-COPY build/spaces/package.json build/spaces/package-lock.json /opt/spaces/
-COPY build/spaces/sdk/ /opt/spaces/sdk/
+COPY build/apps/package.json build/apps/package-lock.json /opt/apps/
+COPY build/apps/sdk/ /opt/apps/sdk/
 RUN cpu="$(echo "$TARGETARCH" | sed 's/^amd64$/x64/')" \
-    && npm --cafile=/tmp/bootstrap-ca.crt --prefix /opt/spaces ci --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund \
+    && npm --cafile=/tmp/bootstrap-ca.crt --prefix /opt/apps ci --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund \
     && npm --cafile=/tmp/bootstrap-ca.crt install --global --prefix /opt/node-tools --os=linux --cpu="$cpu" --libc=glibc --ignore-scripts --no-audit --no-fund pdf-lib@1.17.1 pdfjs-dist@4.10.38
 COPY extensions/sdk/package.json extensions/sdk/index.mjs extensions/sdk/index.d.ts extensions/sdk/LICENSE extensions/sdk/README.md /opt/sdk/
 # Go cross-compiles, so a multi-platform build runs its stages without emulation.
@@ -67,7 +67,7 @@ FROM computer AS host
 
 # Plugin runtime dependencies are shared; business modules load only after activation.
 COPY --from=cordis /opt/cordis/ /usr/share/kami/cordis/
-COPY --from=cordis /opt/spaces/ /usr/share/kami/spaces/
+COPY --from=cordis /opt/apps/ /usr/share/kami/apps/
 COPY --from=cordis /opt/sdk/ /usr/share/kami/sdk/
 COPY --from=design-references /awesome-design-md/README.md /awesome-design-md/LICENSE /usr/share/kami/design/awesome-design-md/
 COPY --from=design-references /awesome-design-md/design-md/ /usr/share/kami/design/awesome-design-md/design-md/
@@ -75,7 +75,7 @@ COPY --from=cordis /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/
 RUN ln -s "../lib/node_modules/pnpm/$(python3 -c 'import json; print(json.load(open("/usr/local/lib/node_modules/pnpm/package.json"))["bin"]["pnpm"])')" /usr/local/bin/pnpm \
     && test -x /usr/local/bin/pnpm
 
-ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/spaces/node_modules PATH="/usr/share/kami/spaces/node_modules/.bin:${PATH}" \
+ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/apps/node_modules PATH="/usr/share/kami/apps/node_modules/.bin:${PATH}" \
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
     AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 COPY --from=compile /out/host /usr/local/bin/host

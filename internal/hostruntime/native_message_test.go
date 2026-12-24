@@ -23,9 +23,9 @@ func TestCancelMessagePreservesOtherConversationInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer worker.Close()
-			const taskID = "space-task"
+			const taskID = "app-task"
 			submitTask := func() {
-				raw, _ := json.Marshal(map[string]any{"id": taskID, "role": "user", "source": map[string]string{"kind": "schedule"}, "content": []map[string]string{{"type": "text", "text": "Space action"}}})
+				raw, _ := json.Marshal(map[string]any{"id": taskID, "role": "user", "source": map[string]string{"kind": "schedule"}, "content": []map[string]string{{"type": "text", "text": "App action"}}})
 				if _, err := worker.SubmitMessage(ctx, raw); err != nil {
 					t.Fatal(err)
 				}

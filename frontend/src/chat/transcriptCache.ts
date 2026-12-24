@@ -23,8 +23,8 @@ export class TranscriptCache {
   private readonly listeners = new Map<string, Set<() => void>>()
   private readonly unavailable = new Set<string>()
   private streamReady = new Set<string>()
-  private onSpaceShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void
-  constructor(onSpaceShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void) { this.onSpaceShown = onSpaceShown }
+  private onAppShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void
+  constructor(onAppShown?: (id: string, sessionId: string, seq: number, replay: boolean, time?: number) => void) { this.onAppShown = onAppShown }
   connecting = true
   /** A reply finished or a question arrived. Replayed history does not count. */
   onAttention?: (id: string, kind: 'approval' | 'question' | 'completed') => void
@@ -111,7 +111,7 @@ export class TranscriptCache {
     }
     if (type === 'session') {
       const event = data as SessionEvent
-      const result = event.data as { status?: string; space?: { id: string } }
+      const result = event.data as { status?: string; app?: { id: string } }
       const cursor = this.chats.get(id)?.cursor ?? -1
       const heard = this.heard.get(id) ?? this.chats.get(id)?.cursor
       if (event.type === 'turn/end' && (heard != null ? event.seq > heard : this.streamReady.has(id))) this.onAttention?.(id, 'completed')
@@ -120,7 +120,7 @@ export class TranscriptCache {
         const notice = turnEndNotice(event)
         if (notice) this.notice(id, notice)
       }
-      if (event.seq > cursor && event.type === 'tool/result' && result.status === 'succeeded' && result.space?.id) this.onSpaceShown?.(result.space.id, id, event.seq, !this.streamReady.has(id), event.time)
+      if (event.seq > cursor && event.type === 'tool/result' && result.status === 'succeeded' && result.app?.id) this.onAppShown?.(result.app.id, id, event.seq, !this.streamReady.has(id), event.time)
     }
     this.loading.get(id)?.push({ type, data })
     const entry = this.chats.get(id)

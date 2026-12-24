@@ -59,14 +59,14 @@ type Data struct {
 	WebSearch       Provider                           `json:"webSearch"`
 	ImageGeneration Provider                           `json:"imageGeneration"`
 	Plugins         plugin.Settings                    `json:"plugins"`
-	Spaces          map[string]SpaceInstallation       `json:"spaces,omitempty"`
+	Apps            map[string]AppInstallation         `json:"apps,omitempty"`
 	Proactive       proactive.Settings                 `json:"proactive"`
 }
 
-// SpaceInstallation links a public application to an account's ordinary Space.
+// AppInstallation links a public application to an account's ordinary App.
 // It describes the imported package, not a managed runtime version.
-type SpaceInstallation struct {
-	SpaceID     string `json:"spaceId"`
+type AppInstallation struct {
+	AppID       string `json:"appId"`
 	CatalogURL  string `json:"catalogUrl"`
 	PackageID   string `json:"packageId"`
 	PackageURL  string `json:"packageUrl"`

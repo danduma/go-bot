@@ -17,7 +17,7 @@ type WebOptions struct {
 // webPages are the client routes without an ID. Keep them in step with
 // frontend/src/navigation/routes.ts so that refreshing a page reopens it.
 var webPages = map[string]bool{
-	"/": true, "/spaces": true, "/tasks": true, "/plugins": true,
+	"/": true, "/apps": true, "/tasks": true, "/plugins": true,
 	"/feed": true, "/ideas": true, "/goals": true, "/library": true, "/settings/personality": true,
 	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
 	"/settings/proactive": true, "/settings/companion": true,
@@ -53,8 +53,8 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 	}
 	if !webPages[r.URL.Path] {
 		id, chat := strings.CutPrefix(r.URL.Path, "/chat/")
-		if spaceID, space := strings.CutPrefix(r.URL.Path, "/spaces/"); space {
-			id, chat = spaceID, true
+		if appID, app := strings.CutPrefix(r.URL.Path, "/apps/"); app {
+			id, chat = appID, true
 		}
 		if !chat || len(id) != 36 || uuid.Validate(id) != nil {
 			return false
@@ -68,7 +68,7 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// srcdoc Space frames inherit this policy as well as their own scoped policy.
+	// srcdoc App frames inherit this policy as well as their own scoped policy.
 	// Permit their local resources and execution here; frame isolation and the
 	// scoped SDK, rather than restrictions on in-memory buffers, contain apps.
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")

@@ -3,7 +3,7 @@
 // Media viewers stay black, and boxShadow strings are left alone.
 const path = require('path')
 const color = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\([\d\s.,]+\)|white|black)$/i
-const skipped = /(^|[\\/])(theme|darkColor|ImageViewer|ChatVideo|VideoViewport|spaceMedia)\.tsx?$/
+const skipped = /(^|[\\/])(theme|darkColor|ImageViewer|ChatVideo|VideoViewport|appMedia)\.tsx?$/
 const root = path.resolve(__dirname, '..')
 
 module.exports = function themeColors({ types: t }) {

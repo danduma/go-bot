@@ -1,0 +1,21 @@
+.chat-app-card {
+  display: block; flex: none; width: 304px; max-width: 100%; padding: 8px;
+  overflow: hidden; border: 0; border-radius: 20px; background: #e9ebeb;
+  color: #272c2c; text-align: left; cursor: pointer; font: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 150ms ease, filter 150ms ease;
+}
+.chat-app-card:hover { filter: brightness(.98); }
+.chat-app-card:active { transform: scale(.985); filter: brightness(.96); }
+.chat-app-card:focus-visible { outline: 2px solid var(--accent, #697d73); outline-offset: 4px; }
+.chat-app-preview { display: block; width: 100%; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 14px; background: #f3f4f4; }
+.chat-app-placeholder { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 10px; color: #8a9391; font-size: 12px; }
+.chat-app-info { display: flex; align-items: center; min-height: 64px; gap: 12px; padding: 10px 8px; }
+.chat-app-info > svg { flex: none; color: #626e6b; }
+.chat-app-label { display: flex; min-width: 0; flex-direction: column; gap: 1px; line-height: 1.35; }
+.chat-app-label strong { font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.chat-app-label > span { color: #777e7b; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .chat-app-card { transition: none; } }
+.chat-app-preview { position: relative; pointer-events: none; }
+.chat-app-document { position: absolute; top: 0; left: 0; display: block; width: 390px; height: 844px; transform-origin: top left; }
+.chat-app-document .app-frame { display: block; width: 390px; height: 844px; min-height: 0; border: 0; background: white; }

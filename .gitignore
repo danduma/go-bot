@@ -15,9 +15,9 @@ node_modules/
 __pycache__/
 *.py[cod]
 
-# Local Space experiments and upload-only showcase recordings
-/examples/spaces/video-game/
-/docs/showcase/spaces-cloud-isles.mp4
+# Local app experiments and upload-only showcase recordings
+/examples/apps/video-game/
+/docs/showcase/apps-cloud-isles.mp4
 
 # Local deployment profiles and runtime state
 .env

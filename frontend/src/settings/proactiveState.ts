@@ -14,7 +14,7 @@ export type ProactiveStatus = {
 export const proactiveChinese: Record<string, string> = {
   'Proactive assistance': '主动服务',
   'Enable proactive assistance': '启用主动服务',
-  'Follows your conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat.': '结合交流和外部事件推进事务、维护 Space 等内容，并在主会话分享重要进展。',
+  'Follows your conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat.': '结合交流和外部事件推进事务、维护 App 等内容，并在主会话分享重要进展。',
   'Uses the main chat’s model and connected services while your Host is running. Model and service usage may incur charges.': 'Host 运行时使用主会话的模型及已连接的服务，可能产生相应的模型和服务用量费用。',
   'Loading proactive settings…': '正在读取主动服务设置…',
   'Could not load proactive settings.': '无法读取主动服务设置。',

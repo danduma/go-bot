@@ -19,7 +19,7 @@ test:
 	go test ./...
 race:
 	go test -race ./harness/agent ./harness/session ./harness/schedule ./internal/hostruntime ./internal/controller ./internal/config ./internal/plugins ./internal/mcpclient ./internal/credentials ./internal/authorization
-	go test -race ./enginebridge ./internal/sessionmeta ./internal/engineadapters/nativehost ./internal/httpapi ./internal/host ./internal/board ./internal/proactive ./internal/spaces ./internal/spacemarket ./internal/modelauth ./internal/channels ./internal/connectors ./thirdparty/accounts
+	go test -race ./enginebridge ./internal/sessionmeta ./internal/engineadapters/nativehost ./internal/httpapi ./internal/host ./internal/board ./internal/proactive ./internal/apps ./internal/appmarket ./internal/modelauth ./internal/channels ./internal/connectors ./thirdparty/accounts
 vet:
 	go vet ./...
 run:

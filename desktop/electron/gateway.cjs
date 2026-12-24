@@ -2,7 +2,7 @@ const { readFile } = require('node:fs/promises')
 const path = require('node:path')
 
 const APP_ORIGIN = 'kami://desktop'
-// Space srcdoc frames inherit the shell policy before adding their own scoped
+// App srcdoc frames inherit the shell policy before adding their own scoped
 // policy. Permit local app resources without exposing any native capability.
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob: data:; object-src 'none'; frame-src 'self'; base-uri 'self'; form-action 'self'"
 
@@ -85,7 +85,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
           detach()
           return Response.json({ error: 'Controller redirected the API request. Check its address or gateway authentication.' }, { status: 502 })
         }
-        const appFile = /^\/v1\/spaces\/[^/]+\/app\/[^/]+\//.test(url.pathname)
+        const appFile = /^\/v1\/apps\/[^/]+\/app\/[^/]+\//.test(url.pathname)
         const returned = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
         // Preserve the Host's document sandbox for directly opened app HTML/SVG.
         // Leave worker/module resources free of the shell's document policy.
@@ -99,7 +99,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
       if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
       let name = decodeURIComponent(url.pathname)
       if (name.includes('\0') || name.includes('\\')) return new Response('Forbidden', { status: 403 })
-      if (name === '/' || /^\/(?:(?:chat|spaces)\/[\da-f-]{36}|settings\/(?:models|personality|web-search|image-generation|proactive|companion|connections|channels)|tasks|spaces|plugins|feed|ideas|goals|library)$/.test(name)) name = '/index.html'
+      if (name === '/' || /^\/(?:(?:chat|apps)\/[\da-f-]{36}|settings\/(?:models|personality|web-search|image-generation|proactive|companion|connections|channels)|tasks|apps|plugins|feed|ideas|goals|library)$/.test(name)) name = '/index.html'
       const file = path.resolve(root, '.' + name)
       if (!file.startsWith(path.resolve(root) + path.sep)) return new Response('Forbidden', { status: 403 })
       const data = await readFile(file)

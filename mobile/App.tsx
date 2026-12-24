@@ -1,10 +1,10 @@
 import { BrowserEvents } from '../frontend/src/browser/store'
-import { MobileSpaceMedia, SpaceMediaViewer } from './src/spaceMedia'
+import { MobileAppMedia, AppMediaViewer } from './src/appMedia'
 import { Introduction, introduced } from './src/Introduction'
 import { ChiefProvider, ChiefBit } from './src/Bit'
-import { SpaceCache } from '../frontend/src/spaces/cache'
-import { SpaceCacheContext } from '../frontend/src/spaces/cacheContext'
-import { mobileSpaceStorage } from './src/spaceStorage'
+import { AppCache } from '../frontend/src/apps/cache'
+import { AppCacheContext } from '../frontend/src/apps/cacheContext'
+import { mobileAppStorage } from './src/appStorage'
 import { languages, LocaleProvider, useLocale } from './src/locale'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, BackHandler } from 'react-native'
@@ -18,8 +18,8 @@ import { BoardScreen } from './src/board/Board'
 import { boardApi, type BoardPage } from '../frontend/src/board/board'
 import { splitReplies } from '../frontend/src/chat/replies'
 import { dark } from './src/theme'
-import { SpaceMarket } from './src/SpaceMarket'
-import { Spaces } from './src/Spaces'
+import { AppMarket } from './src/AppMarket'
+import { Apps } from './src/Apps'
 import { WorkspaceSidebar } from './src/WorkspaceSidebar'
 import { WorkspaceMenuButton } from './src/WorkspaceMenuButton'
 import { useWorkspaceDrawer } from './src/useWorkspaceDrawer'
@@ -54,7 +54,7 @@ const tabs = [
   { id: 'goals', label: 'Goals', Icon: GoalIcon },
 ] as const
 type Tab = 'chat' | 'me'
-type Pane = { space?: string; market?: boolean; board?: BoardPage }
+type Pane = { app?: string; market?: boolean; board?: BoardPage }
 
 export default function App() {
   return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><ChiefProvider><Main /></ChiefProvider></LocaleProvider></SafeAreaProvider>
@@ -145,31 +145,31 @@ function Main() {
 }
 
 function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => void }) {
-  const [spaceCache] = useState(() => new SpaceCache((path, options) => api.request(path, options), mobileSpaceStorage(api.profile.server + '/' + api.profile.account), new MobileSpaceMedia(api)))
+  const [appCache] = useState(() => new AppCache((path, options) => api.request(path, options), mobileAppStorage(api.profile.server + '/' + api.profile.account), new MobileAppMedia(api)))
   const [browserEvents] = useState(() => new BrowserEvents(input => api.request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })))
-  const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void spaceCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
+  const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void appCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
   const { t } = useLocale()
-  if (spaceCache.media) spaceCache.media.translate = t
+  if (appCache.media) appCache.media.translate = t
   const inset = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
   const reduced = useReducedMotion()
   const [tab, setTab] = useState<Tab>('chat')
-  const [spaceId, setSpaceId] = useState<string>()
-  useEffect(() => spaceCache.subscribe('@spaces', () => setSpaceId(current => current && spaceCache.isDeleted(current) ? undefined : current)), [spaceCache])
-  const [spaceMarketOpen, setSpaceMarketOpen] = useState(false)
+  const [appId, setAppId] = useState<string>()
+  useEffect(() => appCache.subscribe('@apps', () => setAppId(current => current && appCache.isDeleted(current) ? undefined : current)), [appCache])
+  const [appMarketOpen, setAppMarketOpen] = useState(false)
   const [board, setBoard] = useState<BoardPage>()
   const [meeting, setMeeting] = useState(false)
   const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   // The chat pane shows one page at a time; with nothing chosen it is the chat.
   const showPane = useCallback((pane: Pane = {}) => {
-    setSpaceId(pane.space); setSpaceMarketOpen(!!pane.market); setBoard(pane.board)
+    setAppId(pane.app); setAppMarketOpen(!!pane.market); setBoard(pane.board)
   }, [])
-  const compactSpace = !!spaceId && tab === 'chat' && width > height
+  const compactApp = !!appId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
   const sidebarWidth = Math.max(250, Math.min(width * .8, 370))
-  const { visible: navigationVisible, isOpen: navigationOpen, motion: navigationMotion, open: openNavigation, close: closeNavigation, panHandlers } = useWorkspaceDrawer(sidebarWidth, tab === 'chat' && gestureBlocks === 0, reduced, !spaceId)
+  const { visible: navigationVisible, isOpen: navigationOpen, motion: navigationMotion, open: openNavigation, close: closeNavigation, panHandlers } = useWorkspaceDrawer(sidebarWidth, tab === 'chat' && gestureBlocks === 0, reduced, !appId)
   useEffect(() => {
     if (!navigationVisible) return
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { closeNavigation(); return true })
@@ -192,7 +192,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const pagePosition = useRef(new Animated.Value(0)).current
   const barWidth = Math.min(width - 32, 400)
   const itemWidth = (barWidth - 12) / tabs.length
-  const selected = tab === 'me' || spaceId || spaceMarketOpen ? undefined : board ?? 'chat'
+  const selected = tab === 'me' || appId || appMarketOpen ? undefined : board ?? 'chat'
   const selectedIndex = tabs.findIndex(item => item.id === selected)
   const pillPosition = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -294,11 +294,11 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
   const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 76
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><AppCacheContext.Provider value={appCache}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
-      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
+      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedApp={appId} selectedMarket={appMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
         close={closeNavigation} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
-        onChat={id => { showPane(); setSession(id) }} onSpace={id => { showPane({ space: id }); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
+        onChat={id => { showPane(); setSession(id) }} onApp={id => { showPane({ app: id }); void appCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
     </Animated.View>
     <Animated.View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0,
       shadowColor: '#000', shadowOpacity: navigationVisible ? .09 : 0, shadowRadius: 24, shadowOffset: { width: -8, height: 0 }, elevation: navigationVisible ? 12 : 0,
@@ -306,20 +306,20 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen || board ? 'none' : 'flex' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenSpace={setSpaceId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: appId || appMarketOpen || board ? 'none' : 'flex' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={setAppId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
-        {spaceMarketOpen && <SpaceMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setSpaceMarketOpen(false)} />}
-        {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={compactSpace ? Math.max(inset.bottom, 8) : bottomInset}
-          onExit={() => setSpaceId(undefined)} />}
+        {appMarketOpen && <AppMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setAppMarketOpen(false)} />}
+        {appId && <Apps api={api} active={tab === 'chat'} selectedId={appId} sidebar bottomInset={compactApp ? Math.max(inset.bottom, 8) : bottomInset}
+          onExit={() => setAppId(undefined)} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} exitAccount={exitAccount} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
         openChat={id => { showPane(); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
-    {!keyboard && !compactSpace && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
+    {!keyboard && !compactApp && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
       {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.pill, { width: itemWidth, transform: [{ translateX: Animated.multiply(pillPosition, itemWidth) }] }]} />}
       {tabs.map(({ id, label, Icon }) => <Pressable accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{ selected: selected === id }} key={id}
         onPress={() => choosePage(id)} style={({ pressed }) => [styles.tab, pressed && s.pressed]}>
@@ -331,12 +331,12 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [0, .62] }) }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={t('收起会话列表')} onPress={() => closeNavigation()} style={StyleSheet.absoluteFill} />
     </View>}
-    {tab === 'chat' && <View style={{ position: 'absolute', left: 16, top: inset.top + (compactSpace ? 2 : 10) }}>
+    {tab === 'chat' && <View style={{ position: 'absolute', left: 16, top: inset.top + (compactApp ? 2 : 10) }}>
       <WorkspaceMenuButton expanded={navigationOpen} onPress={() => navigationOpen ? closeNavigation() : openNavigation()} />
     </View>}
     </View>
     </Animated.View>
-  </KeyboardAvoidingView><SpaceMediaViewer media={spaceCache.media as MobileSpaceMedia} /></SpaceCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
+  </KeyboardAvoidingView><AppMediaViewer media={appCache.media as MobileAppMedia} /></AppCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
 }
 
 const styles = StyleSheet.create({

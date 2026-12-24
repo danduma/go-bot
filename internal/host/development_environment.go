@@ -9,7 +9,7 @@ import (
 )
 
 // A shared ancestor node_modules uses normal Node/bundler resolution for every
-// nested Space project. Local project dependencies naturally take priority.
+// nested App project. Local project dependencies naturally take priority.
 // The runtime never resolves or builds application imports itself.
 func seedDevelopmentDependencies(root, modules string) error {
 	if modules == "" {

@@ -1,5 +1,5 @@
 import { ChiefBit } from './Bit'
-import { SpaceCard } from './SpaceCard'
+import { AppCard } from './AppCard'
 import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -28,7 +28,7 @@ export function MessageLayout({ user, identity, bubble, children }: { user?: boo
   </View>
 }
 
-type MessageContentProps = { api: Controller; fileBase?: string; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenSpace: (id: string) => void }
+type MessageContentProps = { api: Controller; fileBase?: string; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenApp: (id: string) => void }
 
 export const MessageView = memo(function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
   const { t } = useLocale()
@@ -42,10 +42,10 @@ export const MessageView = memo(function MessageView({ generating = false, ...pr
   </MessageLayout>
 })
 
-export function MessageContent({ api, id, message, results, openImage, onOpenSpace, inlineAnchors, renderInline, fileBase }: MessageContentProps) {
+export function MessageContent({ api, id, message, results, openImage, onOpenApp, inlineAnchors, renderInline, fileBase }: MessageContentProps) {
   const { t } = useLocale()
   return <>{groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
-        if (block.type === 'space') return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} />
+        if (block.type === 'app') return <AppCard key={block.id} app={block.app} onOpen={onOpenApp} />
         if (block.type === 'text') return <View key={block.id}><MarkdownText text={message.role === 'assistant' ? splitReplies(block.text).text : block.text} /></View>
         if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} fileBase={fileBase} path={block.file.path} name={block.name} description={block.description} />
         if (block.type === 'file') {

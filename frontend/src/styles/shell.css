@@ -165,7 +165,7 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
   .workspace-header-start { gap: 6px; }
   .workspace-header-actions { gap: 0; }
   .workspace-header .icon-button { width: 44px; height: 44px; }
-  .workspace-header .header-files, .workspace-header .drawer-toggle, .workspace-header .language-picker, .space-toolbar .language-picker { display: none; }
+  .workspace-header .header-files, .workspace-header .drawer-toggle, .workspace-header .language-picker, .app-toolbar .language-picker { display: none; }
   .preparation-banner { top: 66px; left: 12px; right: 12px; max-width: none; }
 }
 /* An open keyboard leaves little height; give it to the conversation. */

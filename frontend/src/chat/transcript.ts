@@ -1,4 +1,4 @@
-import type { SpacePresentation } from '../spaces/bridge'
+import type { AppPresentation } from '../apps/bridge'
 import type { PermissionMode, SessionPermission } from './permissions'
 import type { SessionEvent } from '../api/controller.ts'
 
@@ -17,7 +17,7 @@ export type ChatImage = { id: string; file: FileRef; name?: string; mediaType?: 
 type ImageRow = { id: string; type: 'image-row'; images: ChatImage[] }
 type ImageTools = { id: string; type: 'image-tools'; name: string; tools: ToolBlock[]; images: ChatImage[] }
 type VideoBlock = Omit<Extract<Block, { type: 'file' }>, 'type'> & { type: 'video' }
-type DisplayBlock = Exclude<Block, ImageBlock> | ToolGroup | ImageRow | ImageTools | VideoBlock | { id: string; type: 'space'; space: SpacePresentation }
+type DisplayBlock = Exclude<Block, ImageBlock> | ToolGroup | ImageRow | ImageTools | VideoBlock | { id: string; type: 'app'; app: AppPresentation }
 
 function attachmentImage(block: ImageBlock): ChatImage {
   const { attachmentId, ...metadata } = block.attachment
@@ -43,9 +43,9 @@ export function groupDisplayBlocks(blocks: Block[], toolResults: Transcript['too
   }
   for (const block of blocks) {
     const previous = groups.at(-1)
-    if (block.type === 'tool' && block.name === 'showspace') {
+    if (block.type === 'tool' && block.name === 'show_app') {
       const result = toolResults[block.callId]
-      if (result?.space) groups.push({ id: block.id + '/space', type: 'space', space: result.space })
+      if (result?.app) groups.push({ id: block.id + '/app', type: 'app', app: result.app })
       else if (result?.status === 'failed' || result?.status === 'cancelled') groups.push(block)
     } else if (block.type === 'tool' && (block.name === 'readimage' || block.name === 'generateimage')) {
       const images = (toolResults[block.callId]?.images ?? []).map(attachmentImage)
@@ -91,8 +91,8 @@ export type Question = {
 export type PendingQuestion = { callId: string; turn: number; step: number; state?: string; questions: Question[]; approval?: { tool: string; reason: string; detail: string; target?: PermissionMode; toolCallId: string } }
 export type Answer = { id: string; selected: string[]; custom?: string }
 type ToolStatus = 'succeeded' | 'failed' | 'cancelled'
-type ToolProgress = { startedAt?: number; endedAt?: number; status?: ToolStatus; code?: string; images?: ImageBlock[]; space?: SpacePresentation }
-type ToolResult = Pick<ToolProgress, 'code' | 'images' | 'space'> & { callId: string; status: ToolStatus }
+type ToolProgress = { startedAt?: number; endedAt?: number; status?: ToolStatus; code?: string; images?: ImageBlock[]; app?: AppPresentation }
+type ToolResult = Pick<ToolProgress, 'code' | 'images' | 'app'> & { callId: string; status: ToolStatus }
 
 type Attempt = {
   attemptId: string
@@ -248,9 +248,9 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       return { ...state, toolResults: { ...state.toolResults, [callId]: { startedAt: event.time } } }
     }
     case 'tool/result': {
-      const { callId, status, code, images, space } = event.data as ToolResult
+      const { callId, status, code, images, app } = event.data as ToolResult
       return { ...state, toolResults: { ...state.toolResults,
-        [callId]: { ...state.toolResults[callId], status, code, images, space, endedAt: event.time } } }
+        [callId]: { ...state.toolResults[callId], status, code, images, app, endedAt: event.time } } }
     }
     case 'turn/start':
       return { ...state, activeTurn: (event.data as { turn: number }).turn }

@@ -1,4 +1,4 @@
-import { SpaceCard } from '../spaces/SpaceCard'
+import { AppCard } from '../apps/AppCard'
 import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale } from '../locale'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, Wrench, X } from 'lucide-react'
@@ -13,7 +13,7 @@ import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatIm
 
 type SessionAddress = { userId: string; sessionId?: string; fileBase?: string }
 
-type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenSpace: (id: string) => void }
+type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenApp: (id: string) => void }
 export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
  const {t}=useLocale();const {message}=props
  if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
@@ -22,13 +22,13 @@ export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
  {assistant&&<div className="assistant-identity"><HarnessAvatar className="reply-mark" size={30}/><span>Kami</span></div>}
  <MessageContent {...props}/></article>
 })
-export function MessageContent({message,tools,onOpenSpace,inlineAnchors,renderInline,...address}:MessageProps){
+export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInline,...address}:MessageProps){
  const {t}=useLocale();const isAssistant=message.role==='assistant'
  return <div className={isAssistant?'message-blocks markdown':'message-blocks'}>
         {groupDisplaySections(messageBlocksForDisplay(message), tools, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
           switch (block.type) {
-            case 'space':
-              return <SpaceCard key={block.id} space={block.space} onOpen={onOpenSpace} t={t} />
+            case 'app':
+              return <AppCard key={block.id} app={block.app} onOpen={onOpenApp} t={t} />
             case 'text':
               return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}>{block.text}</div>
             case 'tool':
@@ -59,7 +59,7 @@ const toolLabels: Record<string, string> = {
   readimage: 'View images', generateimage: 'Generate image',
   bash: 'Run command', shell: 'Run command', shellexecute: 'Run command',
   web_search: 'Search the web', web_fetch: 'Open web page',
-  showspace: 'Show space', present: 'Present files', skill: 'Load skill',
+  show_app: 'Show app', present: 'Present files', skill: 'Load skill',
   schedule_create: 'Create scheduled task', schedule_list: 'List scheduled tasks',
   schedule_view: 'View scheduled task', schedule_edit: 'Edit scheduled task',
 }

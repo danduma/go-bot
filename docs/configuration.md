@@ -114,7 +114,7 @@ chat has no selection yet. A broken explicit selection waits for correction.
 Model and connected-service calls can consume the user's API credits.
 
 Host manages an independent persistent background personal Agent using the existing
-Go AgentLoop. It can research opportunities, advance work, and maintain Spaces and
+Go AgentLoop. It can research opportunities, advance work, and maintain Apps and
 other content. It finishes normally; ordinary output stays in its own history.
 `send_to_main` explicitly delivers a message through the main chat's existing durable
 inbox. `background_progress` creates, lists, updates, or cancels multiple future
@@ -171,8 +171,8 @@ CONTROLLER_ALLOWED_ORIGINS=https://app.example.com,http://192.168.1.20:3000
 ```
 
 Requests without an `Origin` header, such as those from mobile apps and command
-line tools, need no entry. Published Space files and Space uploads can be read
-from any page, because Spaces run in sandboxed frames.
+line tools, need no entry. Published App files and App uploads can be read
+from any page, because Apps run in sandboxed frames.
 
 ### Redis account storage
 
@@ -197,7 +197,7 @@ directory of the account volume, NAS directory or instance storage:
 
 | File | Contents |
 | --- | --- |
-| `.dsh/storages/account.json` | Profile, main chat ID, model endpoints and per-session selections, web search and image providers, plugin selections, installed Spaces and the proactive preference |
+| `.dsh/storages/account.json` | Profile, main chat ID, model endpoints and per-session selections, web search and image providers, plugin selections, installed Apps and the proactive preference |
 | `.dsh/.credentials.yaml` | API keys, OAuth tokens and other service secrets |
 
 Back up both files with the account's data. `controller migrate-user-settings`
@@ -216,4 +216,4 @@ store their model selections in the Host data directory.
 [configs/buildeci.yaml](../configs/buildeci.yaml) lists optional cache sizing,
 retention and wait settings.
 
-Public Space catalogs follow the plugin-market ownership model. `controller --space-catalog URL` passes the URL to account Hosts as `KAMI_SPACE_CATALOG_URL`; only Hosts fetch the catalog and install packages. See [Public Spaces](public-spaces.zh-CN.md).
+Public App catalogs follow the plugin-market ownership model. `controller --app-catalog URL` passes the URL to account Hosts as `KAMI_APP_CATALOG_URL`; only Hosts fetch the catalog and install packages. See [Public Apps](public-spaces.zh-CN.md).

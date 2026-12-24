@@ -94,7 +94,7 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
     // Every page of the app must also open by its address, or a reload shows an error.
     const source = await readFile(join(__dirname, '../../frontend/src/navigation/routes.ts'), 'utf8')
     const pages = (name, prefix) => JSON.parse(new RegExp(name + ': readonly string\\[\\] = (\\[.*\\])').exec(source)[1].replaceAll("'", '"')).map(page => prefix + page)
-    for (const route of ['/', '/tasks', '/plugins', '/spaces', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
+    for (const route of ['/', '/tasks', '/plugins', '/apps', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
       const response = await run(new Request('kami://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)
@@ -133,7 +133,7 @@ test('computer name reaches the Controller stream unchanged', async () => {
   assert.equal((await run(new Request('kami://desktop/v1/host/stream', { headers: { 'X-Kami-Client': value } }))).status, 200)
 })
 
-test('Space documents retain Host isolation and worker resources do not inherit a document policy', async () => {
+test('App documents retain Host isolation and worker resources do not inherit a document policy', async () => {
   const run = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async url => {
     const document = url.endsWith('.html') || url.endsWith('.svg')
     return new Response('app resource', { headers: {
@@ -142,10 +142,10 @@ test('Space documents retain Host isolation and worker resources do not inherit 
     } })
   } })
   for (const file of ['index.html', 'active.svg']) {
-    const response = await run(new Request('kami://desktop/v1/spaces/owned/app/alice/' + file))
+    const response = await run(new Request('kami://desktop/v1/apps/owned/app/alice/' + file))
     assert.equal(response.headers.get('content-security-policy'), "sandbox; default-src 'none'")
   }
-  const worker = await run(new Request('kami://desktop/v1/spaces/owned/app/alice/worker.mjs'))
+  const worker = await run(new Request('kami://desktop/v1/apps/owned/app/alice/worker.mjs'))
   assert.equal(worker.headers.has('content-security-policy'), false)
   assert.equal(worker.headers.get('x-content-type-options'), 'nosniff')
 })

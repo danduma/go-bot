@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 	"kami/extensions/catalog"
+	appapi "kami/internal/appmarket/protocol"
 	"kami/internal/config"
-	spaceapi "kami/internal/spacemarket/protocol"
 	dock "kami/providers/runtime/docker"
 	cloud "kami/providers/runtime/eci"
 	"kami/runtime"
@@ -41,7 +41,7 @@ type Manager struct {
 	accountLocks     accountLocks
 	containerized    bool
 	PluginCatalogURL string
-	SpaceCatalogURL  string
+	AppCatalogURL    string
 }
 
 func InContainer() bool { return os.Getenv("CONTROLLER_CONTAINER") == "1" }
@@ -69,7 +69,7 @@ func New(c config.Config, driver runtime.Driver, store AccountStore) *Manager {
 		Config: c, Driver: driver, Store: store,
 		containerized:    InContainer(),
 		PluginCatalogURL: catalog.DefaultURL,
-		SpaceCatalogURL:  spaceapi.DefaultURL,
+		AppCatalogURL:    appapi.DefaultURL,
 		Client:           &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
@@ -87,8 +87,8 @@ func (m *Manager) spec(id string, record Account) runtime.Spec {
 	if m.PluginCatalogURL != "" {
 		environment["KAMI_PLUGIN_CATALOG_URL"] = m.PluginCatalogURL
 	}
-	if m.SpaceCatalogURL != "" {
-		environment["KAMI_SPACE_CATALOG_URL"] = m.SpaceCatalogURL
+	if m.AppCatalogURL != "" {
+		environment["KAMI_APP_CATALOG_URL"] = m.AppCatalogURL
 	}
 	spec := runtime.Spec{
 		DeploymentID: id, RunID: record.HostID,

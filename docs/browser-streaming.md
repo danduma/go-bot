@@ -77,8 +77,8 @@ Original Shell tool records remain unchanged.
 
 ## Card and browser detail
 
-The chat card follows the Space card: rounded gray shell, 8:5 live preview and
-bottom icon/title/status row. Its preferred width is 352px (Space uses 304px),
+The chat card follows the App card: rounded gray shell, 8:5 live preview and
+bottom icon/title/status row. Its preferred width is 352px (App uses 304px),
 clamped to the conversation width. It shows the currently browsed page and only
 the latest operation. Browser identifiers, tab lists and histories do not occupy
 the conversation card.

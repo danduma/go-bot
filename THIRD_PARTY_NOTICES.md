@@ -123,14 +123,14 @@ package metadata/distribution. Go libraries and versions are listed in go.mod.
 `thirdparty/` itself is our integration code; it is unrelated to storing license
 texts or vendoring actual third-party SDK source.
 
-## Space development dependencies
+## App development dependencies
 
 The Host preinstalls React/ReactDOM 19.3.1 (MIT), Three.js 0.187.0 (MIT),
 Vite 8.4.1 (MIT), TypeScript 7.0.2 (Apache-2.0) and corresponding type
 packages (MIT) for ordinary application development. Exact dependency versions,
-integrity hashes and license identifiers are in build/spaces/package-lock.json;
+integrity hashes and license identifiers are in build/apps/package-lock.json;
 upstream licenses remain in the installed node_modules tree. The local
-@kami/spaces browser SDK is Kami code under this project's license.
+@kami/apps browser SDK is Kami code under this project's license.
 Applications bundle the dependencies they use with their own build tools.
 
 ## Browser bundle
@@ -221,14 +221,14 @@ https://github.com/expo/expo. Its original MIT notice is retained in the
 installed package and mobile dependency tree. It provides the native copy
 operation for Markdown table and code source.
 
-## Space design references
+## App design references
 
 The Host image fetches original Markdown design references from
 [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md),
 using its main branch at image build time, under MIT. The original README,
 DESIGN.md documents and LICENSE are included at
 `/usr/share/kami/design/awesome-design-md/` in the image. These documents are
-not vendored in this repository or embedded in the Go binary. The Space Agent
+not vendored in this repository or embedded in the Go binary. The Agent
 receives them as ordinary workspace files, without a design Skill wrapper.
 No proprietary brand fonts or logos are bundled by this integration.
 

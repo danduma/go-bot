@@ -337,7 +337,7 @@
   "助手未能完成回复。": "The agent could not finish its reply.",
   "保存": "Save",
   "收起会话列表": "Close sidebar",
-  "无法读取空间，点击重试": "Could not load spaces. Tap to retry.",
+  "无法读取应用，点击重试": "Could not load apps. Tap to retry.",
   "浏览器": "Browser",
   "收起浏览器": "Collapse browser",
   "展开浏览器": "Expand browser",

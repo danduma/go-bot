@@ -3,36 +3,36 @@ import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWi
 import { BookOpen, Briefcase, ChevronRight, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Plus, ShoppingCart, ChessKnight, Store, Wallet, Images, Settings2 } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
-import type { SpaceRow } from '../../frontend/src/spaces/bridge'
-import { spaceIconName } from '../../frontend/src/spaces/icons'
+import type { AppRow } from '../../frontend/src/apps/bridge'
+import { appIconName } from '../../frontend/src/apps/icons'
 import { Button, Field, Hint, Sheet, SheetScroll, useReducedMotion } from './ui'
-import { SpaceActionsSheet } from './SpaceActionsSheet'
-import { useSpaceCache } from '../../frontend/src/spaces/cacheContext'
+import { AppActionsSheet } from './AppActionsSheet'
+import { useAppCache } from '../../frontend/src/apps/cacheContext'
 import { useLocale } from './locale'
 
-const spaceIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
+const appIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 type Props = {
-  api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedSpace?: string; selectedMarket: boolean;
+  api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedApp?: string; selectedMarket: boolean;
   topInset: number; bottomInset: number
   close: (action?: () => void) => void
   onLibrary: () => void; onSettings: () => void
-  onChat: (id: string) => void; onSpace: (id: string) => void; onModelSettings: () => void; onMarket: () => void
+  onChat: (id: string) => void; onApp: (id: string) => void; onModelSettings: () => void; onMarket: () => void
 }
-export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpace, selectedMarket, topInset, bottomInset, close, onChat, onSpace, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
-  const spaceCache = useSpaceCache()
-  const [spaceActions, setSpaceActions] = useState<SpaceRow>()
+export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp, selectedMarket, topInset, bottomInset, close, onChat, onApp, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
+  const appCache = useAppCache()
+  const [appActions, setAppActions] = useState<AppRow>()
   const { t } = useLocale(), { height } = useWindowDimensions()
-  const [rows, setRows] = useState<SessionRow[]>([]), [spaces, setSpaces] = useState<SpaceRow[]>([])
+  const [rows, setRows] = useState<SessionRow[]>([]), [apps, setApps] = useState<AppRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
-  const [error, setError] = useState(''), [spacesError, setSpacesError] = useState(false), [spacesLoading, setSpacesLoading] = useState(true)
+  const [error, setError] = useState(''), [appsError, setAppsError] = useState(false), [appsLoading, setAppsLoading] = useState(true)
   const [rename, setRename] = useState<SessionRow>(), [title, setTitle] = useState(''), [renaming, setRenaming] = useState(false)
   const [choice, setChoice] = useState<string>()
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const reduced = useReducedMotion(), selection = useRef(new Animated.Value(0)).current
   const chats = [{ sessionId: api.mainSessionId, title: 'Kami', createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
-  const selectedIndex = chats.findIndex(row => (choice ?? (!selectedSpace && !selectedMarket ? selectedChat : undefined)) === row.sessionId)
+  const selectedIndex = chats.findIndex(row => (choice ?? (!selectedApp && !selectedMarket ? selectedChat : undefined)) === row.sessionId)
   const selectionRevealed = useRef(false)
-  const highlightedSpace = choice ? (choice.startsWith('space:') ? choice.slice(6) : undefined) : selectedSpace
+  const highlightedApp = choice ? (choice.startsWith('app:') ? choice.slice(6) : undefined) : selectedApp
   const highlightedMarket = choice ? choice === 'market' : selectedMarket
   const listHeight = Math.min(4 * 44, Math.max(44, (height - topInset - bottomInset - 220) / 3))
   useEffect(() => {
@@ -42,7 +42,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     requestAnimationFrame(() => chatScroll.current?.scrollTo({ y: Math.max(0, selectedIndex * 44 - 88), animated: false }))
   }, [active, selectedIndex])
   const [, invalidate] = useState(0)
-  useEffect(() => { if (active) setChoice(undefined) }, [active, selectedChat, selectedSpace, selectedMarket])
+  useEffect(() => { if (active) setChoice(undefined) }, [active, selectedChat, selectedApp, selectedMarket])
   useEffect(() => {
     if (selectedIndex < 0) return
     const animation = Animated.timing(selection, { toValue: selectedIndex * 44, duration: reduced ? 0 : 170, easing: Easing.out(Easing.cubic), useNativeDriver: true })
@@ -59,23 +59,23 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
     } catch (error) { if (current === epoch.current) setError(problem(error, '无法读取会话。')) }
     finally { if (current === epoch.current) setLoading(false) }
   }
-  async function loadSpaces() {
+  async function loadApps() {
     const current = epoch.current
     try {
-      const result = await api.request<SpaceRow[]>('/v1/spaces')
-      if (current === epoch.current) { setSpaces(result.filter(row => !spaceCache.isDeleted(row.id))); setSpacesError(false) }
-    } catch { if (current === epoch.current) setSpacesError(true) }
-    finally { if (current === epoch.current) setSpacesLoading(false) }
+      const result = await api.request<AppRow[]>('/v1/apps')
+      if (current === epoch.current) { setApps(result.filter(row => !appCache.isDeleted(row.id))); setAppsError(false) }
+    } catch { if (current === epoch.current) setAppsError(true) }
+    finally { if (current === epoch.current) setAppsLoading(false) }
   }
   useEffect(() => {
     if (!active) return
-    void loadChats(); void loadSpaces()
+    void loadChats(); void loadApps()
     const unsubscribe = cache.subscribe('@sessions', () => void loadChats())
     const summaries = cache.subscribe('@summaries', () => invalidate(v => v + 1))
-    const timer = setInterval(() => void loadSpaces(), 10000)
+    const timer = setInterval(() => void loadApps(), 10000)
     return () => { epoch.current++; unsubscribe(); summaries(); clearInterval(timer) }
   }, [active, api, cache])
-  useEffect(() => spaceCache.subscribe('@spaces', () => { setSpaces(rows => rows.filter(row => !spaceCache.isDeleted(row.id))); void loadSpaces() }), [spaceCache, api])
+  useEffect(() => appCache.subscribe('@apps', () => { setApps(rows => rows.filter(row => !appCache.isDeleted(row.id))); void loadApps() }), [appCache, api])
   async function createChat() {
     if (busy.current) return
     busy.current = true; setCreating(true)
@@ -136,7 +136,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
         <View>
           {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.selection, { transform: [{ translateY: selection }] }]} />}
           {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? 'Kami' : row.title || t('未命名会话')}
-            accessibilityState={{ selected: row.sessionId === selectedChat && !highlightedSpace && !highlightedMarket }} disabled={creating}
+            accessibilityState={{ selected: row.sessionId === selectedChat && !highlightedApp && !highlightedMarket }} disabled={creating}
             onPress={() => { setChoice(row.sessionId); close(() => onChat(row.sessionId)) }} onLongPress={() => actions(row)}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <MessageCircle size={24} color="#202020" strokeWidth={1.7} />
@@ -148,28 +148,28 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedSpa
       </ScrollView>
       {!!error && <Hint error>{t(error)}</Hint>}
       <View style={styles.divider} />
-      <Text style={[styles.caption, styles.spacesCaption]}>{t('Spaces')}</Text>
-      <ScrollView testID="workspace-spaces-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
-      {spaces.filter(row => !spaceCache.isDeleted(row.id)).map(row => {
-        const Icon = spaceIcons[spaceIconName(row.type)]
-        return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedSpace }}
-          onLongPress={() => setSpaceActions(row)} onPress={() => { setChoice('space:' + row.id); close(() => onSpace(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedSpace && styles.spaceSelected, pressed && styles.pressed]}>
+      <Text style={[styles.caption, styles.appsCaption]}>{t('Apps')}</Text>
+      <ScrollView testID="workspace-apps-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
+      {apps.filter(row => !appCache.isDeleted(row.id)).map(row => {
+        const Icon = appIcons[appIconName(row.type)]
+        return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedApp }}
+          onLongPress={() => setAppActions(row)} onPress={() => { setChoice('app:' + row.id); close(() => onApp(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedApp && styles.appSelected, pressed && styles.pressed]}>
           <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>
         </Pressable>
       })}
-      {!spaces.length && !spacesError && <Text style={styles.empty}>{t(spacesLoading ? 'Loading…' : 'No spaces yet.')}</Text>}
-      {spacesError && <Pressable accessibilityRole="button" onPress={() => void loadSpaces()} style={styles.more}><Text style={styles.note}>{t('无法读取空间，点击重试')}</Text></Pressable>}
+      {!apps.length && !appsError && <Text style={styles.empty}>{t(appsLoading ? 'Loading…' : 'No apps yet.')}</Text>}
+      {appsError && <Pressable accessibilityRole="button" onPress={() => void loadApps()} style={styles.more}><Text style={styles.note}>{t('无法读取应用，点击重试')}</Text></Pressable>}
       </ScrollView>
     </View>
     <View style={[styles.marketSection, { paddingBottom: bottomInset + 18 }]}>
-      <Pressable testID="workspace-space-market-button" accessibilityRole="button" accessibilityLabel={t('Space market')} accessibilityState={{ selected: highlightedMarket }}
+      <Pressable testID="workspace-app-market-button" accessibilityRole="button" accessibilityLabel={t('App market')} accessibilityState={{ selected: highlightedMarket }}
         onPress={() => { setChoice('market'); close(onMarket) }} style={({ pressed }) => [styles.marketButton, highlightedMarket && styles.marketSelected, pressed && styles.pressed]}>
         <Store size={22} color="#343434" strokeWidth={1.7} />
-        <Text style={styles.marketLabel}>{t('Space market')}</Text>
+        <Text style={styles.marketLabel}>{t('App market')}</Text>
         <ChevronRight size={17} color="#919191" strokeWidth={1.7} />
       </Pressable>
     </View>
-    {spaceActions && <SpaceActionsSheet space={spaceActions} onClose={() => setSpaceActions(undefined)} onUpdated={() => void loadSpaces()} />}
+    {appActions && <AppActionsSheet app={appActions} onClose={() => setAppActions(undefined)} onUpdated={() => void loadApps()} />}
     {rename && <Sheet title={t('重命名会话')} onClose={() => setRename(undefined)} beforeDismiss={dismiss => { if (!renaming) dismiss() }}>{() => <SheetScroll>
       <Field label={t('会话标题')} value={title} onChangeText={setTitle} maxLength={160} autoFocus editable={!renaming} onSubmitEditing={() => void saveTitle()} />
       <Hint error>{t(error)}</Hint><Button label={t('保存')} primary busy={renaming} disabled={!title.trim()} onPress={() => void saveTitle()} />
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   row: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: 23, marginHorizontal: -9 },
   label: { flex: 1, color: '#181818', fontSize: 18, lineHeight: 24, letterSpacing: -.3, fontWeight: '400' },
   selection: { position: 'absolute', left: -9, right: -9, top: 0, height: 44, borderRadius: 23, backgroundColor: '#f0f0f2' },
-  pressed: { backgroundColor: '#e6e6e6', transform: [{ scale: .988 }] }, spaceSelected: { backgroundColor: '#f0f0f2' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#e7e7e7', marginTop: 8, marginBottom: 10 }, spacesCaption: { marginBottom: 8 },
+  pressed: { backgroundColor: '#e6e6e6', transform: [{ scale: .988 }] }, appSelected: { backgroundColor: '#f0f0f2' },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#e7e7e7', marginTop: 8, marginBottom: 10 }, appsCaption: { marginBottom: 8 },
   attention: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#bd8738' }, more: { minHeight: 40, justifyContent: 'center' }, note: { fontSize: 12, color: '#777' }, empty: { color: '#888', fontSize: 14, lineHeight: 22, paddingTop: 12 },
 })

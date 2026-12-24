@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const spaceID = "6c265cac-35e2-471a-80e1-45e066a909be"
+const appID = "6c265cac-35e2-471a-80e1-45e066a909be"
 
 func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 	manager := &Manager{AllowedOrigins: []string{"https://app.example.com"}}
@@ -74,10 +74,10 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 	}
 }
 
-func TestSandboxedSpacesReadOnlyTheirPublishedFiles(t *testing.T) {
+func TestSandboxedAppsReadOnlyTheirPublishedFiles(t *testing.T) {
 	handler := (&Manager{Store: &memoryStore{records: map[string]Account{}}}).Handler()
-	app := "/v1/spaces/" + spaceID + "/app/alice/assets/main.js"
-	upload := "/v1/spaces/" + spaceID + "/assets/" + spaceID + "/content?inline=1&userId=alice"
+	app := "/v1/apps/" + appID + "/app/alice/assets/main.js"
+	upload := "/v1/apps/" + appID + "/assets/" + appID + "/content?inline=1&userId=alice"
 	for _, test := range []struct {
 		method, requested, path string
 		allowed                 bool
@@ -85,8 +85,8 @@ func TestSandboxedSpacesReadOnlyTheirPublishedFiles(t *testing.T) {
 		{"GET", "", app, true}, {"HEAD", "", app, true}, {"OPTIONS", "GET", app, true},
 		{"GET", "", upload, true}, {"OPTIONS", "GET", upload, true},
 		{"OPTIONS", "DELETE", app, false}, {"POST", "", app, false},
-		{"POST", "", upload, false}, {"GET", "", "/v1/spaces", false},
-		{"GET", "", "/v1/spaces/" + spaceID, false},
+		{"POST", "", upload, false}, {"GET", "", "/v1/apps", false},
+		{"GET", "", "/v1/apps/" + appID, false},
 	} {
 		r := httptest.NewRequest(test.method, "http://127.0.0.1:8080"+test.path, nil)
 		r.Header.Set("Origin", "null")

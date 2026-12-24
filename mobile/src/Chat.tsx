@@ -51,7 +51,7 @@ type Props = {
   api: Controller; cache: TranscriptCache; id: string; active: boolean
   preparation: 'running' | 'failed' | ''; retryPreparation: () => void
   resolving: boolean; lookupError: boolean; retryLookup: () => void
-  onOpenSpace: (id: string) => void
+  onOpenApp: (id: string) => void
   bottomInset: number; openPlugins: () => void
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void
 }
@@ -61,7 +61,7 @@ const drafts = new Drafts<{ text: string; files: LibraryEntry[] }>()
 const messageIds = new MessageIds()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenSpace, outgoing, outgoingTaken, onNewcomer }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer }: Props) {
   const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
@@ -217,7 +217,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenSpace={onOpenSpace} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ idle, fresh, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -322,12 +322,12 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[] }
-function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenSpace, say, calling, endCall }: {
+function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, say, calling, endCall }: {
   onNewcomer: () => void
   say: (text: string) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
-  onOpenSpace: (id: string) => void
+  onOpenApp: (id: string) => void
   onActivityChange: (state: BotState) => void
   renderComposer: (controls: { idle: boolean; fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode; livePermission?: PermissionMode }) => React.ReactNode
 }) {
@@ -369,7 +369,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
   const replies = groupAssistantReplies(playback.messages)
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
-  const openSpace = useStable(onOpenSpace)
+  const openApp = useStable(onOpenApp)
   const idle = turn === null && !state.queue.length
   const generating = turn !== null || playback.pending
   const displayTurn = turn ?? playback.pendingTurn
@@ -391,7 +391,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
     try { await work() } catch (e) { setFailed(problem(e)) }
   }
   function message(item: Message) {
-    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenSpace={openSpace} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={messageResults(item, state.toolResults)} openImage={setPreview} />
+    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.

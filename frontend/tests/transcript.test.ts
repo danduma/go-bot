@@ -184,7 +184,7 @@ test('completed empty replies show a neutral notice in live events and history',
     const events = [
       { seq: 1, type: 'turn/start', data: { turn: 1 } },
       { seq: 2, type: 'assistant/message', data: { turn: 1, step: 1, message: { id: 'card', blocks: [
-        { id: 'show', type: 'tool', name: 'showspace', callId: 'show-call' },
+        { id: 'show', type: 'tool', name: 'show_app', callId: 'show-call' },
       ] } } },
       { seq: 3, type: 'assistant/message', data: { turn: 1, step: 2, message: { id: 'empty', blocks } } },
       { seq: 4, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
@@ -235,26 +235,26 @@ test('execution failures never become persistent transcript messages', () => {
 })
 
 
-test('showspace restores a single card from durable tool metadata without a second tool tile', () => {
-  const card = { id: 'space-id' }
+test('show_app restores a single card from durable tool metadata without a second tool tile', () => {
+  const card = { id: 'app-id' }
   const messages = { seq: 1, type: 'assistant/message', data: { turn: 1, message: { id: 'reply', blocks: [
     { id: 'before', type: 'text', text: 'Updated it.' },
-    { id: 'show', type: 'tool', name: 'showspace', callId: 'show-call' },
+    { id: 'show', type: 'tool', name: 'show_app', callId: 'show-call' },
     { id: 'after', type: 'text', text: 'Open it here.' },
   ] } } }
-  const result = { seq: 2, type: 'tool/result', data: { callId: 'show-call', status: 'succeeded', space: card } }
+  const result = { seq: 2, type: 'tool/result', data: { callId: 'show-call', status: 'succeeded', app: card } }
   const live = applySessionEvent(applySessionEvent(emptyTranscript(), messages), result)
   const replay = [messages, result].reduce(applySessionEvent, emptyTranscript())
   assert.deepEqual(live, replay)
-  assert.deepEqual(groupDisplayBlocks(replay.messages[0].blocks, replay.toolResults).map(b => b.type), ['text', 'space', 'text'])
+  assert.deepEqual(groupDisplayBlocks(replay.messages[0].blocks, replay.toolResults).map(b => b.type), ['text', 'app', 'text'])
   const shown = groupDisplayBlocks(replay.messages[0].blocks, replay.toolResults)[1]
-  assert.equal(shown.type, 'space')
-  if (shown.type === 'space') assert.deepEqual(shown.space, card)
-  assert.equal(groupDisplayBlocks(replay.messages[0].blocks, {}).filter(b => b.type === 'space').length, 0)
+  assert.equal(shown.type, 'app')
+  if (shown.type === 'app') assert.deepEqual(shown.app, card)
+  assert.equal(groupDisplayBlocks(replay.messages[0].blocks, {}).filter(b => b.type === 'app').length, 0)
 })
 
-test('showspace has no pending tool tile; failed calls remain visible', () => {
-  const block = { id: 'show', type: 'tool' as const, name: 'showspace', callId: 'call' }
+test('show_app has no pending tool tile; failed calls remain visible', () => {
+  const block = { id: 'show', type: 'tool' as const, name: 'show_app', callId: 'call' }
   assert.deepEqual(groupDisplayBlocks([block], {}), [])
   assert.deepEqual(groupDisplayBlocks([block], { call: { status: 'failed' } }), [block])
 })

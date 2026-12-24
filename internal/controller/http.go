@@ -86,7 +86,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			return
 		}
 		isHost := r.URL.Path == "/v1/host" || strings.HasPrefix(r.URL.Path, "/v1/host/") || strings.HasPrefix(r.URL.Path, "/v1/hosts/")
-		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/spaces" || strings.HasPrefix(r.URL.Path, "/v1/spaces/") || r.URL.Path == "/v1/board" || strings.HasPrefix(r.URL.Path, "/v1/board/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
+		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/apps" || strings.HasPrefix(r.URL.Path, "/v1/apps/") || r.URL.Path == "/v1/board" || strings.HasPrefix(r.URL.Path, "/v1/board/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
 		for _, path := range []string{"/v1/channels", "/v1/connectors"} {
 			isSession = isSession || r.URL.Path == path || strings.HasPrefix(r.URL.Path, path+"/")
 		}
@@ -107,7 +107,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 
 		// Native media elements cannot set X-User-ID. Keep query routing
 		// confined to inline session-file reads; it is not an API-wide login.
-		if isInlineSessionFile(r) || isInlineSpaceFile(r) || isSpaceMarketAsset(r) || (r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/v1/attachments/") || strings.HasPrefix(r.URL.Path, "/v1/board/media/"))) {
+		if isInlineSessionFile(r) || isInlineAppFile(r) || isAppMarketAsset(r) || (r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/v1/attachments/") || strings.HasPrefix(r.URL.Path, "/v1/board/media/"))) {
 			queryID := r.URL.Query().Get("userId")
 			if id != "" && queryID != "" && id != queryID {
 				httpError(w, http.StatusBadRequest, "conflicting user identifiers")
@@ -361,12 +361,12 @@ func isInlineSessionFile(r *http.Request) bool {
 }
 
 // Account routing for media elements and portable backup downloads only.
-func isInlineSpaceFile(r *http.Request) bool {
+func isInlineAppFile(r *http.Request) bool {
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.Query().Get("inline") != "1" {
 		return false
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "spaces" && uuid.Validate(parts[2]) == nil && uuid.Validate(parts[4]) == nil && (parts[3] == "assets" && parts[5] == "content")
+	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && uuid.Validate(parts[4]) == nil && (parts[3] == "assets" && parts[5] == "content")
 }
 
 // Published applications use an account path segment so ordinary relative URLs
@@ -377,7 +377,7 @@ func applicationFileAccount(r *http.Request) string {
 		return ""
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(parts) >= 6 && parts[0] == "v1" && parts[1] == "spaces" && uuid.Validate(parts[2]) == nil && parts[3] == "app" && userName.MatchString(parts[4]) {
+	if len(parts) >= 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && parts[3] == "app" && userName.MatchString(parts[4]) {
 		return parts[4]
 	}
 	return ""

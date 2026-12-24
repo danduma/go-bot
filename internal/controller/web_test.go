@@ -28,9 +28,9 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 		{"/settings/companion", "GET", "text/html", "no-cache", 200},
 		{"/manifest.webmanifest", "GET", "application/manifest+json", "no-cache", 200},
 		{"/icon-192.png", "GET", "text/plain", "", 404},
-		{"/spaces", "GET", "text/html", "no-cache", 200},
-		{"/spaces/6c265cac-35e2-471a-80e1-45e066a909be", "GET", "text/html", "no-cache", 200},
-		{"/spaces/not-an-id", "GET", "text/plain", "", 404},
+		{"/apps", "GET", "text/html", "no-cache", 200},
+		{"/apps/6c265cac-35e2-471a-80e1-45e066a909be", "GET", "text/html", "no-cache", 200},
+		{"/apps/not-an-id", "GET", "text/plain", "", 404},
 		{"/settings/proactive", "GET", "text/html", "no-cache", 200},
 		{"/settings/proactive", "HEAD", "text/html", "no-cache", 200},
 		{"/plugins/not-a-page", "GET", "text/plain", "", 404},
@@ -55,7 +55,7 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 			policy := w.Header().Get("Content-Security-Policy")
 			for _, directive := range []string{"script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:", "media-src 'self' blob: data:", "font-src 'self' blob: data:", "connect-src 'self' blob: data:", "worker-src 'self' blob: data:"} {
 				if !slices.Contains(strings.Split(policy, "; "), directive) {
-					t.Errorf("%s %s: inherited shell policy blocks Space capability %s", tc.method, tc.path, directive)
+					t.Errorf("%s %s: inherited shell policy blocks App capability %s", tc.method, tc.path, directive)
 				}
 			}
 		}

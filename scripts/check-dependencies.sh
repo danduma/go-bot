@@ -7,8 +7,8 @@ fi
 if go list -deps ./cmd/host | rg -i '/(go-redis|miniredis|redigo)'; then
   echo 'Redis belongs to the Controller. The Host must remain independent.' >&2; exit 1
 fi
-if go list -deps ./cmd/controller | rg '^kami/internal/(host|spaces|spacemarket)$'; then
-  echo 'Space installation, storage and media processing belong to the Host, not the Controller.' >&2; exit 1
+if go list -deps ./cmd/controller | rg '^kami/internal/(host|apps|appmarket)$'; then
+  echo 'App installation, storage and media processing belong to the Host, not the Controller.' >&2; exit 1
 fi
 if go list -deps ./enginebridge | rg '^kami/' | rg -v '^kami/enginebridge(/|$)'; then
   echo 'Engine Bridge must not depend on project engines or product modules.' >&2; exit 1

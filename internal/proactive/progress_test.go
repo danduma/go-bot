@@ -23,7 +23,7 @@ func TestProgressMultipleArrangementsPersistAcrossFailureAndRetireIndependently(
 	}
 	first := now.Add(time.Hour).Format(time.RFC3339)
 	second := now.Add(2 * time.Hour).Format(time.RFC3339)
-	if _, err := service.ManageProgress("create", "first", first, "Update the Space from new information"); err != nil {
+	if _, err := service.ManageProgress("create", "first", first, "Update the App from new information"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.ManageProgress("create", "second", second, "Continue another investigation"); err != nil {
@@ -49,7 +49,7 @@ func TestProgressMultipleArrangementsPersistAcrossFailureAndRetireIndependently(
 			t.Fatalf("due: %+v", state.ActiveProgress)
 		}
 		// Reschedule the due item and add another while this turn is running.
-		if _, err := service.ManageProgress("update", "first", now.Add(3*time.Hour).Format(time.RFC3339), "Finish updating the Space"); err != nil {
+		if _, err := service.ManageProgress("update", "first", now.Add(3*time.Hour).Format(time.RFC3339), "Finish updating the App"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := service.ManageProgress("create", "third", now.Add(4*time.Hour).Format(time.RFC3339), "Other work"); err != nil {

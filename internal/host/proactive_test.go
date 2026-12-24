@@ -25,11 +25,11 @@ import (
 	"kami/harness/skills"
 	"kami/harness/tools"
 	"kami/internal/agentfs"
+	"kami/internal/apps"
 	"kami/internal/executor"
 	"kami/internal/hostruntime"
 	"kami/internal/modelsettings"
 	"kami/internal/proactive"
-	"kami/internal/spaces"
 	"kami/providers/model/mainmodel"
 )
 
@@ -113,7 +113,7 @@ func newBackgroundFixture(t *testing.T, root, main, endpoint string, prepareMain
 	build := func(id, cwd, preset string) (*hostruntime.NativeRuntime, error) {
 		return &hostruntime.NativeRuntime{
 			Factory: assembly.NativeFactory{Storage: executor.NativeFileStorage{Store: store(cwd), SessionID: id}, Builder: backgroundTestBuilder{root: root}, Model: models.base,
-				PresetToolProviders: map[string]assembly.NativePresetToolProvider{"space": newSpaceToolProvider(nil)},
+				PresetToolProviders: map[string]assembly.NativePresetToolProvider{"app": newAppToolProvider(nil)},
 				Presets:             presets,
 				ResolveTurnModel:    func(context.Context) (agent.TurnModel, error) { return models.backgroundRoute(main) }, ResolveSelectedModel: models.selected,
 				Provider: "test", ModelID: "test-model", SystemPrompt: assembly.DefaultCoreSystemPrompt, Schedule: native.Schedule, SessionSearch: history, Limits: agent.Limits{MaxSteps: 8, MaxToolCalls: 16, MaxModelCalls: 16}},
@@ -247,7 +247,7 @@ func TestBackgroundPresetCanSaveWorkWithoutPresentingOrNotifyingMain(t *testing.
 		for _, spec := range req.Tools {
 			names[spec.Name] = true
 		}
-		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "space", "background_progress", "send_to_main"} {
+		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "app", "background_progress", "send_to_main"} {
 			if !names[name] {
 				t.Errorf("missing capability %s", name)
 			}
@@ -439,9 +439,9 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	}
 }
 
-func TestBackgroundMaintainsSpaceAndCanRecoverFromConcurrentUserEdit(t *testing.T) {
+func TestBackgroundMaintainsAppAndCanRecoverFromConcurrentUserEdit(t *testing.T) {
 	root := t.TempDir()
-	store, err := spaces.Open(filepath.Join(root, "spaces.sqlite"), filepath.Join(root, "projects"))
+	store, err := apps.Open(filepath.Join(root, "apps.sqlite"), filepath.Join(root, "projects"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestBackgroundMaintainsSpaceAndCanRecoverFromConcurrentUserEdit(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.WriteData(t.Context(), row.ID, spaces.Data{Value: json.RawMessage(`{"phase":"research","note":"initial"}`)}); err != nil {
+	if _, err := store.WriteData(t.Context(), row.ID, apps.Data{Value: json.RawMessage(`{"phase":"research","note":"initial"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int64
@@ -458,22 +458,22 @@ func TestBackgroundMaintainsSpaceAndCanRecoverFromConcurrentUserEdit(t *testing.
 		body, _ := io.ReadAll(r.Body)
 		switch calls.Add(1) {
 		case 1:
-			if !strings.Contains(string(body), "Spaces are continuing work products too") {
-				t.Error("Space maintenance responsibility missing")
+			if !strings.Contains(string(body), "Apps are continuing work products too") {
+				t.Error("App maintenance responsibility missing")
 			}
-			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "read_data", "id": row.ID}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "read_data", "id": row.ID}))
 		case 2:
-			if _, err := store.WriteData(t.Context(), row.ID, spaces.Data{Value: json.RawMessage(`{"phase":"research","note":"user edited this while background worked"}`)}); err != nil {
+			if _, err := store.WriteData(t.Context(), row.ID, apps.Data{Value: json.RawMessage(`{"phase":"research","note":"user edited this while background worked"}`)}); err != nil {
 				t.Error(err)
 			}
-			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "initial"}}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "initial"}}))
 		case 3:
-			if !strings.Contains(string(body), "space_data_changed") {
+			if !strings.Contains(string(body), "app_data_changed") {
 				t.Error("Agent did not receive conflict")
 			}
-			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "read_data", "id": row.ID}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "read_data", "id": row.ID}))
 		case 4:
-			backgroundResponse(w, backgroundCall("space", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "user edited this while background worked"}}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "user edited this while background worked"}}))
 		default:
 			backgroundResponse(w, backgroundText("Updated the board, preserving the user's latest note."))
 		}
@@ -485,7 +485,7 @@ func TestBackgroundMaintainsSpaceAndCanRecoverFromConcurrentUserEdit(t *testing.
 	f.b.build = func(id, cwd, preset string) (*hostruntime.NativeRuntime, error) {
 		runtime, err := build(id, cwd, preset)
 		if err == nil {
-			runtime.Factory.PresetToolProviders["space"] = newSpaceToolProvider(store)
+			runtime.Factory.PresetToolProviders["app"] = newAppToolProvider(store)
 		}
 		return runtime, err
 	}

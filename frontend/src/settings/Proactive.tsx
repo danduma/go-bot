@@ -52,7 +52,7 @@ export function Proactive({ userId, onModels }: { userId: string; onModels: () =
   return <section className="proactive-settings">
     <div className="provider-settings-intro">
       <h2 className="settings-section-title">{t('Proactive assistance')}</h2>
-      <p className="model-muted">{t('Follows your conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat.')}</p>
+      <p className="model-muted">{t('Follows your conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat.')}</p>
     </div>
     {error && <p className="account-error" role="alert">{t(error)}</p>}
     {!status ? !error && <p role="status">{t('Loading proactive settings…')}</p> : <>

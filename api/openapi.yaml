@@ -192,12 +192,12 @@ paths:
       responses:
         '200': {description: The picture}
         '404': {description: Not found}
-  /v1/spaces/market:
+  /v1/apps/market:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     get:
-      summary: Read the account Host's public Space catalog, installations and progress
-      description: Reads the Host snapshot without fetching GitHub. catalogError distinguishes an unavailable catalog from an empty one. Installed applications remain ordinary Spaces.
+      summary: Read the account Host's public App catalog, installations and progress
+      description: Reads the Host snapshot without fetching GitHub. catalogError distinguishes an unavailable catalog from an empty one. Installed applications remain ordinary Apps.
       responses:
         '200':
           description: Host-owned market view
@@ -210,13 +210,13 @@ paths:
                   catalogError: {type: string}
                   installations:
                     type: object
-                    description: Public Space ID to durable origin record (spaceId, catalogUrl, packageId, packageUrl, installedAt)
+                    description: Public App ID to durable origin record (appId, catalogUrl, packageId, packageUrl, installedAt)
                     additionalProperties: {type: object}
                   operations:
                     type: object
-                    description: Public Space ID to downloading, installing or failed operation, with received/total bytes and optional error
+                    description: Public App ID to downloading, installing or failed operation, with received/total bytes and optional error
                     additionalProperties: {type: object}
-  /v1/spaces/market/{publicId}/install:
+  /v1/apps/market/{publicId}/install:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     - name: publicId
@@ -224,7 +224,7 @@ paths:
       required: true
       schema: {type: string}
     post:
-      summary: Install a catalog application as an independent local Space
+      summary: Install a catalog application as an independent local App
       description: Host downloads a prebuilt package without executing scripts. Jobs outlive the initiating request. Repeat installation returns the existing instance and never updates or overwrites it.
       requestBody:
         required: true
@@ -239,7 +239,7 @@ paths:
         '400': {description: Invalid request}
         '404': {description: Unknown public ID}
         '503': {description: Catalog unavailable or Host stopping}
-  /v1/spaces/market/{publicId}/update:
+  /v1/apps/market/{publicId}/update:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     - name: publicId
@@ -248,7 +248,7 @@ paths:
       schema: {type: string}
     post:
       summary: Replace an installed application with the catalog's package
-      description: Keeps the Space ID, title, JSON and uploads. The replaced source stays on the Host until the next update. An update is available when the installation's packageId differs from the catalog entry's.
+      description: Keeps the App ID, title, JSON and uploads. The replaced source stays on the Host until the next update. An update is available when the installation's packageId differs from the catalog entry's.
       requestBody:
         required: true
         content:
@@ -262,7 +262,7 @@ paths:
         '400': {description: Invalid request}
         '404': {description: Unknown public ID or not installed}
         '503': {description: Catalog unavailable or Host stopping}
-  /v1/spaces/market/{publicId}/assets/{file}:
+  /v1/apps/market/{publicId}/assets/{file}:
     parameters:
     - name: publicId
       in: path
@@ -283,15 +283,15 @@ paths:
         '206': {description: Requested byte range}
         '304': {description: Not modified}
         '404': {description: Undeclared or missing screenshot}
-  /v1/spaces/{spaceId}/application:
+  /v1/apps/{appId}/application:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema: {type: string, format: uuid}
     get:
-      summary: Read the current application's entry with the scoped Space runtime
+      summary: Read the current application's entry with the scoped App runtime
       responses:
         '200':
           description: Render only in the isolated client container
@@ -301,10 +301,10 @@ paths:
                 type: object
                 properties:
                   html: {type: string}
-        '404': {description: Unknown, archived or unpublished Space}
-  /v1/spaces/{spaceId}/app/{account}/{file}:
+        '404': {description: Unknown, archived or unpublished App}
+  /v1/apps/{appId}/app/{account}/{file}:
     parameters:
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -323,11 +323,11 @@ paths:
       responses:
         '200': {description: Original file bytes}
         '206': {description: Requested byte range}
-        '404': {description: Missing file or unavailable Space}
-  /v1/spaces/{spaceId}/visibility:
+        '404': {description: Missing file or unavailable App}
+  /v1/apps/{appId}/visibility:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema:
@@ -341,7 +341,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpaceVisibility'
+                $ref: '#/components/schemas/AppVisibility'
         '400':
           description: Invalid arguments or incompatible schema
         '404':
@@ -353,11 +353,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SpaceVisibility'
-  /v1/spaces/{spaceId}/state:
+              $ref: '#/components/schemas/AppVisibility'
+  /v1/apps/{appId}/state:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema:
@@ -371,27 +371,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpaceState'
+                $ref: '#/components/schemas/AppState'
         '400':
           description: Invalid arguments or incompatible schema
         '404':
           description: Unknown or archived resource
-  /v1/spaces:
+  /v1/apps:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     get:
-      summary: List account spaces including drafts, hidden and archived entries
+      summary: List account apps including drafts, hidden and archived entries
       responses:
         '200':
-          description: Space metadata ordered by pin and update time
+          description: App metadata ordered by pin and update time
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Space'
+                  $ref: '#/components/schemas/App'
     post:
-      summary: Create a draft personal space
+      summary: Create a draft personal app
       requestBody:
         required: true
         content:
@@ -406,7 +406,7 @@ paths:
                   type: string
                   maxLength: 200
                 type:
-                  $ref: '#/components/schemas/SpaceType'
+                  $ref: '#/components/schemas/AppType'
                   maxLength: 128
       responses:
         '200':
@@ -414,29 +414,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Space'
+                $ref: '#/components/schemas/App'
         '400':
           description: Invalid request
-  /v1/spaces/{spaceId}:
+  /v1/apps/{appId}:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema:
         type: string
         format: uuid
     get:
-      summary: Read a space metadata snapshot
+      summary: Read an app metadata snapshot
       responses:
         '200':
-          description: Space metadata
+          description: App metadata
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Space'
+                $ref: '#/components/schemas/App'
         '404':
-          description: Space not found
+          description: App not found
     put:
       summary: Update title, pin, hidden or archive state
       requestBody:
@@ -444,67 +444,67 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Space'
+              $ref: '#/components/schemas/App'
       responses:
         '200':
           description: Updated metadata
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Space'
+                $ref: '#/components/schemas/App'
         '409':
           description: Operation unavailable in the current state
-  /v1/spaces/{spaceId}/view:
+  /v1/apps/{appId}/view:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema:
         type: string
         format: uuid
     get:
-      summary: Read the client Space view for shared local caching
-      description: Includes metadata, the application entry with its SDK runtime, business JSON and state. Other application files load from the current application directory. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived spaces return metadata with an empty interface.
+      summary: Read the client App view for shared local caching
+      description: Includes metadata, the application entry with its SDK runtime, business JSON and state. Other application files load from the current application directory. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived apps return metadata with an empty interface.
       responses:
         '200':
-          description: Published client view, or metadata for a draft or archived Space
+          description: Published client view, or metadata for a draft or archived App
           content:
             application/json:
               schema:
                 type: object
-                required: [space, html, data, state]
+                required: [app, html, data, state]
                 properties:
-                  space:
-                    $ref: '#/components/schemas/Space'
+                  app:
+                    $ref: '#/components/schemas/App'
                   html:
                     type: string
                   data:
-                    $ref: '#/components/schemas/SpaceData'
+                    $ref: '#/components/schemas/AppData'
                   state:
-                    $ref: '#/components/schemas/SpaceState'
+                    $ref: '#/components/schemas/AppState'
         '404':
-          description: Space not found
-  /v1/spaces/{spaceId}/data:
+          description: App not found
+  /v1/apps/{appId}/data:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: spaceId
+    - name: appId
       in: path
       required: true
       schema:
         type: string
         format: uuid
     get:
-      summary: Read durable space business data
+      summary: Read durable app business data
       responses:
         '200':
           description: Saved JSON snapshot
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpaceData'
+                $ref: '#/components/schemas/AppData'
         '404':
-          description: Unknown or archived space
+          description: Unknown or archived app
     put:
       summary: Replace a JSON object atomically
       requestBody:
@@ -527,7 +527,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpaceData'
+                $ref: '#/components/schemas/AppData'
         '400':
           description: Invalid or oversized object
   /assets/plugins/{pluginId}/{file}:
@@ -2973,9 +2973,9 @@ paths:
         in: query
         schema:
           type: string
-  /v1/spaces/media-capabilities:
+  /v1/apps/media-capabilities:
     get:
-      summary: File upload limits for the Space resource service
+      summary: File upload limits for the App resource service
       parameters:
       - $ref: '#/components/parameters/AccountName'
       responses:
@@ -2988,12 +2988,12 @@ paths:
                 properties:
                   maxImageBytes: {type: integer}
                   maxFileBytes: {type: integer}
-  /v1/spaces/{spaceId}/assets:
+  /v1/apps/{appId}/assets:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      summary: List persistent Space files and actual original/derivative storage usage
+      summary: List persistent App files and actual original/derivative storage usage
       parameters:
       - {name: offset, in: query, schema: {type: integer, minimum: 0}}
       responses:
@@ -3004,13 +3004,13 @@ paths:
               schema:
                 type: object
                 properties:
-                  assets: {type: array, items: {$ref: '#/components/schemas/SpaceAsset'}}
+                  assets: {type: array, items: {$ref: '#/components/schemas/AppAsset'}}
                   totalBytes: {type: integer}
                   nextOffset: {type: integer}
                   maxFileBytes: {type: integer}
                   maxImageBytes: {type: integer}
     post:
-      summary: Stream one file into the Space persistent volume
+      summary: Stream one file into the App persistent volume
       parameters:
       - {name: name, in: query, schema: {type: string}, description: Optional original display filename for native multipart uploads}
       requestBody:
@@ -3027,13 +3027,13 @@ paths:
           description: Uploaded resource; image/video derivatives may still be processing
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SpaceAsset'}
+              schema: {$ref: '#/components/schemas/AppAsset'}
         '413': {description: File exceeds the media upload limit}
         '507': {description: Host disk has insufficient space}
-  /v1/spaces/{spaceId}/assets/{assetId}:
+  /v1/apps/{appId}/assets/{assetId}:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     - {name: assetId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
       summary: Read file metadata and processing state
@@ -3042,11 +3042,11 @@ paths:
           description: Resource metadata
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SpaceAsset'}
-  /v1/spaces/{spaceId}/assets/{assetId}/retry:
+              schema: {$ref: '#/components/schemas/AppAsset'}
+  /v1/apps/{appId}/assets/{assetId}/retry:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     - {name: assetId, in: path, required: true, schema: {type: string, format: uuid}}
     post:
       summary: Retry a failed thumbnail or video conversion without uploading again
@@ -3055,11 +3055,11 @@ paths:
           description: Updated processing state
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SpaceAsset'}
-  /v1/spaces/{spaceId}/assets/{assetId}/content:
+              schema: {$ref: '#/components/schemas/AppAsset'}
+  /v1/apps/{appId}/assets/{assetId}/content:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     - {name: assetId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
       summary: Stream an original, image thumbnail or playable MP4
@@ -3194,12 +3194,12 @@ components:
         access: {type: string, enum: [read, ask, write]}
         index: {type: array, items: {type: string}}
         shell: {type: boolean}
-    SpaceAsset:
+    AppAsset:
       type: object
-      required: [id, spaceId, name, mime, bytes, sha256, status, hasThumbnail, hasPlayback, createdAt]
+      required: [id, appId, name, mime, bytes, sha256, status, hasThumbnail, hasPlayback, createdAt]
       properties:
         id: {type: string, format: uuid}
-        spaceId: {type: string, format: uuid}
+        appId: {type: string, format: uuid}
         name: {type: string}
         mime: {type: string}
         bytes: {type: integer}
@@ -3212,7 +3212,7 @@ components:
         hasThumbnail: {type: boolean}
         hasPlayback: {type: boolean}
         createdAt: {type: string}
-    SpaceField:
+    AppField:
       type: object
       properties:
         type:
@@ -3228,7 +3228,7 @@ components:
         default: {}
       required:
       - type
-    SpaceVisibility:
+    AppVisibility:
       type: object
       properties:
         zone:
@@ -3252,18 +3252,18 @@ components:
       - weekdays
       - startHour
       - endHour
-    SpaceState:
+    AppState:
       type: object
       properties:
         sequence: {type: string}
         dataUpdatedAt: {type: string}
       required: [sequence, dataUpdatedAt]
-    SpaceType:
+    AppType:
       type: string
       enum: [dashboard, travel, shopping, reading, work, finance, health, game, other]
       default: other
       description: Business category. Clients choose their own navigation icons; unknown or omitted values fall back to other.
-    Space:
+    App:
       type: object
       required:
       - id
@@ -3284,11 +3284,11 @@ components:
           minLength: 1
           maxLength: 200
         type:
-          $ref: '#/components/schemas/SpaceType'
+          $ref: '#/components/schemas/AppType'
         projectPath:
           type: string
           readOnly: true
-          description: Independent project directory under workspaces/spaces
+          description: Independent project directory under workspaces/apps
         published:
           type: boolean
           readOnly: true
@@ -3306,7 +3306,7 @@ components:
         updatedAt:
           type: string
           format: date-time
-    SpaceData:
+    AppData:
       description: One flexible JSON document. Writes atomically replace the entire value, up to 2 MiB before internal storage compression; omitted fields are removed.
       type: object
       required:

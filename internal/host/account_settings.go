@@ -28,7 +28,7 @@ func openAccountSettings(ctx context.Context, home, userID string, secrets *cred
 		return store, false, err
 	}
 	// A missing settings file on an existing data volume is not a new user.
-	for _, dir := range []string{"sessions", "spaces", "storages"} {
+	for _, dir := range []string{"sessions", "apps", "storages"} {
 		found := false
 		err := filepath.WalkDir(filepath.Join(home, dir), func(_ string, e fs.DirEntry, err error) error {
 			if errors.Is(err, os.ErrNotExist) {

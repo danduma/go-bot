@@ -136,15 +136,15 @@ func TestChatToolImagesInStreamAndHistory(t *testing.T) {
 	}
 }
 
-func TestChatSpacePreviewUsesDurableToolMetadata(t *testing.T) {
+func TestChatAppPreviewUsesDurableToolMetadata(t *testing.T) {
 	id := uuid.NewString()
 	for _, failed := range []bool{false, true} {
-		raw, _ := json.Marshal(map[string]any{"turn": 1, "message": map[string]any{"id": "result", "toolCallId": "show", "isError": failed, "content": []map[string]string{{"type": "text", "text": "private tool text"}}}, "meta": map[string]any{"space": map[string]string{"id": id}, "private": "not public"}})
+		raw, _ := json.Marshal(map[string]any{"turn": 1, "message": map[string]any{"id": "result", "toolCallId": "show", "isError": failed, "content": []map[string]string{{"type": "text", "text": "private tool text"}}}, "meta": map[string]any{"app": map[string]string{"id": id}, "private": "not public"}})
 		event, ok := publicChatEvent(sessionformat.Event{Seq: 3, Type: "tool/result", Data: raw})
 		if !ok {
 			t.Fatal("tool result missing")
 		}
-		if bytes.Contains(event.Data, []byte(`"space"`)) == failed {
+		if bytes.Contains(event.Data, []byte(`"app"`)) == failed {
 			t.Fatalf("unexpected card: %s", event.Data)
 		}
 		if bytes.Contains(event.Data, []byte("private")) {

@@ -23,7 +23,7 @@ about Kami below come from reading the code, except where a measurement is given
 | One-tap replies | `replies` fenced block, parsed by both clients, 2–4 options | Buttons vanish after the next message; no chosen state; a set of one is not allowed by the prompt |
 | Goals, Ideas, Feed, personality | Implemented in `internal/board` | Polish only |
 | Background Agent | `internal/proactive`: arrangements, plugin events, `send_to_main` | Conversation changes wait for 10 quiet minutes and 30 minutes between runs, so it cannot check an answer just given |
-| In-chat cards | Space, browser, image, video and file cards | No small data cards |
+| In-chat cards | App, browser, image, video and file cards | No small data cards |
 | Reactions, quoted replies in chat | None found | New |
 | Speech | Device recogniser on mobile, browser recogniser on Web, none on Desktop. Stops at the first pause | New recogniser |
 | Google | Plugin works, but each user creates a Google Cloud project and supplies an OAuth client file | Main obstacle to "easy" |
@@ -87,10 +87,10 @@ So: adopt its ideas and component format, not a dependency yet.
   the Host and one native component per client.
 - Use A2UI 1.0's flat component objects, data paths and named actions, so a real
   renderer can be added later without changing stored messages.
-- Keep the card in the tool result's metadata, as Space cards do. A2UI does not
+- Keep the card in the tool result's metadata, as App cards do. A2UI does not
   define saving or replaying, and our history must.
 - The model fills in data; the app owns layout. This is what keeps cards quick,
-  consistent and free of bloat. Free-form interfaces remain the job of Spaces.
+  consistent and free of bloat. Free-form interfaces remain the job of Apps.
 - An action either sends a visible user message or calls a named Host operation.
   Anything that changes an outside account keeps the current permission checks.
 - Unknown types and versions show their plain-text fallback.

@@ -28,6 +28,8 @@ import (
 	"kami/harness/sessionsearch"
 	"kami/harness/skills"
 	"kami/harness/tools"
+	"kami/internal/appmarket"
+	"kami/internal/apps"
 	"kami/internal/authorization"
 	"kami/internal/board"
 	"kami/internal/channels"
@@ -46,8 +48,6 @@ import (
 	"kami/internal/plugins"
 	"kami/internal/proactive"
 	"kami/internal/sessionmeta"
-	"kami/internal/spacemarket"
-	"kami/internal/spaces"
 	mcpconfig "kami/mcp"
 	"kami/plugin"
 	imageproviders "kami/providers/image"
@@ -82,7 +82,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := durablefs.EnsureDirectory(root); err != nil {
 		return err
 	}
-	if err := seedDevelopmentDependencies(filepath.Join(root, "workspaces", "spaces"), os.Getenv("KAMI_DEV_NODE_MODULES")); err != nil {
+	if err := seedDevelopmentDependencies(filepath.Join(root, "workspaces", "apps"), os.Getenv("KAMI_DEV_NODE_MODULES")); err != nil {
 		return fmt.Errorf("initialize development dependencies: %w", err)
 	}
 	mode := "container"
@@ -125,16 +125,16 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := seedSkillCreator(dshHome, skills.UserAgentsHome); err != nil {
 		return fmt.Errorf("initialize skill-creator: %w", err)
 	}
-	spaceStore, err := spaces.Open(filepath.Join(dshHome, "spaces", "spaces.sqlite"), filepath.Join(root, "workspaces", "spaces"))
+	appStore, err := apps.Open(filepath.Join(dshHome, "apps", "apps.sqlite"), filepath.Join(root, "workspaces", "apps"))
 	if err != nil {
-		return fmt.Errorf("open spaces: %w", err)
+		return fmt.Errorf("open apps: %w", err)
 	}
-	defer spaceStore.Close()
-	spaceMarket := spacemarket.New(ctx, spaceStore, account, os.Getenv("KAMI_SPACE_CATALOG_URL"))
-	defer spaceMarket.Close()
-	go spaceMarket.Run()
+	defer appStore.Close()
+	appMarket := appmarket.New(ctx, appStore, account, os.Getenv("KAMI_APP_CATALOG_URL"))
+	defer appMarket.Close()
+	go appMarket.Run()
 
-	if err := seedSpaceBuilder(dshHome, skills.UserAgentsHome); err != nil {
+	if err := seedAppBuilder(dshHome, skills.UserAgentsHome); err != nil {
 		return err
 	}
 	images := attachments.Store{API: attachments.LocalObjectAPI{Root: dshHome}}
@@ -385,7 +385,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					return models.route(sid)
 				}, ResolveSelectedModel: models.selected,
 				PresetToolProviders: map[string]assembly.NativePresetToolProvider{
-					"space": newSpaceToolProvider(spaceStore),
+					"app": newAppToolProvider(appStore),
 				},
 				ToolSource: extensions.Tools, PromptSource: extensions.AssemblePrompt, ToolInvocationSource: extensions.ToolInvocations,
 				ExtensionScope: func() assembly.NativeExtensionScope { return mcpManager.NewScope() },
@@ -622,8 +622,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			slog.Warn("restore saved plugins", "error", err)
 		}
 	}()
-	spaceHTTP := spaceMarket.SpaceHandler()
-	spaceMarketHTTP := spaceMarket.Handler()
+	appHTTP := appMarket.AppHandler()
+	appMarketHTTP := appMarket.Handler()
 	boardHTTP := board.NewHandler(board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
 		return image.Data, err
@@ -682,8 +682,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				connectorHTTP.ServeHTTP(w, r)
 				return
 			}
-			if r.URL.Path == spacemarket.Path || strings.HasPrefix(r.URL.Path, spacemarket.Path+"/") {
-				spaceMarketHTTP.ServeHTTP(w, r)
+			if r.URL.Path == appmarket.Path || strings.HasPrefix(r.URL.Path, appmarket.Path+"/") {
+				appMarketHTTP.ServeHTTP(w, r)
 				return
 			}
 			if r.URL.Path == board.Path || strings.HasPrefix(r.URL.Path, board.Path+"/") {
@@ -693,8 +693,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			if accountPlugins.servePluginAsset(w, r) {
 				return
 			}
-			if r.URL.Path == "/v1/spaces" || strings.HasPrefix(r.URL.Path, "/v1/spaces/") {
-				spaceHTTP.ServeHTTP(w, r)
+			if r.URL.Path == "/v1/apps" || strings.HasPrefix(r.URL.Path, "/v1/apps/") {
+				appHTTP.ServeHTTP(w, r)
 				return
 			}
 			if r.URL.Path == mcpconfig.InternalPath || strings.HasPrefix(r.URL.Path, mcpconfig.InternalPath+"/") {

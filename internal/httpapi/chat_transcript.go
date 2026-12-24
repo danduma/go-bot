@@ -48,7 +48,7 @@ type chatFile struct {
 	Path         string `json:"path,omitempty"`
 }
 
-type chatSpace struct {
+type chatApp struct {
 	ID string `json:"id"`
 }
 
@@ -232,7 +232,7 @@ func publicChatEvent(event sessionformat.Event) (sessionformat.Event, bool) {
 			}
 			Error struct{ Code string }
 			Meta  struct {
-				Space *chatSpace `json:"space"`
+				App *chatApp `json:"app"`
 			} `json:"meta"`
 		}
 		if json.Unmarshal(event.Data, &row) != nil || row.Message.CallID == "" {
@@ -250,10 +250,10 @@ func publicChatEvent(event sessionformat.Event) (sessionformat.Event, bool) {
 			Status string      `json:"status"`
 			Code   string      `json:"code"`
 			Images []chatBlock `json:"images,omitempty"`
-			Space  *chatSpace  `json:"space,omitempty"`
+			App    *chatApp    `json:"app,omitempty"`
 		}{CallID: row.Message.CallID, Status: status, Code: row.Error.Code}
-		if p := row.Meta.Space; status == "succeeded" && p != nil && uuid.Validate(p.ID) == nil {
-			result.Space = p
+		if p := row.Meta.App; status == "succeeded" && p != nil && uuid.Validate(p.ID) == nil {
+			result.App = p
 		}
 		if status == "succeeded" && row.Message.ID != "" {
 			for i, block := range row.Message.Content {

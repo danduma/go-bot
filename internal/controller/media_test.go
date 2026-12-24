@@ -35,7 +35,7 @@ func TestInlineVideoRoutesAccountAndPreservesRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/v1/sessions/" + uuid.NewString() + "/files/content?inline=1&path=clip.mp4&userId=video-user"
-	for _, path := range []string{path, "/v1/spaces/" + uuid.NewString() + "/assets/" + uuid.NewString() + "/content?inline=1&userId=video-user"} {
+	for _, path := range []string{path, "/v1/apps/" + uuid.NewString() + "/assets/" + uuid.NewString() + "/content?inline=1&userId=video-user"} {
 		for _, method := range []string{"GET", "HEAD"} {
 			request := httptest.NewRequest(method, path, nil)
 			request.Header.Set("Range", "bytes=10-19")
@@ -84,7 +84,7 @@ func TestApplicationFilesKeepAccountRoutingInRelativeURLs(t *testing.T) {
 	if err := m.Ensure(t.Context(), "app-user"); err != nil {
 		t.Fatal(err)
 	}
-	base := "/v1/spaces/" + uuid.NewString() + "/app/app-user/"
+	base := "/v1/apps/" + uuid.NewString() + "/app/app-user/"
 	for _, name := range []string{"assets/main.js", "models/mesh.bin", "images/cover.png"} {
 		for _, method := range []string{"GET", "HEAD"} {
 			for _, origin := range []string{"", "null", "https://other.example"} {

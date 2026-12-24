@@ -10,7 +10,7 @@ test('only a right swipe starting within the left 24 points opens a closed drawe
   for (const x of [-1, 25, 140, 389]) assert.equal(captureDrawerGesture(beginDrawerGesture(x, 0, true, 1), right), false)
 })
 
-test('a Space leaves edge swipes to its page while an already-open drawer can still be closed', () => {
+test('an App leaves edge swipes to its page while an already-open drawer can still be closed', () => {
   for (const x of [0, 12, 24, 180]) assert.equal(captureDrawerGesture(beginDrawerGesture(x, 0, true, 1, false), right), false)
   assert.equal(captureDrawerGesture(beginDrawerGesture(360, 312, true, 1, false), left), true)
   assert.equal(captureDrawerGesture(beginDrawerGesture(180, 312, true, 1, false), left), false)

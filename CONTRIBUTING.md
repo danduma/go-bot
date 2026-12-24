@@ -10,7 +10,7 @@ when you want to ask a question or discuss an idea.
 | Contribution | Repository |
 | --- | --- |
 | Harness, Controller, Host, clients, plugin SDK/runtime and project documentation | [Kami](https://github.com/danduma/kami) |
-| Public Space applications and their distribution releases | [kami-spaces](https://github.com/danduma/kami-spaces) |
+| Public apps and their distribution releases | [kami-spaces](https://github.com/danduma/kami-spaces) |
 | New plugins, connectors, plugin-specific Skills, resources and fixes | [kami-plugins](https://github.com/danduma/kami-plugins) |
 
 Fork the relevant repository, start from `main`, and open a pull

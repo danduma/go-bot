@@ -54,7 +54,7 @@ export function Proactive({ api, onModels }: { api: Controller; onModels: () => 
 
   const issue = status && proactiveProblem(status)
   return <SheetScroll>
-    <Hint>{t('Follows your conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat.')}</Hint>
+    <Hint>{t('Follows your conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat.')}</Hint>
     <Hint error>{t(error)}</Hint>
     {!status ? !error && <Hint>{t('Loading proactive settings…')}</Hint> : <>
       <Panel style={{ paddingVertical: 22, gap: 14 }}>

@@ -16,9 +16,9 @@ import (
 
 	"kami/extensions/catalog"
 	"kami/frontend"
+	appapi "kami/internal/appmarket/protocol"
 	"kami/internal/config"
 	"kami/internal/controller"
-	spaceapi "kami/internal/spacemarket/protocol"
 )
 
 func hostCommand(c config.Config, action, user string) error {
@@ -84,7 +84,7 @@ func run() error {
 	envFile := flags.String("env-file", "", "deployment environment file")
 	user := flags.String("user", "", "account name for a Host command")
 	pluginCatalog := flags.String("plugin-catalog", catalog.DefaultURL, "reviewed plugin catalog URL fetched by each Host")
-	spaceCatalog := flags.String("space-catalog", spaceapi.DefaultURL, "public Space catalog URL fetched by each Host")
+	appCatalog := flags.String("app-catalog", appapi.DefaultURL, "public App catalog URL fetched by each Host")
 	applyMigration := flags.Bool("apply", false, "apply offline account settings migration")
 	allUsers := flags.Bool("all", false, "migrate every account")
 	dryRun := flags.Bool("dry-run", false, "validate migration without writes")
@@ -169,7 +169,7 @@ func run() error {
 	defer store.Close()
 	manager := controller.New(c, driver, store)
 	manager.PluginCatalogURL = *pluginCatalog
-	manager.SpaceCatalogURL = *spaceCatalog
+	manager.AppCatalogURL = *appCatalog
 	manager.AllowedOrigins = origins
 	server := &http.Server{
 		Handler:           manager.HandlerWithWeb(controller.WebOptions{Files: frontend.Files()}),

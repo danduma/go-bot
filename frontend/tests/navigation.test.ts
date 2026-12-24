@@ -6,7 +6,7 @@ test('workspace sections round-trip independently from settings tabs', () => {
   const id = 'c52edfb0-cc0b-4171-8524-8a3aa5edab71'
   const routes: AppRoute[] = [
     { section: 'chats' }, { section: 'chats', id },
-    { section: 'spaces', id: undefined }, { section: 'spaces', id },
+    { section: 'apps', id: undefined }, { section: 'apps', id },
     { section: 'tasks' }, { section: 'plugins' },
     ...(['models', 'web-search', 'image-generation', 'proactive', 'companion', 'connections', 'channels'] as const).map(tab => ({ section: 'settings' as const, tab })),
   ]

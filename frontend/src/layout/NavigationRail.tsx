@@ -6,9 +6,9 @@ import type { BoardPage } from '../board/board'
 import { LanguagePicker, useLocale } from '../locale'
 
 type Props = {
-  userId: string; section: 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
+  userId: string; section: 'apps' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
   ready: boolean; stopping: boolean; error: string
-  onBoard: (page: BoardPage) => void; onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
+  onBoard: (page: BoardPage) => void; onApps: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
   onStop: () => void; onSwitch: () => void
 }
 export function NavigationRail(props: Props) {
@@ -27,13 +27,13 @@ export function NavigationRail(props: Props) {
     { id: 'ideas', label: 'Ideas', Icon: Lightbulb, run: () => props.onBoard('ideas') },
     { id: 'goals', label: 'Goals', Icon: Goal, run: () => props.onBoard('goals') },
     { id: 'library', label: 'Library', Icon: Images, run: () => props.onBoard('library') },
-    { id: 'spaces', label: 'Spaces', Icon: Layers2, run: props.onSpaces },
+    { id: 'apps', label: 'Apps', Icon: Layers2, run: props.onApps },
     { id: 'tasks', label: 'Tasks', Icon: CalendarClock, run: props.onTasks },
     { id: 'plugins', label: 'Plugin market', Icon: Puzzle, run: props.onPlugins },
     { id: 'files', label: 'File system', Icon: FolderOpen, run: props.onFiles },
   ] as const
   // A phone has room for the main pages; the rest move into the account menu.
-  const minor = (id: string) => ['library', 'spaces', 'tasks', 'plugins', 'files'].includes(id)
+  const minor = (id: string) => ['library', 'apps', 'tasks', 'plugins', 'files'].includes(id)
   const unavailable = (id: string) => !props.ready && id !== 'chats' && id !== 'plugins'
   return <nav className="navigation-rail" aria-label={t('Main navigation')}>
     <button className="rail-brand" type="button" aria-label={t('Open chats')} title="Kami" onClick={props.onChats}><HarnessAvatar className="rail-logo" /></button>

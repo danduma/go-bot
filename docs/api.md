@@ -565,11 +565,11 @@ and stays unchanged on an existing endpoint. GET settings returns protocol and
 Base URLs include the API prefix, such as `/v1`, but exclude `/messages` or
 `/responses`. See [model provider configuration](providers.md#language-models).
 
-## Spaces
+## Apps
 
-Space metadata includes a display `title` and business `type`: dashboard, travel, shopping, reading, work, finance, health, game or other (default). Create/update accept `type`; clients map it to navigation icons without backend icon-library dependencies. Names retain their original language, and renaming does not infer a new type.
+App metadata includes a display `title` and business `type`: dashboard, travel, shopping, reading, work, finance, health, game or other (default). Create/update accept `type`; clients map it to navigation icons without backend icon-library dependencies. Names retain their original language, and renaming does not infer a new type.
 
-Personal web applications are built by the Agent's ordinary project tooling and published as complete static directories through the native space tool. The Host stores application files on disk; SQLite retains platform metadata, business JSON and SDK-upload processing state. Web/desktop render isolated frames and mobile uses WebView. Application-owned assets follow normal relative URLs, while SDK uploads remain independent runtime resources. Projects live under workspaces/spaces with shared node_modules and no chat binding. There are no candidate builds, release versions, rollback, backup subsystem, Agent actions, timed refresh or management page. The Host preinstalls React 19.3.1, Three.js 0.187.0 and ordinary development tools. See [implementation](spaces-implementation.zh-CN.md) and [developer reference](../internal/host/skills/space-builder/references/platform.md).
+Personal web applications are built by the Agent's ordinary project tooling and published as complete static directories through the native app tool. The Host stores application files on disk; SQLite retains platform metadata, business JSON and SDK-upload processing state. Web/desktop render isolated frames and mobile uses WebView. Application-owned assets follow normal relative URLs, while SDK uploads remain independent runtime resources. Projects live under workspaces/apps with shared node_modules and no chat binding. There are no candidate builds, release versions, rollback, backup subsystem, Agent actions, timed refresh or management page. The Host preinstalls React 19.3.1, Three.js 0.187.0 and ordinary development tools. See [implementation](spaces-implementation.zh-CN.md) and [developer reference](../internal/host/skills/app-builder/references/platform.md).
 
 Live plugin observations use Host SSE `plugin.event` envelopes, separate from chat
 history and cursors. See [live browser previews](browser-streaming.md) for the

@@ -17,8 +17,8 @@ func (m *Manager) allowOrigin(w http.ResponseWriter, r *http.Request) bool {
 	allow := ""
 	origin := r.Header.Get("Origin")
 	switch {
-	case isPublishedSpaceFile(r):
-		// Spaces run in sandboxed frames, whose origin is "null".
+	case isPublishedAppFile(r):
+		// Apps run in sandboxed frames, whose origin is "null".
 		allow = "*"
 	case origin == "":
 		return true
@@ -45,15 +45,15 @@ func (m *Manager) allowOrigin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// isPublishedSpaceFile matches the read-only application files and uploads
-// that a Space loads, including the preflight for such a read.
-func isPublishedSpaceFile(r *http.Request) bool {
+// isPublishedAppFile matches the read-only application files and uploads
+// that an App loads, including the preflight for such a read.
+func isPublishedAppFile(r *http.Request) bool {
 	if r.Method == http.MethodOptions {
 		read := *r
 		read.Method = r.Header.Get("Access-Control-Request-Method")
 		r = &read
 	}
-	return applicationFileAccount(r) != "" || isInlineSpaceFile(r)
+	return applicationFileAccount(r) != "" || isInlineAppFile(r)
 }
 
 // sameOrigin compares the page with the address the browser used. A gateway may
