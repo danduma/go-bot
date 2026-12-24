@@ -14,7 +14,7 @@ answering one question:
 | --- | --- | --- |
 | Kami | Who am I talking to? | One assistant with one identity and one memory, everywhere |
 | Place | What is this about? | The main chat, a topic, or an app. Each has one lasting conversation, and can have short side chats |
-| Task | What is being done? | One job run by a CLI worker. A small animated bot stands for it while it exists |
+| Task | What is being done? | One job, led by a CLI agent that can start helpers. A small animated bot stands for each while it runs |
 
 A topic can also have **duties**: work Kami does there without being asked each
 time. That is what "a marketing team" or "someone in charge of support" becomes.
@@ -104,35 +104,72 @@ changing the model.
 
 ## Agents doing the work
 
-Below that, the bots you see working are drawings of CLI workers doing a job.
+Work is done by real CLIs (Codex, Claude Code, `agy`, OpenCode). The bots you see
+are drawings of them.
 
-- **A bot is a running task.** Its look says what kind of work it does and its
-  state shows progress. Tapping it opens the task: current step, Stop, and the result.
-- **You do not talk to task bots.** They have no memory, settings or chat. To redirect
-  one, tell Kami in the same conversation; Kami passes it on mid-task.
-- **It reports to Kami**, and Kami answers you in the place where you asked.
+```text
+You  ->  Kami, in a chat  ->  Task  ->  Orchestrator, a CLI
+                                          |-- helper, a CLI --.
+                                          '-- helper, a CLI --'  message each other
+```
+
+- **One orchestrator per task.** Kami starts it with the request and the topic's
+  notes. It plans, does the work, and checks the result before Kami reports it.
+- **It works alone by default.** It starts helpers only for parts that can really run
+  at the same time or need a different CLI. Most tasks are one agent.
+- **Why not one per topic.** A topic lasts for years and holds unrelated work. Its
+  orchestrator would carry all of that into every task and could do one thing at a
+  time. The topic's lasting knowledge is in its notes, which every task gets. An
+  orchestrator starts clean, and ends with its task.
+- **Apps are the one long case.** An app keeps its session, so the same agent makes
+  the next change to it.
+
+**Agents can talk to each other, and see what the others are doing.** This is
+OmniHarness's agent messaging, brought into Kami:
+
+- `list_peers` shows each agent's job, current step, folder, branch and changed files.
+  Kami reads these from the CLI's own events, so keeping them current costs no tokens.
+- `send_message` reaches one agent. A busy one gets it after its current turn, and an
+  idle one wakes up. The answer arrives later as a message; nobody waits or polls.
+- Agents see the others in their own task, and any other task working in the same
+  folder or repository, so two tasks do not undo each other's work.
+- It is for coordination: "I changed that function's name", "is the schema final?".
+  There is no shared room, no round of introductions and no turn-taking. An agent
+  that has nothing to say costs nothing.
+
+**What they can touch.** An agent reads what it needs and writes only in its task's
+folder, its temporary folder, and the shared folder of installed tools. Helpers get the
+task's folder, or their own Git worktree in it. Work outside that folder is given to
+the task when Kami starts it.
+
+**What you see:**
+
+- **A bot is a running agent.** Its look says what kind of work it does and its state
+  shows progress. A task shows its orchestrator, with any helpers beside it.
+  Messages between them appear in the task's log.
+- **You do not talk to task bots.** To redirect one, tell Kami in the same
+  conversation; Kami passes it to the orchestrator mid-task.
+- **The orchestrator reports to Kami**, and Kami answers in the place where you asked.
 - **Which CLI, account and model** is Kami's choice, or yours when you say so.
   The task shows it in small print.
 - **Specialists become skills.** "Review this like a security expert" is a set
-  of instructions Kami gives a worker, not a person who has to exist.
-- **Several workers at once** is the CLI plan's `workflow` and parallel tasks.
+  of instructions given to an agent, not a person who has to exist.
 
 ### What happens to Teams
 
-Today's Teams are group chats with a coordinator, permanent Bots with identities, and
-private chats with each Bot. They mix all of the above: a topic (the room), duties
-(the instructions) and tasks (the work), with a second set of conversations.
+Teams were group chats with a coordinator and permanent Bots with identities. Each
+message could set off several bots, which spent tokens keeping one another informed.
+They are removed. What was useful in them has a better home:
 
-The feature is replaced and its ideas are kept:
+| In Teams | Now |
+| --- | --- |
+| The room and its instructions | A topic with duties |
+| Bot roles and built-in teams | Skills, and topic starters such as "Marketing" and "Competitor watch" |
+| The coordinator | One orchestrator per task, a real CLI |
+| Bots writing to each other | Agent messages, only when the work needs them |
 
-- **Built-in teams become topic starters.** "Marketing", "SEO", "Inbox follow-up" and
-  "Competitor watch" each create a topic with suggested duties and the right skills.
-- **Bot roles become skills**, and the drawings become the faces of topics and tasks.
-- **The room and its coordinator go.** It is about 9,000 lines of code and 5,600 of
-  tests, and the CLI plan would otherwise spend a task moving it to CLIs.
-
-What is lost: workers talking to each other in a room you watch. They ask Kami, who
-passes it on.
+The texts of the built-in teams and roles are in Git history, in
+`internal/team/definitions/builtin` before the commit that removed Teams.
 
 ## Screens
 
@@ -186,18 +223,7 @@ plan already has.
 
 ## What changes in the other plans
 
-Neither plan is edited yet; both are still under review.
-
-**CLI agents**
-
-| Where | Change |
-| --- | --- |
-| Goal, milestone | Teams are replaced by topics with duties instead of moved to CLIs |
-| Task 9 | Offer `app` and `show_app` instead of `space` and `showspace`. Drop `kami team` |
-| Task 10 | A task records the place that asked and, for app work, the app |
-| Task 12 | Replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
-| Tasks 12, 13 | No saved teams or old child sessions to migrate |
-| Tasks 14 to 16 | Drop the Bot editor. The task card gets a bot and loses its message field, since redirecting goes through Kami. The header button lists all running tasks |
+**CLI agents**: updated to match this document.
 
 **Memory and topics**
 
@@ -228,7 +254,10 @@ waits for another before then.
 
 - No data to carry over: the owner has never used Kami.
 - Side chats stay.
-- Topics with duties replace Teams entirely.
+- Topics with duties replace Teams entirely. No tokens spent on bots chatting in rooms.
+- Work is done by CLIs, led by an orchestrator that is also a CLI. One per task, not per topic, is the working choice.
+- Agents can message each other and see each other's work, using OmniHarness's mechanism.
+- Agents have bounded access to files.
 - `@` brings a topic into any chat.
 - Customer support is separate: Kami on its own channel, with its own access.
 
