@@ -62,8 +62,7 @@ function Account({ api, calls, data, connection, open, onToggle, reload, signing
     {connection.status === 'signin' && !link && <Button label={t('Sign in')} busy={busy || signingIn} onPress={connection.method === 'app' ? onSignIn : () => { void browse() }} />}
     {link && <Link label="Continue in browser" url={link} />}
   </>}>
-    {connection.method === 'signin' ? <Hint>{t('Kami uses the tools of this service directly. What it may do there is set when you sign in.')}</Hint>
-      : <Choice label="What Kami may do" value={connection.access} options={accessOptions} disabled={busy} onChange={access => { void update({ access }) }} />}
+    <Choice label="What Kami may do" value={connection.access} options={accessOptions} disabled={busy} onChange={access => { void update({ access }) }} />
     {connection.method !== 'signin' && !!service?.sources?.length && <View><Text style={s.caption}>{t('Keep searchable')}</Text>{service.sources.map(source => {
       const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
       return <View key={source.id}><Toggle label={source.name} checked={on} disabled={busy} onChange={() => { void update({ index: on ? connection.index.filter(id => id !== source.id) : [...connection.index, source.id] }) }} />
@@ -89,7 +88,7 @@ function AddService({ calls, service, redirect, reload, onAdded }: { calls: Call
   const { t } = useLocale(), { busy, error, change } = useChange(reload)
   // A key gives search. The browser sign-in needs no setup but only live tools.
   const [method, setMethod] = useState<ConnectionMethod>(service.methods[service.methods.length - 1])
-  const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('ask')
+  const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('read')
   const missing = method !== 'signin' && (service.fields ?? []).some(field => !field.optional && !field.default && !values[field.id]?.trim())
   return <>
     {service.methods.length > 1 && <><Choice label="How to connect" value={method} options={[...service.methods].reverse().map(value => ({ value, label: methodLabels[value] }))} disabled={busy} onChange={setMethod} />

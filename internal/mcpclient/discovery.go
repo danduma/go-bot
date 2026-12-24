@@ -16,8 +16,10 @@ type ToolDefinition struct {
 	Description  string
 	InputSchema  json.RawMessage
 	OutputSchema json.RawMessage
-	input        *jsonschema.Schema
-	output       *jsonschema.Schema
+	// ReadOnly is the server's statement that the tool changes nothing.
+	ReadOnly bool
+	input    *jsonschema.Schema
+	output   *jsonschema.Schema
 }
 
 type Discovery struct {
@@ -121,7 +123,7 @@ func (c *Connection) Discover(ctx context.Context) (Discovery, error) {
 		if json.Unmarshal(input, &object) != nil || object["type"] != "object" {
 			return Discovery{}, fail("MCP_INVALID_SCHEMA", "MCP tool parameters must have an object root")
 		}
-		definition := ToolDefinition{PublicName: public, RawName: tool.Name, Description: tool.Description, InputSchema: input, input: inputCheck}
+		definition := ToolDefinition{PublicName: public, RawName: tool.Name, Description: tool.Description, InputSchema: input, input: inputCheck, ReadOnly: tool.Annotations != nil && tool.Annotations.ReadOnlyHint}
 		if tool.OutputSchema != nil {
 			definition.OutputSchema, definition.output, err = compileSchema(tool.OutputSchema)
 			if err != nil {

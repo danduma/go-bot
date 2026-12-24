@@ -21,6 +21,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/interaction"
+	"kami/internal/mcpclient"
 	"kami/thirdparty/accounts"
 )
 
@@ -382,19 +383,8 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 		}
 	}
 	if !client.Service.ReadsOnly(in) {
-		if t.scope.ReadOnly {
-			return "", errors.New("here you may only look things up. Your owner can make changes in their own chat with you")
-		}
-		if c.Access == ReadOnly {
-			return "", errors.New("the user allows only reading in this connection. They can change that under Connections")
-		}
-		if c.Access != Write {
-			if t.scope.Unattended {
-				return "", errors.New("this change needs the user's approval, and this session works without them. Propose it in the main chat")
-			}
-			if err := approve(ctx, c, a, in); err != nil {
-				return "", err
-			}
+		if err := permit(ctx, c, t.scope, a.Reason, func() string { return requestDetail(a, in) }); err != nil {
+			return "", err
 		}
 	}
 	if a.SaveAs != "" {
@@ -430,19 +420,52 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	return head + string(text), nil
 }
 
+// permit decides whether a session may make one change in a connected account.
+// Unless the user has chosen otherwise for the connection, it may not.
+func permit(ctx context.Context, c Connection, scope Scope, reason string, detail func() string) error {
+	switch {
+	case scope.ReadOnly:
+		return errors.New("here you may only look things up. Your owner can make changes in their own chat with you")
+	case c.Access == Write:
+		return nil
+	case c.Access != Ask:
+		return errors.New("the user allows only reading in this connection. They can change that under Connections")
+	case scope.Unattended:
+		return errors.New("this change needs the user's approval, and this session works without them. Propose it in the main chat")
+	}
+	return approve(ctx, c, reason, detail())
+}
+
+// Guard applies the access of a connection to the tools its service brings.
+// Only a tool that the service itself calls read-only runs without permission.
+func (s *Service) Guard(scope Scope) mcpclient.Guard {
+	return func(ctx context.Context, server string, tool mcpclient.ToolDefinition, args json.RawMessage) error {
+		c, err := s.store.connection(server)
+		if errors.Is(err, ErrNotFound) {
+			return nil // Another part of Kami registered this server.
+		}
+		if err != nil || c.Method != SignIn || tool.ReadOnly {
+			return err
+		}
+		return permit(ctx, c, scope, "", func() string {
+			body := readableBody(args)
+			return tool.RawName + "\n\n" + shown(body, 12000, len(body))
+		})
+	}
+}
+
 // approve asks the user before something changes in their account.
-func approve(ctx context.Context, c Connection, a apiArgs, in accounts.Request) error {
+func approve(ctx context.Context, c Connection, reason, detail string) error {
 	questions := agent.ToolQuestionsFromContext(ctx)
 	turn, step, live := agent.ToolPositionFromContext(ctx)
 	call, identified := agent.ToolCallIDFromContext(ctx)
 	if questions == nil || !live || !identified {
 		return errors.New("this change needs the user's approval, and nobody can be asked here")
 	}
-	title := clip(strings.TrimSpace(a.Reason), 500)
+	title := clip(strings.TrimSpace(reason), 500)
 	if title == "" {
 		title = "Make a change in " + c.Name + "?"
 	}
-	detail := requestDetail(a, in)
 	answer, err := questions.Ask(ctx, turn, step, call, []interaction.Question{{ID: "change", Header: c.Name, Question: title, Detail: fence(detail), Options: []interaction.Option{{Label: "Allow once"}, {Label: "Don't allow"}}}})
 	if errors.Is(err, interaction.ErrUnavailable) {
 		return errors.New("this change needs the user's approval, and nobody can be asked here")

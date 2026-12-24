@@ -587,7 +587,7 @@ var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 func (s *Service) Add(ctx context.Context, in Input) (Connection, error) {
 	s.settings.Lock()
 	defer s.settings.Unlock()
-	c := Connection{Service: in.Service, Method: in.Method, CreatedAt: time.Now().UTC(), Access: Ask, Index: []string{}}
+	c := Connection{Service: in.Service, Method: in.Method, CreatedAt: time.Now().UTC(), Access: ReadOnly, Index: []string{}}
 	service, found := accounts.Find(in.Service)
 	name := ""
 	if in.Name != nil {

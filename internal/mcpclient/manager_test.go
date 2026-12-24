@@ -3,6 +3,7 @@ package mcpclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -216,5 +217,33 @@ func TestManagedResourcesAndOwnershipAndWaitingStates(t *testing.T) {
 	}
 	if _, err := manager.Restart(t.Context(), "key"); err != nil || manager.Status().Servers[0].State != "waiting-credentials" {
 		t.Fatalf("restart lost credential waiting state: %v", err)
+	}
+}
+
+func TestGuardDecidesBeforeTheServerIsCalled(t *testing.T) {
+	manager, server, _ := managedFixture(t, "eager")
+	server.AddTool(&sdk.Tool{Name: "look", Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, InputSchema: map[string]any{"type": "object"}}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "seen"}}}, nil
+	})
+	scope := manager.NewGuardedScope(func(_ context.Context, name string, tool ToolDefinition, _ json.RawMessage) error {
+		if name != "fixture" || !tool.ReadOnly {
+			return errors.New("not allowed")
+		}
+		return nil
+	})
+	defer scope.Close()
+	deadline := time.Now().Add(4 * time.Second)
+	for manager.Status().Servers[0].ToolCount != 3 {
+		if time.Now().After(deadline) {
+			t.Fatal("the new tool did not arrive")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if out, err := findTool(t, scope, PublicToolName("fixture", "one")).Execute(t.Context(), json.RawMessage(`{}`)); err == nil {
+		t.Fatal("a refused tool ran", out)
+	}
+	look := findTool(t, scope, PublicToolName("fixture", "look"))
+	if out, err := look.Execute(t.Context(), json.RawMessage(`{}`)); err != nil || out != "seen" || look.Spec().Timeout != 0 {
+		t.Fatal(out, err)
 	}
 }

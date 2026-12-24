@@ -172,7 +172,8 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = accounts.Close() })
-	if _, err := accounts.Add(t.Context(), connectors.Input{Service: "github", Values: map[string]string{"token": "pat"}, Index: &[]string{}}); err != nil {
+	ask := connectors.Ask
+	if _, err := accounts.Add(t.Context(), connectors.Input{Service: "github", Values: map[string]string{"token": "pat"}, Access: &ask, Index: &[]string{}}); err != nil {
 		t.Fatal(err)
 	}
 	claims := &sessionformat.ProcessClaims{}

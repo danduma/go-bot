@@ -16,6 +16,7 @@ import (
 	"kami/enginebridge"
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
+	"kami/harness/assembly"
 	"kami/harness/attachments"
 	"kami/harness/schedule"
 	"kami/harness/session"
@@ -79,6 +80,8 @@ type channelHosts struct {
 	service        *channels.Service
 	// tools returns the connected accounts' tools that a channel may use.
 	tools func(ch channels.Channel, workspace string) []agent.Tool
+	// extensions gives a channel the tools of services with the same limits.
+	extensions func(ch channels.Channel) assembly.NativeExtensionScope
 }
 
 func (h *channelHosts) sessions(id string) string { return filepath.Join(h.root, id, "sessions") }
@@ -137,6 +140,9 @@ func (h *channelHosts) engine(id, workspace string) *nativehost.Engine {
 		r.Factory.Storage = executor.NativeFileStorage{Store: sessionformat.FileStore{Root: h.sessions(id), ProjectCWD: workspace, Claim: h.claim}, SessionID: sid}
 		// Schedules deliver to sessions of the app, which this one is not.
 		r.Factory.Schedule = nil
+		if h.extensions != nil {
+			r.Factory.ExtensionScope = func() assembly.NativeExtensionScope { return h.extensions(ch) }
+		}
 		local := func() []agent.Tool { return h.service.OwnerTools(false) }
 		if !ch.Owner {
 			local = func() []agent.Tool { return h.service.ChannelTools(id) }

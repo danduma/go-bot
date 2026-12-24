@@ -43,6 +43,14 @@ type Scope struct {
 	mu      sync.Mutex
 	loaded  map[string]map[string]bool
 	closed  bool
+	guard   Guard
+}
+
+// NewGuardedScope is NewScope for a chat whose tool calls pass guard first.
+func (m *Manager) NewGuardedScope(guard Guard) *Scope {
+	s := m.NewScope()
+	s.guard = guard
+	return s
 }
 
 func (m *Manager) NewScope() *Scope { return &Scope{manager: m, loaded: map[string]map[string]bool{}} }
@@ -59,7 +67,7 @@ func (s *Scope) Tools(_ context.Context, _ string) ([]agent.Tool, error) {
 	for _, view := range views {
 		if view.loading == "eager" {
 			for _, tool := range view.tools {
-				result = append(result, tool)
+				result = append(result, tool.guarded(s.guard))
 			}
 			continue
 		}
@@ -75,7 +83,7 @@ func (s *Scope) Tools(_ context.Context, _ string) ([]agent.Tool, error) {
 			}
 			offered[raw] = true
 			if s.loaded[view.name][raw] {
-				result = append(result, tool)
+				result = append(result, tool.guarded(s.guard))
 			}
 		}
 		for raw := range s.loaded[view.name] {

@@ -50,12 +50,17 @@ seven days. Sign in again, or change the status.
 
 | Setting | Effect |
 | --- | --- |
-| Only read | Requests that would change something are refused |
-| Ask me before each change (default) | Kami shows you the exact request and waits for your answer |
+| Only read (default) | Requests that would change something are refused |
+| Ask me before each change | Kami shows you the exact request and makes the change only after you press **Allow once** |
 | Make changes without asking | Kami sends changes directly |
 
-For an account connected through the browser, the service's own permission page
-decides what Kami may do.
+A new connection can only read. Google and Microsoft then get a sign-in that
+cannot change anything, whatever Kami tries; choosing another setting needs a new
+sign-in.
+
+The same setting covers the tools of a service connected through the browser or
+an MCP server. Kami treats every tool as a change unless the service marks it as
+read-only.
 
 Kami can send a request only to the service's own addresses, and it never shows
 credentials to the model.

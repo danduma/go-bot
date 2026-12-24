@@ -388,7 +388,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					"app": newAppToolProvider(appStore),
 				},
 				ToolSource: extensions.Tools, PromptSource: extensions.AssemblePrompt, ToolInvocationSource: extensions.ToolInvocations,
-				ExtensionScope: func() assembly.NativeExtensionScope { return mcpManager.NewScope() },
+				ExtensionScope: func() assembly.NativeExtensionScope {
+					return mcpManager.NewGuardedScope(connectorService.Guard(connectors.Scope{ReadOnly: !personal, Unattended: unattended}))
+				},
 				ContextSource: func(ctx context.Context, id string) ([]agent.RuntimeContextSection, error) {
 					record, err := metadata.Read(id)
 					text := record.Context.Text
@@ -573,6 +575,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	channelAgents.service = channelService
 	channelAgents.tools = func(ch channels.Channel, workspace string) []agent.Tool {
 		return connectorService.Tools(channelScope(ch, workspace))
+	}
+	channelAgents.extensions = func(ch channels.Channel) assembly.NativeExtensionScope {
+		return mcpManager.NewGuardedScope(connectorService.Guard(channelScope(ch, "")))
 	}
 	channelRef.Store(channelAgents)
 	defer func() { _ = channelService.Close(); channelAgents.Close() }()

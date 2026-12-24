@@ -17,9 +17,13 @@ type ImageWriter interface {
 	SaveImage(context.Context, []byte, string, string, string) (content.ImageAttachment, error)
 }
 
+// Guard decides whether a chat may call a tool. It may wait for the user.
+type Guard func(ctx context.Context, server string, tool ToolDefinition, args json.RawMessage) error
+
 type ToolOptions struct {
 	Images   ImageWriter
 	Lifetime context.Context
+	Guard    Guard
 }
 
 type Tool struct {
@@ -39,8 +43,22 @@ func NewTool(connection *Connection, definition ToolDefinition, options ToolOpti
 	return &Tool{connection: connection, definition: definition, options: options}
 }
 
+// guarded returns the tool as one chat may use it.
+func (t *Tool) guarded(guard Guard) *Tool {
+	if guard == nil {
+		return t
+	}
+	copied := *t
+	copied.options.Guard = guard
+	return &copied
+}
+
 func (t *Tool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: t.definition.PublicName, Description: t.definition.Description, Parameters: append(json.RawMessage(nil), t.definition.InputSchema...), Timeout: RequestTimeout}
+	timeout := RequestTimeout
+	if t.options.Guard != nil {
+		timeout = 0 // The user may take longer to answer. The request has its own limit.
+	}
+	return agent.ToolSpec{Name: t.definition.PublicName, Description: t.definition.Description, Parameters: append(json.RawMessage(nil), t.definition.InputSchema...), Timeout: timeout}
 }
 func (t *Tool) Validate(raw json.RawMessage) error {
 	if t.definition.input == nil {
@@ -107,6 +125,11 @@ func (t *Tool) ExecuteResult(ctx context.Context, args json.RawMessage) (modelda
 	}
 	if t.options.Lifetime.Err() != nil {
 		return output, fail("MCP_TOOL_UNAVAILABLE", "This MCP tool generation is no longer available")
+	}
+	if t.options.Guard != nil {
+		if err := t.options.Guard(ctx, t.connection.Name, t.definition, args); err != nil {
+			return output, err
+		}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(t.options.Lifetime, cancel)

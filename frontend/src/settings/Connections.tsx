@@ -153,11 +153,11 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
     {connection.error && <p className="account-error" role="alert">{t(connection.error)}</p>}
     {error && <p className="account-error" role="alert">{error}</p>}
     {expanded && <div className="model-form provider-form"><fieldset disabled={busy}>
-      {connection.method !== 'signin' ? <label>{t('What Kami may do')}
+      <label>{t('What Kami may do')}
         <select value={connection.access} onChange={event => { void update({ access: event.target.value as ConnectionAccess }) }}>
           {(Object.keys(accessLabels) as ConnectionAccess[]).map(access => <option key={access} value={access}>{t(accessLabels[access])}</option>)}
         </select>
-      </label> : <p className="model-muted">{t('Kami uses the tools of this service directly. What it may do there is set when you sign in.')}</p>}
+      </label>
       {!!service?.sources?.length && connection.method !== 'signin' && <div className="connection-checks" role="group" aria-label={t('Keep searchable')}><strong>{t('Keep searchable')}</strong>
         {service.sources.map(source => {
           const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
@@ -193,7 +193,7 @@ function AddService({ user, service, redirect, reload, onAdded }: { user: string
   const { t } = useLocale(), { busy, error, change } = useChange(reload)
   // A key gives search. The browser sign-in needs no setup but only live tools.
   const [method, setMethod] = useState<ConnectionMethod>(service.methods[service.methods.length - 1])
-  const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('ask')
+  const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('read')
   return <form className="model-form provider-form" onSubmit={event => {
     event.preventDefault()
     void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, access, values })))

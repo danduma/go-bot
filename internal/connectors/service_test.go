@@ -18,6 +18,7 @@ import (
 
 	"kami/internal/authorization"
 	"kami/internal/credentials"
+	"kami/internal/mcpclient"
 	mcpconfig "kami/mcp"
 	"kami/thirdparty/accounts"
 )
@@ -209,7 +210,7 @@ func TestTokenConnectionIsCheckedIndexedAndRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ID != "todoist" || c.Account != "me@example.com" || c.Status != Connected || c.Access != Ask {
+	if c.ID != "todoist" || c.Account != "me@example.com" || c.Status != Connected || c.Access != ReadOnly {
 		t.Fatalf("%+v", c)
 	}
 	if raw, _ := json.Marshal(c); strings.Contains(string(raw), "good") {
@@ -377,7 +378,7 @@ func TestAppSignInRenewsAndReportsRevocation(t *testing.T) {
 		t.Fatal("a forged answer was accepted")
 	}
 	out, scope, err := signIn(nil)
-	if err != nil || out.Status != "authorized" || !strings.Contains(scope, "gmail.modify") {
+	if err != nil || out.Status != "authorized" || strings.Contains(scope, "modify") || !strings.Contains(scope, "gmail.readonly") {
 		t.Fatal(out, scope, err)
 	}
 	if c, _ = f.get(t, "google"); c.Status != Connected || c.Account != "me@example.com" {
@@ -404,12 +405,18 @@ func TestAppSignInRenewsAndReportsRevocation(t *testing.T) {
 	}
 	wait.Wait()
 
-	// Reading only needs less access; making changes again needs a new sign-in.
+	// Only the user's choice and a new sign-in let Kami make changes.
 	read, ask := ReadOnly, Ask
+	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != NeedsSignIn {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if _, scope, err := signIn(nil); err != nil || !strings.Contains(scope, "gmail.modify") {
+		t.Fatal(scope, err)
+	}
 	if c, err = f.Update(t.Context(), "google", Input{Access: &read}); err != nil || c.Status != Connected {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if _, scope, err := signIn(nil); err != nil || strings.Contains(scope, "modify") || !strings.Contains(scope, "gmail.readonly") {
+	if _, scope, err := signIn(nil); err != nil || strings.Contains(scope, "modify") {
 		t.Fatal(scope, err)
 	}
 	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != NeedsSignIn {
@@ -556,6 +563,45 @@ func TestAPIToolLimits(t *testing.T) {
 	defer f.web.mu.Unlock()
 	if slices.ContainsFunc(f.web.calls, func(c string) bool { return strings.HasPrefix(c, "POST") }) {
 		t.Error("a refused change was sent", f.web.calls)
+	}
+}
+
+func TestServiceToolsNeedPermission(t *testing.T) {
+	f := newFixture(t)
+	c, err := f.Add(t.Context(), Input{Service: "notion", Method: SignIn})
+	if err != nil || c.Access != ReadOnly {
+		t.Fatalf("%+v %v", c, err)
+	}
+	own := Scope{All: true}
+	try := func(scope Scope, server string, readOnly bool) error {
+		return f.Guard(scope)(t.Context(), server, mcpclient.ToolDefinition{RawName: "create_page", ReadOnly: readOnly}, json.RawMessage(`{}`))
+	}
+	for name, err := range map[string]error{"look up": try(own, c.ID, true), "another server": try(own, "by-hand", false)} {
+		if err != nil {
+			t.Error(name, err)
+		}
+	}
+	if err := try(own, c.ID, false); err == nil {
+		t.Error("a new connection made a change")
+	}
+	ask, write := Ask, Write
+	if _, err := f.Update(t.Context(), c.ID, Input{Access: &ask}); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody pressed a button in any of these.
+	for _, scope := range []Scope{own, {All: true, Unattended: true}, {ReadOnly: true}} {
+		if err := try(scope, c.ID, false); err == nil {
+			t.Errorf("%+v made a change without an answer", scope)
+		}
+	}
+	if _, err := f.Update(t.Context(), c.ID, Input{Access: &write}); err != nil {
+		t.Fatal(err)
+	}
+	if err := try(own, c.ID, false); err != nil {
+		t.Error(err)
+	}
+	if err := try(Scope{ReadOnly: true}, c.ID, false); err == nil {
+		t.Error("other people made a change")
 	}
 }
 
