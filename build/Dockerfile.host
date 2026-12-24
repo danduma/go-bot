@@ -20,7 +20,8 @@ COPY build/spaces/package.json build/spaces/package-lock.json /opt/spaces/
 COPY build/spaces/sdk/ /opt/spaces/sdk/
 RUN npm --cafile=/tmp/bootstrap-ca.crt --prefix /opt/spaces ci --ignore-scripts --no-audit --no-fund
 COPY extensions/sdk/package.json extensions/sdk/index.mjs extensions/sdk/index.d.ts extensions/sdk/LICENSE extensions/sdk/README.md /opt/sdk/
-FROM golang:1.26-trixie AS toolchain
+# Go cross-compiles, so a multi-platform build runs its stages without emulation.
+FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS toolchain
 FROM toolchain AS source
 WORKDIR /src
 COPY go.mod go.sum ./
