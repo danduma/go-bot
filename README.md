@@ -17,12 +17,12 @@ Run locally with Docker for personal use, development, and testing.
 Kami remembers your context and stays attentive to what matters to you,
 bringing useful discoveries and ideas into the conversation on its own.
 
-- **Personal Spaces.** Describe the dashboard, planner, or tool you need. Kami builds an interactive Space just for you, which you can keep refining through conversation.
+- **Kami Apps.** Describe the dashboard, planner, or tool you need. Kami builds an interactive app just for you, which you can keep refining through conversation.
 - **Web research and browser automation.** Search the web through a configured provider. Use Chromium to navigate pages, interact with forms, and capture screenshots.
 - **Image generation and editing.** Generate images from text or use uploaded images as references. Results appear directly in chat.
 - **Office documents.** Read, create, and edit Word, PowerPoint, and Excel files with OfficeCLI, and deliver them as downloadable attachments.
 - **Long-term memory and cross-session recall.** Save user preferences and agent notes per account, and search past conversations when a task needs earlier context.
-- **Proactive work and follow-up.** Enable proactive assistance to connect new information with your goals, advance work, maintain Spaces and other content, explore new leads, and share important updates when useful.
+- **Proactive work and follow-up.** Enable proactive assistance to connect new information with your goals, advance work, maintain apps and other content, explore new leads, and share important updates when useful.
 
 Use the Web, desktop, or mobile client for chat, file browsing, and downloads.
 Use the Controller's HTTP and server-sent events (SSE) API to
@@ -34,16 +34,16 @@ Kami runs in your browser. The [Web client](#web-and-desktop) is included, so th
 [Quickstart](#quickstart) is all you need. The desktop and mobile apps have no
 published builds yet; build them from [desktop/](desktop/README.md) and [mobile/](mobile/README.md).
 
-## New feature: Spaces, made for you
+## New feature: Kami Apps, made for you
 
-**Your own Space, customized by you.** Describe what you need in everyday language,
+**Your own app, customized by you.** Describe what you need in everyday language,
 and turn an idea into a personal dashboard, planner, interactive tool, or 3D game inside Kami.
 Bring together the things that matter to you, in a way that fits your life.
 
 Start with a family hub for daily plans, shared tasks, spending, and trips—or create
-something entirely your own. Open it from the conversation or sidebar, use it directly,
+something entirely your own. Open it from the conversation or the Apps tab, use it directly,
 and keep your updates saved. When your needs change, tell Kami what to adjust:
-the layout, the content, or the features. Your Space grows with you.
+the layout, the content, or the features. Your app grows with you.
 
 <table align="center" width="100%">
   <tr>
@@ -196,7 +196,7 @@ Choose English, Simplified or Traditional Chinese, Spanish, Japanese, Brazilian 
 
 New accounts automatically install and enable **agent-browser** and **OfficeCLI**. First installation downloads their official CLI dependencies while you can configure your model. Later logins reuse the installation and respect plugins you disable or uninstall. Manage them from the sidebar **Plugin market**. Plugin packages, original Skills, icons and tutorials are published in the independent [plugin repository](https://github.com/danduma/kami-plugins). Refresh the market to discover newly published releases without rebuilding the Host image.
 
-Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Proactive assistance**. It follows conversations and external events, advances useful work, maintains Spaces and other content, and shares important updates in your main chat, using your model and connected service credits. The settings page also shows its next background progress time. [How it works](docs/configuration.md#proactive-assistance)
+Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Proactive assistance**. It follows conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat, using your model and connected service credits. The settings page also shows its next background progress time. [How it works](docs/configuration.md#proactive-assistance)
 
 ## Phone via Tailscale
 

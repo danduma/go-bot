@@ -126,7 +126,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <tr><td>node main.mjs</td><td><span class="lang js">JavaScript</span></td><td>The Host, when plugins are activated</td><td>As long as the Host</td><td>JSON-RPC over a private Unix socket, <code>rpc.sock</code></td></tr>
 <tr><td>node package-main.mjs</td><td><span class="lang js">JavaScript</span></td><td>The Host, to install or inspect a plugin with pnpm</td><td>One operation, 15 minutes at most</td><td>JSON on stdin and stdout</td></tr>
 <tr><td>/bin/sh and its children</td><td><span class="lang other">Any</span></td><td>The agent’s shell tool</td><td>One command</td><td>Captured output. In restricted modes the Host re-runs itself first to apply a Linux Landlock file sandbox</td></tr>
-<tr><td>rg, ffmpeg, pdftotext</td><td><span class="lang other">Third-party</span></td><td>File search, Space videos, connected PDF files</td><td>One call</td><td>stdin and stdout</td></tr>
+<tr><td>rg, ffmpeg, pdftotext</td><td><span class="lang other">Third-party</span></td><td>File search, app videos, connected PDF files</td><td>One call</td><td>stdin and stdout</td></tr>
 <tr><td>agent-browser daemon</td><td><span class="lang other">Third-party</span></td><td>The <code>agent-browser</code> command, run in a shell</td><td>Closes after 30 idle minutes</td><td>Streams screen frames to the plugin over WebSocket</td></tr>
 <tr><td>chromium</td><td><span class="lang c">C++</span></td><td>agent-browser</td><td>As long as its browser session</td><td>Controlled by the daemon</td></tr>
 <tr><td>MCP servers</td><td><span class="lang other">Any</span></td><td>The Host, for each local server you configure</td><td>While connected</td><td>stdin and stdout. Remote MCP servers use HTTP and start no process here</td></tr>
@@ -147,7 +147,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <div><h3>Schedules and proactive work</h3><p>Timers in the Host wake sessions. The Controller has no scheduler, so nothing scheduled runs while the Host is stopped. Proactive work is off by default.</p></div>
 <div><h3>Telegram, Slack and Discord</h3><p>The Host opens these connections outward: long polling for Telegram, WebSocket for the others. That’s why you need no public address.</p></div>
 <div><h3>Connected accounts</h3><p>Every 30 minutes the Host reads changes from Gmail, GitHub, Notion and similar services into a searchable SQLite copy.</p></div>
-<div><h3>Spaces</h3><p>A Space is a set of built, static files served by the Host. Its code runs in your client, in a sandboxed frame. The agent builds it with Node tools in a shell.</p></div>
+<div><h3>Apps</h3><p>An app is a set of built, static files served by the Host. Its code runs in your client, in a sandboxed frame. The agent builds it with Node tools in a shell.</p></div>
 </div>
 </section>
 
@@ -159,7 +159,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <dt><code>sessions/…/session.v4.jsonl</code></dt><dd>One append-only journal per chat, the source of truth</dd>
 <dt><code>account.json</code></dt><dd>Models, search, plugin and proactive settings</dd>
 <dt><code>.credentials.yaml</code></dt><dd>API keys and sign-ins</dd>
-<dt><code>spaces/</code>, <code>channels/</code>, <code>connectors/</code></dt><dd>One SQLite database each</dd>
+<dt><code>apps/</code>, <code>channels/</code>, <code>connectors/</code></dt><dd>One SQLite database each</dd>
 <dt><code>memories/</code>, <code>attachments/</code></dt><dd>What Kami remembers, and uploaded files</dd>
 <dt><code>storages/*.json</code></dt><dd>Schedules, the board and proactive state</dd>
 <dt><code>plugins/profile/</code></dt><dd>Installed plugin packages</dd>
@@ -272,7 +272,7 @@ const nodes={
  chat:[1217,284,156,62,'plain','Chat services',['Poll or WebSocket'],'Telegram by long polling, Slack and Discord by WebSocket. The Host always opens the connection.'],
  acct:[1217,366,156,62,'plain','Your accounts',['HTTPS, every 30 min'],'Google, Microsoft 365, GitHub, Notion and others that you connect.'],
  rmcp:[1217,448,156,62,'plain','Remote MCP',['Streamable HTTP'],'MCP servers run by someone else.'],
- cat:[1217,530,156,62,'plain','GitHub Releases',['Plugins and Spaces'],'Two catalogs, kami-plugins and kami-spaces, which the Host re-reads every 5 minutes. Plugin software is then installed with pnpm.'],
+ cat:[1217,530,156,62,'plain','GitHub Releases',['Plugins and Apps'],'Two catalogs, kami-plugins and kami-spaces, which the Host re-reads every 5 minutes. Plugin software is then installed with pnpm.'],
 }
 const N={}
 for(const k in nodes){const [x,y,w,h,c,t,sub]=nodes[k]
@@ -280,7 +280,7 @@ for(const k in nodes){const [x,y,w,h,c,t,sub]=nodes[k]
  el('rect',{class:'main',x,y,width:w,height:h,rx:9,...(c=='plain'?{}:{style:`fill:var(--${c})`})},g)
  el('text',{class:'t',x:x+12,y:y+25},g,t)
  sub.forEach((s,i)=>el('text',{class:'s',x:x+12,y:y+44+i*17},g,s))
- if(k=='host')['Chats, agent loop','Sub-agents','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Spaces','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
+ if(k=='host')['Chats, agent loop','Sub-agents','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Apps','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
  const pick=()=>{stop();N[k].classList.add('on');say(t,nodes[k][7])}
  g.addEventListener('click',pick);g.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();pick()}})
  N[k]=g}
