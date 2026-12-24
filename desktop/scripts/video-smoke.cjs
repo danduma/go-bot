@@ -76,7 +76,7 @@ async function run() {
     assert.ok(await unsupported.getByRole('button', { name: 'Download video' }).isEnabled())
     await capture('video-fallback')
     const range = await page.evaluate(async id => {
-      const response = await fetch(`/v1/sessions/${id}/files/content?path=/root/harness/playback.webm&userId=desktop-fixture&inline=1`, { headers: { Range: 'bytes=0-31' } })
+      const response = await fetch(`/v1/sessions/${id}/files/content?path=/root/harness/playback.webm&inline=1`, { headers: { Range: 'bytes=0-31' } })
       return { status: response.status, range: response.headers.get('content-range'), size: (await response.arrayBuffer()).byteLength }
     }, fixture.id)
     assert.equal(range.status, 206); assert.equal(range.size, 32); assert.match(range.range, /^bytes 0-31\//)

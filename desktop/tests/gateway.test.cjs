@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { mkdtemp, readFile, writeFile, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
-const { controllerURL, externalURL, gateway } = require('../electron/gateway.cjs')
+const { controllerURL, externalURL, gateway, mayRequest } = require('../electron/gateway.cjs')
 
 test('cancelling a forwarded event stream aborts the upstream request and releases its reader', async () => {
   let upstreamSignal, cancelled = false
@@ -161,18 +161,23 @@ test('desktop shell allows the local execution inherited by srcdoc apps', async 
   assert.deepEqual(directives.get('connect-src'), ["'self'", 'blob:', 'data:'])
 })
 
-test('only the Kami shell uses the signed-in session, and its cookie never reaches the renderer', async () => {
+test('the session goes with account requests, never with app files, and its cookie never reaches the renderer', async () => {
   let credentials
   const run = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async (_url, options) => {
     credentials = options.credentials
     return Response.json({ userId: 'alice' }, { headers: { 'Set-Cookie': 'kami_session=secret; HttpOnly' } })
   } })
   const send = async (path, options) => { const response = await run(new Request('kami://desktop' + path, options)); assert.equal(response.headers.has('set-cookie'), false); return credentials }
-  const from = (origin, method = 'GET') => ({ method, headers: { Origin: origin } })
   assert.equal(await send('/v1/sessions'), 'include')
-  assert.equal(await send('/v1/session', from('kami://desktop', 'POST')), 'include')
-  assert.equal(await send('/v1/sessions', from('null')), 'omit')
-  assert.equal(await send('/v1/sessions', from('null', 'POST')), 'omit')
-  assert.equal(await send('/v1/sessions', { method: 'POST' }), 'omit')
+  assert.equal(await send('/v1/session', { method: 'POST' }), 'include')
   assert.equal(await send('/v1/apps/owned/app/key/index.html'), 'omit')
+  assert.equal(await send('/v1/sessions?access=key', { method: 'POST' }), 'omit')
+})
+
+test('app frames and workers cannot act as the signed-in account', () => {
+  for (const path of ['/v1/sessions', '/v1/session', '/v1/apps']) {
+    assert.equal(mayRequest('kami://desktop' + path, true), true)
+    assert.equal(mayRequest('kami://desktop' + path, false), false)
+  }
+  for (const path of ['/v1/apps/owned/app/key/index.html', '/v1/apps/owned/assets/a.png?inline=1&access=key', '/assets/index.js']) assert.equal(mayRequest('kami://desktop' + path, false), true)
 })

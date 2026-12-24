@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, Tray, nativeImage, Notification, ipcMain, protocol, net, shell, session, powerMonitor, screen } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
-const { APP_ORIGIN, controllerURL, externalURL, gateway } = require('./gateway.cjs')
+const { APP_ORIGIN, controllerURL, externalURL, gateway, mayRequest } = require('./gateway.cjs')
 const { isLanguage, resolveLanguage, nativeText } = require('./locale.cjs')
 
 // Installer lifecycle events must not create a window or launch an Agent.
@@ -126,7 +126,11 @@ else {
     // All remote data passes through the fixed Controller gateway. Remote HTML never executes.
     // Write a new sign-in to disk at once; a crash must not sign the user out.
     ses.cookies.on('changed', () => { void ses.cookies.flushStore().catch(console.error) })
-    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['kami:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents }))
+    ses.webRequest.onBeforeRequest((details, callback) => {
+      const remote = details.resourceType !== 'mainFrame' && !['kami:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents
+      const shell = !!details.frame && details.frame === win?.webContents.mainFrame
+      callback({ cancel: remote || !mayRequest(details.url, shell) })
+    })
     protocol.handle('kami', gateway({ root: path.join(__dirname, '../dist'), getController: () => controller, fetchImpl: (...args) => net.fetch(...args) }))
     setupIPC(); createWindow(); syncTray()
     updateMenus()

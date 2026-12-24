@@ -12,12 +12,19 @@ async function run() {
   const output = path.resolve(process.env.DESKTOP_QA_OUTPUT || 'test-results/desktop')
   await fs.mkdir(output, { recursive: true })
   let app, page
+  const launch = controller => _electron.launch({
+    ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [] } : { args: [path.resolve('.')] }),
+    env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: controller },
+  })
   const errors = []
+  // The menu follows the language picker through the main process.
+  const menuReads = async expected => {
+    const labels = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami'))
+    for (let attempt = 0; attempt < 50 && (await labels()).join() !== expected.join(); attempt++) await page.waitForTimeout(100)
+    assert.deepEqual(await labels(), expected)
+  }
   try {
-    app = await _electron.launch({
-      ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [] } : { args: [path.resolve('.')] }),
-      env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: fixture.origin },
-    })
+    app = await launch(fixture.origin)
     page = await app.firstWindow(); page.setDefaultTimeout(15000)
     page.on('pageerror', error => errors.push(error.message))
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 998))
@@ -29,12 +36,10 @@ async function run() {
     await page.screenshot({ path: path.join(output, 'login.png'), scale: 'css' })
     await page.evaluate(() => { localStorage.setItem('kami.desktop-language', 'en') }); await page.reload()
     await page.locator('.language-picker select').selectOption('zh-CN')
-    await page.waitForTimeout(150)
-    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami')), ['文件', '编辑', '视图', '窗口', '帮助'])
+    await menuReads(['文件', '编辑', '视图', '窗口', '帮助'])
     assert.equal(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find(item => item.label === '编辑').submenu.items.find(item => item.role === 'copy').label), '复制')
     await page.locator('.language-picker select').selectOption('en')
-    await page.waitForTimeout(150)
-    assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami')), ['File', 'Edit', 'View', 'Window', 'Help'])
+    await menuReads(['File', 'Edit', 'View', 'Window', 'Help'])
     await signIn(page)
     await page.getByText('desktop-plan.txt', { exact: true }).waitFor()
     await page.locator('textarea').fill('Check the streaming connection')
@@ -103,7 +108,7 @@ async function run() {
     assert.ok(identities.every(identity => identity.type === 'desktop' && identity.model && !('id' in identity) && identity.model === identities[0].model))
     const saved = JSON.parse(await fs.readFile(path.join(profile, 'desktop.json'), 'utf8'))
     assert.equal(saved.clientId, undefined)
-    const api = fixture.records.filter(record => record.path.startsWith('/v1/') && record.path !== '/v1/capabilities')
+    const api = fixture.records.filter(record => record.path.startsWith('/v1/') && !['/v1/capabilities', '/v1/session'].includes(record.path))
     assert.ok(api.every(record => record.headers['x-user-id'] === 'desktop-fixture'))
     assert.ok(api.every(record => record.headers['x-kami-controller-origin'] === fixture.origin), 'all OAuth origins refer to the Controller')
     const isolation = await app.evaluate(({ BrowserWindow }) => { const settings = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { sandbox: settings.sandbox, contextIsolation: settings.contextIsolation, nodeIntegration: settings.nodeIntegration } })
@@ -116,17 +121,20 @@ async function run() {
     assert.equal(fixture.records.some(record => record.path === '/v1/host/stop'), false, 'closing a window never stops the Host')
     await page.reload()
     await page.getByText('desktop-plan.txt', { exact: true }).waitFor()
+    // Quitting and reopening the app keeps the account signed in.
+    await app.close()
+    app = await launch(fixture.origin)
+    page = await app.firstWindow(); page.setDefaultTimeout(15000)
+    page.on('pageerror', error => errors.push(error.message))
+    await page.getByText('desktop-plan.txt', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Account actions', exact: true }).click()
-    await page.getByRole('button', { name: 'Switch account', exact: true }).click()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     await page.locator('input[autocomplete=username]').waitFor()
     assert.deepEqual(errors, [])
     await app.close()
     const legacy = JSON.parse(await fs.readFile(path.join(profile, 'desktop.json'), 'utf8'))
     await fs.writeFile(path.join(profile, 'desktop.json'), JSON.stringify({ ...legacy, controller: 'https://previous.example.com', keepInTray: false }))
-    app = await _electron.launch({
-      ...(process.env.DESKTOP_EXECUTABLE ? { executablePath: path.resolve(process.env.DESKTOP_EXECUTABLE), args: [] } : { args: [path.resolve('.')] }),
-      env: { ...process.env, KAMI_DESKTOP_USER_DATA: profile, KAMI_DESKTOP_CONTROLLER: '' },
-    })
+    app = await launch('')
     page = await app.firstWindow()
     await page.locator('input[autocomplete=username]').waitFor()
     assert.equal((await page.evaluate(() => window.desktop.configuration())).controller, 'http://127.0.0.1:8080')

@@ -70,6 +70,7 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
     }
     records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
     const send = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
+    if (url.pathname.startsWith('/v1/') && !['/v1/accounts', '/v1/session', '/v1/capabilities'].includes(url.pathname) && !req.headers.cookie?.includes('kami_session=fixture')) { req.resume(); return send({ error: 'sign_in_required' }, 401) }
     if (url.pathname === '/v1/host/stream') {
       streamCount++; streams.add(res)
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }); res.write(': connected\n\n'); res.write('event: host\ndata: ' + JSON.stringify({ sessionId: id, type: 'session.cursor', data: { cursor: sequence } }) + '\n\n')
@@ -79,7 +80,12 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks)
     if (url.pathname === '/v1/capabilities') return send({ protocols: ['responses', 'anthropic_messages'] })
-    if (url.pathname === '/v1/accounts') return send({ userId: 'desktop-fixture' }, 201)
+    if (url.pathname === '/v1/accounts' || url.pathname === '/v1/session') {
+      const signedIn = req.method === 'POST'
+      res.setHeader('Set-Cookie', 'kami_session=' + (signedIn ? 'fixture; Max-Age=34560000' : '; Max-Age=0') + '; Path=/; HttpOnly; SameSite=Strict')
+      if (!signedIn) { res.writeHead(204); res.end(); return }
+      return send({ userId: 'desktop-fixture', appAccess: 'fixture-app-access' }, url.pathname === '/v1/accounts' ? 201 : 200)
+    }
     if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: 'stopped' })
     if (url.pathname === '/v1/host/start') return send({ mainSessionId: id })
     if (url.pathname === '/v1/host/stop') return send({})
@@ -122,8 +128,6 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
       return
     }
     if (/\/files\/content$/.test(url.pathname) && /\.(webm|mp4)$/.test(url.searchParams.get('path') || '')) {
-      const user = req.headers['x-user-id'] || (url.searchParams.get('inline') === '1' && url.searchParams.get('userId'))
-      if (user !== 'desktop-fixture') return send({ error: 'account required' }, 400)
       const data = url.searchParams.get('path').endsWith('unsupported.mp4') ? Buffer.from('unsupported media') : await fs.readFile(path.join(__dirname, 'fixtures/playback.webm'))
       const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
       const start = range ? Number(range[1]) : 0, end = range && range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1
