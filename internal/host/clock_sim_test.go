@@ -31,6 +31,8 @@ type scriptedModel struct {
 	arranged bool
 }
 
+var collectedTime = regexp.MustCompile(`collectedAt\\*":\\*"([^"\\]+)`)
+
 var sampledTime = regexp.MustCompile(`Time sampled while preparing turn \d+, step \d+: ([0-9T:-]{19}[+-]\d\d:\d\d)`)
 
 func (m *scriptedModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +55,11 @@ func (m *scriptedModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	who := "chat"
 	if strings.Contains(string(body), `"name":"background_progress"`) {
 		who = "background"
+		// Its summaries of the conversations were collected for this run.
+		collected := collectedTime.FindAllStringSubmatch(string(body), -1)
+		if len(collected) == 0 || collected[len(collected)-1][1] != proactiveHistoricalTime(last.UnixMilli()) {
+			m.t.Errorf("summaries were collected at %q, but it is %s", collected, last)
+		}
 	}
 	m.mu.Lock()
 	m.told[who] = append(m.told[who], last)
@@ -81,7 +88,8 @@ func TestEverythingShowsTheSimulatedDate(t *testing.T) {
 	backend := httptest.NewServer(model)
 	defer backend.Close()
 	main := uuid.NewString()
-	f := newBackgroundFixture(t, t.TempDir(), main, backend.URL)
+	root := t.TempDir()
+	f := newBackgroundFixture(t, root, main, backend.URL)
 	runtime, err := f.native.Activate(f.ctx, main, true)
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +165,20 @@ func TestEverythingShowsTheSimulatedDate(t *testing.T) {
 	background, err := f.b.artifact(ctx, state)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The creation dates, which the list and the search of chats go by.
+	created := uuid.NewString()
+	if _, err := f.native.Activate(ctx, created, false); err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]time.Time{main: start, created: end}
+	for id, want := range headers {
+		if header, err := findHostSession(ctx, root, id); err != nil || header.CreatedAt != want.UnixMilli() {
+			t.Errorf("chat was created at %s, want %s (%v)", time.UnixMilli(header.CreatedAt).UTC(), want, err)
+		}
+	}
+	if background.Header.CreatedAt != wrote.UnixMilli() {
+		t.Errorf("the background chat was created at %s", time.UnixMilli(background.Header.CreatedAt).UTC())
 	}
 	stamp := regexp.MustCompile(`"time":(\d+)`)
 	for _, event := range append(slices.Clone(chat), background.Events...) {

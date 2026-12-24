@@ -16,15 +16,29 @@ import (
 // errFull stops a listing that reached the limit of its source.
 var errFull = errors.New("source is full")
 
-// follow keeps the searchable copy of one connection current.
-func (s *Service) follow(id string, l *live) {
+// follow keeps the searchable copy of one connection current. release ends the
+// hold on the clock under which it was started.
+func (s *Service) follow(id string, l *live, release func()) {
 	timer := clock.NewTimer(0)
-	defer timer.Stop()
+	defer func() {
+		timer.Stop()
+		release()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		select {
+		case release := <-l.sync:
+			release()
+		default:
+		}
+		l.sync = nil // A later request finds nobody and holds nothing.
+	}()
 	for {
 		select {
 		case <-l.ctx.Done():
 			return
-		case <-l.sync:
+		case next := <-l.sync:
+			release() // Already done, except for the hold of the start.
+			release = next
 		case <-timer.C:
 		}
 		// Two connections at a time leave the computer usable.
@@ -35,12 +49,13 @@ func (s *Service) follow(id string, l *live) {
 		}
 		s.mark(l, true)
 		err := s.syncAll(l.ctx, id)
-		timer.Reset(s.options.Every)
 		s.mark(l, false)
 		<-s.slots
 		if err != nil && l.ctx.Err() == nil {
 			s.options.Log.Warn("index a connection", "connection", id, "error", err)
 		}
+		timer.Reset(s.options.Every)
+		release()
 	}
 }
 

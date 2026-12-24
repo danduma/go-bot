@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"time"
 
+	"kami/harness/clock"
 	"kami/harness/permission"
 	"kami/harness/session"
 )
@@ -47,7 +47,7 @@ func (options NativeSessionOptions) Snapshot() (NativeSessionOptions, error) {
 }
 
 func (f NativeFactory) ActivateWithSessionOptions(ctx context.Context, identity NativeRuntimeIdentity, options NativeSessionOptions) (*NativeLive, error) {
-	header := sessionformat.Header{Type: "session", Version: sessionformat.Version, ID: identity.SessionID, CreatedAt: time.Now().UnixMilli(), CWD: nativeCWD(identity), AgentPreset: identity.AgentPreset}
+	header := sessionformat.Header{Type: "session", Version: sessionformat.Version, ID: identity.SessionID, CreatedAt: clock.Now().UnixMilli(), CWD: nativeCWD(identity), AgentPreset: identity.AgentPreset}
 	if meta := options.Meta; meta != nil {
 		if meta.CWD != nil {
 			if !filepath.IsAbs(*meta.CWD) {

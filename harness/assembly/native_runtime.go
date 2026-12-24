@@ -13,6 +13,7 @@ import (
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
 	"kami/harness/attachments"
+	"kami/harness/clock"
 	"kami/harness/goal"
 	"kami/harness/interaction"
 	"kami/harness/memory"
@@ -278,7 +279,7 @@ func (f NativeFactory) activateChild(ctx context.Context, root NativeRuntimeIden
 	parentHeader := parent.Session.Header()
 	header := sessionformat.Header{
 		Type: "session", Version: sessionformat.Version, ID: childID,
-		CreatedAt: time.Now().UTC().UnixMilli(), CWD: parentHeader.CWD,
+		CreatedAt: clock.Now().UTC().UnixMilli(), CWD: parentHeader.CWD,
 		ParentSession: parentHeader.ID, Origin: "subagent", IsSeeded: len(seed) > 0,
 		DelegationDepth: parentHeader.DelegationDepth + 1,
 		AgentPreset:     identity.AgentPreset,

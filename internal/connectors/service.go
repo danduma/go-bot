@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"kami/harness/clock"
 	"kami/internal/authorization"
 	"kami/internal/credentials"
 	mcpconfig "kami/mcp"
@@ -124,10 +125,12 @@ type Service struct {
 
 // live is what runs for one connection.
 type live struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wait    sync.WaitGroup
-	sync    chan struct{}
+	ctx    context.Context
+	cancel context.CancelFunc
+	wait   sync.WaitGroup
+	// sync asks follow for a sync. Each request holds the clock, so that it
+	// runs at the time it was made. It is nil while nothing follows.
+	sync    chan func()
 	syncing bool
 	release func()
 	// problem is why the tool server could not be registered.
@@ -183,7 +186,7 @@ func (s *Service) Close() error {
 }
 
 func (s *Service) start(c Connection) error {
-	l := &live{sync: make(chan struct{}, 1)}
+	l := &live{}
 	l.ctx, l.cancel = context.WithCancel(s.ctx)
 	if c.Method == App {
 		var err error
@@ -192,13 +195,15 @@ func (s *Service) start(c Connection) error {
 			return err
 		}
 	}
+	run := func() { s.serve(c, l) }
+	if c.Method != SignIn {
+		l.sync = make(chan func(), 1)
+		release := clock.Hold()
+		run = func() { s.follow(c.ID, l, release) }
+	}
 	s.mu.Lock()
 	s.live[c.ID] = l
 	s.mu.Unlock()
-	run := func() { s.follow(c.ID, l) }
-	if c.Method == SignIn {
-		run = func() { s.serve(c, l) }
-	}
 	s.wait.Add(1)
 	l.wait.Add(1)
 	go func() { defer s.wait.Done(); defer l.wait.Done(); run() }()
@@ -587,7 +592,7 @@ var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 func (s *Service) Add(ctx context.Context, in Input) (Connection, error) {
 	s.settings.Lock()
 	defer s.settings.Unlock()
-	c := Connection{Service: in.Service, Method: in.Method, CreatedAt: time.Now().UTC(), Access: ReadOnly, Index: []string{}}
+	c := Connection{Service: in.Service, Method: in.Method, CreatedAt: clock.Now().UTC(), Access: ReadOnly, Index: []string{}}
 	service, found := accounts.Find(in.Service)
 	name := ""
 	if in.Name != nil {
@@ -821,13 +826,16 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 
 func (s *Service) poke(id string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	l := s.live[id]
-	s.mu.Unlock()
-	if l != nil {
-		select {
-		case l.sync <- struct{}{}:
-		default:
-		}
+	if l == nil {
+		return
+	}
+	release := clock.Hold()
+	select {
+	case l.sync <- release:
+	default: // One is waiting already, or nothing follows.
+		release()
 	}
 }
 
