@@ -12,7 +12,7 @@ import (
 )
 
 // User uploads use the same immutable native stores as ordinary chat. This
-// surface has no Team owner, output collector or asset directory.
+// surface has no output collector or asset directory of its own.
 func inputAttachmentsHTTP(w http.ResponseWriter, r *http.Request, options NativeWorkerHTTPOptions) {
 	store := inputattachments.Store{Files: options.Files, Images: options.Images}
 	switch {

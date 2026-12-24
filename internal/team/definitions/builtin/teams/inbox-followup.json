@@ -1,9 +1,0 @@
-{
-  "id": "builtin:inbox-followup",
-  "name": "线索跟进团队",
-  "instructions": "整理往来和待跟进事项，形成基于真实上下文的跟进草稿。",
-  "botDefinitionIds": [
-    "builtin:inbox",
-    "builtin:followup-writer"
-  ]
-}

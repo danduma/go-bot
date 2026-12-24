@@ -25,7 +25,6 @@ import (
 	"kami/harness/schedule"
 	"kami/harness/session"
 	"kami/internal/hostruntime"
-	teamservice "kami/internal/team/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -61,15 +60,13 @@ type permissionRuntime interface {
 }
 
 type NativeWorkerHTTPOptions struct {
-	PresentationSessions func() map[string]NativePresentationRuntime
-	ExtraActivity        func() (sessionformat.ActivitySnapshot, error)
-	TeamEvents           func() (<-chan teamservice.Event, func())
-	HostFilesRoot        string
-	ReadSchedules        func(context.Context) (schedule.Document, error)
-	Images               attachments.Store
-	Files                attachments.FileStore
-	ImageInputEnabled    bool
-	OnMessageAccepted    func(string)
+	ExtraActivity     func() (sessionformat.ActivitySnapshot, error)
+	HostFilesRoot     string
+	ReadSchedules     func(context.Context) (schedule.Document, error)
+	Images            attachments.Store
+	Files             attachments.FileStore
+	ImageInputEnabled bool
+	OnMessageAccepted func(string)
 	// SessionVisible limits the personal-chat API, not engine execution.
 	SessionVisible func(string) bool
 }

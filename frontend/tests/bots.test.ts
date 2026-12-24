@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { test } from 'node:test'
 import { applySessionEvent, emptyTranscript, textMessage } from '../src/chat/transcript.ts'
 import { Actor, BODIES, CAST, COLOURS, STATES, decode, encode, makeBot, morph, sample, shapeOf, type Character } from '../src/bots/bits.ts'
-import { CHIEF, bodyIds, botLook, botState, chiefState, bodyNames, colourIds, colourNames, defaultLook, distinctLooks, keepLook, readChief, surprise, tipNames, verbNames, writeChief } from '../src/bots/looks.ts'
+import { CHIEF, bodyIds, chiefState, bodyNames, colourIds, colourNames, readChief, surprise, tipNames, verbNames, writeChief } from '../src/bots/looks.ts'
 import { crew, goals, steps } from '../src/onboarding/steps.ts'
 import { dictionaries } from '../src/i18n/translate.ts'
-import type { Run } from '../src/team/types.ts'
 
-const run = (botId: string, status: string) => ({ id: botId + status, botId, conversationId: 'c', status, triggers: [], cancelRequested: false }) as Run
 const outline = (actor: Actor, t: number) => actor.frame(t).layers.find(layer => layer.d.length > 1000 && layer.fill !== 'bit' && layer.fill !== 'none')!.d.match(/-?\d+(\.\d+)?/g)!.map(Number)
 const jump = (a: number[], b: number[]) => Math.max(...a.map((value, i) => Math.abs(value - b[i])))
 
@@ -22,29 +19,9 @@ test('the chief of staff is a square bot by default and keeps what the user chos
   for (const damaged of ['', 'orange-cat', 'null', '[]', '{"look":"bit:none.dot.sort.sky"}']) assert.deepEqual(readChief(damaged).look, CHIEF)
 })
 
-test('every built-in definition has its own designed look', () => {
-  const files = fs.readdirSync(new URL('../../internal/team/definitions/builtin/bots/', import.meta.url)).map(name => name.replace('.json', '')).sort()
-  assert.deepEqual(files, Object.keys(CAST).sort())
-  assert.equal(new Set(Object.values(CAST).map(bot => bot.body)).size, files.length)
-  assert.equal(botLook({ id: 'builtin:coder' }).body, 'block')
-  assert.equal(botLook({ id: 'some-instance', originDefinitionId: 'builtin:analyst' }).body, 'hex')
-})
-
-test('a chosen look wins, is stored in avatarId and invalid values fall back', () => {
-  const bot = { id: 'b1', title: 'Backend engineer', avatarId: 'bit:cloud.dot.stack.rose' }
-  assert.equal(botLook(bot).body, 'cloud')
-  assert.deepEqual(botLook({ ...bot, avatarId: 'orange-cat' }), defaultLook(bot))
-  assert.equal(keepLook(bot).avatarId, bot.avatarId)
-  const copy = keepLook({ id: 'b2', title: 'Travel planner' })
-  assert.equal(encode(botLook({ ...copy, id: 'another' })), encode(botLook({ id: 'b2', title: 'Travel planner' })))
-  assert.ok(copy.avatarId!.length <= 160)
+test('designed looks are all different, and unreadable ones are ignored', () => {
+  assert.equal(new Set(Object.values(CAST).map(bot => bot.body)).size, Object.keys(CAST).length)
   for (const value of ['bit:', 'bit:toString.dot.type.sky', 'bit:block.dot.type.sky.extra', undefined, 4]) assert.equal(decode(value), undefined)
-})
-
-test('copies of one bot in a team stay distinguishable', () => {
-  const looks = distinctLooks(Array.from({ length: 4 }, () => ({ id: 'builtin:coder' }))).map(bot => bot.avatarId)
-  assert.equal(new Set(looks).size, 4)
-  assert.equal(looks[0], encode(CAST.coder))
 })
 
 test('every shape draws in every state, and any shape morphs into any other', () => {
@@ -103,15 +80,6 @@ test('done celebrates once, then rests; a still bot never moves', () => {
   const idle = new Actor(CHIEF, 'idle')
   assert.notEqual(party, JSON.stringify(idle.frame(1.5)))
   assert.equal(JSON.stringify(idle.frame(1, { still: true })), JSON.stringify(idle.frame(9, { still: true })))
-})
-
-test('member states follow their latest attempts', () => {
-  assert.equal(botState('a', []), 'idle')
-  assert.equal(botState('a', [run('a', 'failed'), run('a', 'running')]), 'working')
-  assert.equal(botState('a', [run('a', 'running'), run('a', 'waiting_input')]), 'waiting')
-  assert.equal(botState('a', [run('a', 'failed'), run('a', 'completed'), run('b', 'running')]), 'done')
-  assert.equal(botState('a', [run('a', 'cancelled')]), 'idle')
-  assert.equal(botState('a', [{ ...run('a', 'running'), supersededBy: 'x' }]), 'idle')
 })
 
 test('the chief thinks until content arrives, works, and asks while a question is open', () => {

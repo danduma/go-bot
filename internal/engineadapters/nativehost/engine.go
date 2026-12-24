@@ -31,7 +31,7 @@ type Engine struct {
 	Images                attachments.Store
 	// PrepareSession validates engine configuration and binds an initial model
 	// when absent. It must preserve an existing selection, including invalid ones.
-	// Static engines may omit it. Team never knows how Host selects models.
+	// Static engines may omit it. Callers never know how Host selects models.
 	PrepareSession func(string) error
 }
 type handle struct {

@@ -136,11 +136,11 @@ const RULES: [RegExp, Family, TipId, VerbId][] = [
 ]
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0 }
 const pick = <T,>(list: T[], n: number) => list[n % list.length]
-export const TEAM_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'amethyst')
+export const BOT_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'amethyst')
 /** The job sets family, bit and verb; the id sets body and colour. */
 export function makeBot(job: string, id = job): Character {
   const [, family, bit, verb] = RULES.find(([re]) => re.test(job)) ?? [0, 'help', 'dot', 'bounce'] as const, h = hash(id)
-  return { id, bit, verb, body: pick(familyBodies(family), h), colour: pick(TEAM_COLOURS, h >>> 8) }
+  return { id, bit, verb, body: pick(familyBodies(family), h), colour: pick(BOT_COLOURS, h >>> 8) }
 }
 /** Fits the existing Bot.avatarId string, e.g. "bit:block.dot.type.iris". */
 export const encode = (b: Look) => `bit:${b.body}.${b.bit}.${b.verb}.${b.colour}`
@@ -153,7 +153,6 @@ export function decode(value: unknown): Look | undefined {
 
 // ---------- states: the story is always "what is the bot doing with its bit?"
 export const STATES: BotState[] = ['idle', 'thinking', 'working', 'waiting', 'blocked', 'done']
-export const RUN_STATE: Record<string, BotState> = { queued: 'thinking', preparing: 'thinking', submitting: 'thinking', admitted: 'thinking', running: 'working', waiting_input: 'waiting', blocked: 'blocked', failed: 'blocked', unknown: 'blocked', completed: 'done', cancelled: 'idle' }
 const noise = (seed: string, n: number) => hash(seed + ':' + n) / 2 ** 32
 const HOME = { x: 31, y: -27 }
 const POSE: Record<BotState, (t: number, c: Character) => Pose> = {

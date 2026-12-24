@@ -2,7 +2,7 @@ export const botChinese: Readonly<Record<string, string>> = {
   "Preview state": "预览状态",
   "Thinking": "思考中",
   "Working": "工作中",
-  "The main bot. It runs your chats and coordinates your teams.": "主 Bot，负责你的会话并协调团队。",
+  "The main bot. It runs your chats and gets your work done.": "主 Bot，负责你的会话并完成你的工作。",
   "Your choice is saved only on this device.": "选择仅保存在此设备。",
   "Morph into other shapes while working": "工作时变成其他形状",
   "Reset to default": "恢复默认",

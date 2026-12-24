@@ -43,7 +43,7 @@ export function DesignKami({ t, onIntroduction }: { t: T; onIntroduction: () => 
   const [state, setState] = useState<BotState>('idle')
   return <section className="kami-studio" aria-labelledby="studio-title">
     <header><h2 id="studio-title" className="settings-section-title">{t('Design your Kami')}</h2>
-      <p className="model-muted">{t('The main bot. It runs your chats and coordinates your teams.')} {t('Your choice is saved only on this device.')}</p></header>
+      <p className="model-muted">{t('The main bot. It runs your chats and gets your work done.')} {t('Your choice is saved only on this device.')}</p></header>
     <div className="kami-studio-body">
       <div className="kami-stage" style={{ '--stage': COLOURS[look.colour][0] } as React.CSSProperties}>
         <Bit look={look} state={state} shifts={shifts && state === 'working'} size={232} className="kami-stage-bit" />
@@ -54,11 +54,4 @@ export function DesignKami({ t, onIntroduction }: { t: T; onIntroduction: () => 
       <LookPicker look={look} initial={CHIEF} t={t} onMove={() => setState('working')} onChange={next => save({ look: next ?? CHIEF, shifts })} />
     </div>
   </section>
-}
-
-/** A folded picker for forms. */
-export function LookField(props: PickerProps) {
-  const [moving, setMoving] = useState(false)
-  return <details className="look-field"><summary><Bit look={props.look} state={moving ? 'working' : 'idle'} size={72} /><span>{props.t('Change avatar')}</span></summary>
-    <LookPicker {...props} onMove={() => setMoving(true)} /></details>
 }

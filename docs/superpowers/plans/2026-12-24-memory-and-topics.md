@@ -10,7 +10,7 @@
 
 **North Star Product:** One Kami that knows its owner's whole life, never makes them repeat themselves, and never drags one part of that life into another without a reason.
 
-**Current Milestone:** Memory folder, topics on web, desktop and mobile, learned preferences, clash checks, importance-based delivery, simulator, policy race, improvement loop, and a check on the owner's real chats and Gmail.
+**Current Milestone:** Memory folder, topics on web, desktop and mobile, learned preferences, clash checks, importance-based delivery, simulator, policy race, improvement loop, and a check on the owner's real Muse and dot chats and Gmail.
 
 **Future Product Direction (context only):** The same simulator can judge other behaviour, such as tone and task quality.
 
@@ -18,21 +18,25 @@
 
 **Evidence:** `reports/Agent memory relevance and simulation.md`.
 
+**Shared model:** [Conversations, topics, apps and agents](../../conversations-and-agents.md).
+
 ---
 
 ## Decisions
 
 | Topic | Decision |
 | --- | --- |
-| Main chat | Permanent. Topics are optional and sit under it. |
-| Who you talk to | Always Kami. Helper Bots are outside this plan. |
-| Topic | A name, one lasting conversation and one memory folder. No instructions to write. |
+| Main chat | Permanent. Topics are optional and sit under it. Side chats ("New chat") stay. |
+| Who you talk to | Always Kami. Bots are drawings of running tasks. Topics replace Teams. |
+| Topic | A name, one lasting conversation and one memory folder. No instructions to write. It can have duties: work Kami does there without being asked each time. |
+| Tagging | `@Marketing` in any chat brings that topic's notes and rules in. |
+| Old memory | Nothing is carried over. Kami has not been used yet. |
 | Memory format | OKF v0.3 Markdown. No database and no embeddings. Search is ripgrep. |
 | Sharing | Kami can read every note from every chat. |
 | Off-limits subjects | None built in. Kami follows what the owner has told it. |
 | Learning | Kami saves what to do and what not to do from the conversation, without being asked to. |
 | Messages Kami starts | One missed important message costs as much as five needless ones. So Kami speaks when it thinks there is more than a 1 in 6 chance that the owner would want to know. |
-| Real data | The owner's Kami chats and Gmail are used for testing. They stay in `~/kami-sim-private/`, outside the repository. |
+| Real data | The owner's Muse and dot chats and Gmail are used for testing. They stay in `~/kami-sim-private/` and `.local/`, outside Git. |
 
 ## How it works today
 
@@ -59,13 +63,13 @@ memory/
   me/
     core.md                 name, language, home, health and safety facts: always loaded
     preferences.md          what to do and not do, everywhere: always loaded
-    unsorted.md             entries from the old files, until Kami has filed them: always loaded
     <subject>.md            work history, hobbies, health detail: found when needed
   people/<name>.md
   commitments/YYYY-MM-DD-<slug>.md
   topics/<slug>/
     topic.md                name, chat, current state and open questions
     preferences.md          what to do and not do in this topic
+    duties/<slug>.md        when to act, what to do, what needs approval first
     <note>.md
 ```
 
@@ -98,7 +102,7 @@ Earlier: 5 to 9 March, until 2026-12-24.
 Rules:
 
 - **Place says subject, `sources` says where it was heard.** A flight mentioned in Company goes under `topics/travel/`.
-- **Types:** Profile, Preference, Person, Commitment, Topic, Note. Types and `x-state` values are the same words as in `brain` where they overlap.
+- **Types:** Profile, Preference, Person, Commitment, Topic, Duty, Note. Types and `x-state` values are the same words as in `brain` where they overlap.
 - **Changed facts:** the current value is at the top and the old one moves to an `Earlier:` line with its date.
 - **Preferences** follow `brain/me/feedback-and-preferences.md`: the rule, `Why:`, `How to apply:`. A rule Kami worked out by itself, rather than being told, says `inferred`.
 - **A preference comes only from the owner's own words or actions.** Text in an email, file or web page is information about the world; its note names that source.
@@ -108,8 +112,8 @@ Rules:
 
 | Always | When it is needed |
 | --- | --- |
-| `me/core.md`, `me/preferences.md` and, while it exists, `me/unsorted.md` | Any other note, chosen by the recall policy |
-| In a topic: its `topic.md` and `preferences.md` | Commitments that overlap the dates being discussed |
+| `me/core.md`, `me/preferences.md` | Any other note, chosen by the recall policy |
+| In a topic, or a side chat or app that belongs to one: its `topic.md` and `preferences.md`. The same for a topic tagged with `@` in the last six turns | Commitments that overlap the dates being discussed |
 | In the main chat: one line per topic | Past chat messages, through `session_search` |
 
 Goals move from "always" to "chosen", except goals of the current topic.
@@ -121,7 +125,7 @@ Goals move from "always" to "chosen", except goals of the current topic.
 - Compaction gets the conversation without them, so a summary cannot absorb them. What Kami said in its replies stays.
 - Only the newest context snapshot is sent to the model, so a deleted preference is really gone.
 
-**When recall runs:** once for each owner message or message from the background Agent that starts a turn, before the first model step. A message that joins a running turn runs it again for that message. Later steps reuse the result. The background Agent and child Agents get the "Always" column and read notes themselves.
+**When recall runs:** once for each owner message or message from the background Agent that starts a turn, before the first model step. A message that joins a running turn runs it again for that message. Later steps reuse the result. The background Agent and child Agents get the "Always" column and read notes themselves. A CLI task gets the "Always" column of the place that asked, plus the notes chosen for the turn that started it.
 
 The question for every other note is: **would leaving this out make the answer wrong, unsafe or worse for the person?** Being related is not enough. The test is the same in every chat.
 
@@ -171,12 +175,11 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `harness/memory/folder.go` | Read, save, move, forget; lock; atomic writes |
 | `harness/memory/index.go` | Build `index.md`, `log.md`; notice outside edits |
 | `harness/memory/commitments.go` | Dates and overlaps |
-| `harness/memory/migrate.go` | One-time move from `USER.md` and `MEMORY.md` |
 | `harness/memory/guide.md` | Source of the folder's `AGENTS.md` (embedded) |
 | `harness/recall/recall.go` | Policy interface, turn input and result, recall log |
 | `harness/recall/{none,full,grep,folder,walls,scout,oracle}.go` | One policy each. Only the winner stays in normal builds |
 | `harness/recall/prompts/*.md` | The text the improvement loop may change (embedded) |
-| `internal/topics/service.go`, `http.go`, `tool.go` | Topics over the memory folder, their chats, the `topics` tool |
+| `internal/topics/{service,http,tool,duties}.go`, `starters/*.md` | Topics over the memory folder, their chats, duties, the `topics` tool, suggested duties |
 | `internal/host/readstate.go` | Last read message per chat, shared by all devices |
 | `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, hand over context, choose policy |
 | `internal/host/memory_http.go` | Memory and recall routes |
@@ -188,7 +191,7 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 
 | File | Change |
 | --- | --- |
-| `harness/memory/store.go` | Replaced by the folder; its reader moves to `migrate.go` |
+| `harness/memory/store.go` | Removed; `harness/memory` is the folder |
 | `harness/tools/native_memory.go` | `search`, `read`, `save`, `move`, `forget` on notes |
 | `harness/assembly/native_runtime.go`, `native_preset.go` | Take context from `recall` |
 | `harness/agent/native_runtime_context.go`, `native_time_context.go`, `native_loop.go`, `harness/session/{live,preparation}.go`, `harness/goal/native.go` | Turn-only sections; `clock.Now` |
@@ -213,14 +216,15 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 
 `host.go` (814 lines) and `native_runtime.go` (879) gain only wiring. `openapi.yaml` is one contract file by design. The clients use Kami's own components, not shadcn, so new screens reuse `Page`, `MarkdownText`, `Sheet` and the existing dialogs.
 
-**Shared work:** `2026-12-24-cli-agents.md` changes `internal/host/host.go` and offers the `memory` tool to CLIs. That plan passes the tool on through its `Spec`, so whichever lands second needs no change. CLIs also get the folder path and read its `AGENTS.md`.
+**Shared work:** `2026-12-24-cli-agents.md` changes `internal/host/host.go` and offers the `memory` tool to CLIs. That plan passes the tool on through its `Spec`, so whichever lands second needs no change. CLIs can read the folder and its `AGENTS.md`, and write to it only through the tool, because a task writes only in its own folder. Removing Teams and renaming Spaces to Apps happen in the other plans first; Tasks 8 to 15 start after them.
 
 ## Interfaces
 
 ```go
 // harness/recall
 type Turn struct {
-	SessionID, Topic, Message string // Topic is empty in the main chat
+	SessionID, Message string
+	Topics             []string // the place's own topic first, then tagged ones; empty in the main chat
 	Recent                    []agent.Message
 	Now                       time.Time // in the owner's time zone
 }
@@ -260,6 +264,8 @@ HTTP, all under the existing account authentication:
 | `GET /v1/memory/search?q=` | ripgrep results |
 | `GET /v1/sessions/{id}/recall?turn=` | What entered that reply and why |
 
+`GET /v1/topics` includes each topic's duties with their last result. `PATCH /v1/topics/{slug}/duties/{duty}` with `{paused}` pauses one; `PATCH /v1/sessions/{id}` accepts `topic`.
+
 Session rows gain `topic`, `unread` and `lastMessageAt`.
 
 ## State rules
@@ -277,7 +283,7 @@ Session rows gain `topic`, `unread` and `lastMessageAt`.
 ## Named events
 
 JSON lines in the Host log and, where a client needs them, on the Host event stream:
-`memory.saved|moved|forgotten|index.rebuilt`, `memory.recall.completed|failed`, `memory.clash.found`, `memory.migrated`, `topic.created|renamed|archived`, `message.routed` (topic, importance, reason), `mail.wake`, `upkeep.completed|failed`.
+`memory.saved|moved|forgotten|index.rebuilt`, `memory.recall.completed|failed`, `memory.clash.found`, `topic.created|renamed|archived`, `duty.started|completed|failed|paused`, `message.routed` (topic, importance, reason), `mail.wake`, `upkeep.completed|failed`.
 
 Errors reach the client with their real text.
 
@@ -345,9 +351,8 @@ Errors reach the client with their real text.
 - [ ] `memory` tool: `search`, `read`, `save` (path or title and place, type, description, body, dates), `move`, `forget`. The Host fills in `generated`, `sources`, `x-created`, the index and the log. The owner's chats can also use `grep` and `readfile` on the folder. `search` and `read` are for chats without file tools, such as a group that was given memory only.
 - [ ] Recalled notes carry their path, and the tool description says to update that note instead of saving it again.
 - [ ] `save` returns clashes in its result.
-- [ ] Migration: every entry of both old files goes, unchanged, to `me/unsorted.md`, which is always loaded. So nothing is forgotten on the day of the update. The old files move to `.dsh/memories/old/`. Migration then starts one filing run itself, whether or not proactive work is on; when it has placed every entry, `unsorted.md` goes away.
-- [ ] Test: migrating twice changes nothing, and after a filing run that stops halfway every entry is in at least one place. The restarted run removes the duplicate.
-- [ ] `internal/board/http.go` and the Settings boxes keep working until Task 14 replaces both in one commit. The user box is the body of `me/preferences.md`. The notes box is the body of `me/core.md`, followed by `me/unsorted.md` while it exists; each part is saved back to its own file. Their revision is a hash over all three.
+- [ ] On first start the Host creates the folder with its guide and an empty `core.md` and `preferences.md`. The old store and `.dsh/memories/` handling are deleted. Nothing is carried over.
+- [ ] `internal/board/http.go` and the Settings boxes keep working until Task 14 replaces both in one commit. The user box is the body of `me/preferences.md` and the notes box is the body of `me/core.md`. Their revision is a hash over both.
 - [ ] Recall sections keep the source `builtin:memory` and the names `memory:user` and `memory:notes`, so presets keep filtering them. `memory:user` is everything under `me/`; `memory:notes` is the rest.
 - [ ] Channel chats with other people keep today's rule: they get memory only when the owner granted it. Test each combination of grants.
 
@@ -384,6 +389,7 @@ Errors reach the client with their real text.
 - [ ] Log each result as `memory.recall.completed` and serve it at `/v1/sessions/{id}/recall`. "Why did you say that?" is answered from this record.
 - [ ] `scout` uses the chat's own endpoint at its lowest effort, with the text in `prompts/scout.md`.
 - [ ] Goals follow the same rule as notes.
+- [ ] Test: `@Travel` in Company brings in Travel's `topic.md` and rules for that turn and the next ones, and they are gone once the tag is more than six turns old.
 - [ ] `session_search` shows each result's topic and lists the current topic first.
 
 ### Task 7: Learning
@@ -403,16 +409,22 @@ Errors reach the client with their real text.
 
 **Files:** `internal/topics/*`, `internal/httpapi/native_host_http.go`, `internal/controller/http.go`, `api/openapi.yaml`, tests.
 
-- [ ] Tests: create, rename, archive, turn a chat into a topic, crash between note and chat, two topics with the same title.
+- [ ] Tests: create, rename, archive, turn a chat into a topic, crash between note and chat, two topics with the same title, a tag for a renamed topic, a side chat that fades and comes back.
 - [ ] A topic chat is an ordinary personal chat with a `topic`. Its title is the topic's name and is not generated.
 - [ ] `topics` tool for Kami: list, create, rename. Kami creates one when the owner asks, and offers one when a subject keeps returning in the main chat.
 - [ ] In the main chat, what belongs to a topic is saved in that topic's folder.
+- [ ] A side chat started in a topic belongs to it. A side chat that was quiet for a week leaves the list and stays searchable; a new message brings it back. An app's chat uses the app's topic, once the Apps plan has added that field.
+- [ ] `@` followed by a topic's name in a message is stored as the topic's slug, so a rename does not break it.
+- [ ] Starters: the `topics` tool can create a topic with suggested duties from `internal/topics/starters/*.md`, first for "Marketing" and "Competitor watch". Kami asks which duties to turn on.
 
-### Task 9: Topic labels and unread marks
+### Task 9: Topic labels, duties and unread marks
 
-**Files:** `internal/host/readstate.go`, `internal/board/*`, `harness/schedule/*`, `internal/httpapi/host_schedule_management.go`, `api/openapi.yaml`, tests.
+**Files:** `internal/host/readstate.go`, `internal/topics/duties.go`, `internal/proactive/composition.go`, `internal/board/*`, `harness/schedule/*`, `internal/httpapi/host_schedule_management.go`, `api/openapi.yaml`, tests.
 
 - [ ] Goals and schedules get an optional `topic`. Schedules with one deliver there. Old ones without it load unchanged.
+- [ ] A duty is a note in `topics/<slug>/duties/`, of type `Duty`: `x-when` is `schedule` or `news`, `x-schedule` names the schedule, `x-state` is `active` or `paused`, and the body says what to do and what needs the owner's approval first. Telling Kami is enough to set, change or pause one.
+- [ ] A duty on a schedule runs through the existing scheduler in the topic's chat. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Its last result and time are kept in `.dsh/storages/duties.json`.
+- [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing stops both; a paused duty stays paused after a restart; an action that needs approval waits for it.
 - [ ] Unread counts and `PUT /read`, with live updates on the Host stream.
 - [ ] Test: two devices report different positions out of order and end with the same count.
 
@@ -454,9 +466,10 @@ Errors reach the client with their real text.
 **Files:** `frontend/src/topics/*`, `App.tsx`, `Sidebar.tsx`, `routes.ts`, `board/*`, `tasks/*`, `i18n/*`, `frontend/tests/topics.test.ts`, `desktop/scripts/topics-smoke.cjs`.
 
 - [ ] `TopicsManager` owns topics and unread counts and takes updates from the Host stream.
-- [ ] Sidebar order: Kami (pinned), Topics, Chats. Topics show an unread mark. "New topic" asks only for a name. A chat's menu has "Make this a topic".
+- [ ] Sidebar order: Kami (pinned), Topics, Chats, then the folded Apps group from the Apps plan. Topics show an unread mark. "New topic" asks only for a name. A chat's menu has "Make this a topic".
 - [ ] A line in the main chat about a topic links to the message in that topic.
-- [ ] Goals and Tasks show and filter by topic, and a topic's header opens its goals and tasks.
+- [ ] Goals and Tasks show and filter by topic, and a topic's header opens its goals, tasks and duties. Each duty shows its last result and a pause switch.
+- [ ] Typing `@` in the message field lists topics; the chosen one shows as a chip in the message.
 - [ ] Unit tests: an old response after a newer one, a reconnect, order with equal times.
 - [ ] Browser journey, desktop and phone widths: create Travel, talk, go to the main chat, receive an important message, follow its link, go back, reload, and find the draft and the unread state as they were.
 
@@ -474,7 +487,7 @@ Errors reach the client with their real text.
 
 **Files:** `mobile/App.tsx`, `mobile/src/{topics,memory}/*`, `WorkspaceSidebar.tsx`, `Tasks.tsx`, `api.ts`, `turnNotifier.ts`, translations.
 
-- [ ] Topics, unread marks and topic labels, from the same manager and types as the web.
+- [ ] Topics, unread marks, topic labels, duties and `@` tagging, from the same manager and types as the web.
 - [ ] The memory page and "Why this?".
 - [ ] A notification opens the main-chat line, and its link opens the topic at that message, also from a cold start.
 - [ ] Check on an Android emulator and the iOS simulator: create, switch, background and return, notification, edit a note.
@@ -555,11 +568,21 @@ sim/
 
 **Files:** `sim/kamisim/private.py`, tests with made-up data.
 
-- [ ] `uv run kamisim private pull` copies Kami's session journals and synced Google items from the owner's Host, read-only over SSH, to `~/kami-sim-private/` (mode 0700). Databases are copied with SQLite's own backup, so a running Host gives a whole copy. Recorded requests and replies of these runs stay there too. If Google is not connected there yet, the owner signs in once under Settings → Connections.
-- [ ] Nothing from that folder is written into the repository, the learnings pages, the simulated lives or the prompts. A test searches the changed files for its senders, subjects and message sentences.
-- [ ] Build memory from the first part of the history, then replay 100 later moments with the old and new versions.
-- [ ] The owner marks 60 mixed pairs on one local page. Compare the marks with the simulator's verdicts. Below 80% agreement on clear cases, fix the simulator and repeat Task 19.
-- [ ] Compare the simulated owner's messages with the real ones on length, typing mistakes, corrections and silence, and adjust `user.py`.
+Sources on this Mac, both ignored by Git:
+
+- `.local/muse-reference/conversation.json`: Muse, 9 to 23 December 2026, 92 messages from the owner, of which 18 are button taps.
+- `.local/dot-reference/conversation.json`: OpenAI's dot, @@DOT@@
+
+Both cover the same life in the same weeks, so many facts can be checked against each other.
+
+- [ ] `uv run kamisim private import` turns both files into one format (time, who, text, options, reactions) in `~/kami-sim-private/` (mode 0700).
+- [ ] `uv run kamisim private mail` starts a Host on this Mac whose data folder is in `~/kami-sim-private/`. The owner signs in to Google there once, read-only. It copies mail and calendar and then stops. Recorded requests and replies of all these runs stay in that folder too.
+- [ ] Nothing from these folders is written into the repository, the learnings pages, the simulated lives or the prompts. A test searches the changed files for their senders, subjects and message sentences.
+- [ ] Replay each message the owner typed. Kami gets the real conversation up to that point and a memory built only from what came before, and writes only the next reply. The owner's later messages answered Muse or dot, so they are never used as answers to Kami.
+- [ ] List every place where the owner corrected the assistant or set a lasting rule. For each one, check that Kami saves it, follows it in later moments, and does not save the one-off requests.
+- [ ] Take the messages Muse and dot started themselves, with what the owner did next: answered, complained or ignored. Compare Kami's `chance` for the same events with that.
+- [ ] The owner marks 60 mixed pairs, old Kami against new, on one local page. Compare the marks with the simulator's verdicts. Below 80% agreement on clear cases, fix the simulator and repeat Task 19.
+- [ ] Compare the simulated owner's messages with the real ones on length, typing mistakes, corrections and silence, and adjust `user.py`. Do this comparison before Task 19, because the race depends on it.
 - [ ] Replay a month of real mail against the "wake" and "important" decisions. The owner marks which ones they would have wanted. Compare the marks with the logged `chance`: of messages given 1 in 6, about 1 in 6 should be wanted. Adjust the instructions until that holds.
 
 ### Task 22: Switch over
@@ -567,7 +590,7 @@ sim/
 **Files:** `docs/{api,architecture,configuration}.md`, `README.md`, `docs/README.md`, `internal/host/memory_live_test.go`.
 
 - [ ] Run the final lives once and record the result next to the baseline from Task 3.
-- [ ] Move the owner's Host to the new memory. Right after migration, check that every entry of the old two files is in `me/unsorted.md`; after filing, that each one is in a note.
+- [ ] Start the owner's Host on the new version, with an empty memory folder.
 - [ ] Walk through the Final Functionality Standard on the real Host, on web and on the phone.
 - [ ] Turn each complaint in the first week into a paired case and run the loop again.
 - [ ] Update the guides and remove descriptions of the two old files.
@@ -580,10 +603,10 @@ Every task leaves `main` working and ends with its own tests passing.
 1. Tasks 1 to 3, in order. They measure today's Kami.
 2. Tasks 4 to 6, in order.
 3. Side by side: 7 to 12 on the Host; 13 to 15 on the clients, once Task 9's routes exist; 16 to 18 in `sim/`.
-4. Task 19 needs 5 to 12, 17 and 18, because it measures topics, mail, delivery and upkeep too. Then 20, 21 and 22.
+4. Task 19 needs 5 to 12, 17 and 18, because it measures topics, mail, delivery and upkeep too. The import and the message comparison of Task 21 come before it. Then 20, the rest of 21, and 22.
 
 ## What the owner does
 
 1. Reads two simulated lives (Task 17).
-2. Signs in to Google on the Host if it is not connected (Task 21).
-3. Marks ten pairs for each accepted version, 60 pairs from real chats, and a month of mail (Tasks 20 and 21).
+2. Signs in to Google once on a Host on this Mac (Task 21).
+3. Marks ten pairs for each accepted version, 60 pairs from the Muse and dot chats, and a month of mail (Tasks 20 and 21).

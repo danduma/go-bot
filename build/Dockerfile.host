@@ -37,8 +37,7 @@ COPY . .
 FROM source AS compile
 ARG TARGETOS=linux TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/kami ./cmd/kami
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host
 
 FROM debian:trixie-slim AS computer
 ENV DEBIAN_FRONTEND=noninteractive
@@ -80,7 +79,6 @@ ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/spaces/node_modules PATH="/usr/share/k
     NODE_PATH=/usr/local/lib/node_modules GIN_MODE=release DSH_HOME=/root/harness/.dsh DSH_AGENTS_HOME=/root/harness/.agents \
     AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 COPY --from=compile /out/host /usr/local/bin/host
-COPY --from=compile /out/kami /usr/local/bin/kami
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/
 COPY build/web-markdown/NOTICES /usr/share/doc/kami/web-markdown-NOTICES
 WORKDIR /root/harness

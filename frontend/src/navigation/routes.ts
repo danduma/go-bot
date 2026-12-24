@@ -6,7 +6,6 @@ export type SettingsTab = 'personality' | 'models' | 'web-search' | 'image-gener
 // belong to their own sections, so navigation cannot mistake them for settings.
 export type AppRoute =
   | { section: 'chats'; id?: string }
-  | { section: 'teams'; id?: string }
   | { section: 'spaces'; id?: string }
   | { section: 'board'; page: BoardPage }
   | { section: 'tasks' }
@@ -15,7 +14,7 @@ export type AppRoute =
 
 const settingsTabs: readonly string[] = ['models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality', 'connections', 'channels']
 const boardPages: readonly string[] = ['feed', 'ideas', 'goals', 'library']
-const workspacePath = /^\/(chat|teams|spaces)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}))?$/i
+const workspacePath = /^\/(chat|spaces)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}))?$/i
 
 export function parseRoute(path: string, imageGenerationEnabled = true): AppRoute {
   const tab = path.startsWith('/settings/') ? path.slice('/settings/'.length) : ''
@@ -28,7 +27,7 @@ export function parseRoute(path: string, imageGenerationEnabled = true): AppRout
   const match = workspacePath.exec(path)
   if (match) {
     const section = match[1].toLowerCase()
-    if (section === 'teams' || section === 'spaces') return { section, id: match[2] }
+    if (section === 'spaces') return { section, id: match[2] }
     if (match[2]) return { section: 'chats', id: match[2] }
   }
   return { section: 'chats' }
@@ -38,6 +37,6 @@ export function routePath(route: AppRoute): string {
   if (route.section === 'settings') return '/settings/' + route.tab
   if (route.section === 'board') return '/' + route.page
   if (route.section === 'chats') return route.id ? '/chat/' + route.id : '/'
-  if (route.section === 'teams' || route.section === 'spaces') return '/' + route.section + (route.id ? '/' + route.id : '')
+  if (route.section === 'spaces') return '/' + route.section + (route.id ? '/' + route.id : '')
   return '/' + route.section
 }

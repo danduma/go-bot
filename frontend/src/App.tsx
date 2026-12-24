@@ -3,8 +3,6 @@ import { parseRoute, routePath, type AppRoute, type SettingsTab } from './naviga
 import { boardTitles } from './board/board'
 import { boardClient } from './board/client'
 import type { BoardPage } from './board/board'
-import { TeamWorkspace } from './team/TeamWorkspace'
-import { TeamEventCache } from './team/events'
 import { BrowserEvents } from './browser/store'
 import { BrowserSpaceMedia } from './spaces/browserMedia'
 import { DesignKami } from './bots/LookPicker'
@@ -92,10 +90,6 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   const [route, setRoute] = useState(currentRoute)
   const section = route.section
   const settingsTab = route.section === 'settings' ? route.tab : undefined
-  const teamId = route.section === 'teams' ? route.id : undefined
-  const rememberedTeamId = useRef(teamId)
-  if (route.section === 'teams' && teamId !== undefined) rememberedTeamId.current = teamId || undefined
-  const rememberTeam = useCallback((id:string)=>{rememberedTeamId.current=id||undefined},[])
   const spaceId = route.section === 'spaces' ? route.id : undefined
 
   const boardPage = route.section === 'board' ? route.page : undefined
@@ -114,7 +108,6 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     }
   }, [hostReady, spaceCache])
 
-  const [teamEvents] = useState(() => new TeamEventCache())
   const [mainSessionId, setMainSessionId] = useState('')
   const [preparingPlugins, setPreparingPlugins] = useState(false)
   const [prepareError, setPrepareError] = useState(false)
@@ -206,7 +199,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), event => teamEvents.receive(event))
+      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event))
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
@@ -220,7 +213,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', visible)
     return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
-  }, [hostReady, userId, transcriptCache, refresh, teamEvents])
+  }, [hostReady, userId, transcriptCache, refresh])
 
   useEffect(() => {
     if (hostReady) return
@@ -369,15 +362,6 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     choose(mainSessionId)
   }
 
-  function showTeams(id: string | undefined = rememberedTeamId.current) {
-    const complete = () => {
-      const path = routePath({ section: 'teams', id })
-      if (window.location.pathname !== path) window.history.pushState({ returnTo: window.location.pathname }, '', path)
-      setRoute({ section: 'teams', id }); setDrawerOpen(false)
-    }
-    if (settingsNavigationAllowed(complete)) complete()
-  }
-
   function showSpaces(id?: string, refresh = true) {
     const complete = () => {
       const path = routePath({ section: 'spaces', id })
@@ -500,7 +484,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     <SpaceCacheContext.Provider value={spaceCache}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'spaces' ? ' app-spaces' : '')}>
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={showTasks} onTeams={() => showTeams()} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSwitch={onExit} onStop={() => void exitHost()} />
+        onChats={toggleChats} onTasks={showTasks} onSpaces={() => showSpaces()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSwitch={onExit} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Kami', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
@@ -511,8 +495,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
         }} onMore={() => { void refresh(cursor) }} onClose={closeDrawer}
         onRetry={() => { setError(''); if (hostReady) void refresh(); else setHostAttempt(attempt => attempt + 1) }} />
       </div>
-      {hostReady && <TeamWorkspace active={section === 'teams'} blocked={(drawerOpen && small) || filesOverlay} header={<WorkspaceHeader title="Teams" actions={headerActions}/>} request={spaceRequest} watch={teamEvents.watch} t={t} initialTeamId={teamId} onSelect={showTeams} userId={userId} onRemember={rememberTeam} />}
-      {workspaceOpen && section !== 'teams' && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen && small) || filesOverlay}>
+      {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen && small) || filesOverlay}>
         {section !== 'spaces' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
         {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'spaces' ? <Spaces userId={userId} language={language} headerActions={headerActions} onCreate={() => choose(mainSessionId)} selectedId={spaceId} onSelect={showSpaces} request={spaceRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">

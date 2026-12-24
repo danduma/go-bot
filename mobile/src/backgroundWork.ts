@@ -1,6 +1,5 @@
 import { plainText } from '../../frontend/src/chat/plainText.ts'
 import type { SessionSummary } from '../../frontend/src/chat/transcriptCache'
-import type { TeamEvent, TeamView } from '../../frontend/src/team/types'
 
 export type TurnNotifier = {
   working(title: string, text: string): boolean
@@ -20,16 +19,12 @@ type Options = {
   notifier?: TurnNotifier
   chats: Chats
   connection: { start(): void; stop(): void }
-  loadTeam(id: string): Promise<Pick<TeamView, 'runs' | 'bots'>>
   chatReply(id: string): string
-  teamReply(teamId: string, conversationId: string, botId: string): Promise<string>
   text: { working: string; ready: string; waiting: string }
 }
 
 // A turn starts soon after the server accepts its message.
 const startLimit = 60_000
-
-const ended = ['completed', 'failed', 'cancelled']
 
 // Keeps the live connection open in the background only while something the
 // user started is still running, then reports the result once.
@@ -41,9 +36,6 @@ export class BackgroundWork {
   // Messages on their way whose turn has not been seen to start.
   private sent = new Map<string, { timer?: ReturnType<typeof setTimeout> }>()
   private asked = new Set<string>()
-  private touched = new Set<string>()
-  private teams = new Map<string, Map<string, string>>()
-  private loading = new Map<string, boolean>()
   private release?: () => void
   private unsubscribe: () => void
   private readonly options: Options
@@ -69,7 +61,6 @@ export class BackgroundWork {
       else drop()
     }
   }
-  touch(team: string) { if (!this.away) this.touched.add(team) }
   private forget(id: string) { clearTimeout(this.sent.get(id)?.timer); this.sent.delete(id) }
 
   leave() {
@@ -77,12 +68,9 @@ export class BackgroundWork {
     this.away = true
     this.chats = new Set([...this.options.chats.running(), ...this.sent.keys()])
     this.asked.clear()
-    this.teams = new Map([...this.touched].map(id => [id, new Map()]))
-    this.touched.clear()
     const { notifier, text } = this.options
-    if (!this.chats.size && !this.teams.size || !notifier?.working('Kami', text.working)) { this.rest(); return }
+    if (!this.chats.size || !notifier?.working('Kami', text.working)) { this.rest(); return }
     this.working = true
-    for (const id of this.teams.keys()) void this.checkTeam(id, true)
   }
 
   enter() {
@@ -100,14 +88,6 @@ export class BackgroundWork {
     this.options.connection.stop()
   }
 
-  team(event: TeamEvent) {
-    if (!event.teamId) return
-    if (event.type === 'deleted') { this.touched.delete(event.teamId); this.teams.delete(event.teamId); this.settle(); return }
-    if (event.type !== 'changed' && event.type !== 'live') return
-    if (!this.away) this.touched.add(event.teamId)
-    else if (event.type === 'changed') void this.checkTeam(event.teamId, false)
-  }
-
   private checkChats() {
     const { chats, notifier, chatReply, text } = this.options
     const running = new Set(chats.running())
@@ -123,39 +103,7 @@ export class BackgroundWork {
     this.settle()
   }
 
-  // Events can arrive faster than the team loads, so at most one reload waits.
-  private async checkTeam(id: string, first: boolean) {
-    if (this.loading.has(id)) { this.loading.set(id, true); return }
-    this.loading.set(id, false)
-    try {
-      do {
-        this.loading.set(id, false)
-        const view = await this.options.loadTeam(id)
-        if (!this.away) return
-        const before = this.teams.get(id) ?? new Map<string, string>()
-        const after = new Map<string, string>()
-        for (const run of view.runs) {
-          const known = before.get(run.id)
-          if (run.supersededBy) continue
-          if (!ended.includes(run.status)) after.set(run.id, run.status)
-          const name = view.bots.find(bot => bot.id === run.botId)?.name ?? 'Kami'
-          const key = 'team:' + id
-          if (run.status === 'waiting_input' && known !== 'waiting_input') this.options.notifier?.show(key, name, this.options.text.waiting)
-          if (known && ['completed', 'failed'].includes(run.status) && !first) {
-            const reply = run.status === 'completed' ? await this.options.teamReply(id, run.conversationId, run.botId).catch(() => '') : run.failure?.message ?? run.error ?? ''
-            if (!this.away) return
-            this.options.notifier?.show(key, name, plainText(reply) || this.options.text.ready)
-          }
-        }
-        if (after.size) this.teams.set(id, after)
-        else this.teams.delete(id)
-        first = false
-      } while (this.loading.get(id))
-    } catch { this.teams.delete(id) }
-    finally { this.loading.delete(id); this.settle() }
-  }
-
-  private settle() { if (this.away && !this.chats.size && !this.teams.size && !this.loading.size) this.rest() }
+  private settle() { if (this.away && !this.chats.size) this.rest() }
   private rest() { this.options.connection.stop(); this.end() }
   private end() { this.working = false; const release = this.release; this.release = undefined; release?.() }
 }

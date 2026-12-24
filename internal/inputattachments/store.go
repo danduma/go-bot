@@ -1,5 +1,5 @@
 // Package inputattachments reuses the Host native image and file stores for user uploads.
-// It owns no Team directory and does not collect Agent outputs.
+// It does not collect Agent outputs.
 package inputattachments
 
 import (

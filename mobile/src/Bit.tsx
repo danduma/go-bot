@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View, type StyleProp, 
 import Svg, { Path } from 'react-native-svg'
 import { File, Paths } from 'expo-file-system'
 import { Actor, COLOURS, FRAME, STATES, VIEW, encode, tipColour, type BotState, type Character } from '../../frontend/src/bots/bits'
-import { CHIEF, bodyIds, bodyNames, botLook, colourIds, colourNames, readChief, stateNames, surprise, tipIds, tipNames, verbIds, verbNames, writeChief, type Chief } from '../../frontend/src/bots/looks'
+import { CHIEF, bodyIds, bodyNames, colourIds, colourNames, readChief, stateNames, surprise, tipIds, tipNames, verbIds, verbNames, writeChief, type Chief } from '../../frontend/src/bots/looks'
 import { useLocale } from './locale'
 import { dark } from './theme'
 import { ink, line, muted, useReducedMotion } from './ui'
@@ -57,11 +57,6 @@ export function ChiefBit({ state, still, ...props }: Omit<BitProps, 'look' | 'sh
   const { look, shifts } = useChief()
   return <Bit {...props} look={look} shifts={shifts} state={state} still={still ?? !state} />
 }
-/** A team member. Without a bot it is the coordinator, who is the chief of staff. */
-export function BotAvatar({ bot, state, size = 40 }: { bot?: Parameters<typeof botLook>[0]; state?: BotState; size?: number }) {
-  return bot ? <Bit look={botLook(bot)} state={state} still={!state} size={size} /> : <ChiefBit state={state} size={size} />
-}
-
 type Choose = { look: Character; onChange: (look: Character) => void; centered?: boolean }
 const middle = { justifyContent: 'center' } as const
 export function Swatches({ look, onChange, centered }: Choose) {
@@ -108,7 +103,7 @@ export function DesignKami({ onIntroduction }: { onIntroduction: () => void }) {
       <Chips ids={STATES} names={stateNames} value={state} onChange={setState} centered />
     </View>
     <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 18, paddingTop: 20, paddingBottom: 32 }}>
-      <Text style={styles.hint}>{t('The main bot. It runs your chats and coordinates your teams.')} {t('Your choice is saved only on this device.')}</Text>
+      <Text style={styles.hint}>{t('The main bot. It runs your chats and gets your work done.')} {t('Your choice is saved only on this device.')}</Text>
       <LookPicker look={look} initial={CHIEF} onMove={() => setState('working')} onChange={next => save({ look: next ?? CHIEF, shifts })} />
       <View style={styles.heading}><Text style={{ color: ink, fontSize: 15, flex: 1 }}>{t('Morph into other shapes while working')}</Text>
         <Switch accessibilityLabel={t('Morph into other shapes while working')} value={shifts} onValueChange={next => save({ look, shifts: next })} /></View>

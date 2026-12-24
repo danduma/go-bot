@@ -16,7 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"kami/enginebridge"
 	"kami/extensions/catalog"
 	"kami/harness/agent"
 	"kami/harness/assembly"
@@ -49,10 +48,6 @@ import (
 	"kami/internal/sessionmeta"
 	"kami/internal/spacemarket"
 	"kami/internal/spaces"
-	"kami/internal/team/definitions"
-	teamipc "kami/internal/team/ipc"
-	teamservice "kami/internal/team/service"
-	teamfiles "kami/internal/team/store/files"
 	mcpconfig "kami/mcp"
 	"kami/plugin"
 	imageproviders "kami/providers/image"
@@ -108,7 +103,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		return environment
 	}
-	var coordinatorRef atomic.Pointer[coordinatorHosts]
 	var channelRef atomic.Pointer[channelHosts]
 	search := &hostWebSearch{defaultFactory: newSearchProvider}
 	imageGeneration := &hostImageGeneration{}
@@ -499,9 +493,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		if modelChanged {
 			native.WakeSessions()
-			if coordinator := coordinatorRef.Load(); coordinator != nil {
-				coordinator.Wake()
-			}
 			if hosts := channelRef.Load(); hosts != nil {
 				hosts.Wake()
 			}
@@ -540,7 +531,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 	}()
 	native.BuildInWorkspace = func(sid string, create schedule.TargetCreate) (*hostruntime.NativeRuntime, error) {
-		if create.AgentPreset == proactive.PresetID || create.AgentPreset == teamCoordinatorPreset {
+		if create.AgentPreset == proactive.PresetID {
 			return nil, errors.New("internal Agent composition cannot be selected by a public Session")
 		}
 		workspace := create.CWD
@@ -563,26 +554,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			if err != nil {
 				return nil, err
 			}
-			if header.AgentPreset == proactive.PresetID || header.AgentPreset == teamCoordinatorPreset {
+			if header.AgentPreset == proactive.PresetID {
 				return nil, errors.New("internal Agent composition cannot be selected by a public Session")
 			}
 			return buildRuntime(sid, header.CWD, header.AgentPreset)
 		}
 		return native.BuildInWorkspace(sid, schedule.TargetCreate{CWD: defaultSessionWorkspace(root, sid)})
 	}
-	teamStore, err := teamfiles.Open(filepath.Join(dshHome, "teams"))
-	if err != nil {
-		return fmt.Errorf("open Team storage: %w", err)
-	}
-	defer teamStore.Close()
-	cliServer, err := teamipc.NewServer(runCtx, filepath.Join(dshHome, "team.sock"))
-	if err != nil {
-		return err
-	}
-	defer cliServer.Close()
-	coordinators := &coordinatorHosts{userID: c.Host.AccountID, root: teamStore.Root(), workspaceRoot: filepath.Join(root, "workspaces", "teams"), build: buildRuntime, metadata: metadata, files: files, images: images, prepare: models.reserve, removeSettings: models.forget, claim: claims.Acquire}
-	coordinatorRef.Store(coordinators)
-	defer coordinators.Close()
 	channelAgents := &channelHosts{engines: map[string]*nativehost.Engine{}, userID: c.Host.AccountID, root: filepath.Join(dshHome, "channels"), workspaceRoot: filepath.Join(root, "workspaces", "channels"), presets: presets, build: buildRuntime, metadata: metadata, files: files, images: images, prepare: models.reserve, removeSettings: models.forget, claim: claims.Acquire}
 	channelService, err := channels.Open(runCtx, channels.Options{
 		Path: filepath.Join(dshHome, "channels", "channels.sqlite"), Credentials: credentialStore, Attachments: inputattachments.Store{Files: files, Images: images},
@@ -598,54 +576,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	channelRef.Store(channelAgents)
 	defer func() { _ = channelService.Close(); channelAgents.Close() }()
-	bridge, err := enginebridge.NewRegistry(&nativehost.Engine{ID: "native-default", JournalRoot: sessionLogRoot(root), DeleteSessionSettings: models.forget, Host: native, Metadata: metadata, Files: files, Images: images, PrepareSession: models.reserve})
-	if err != nil {
-		return err
-	}
-	teams, err := teamservice.New(runCtx, teamStore, bridge, teamservice.WithCoordinator(coordinators.Open), teamservice.WithCoordinatorCleanup(coordinators.Delete), teamservice.WithWorkspaceRoot(filepath.Join(root, "workspaces", "teams")), teamservice.WithCLISocket(filepath.Join(dshHome, "team.sock")))
-	if err != nil {
-		return fmt.Errorf("start Team service: %w", err)
-	}
-	defer teams.Close()
-	cliServer.Service = teams
-	cliServer.Start()
-	definitionLibrary, err := definitions.New(filepath.Join(dshHome, "team-definitions"))
-	if err != nil {
-		return fmt.Errorf("open Team definitions: %w", err)
-	}
-	teamHTTP := httpapi.NewTeamHTTP(teams, httpapi.TeamHTTPOptions{Definitions: definitionLibrary, Attachments: &inputattachments.Store{Files: files, Images: images}})
-	presentationHTTP := httpapi.NewNativePresentationHTTP(httpapi.NativePresentations{
-		Read: func(ctx context.Context, tid, cid string) ([]httpapi.PresentationSession, error) {
-			return conversationPresentations(ctx, teams, coordinators, native, tid, cid)
-		},
-		Workspace: func(ctx context.Context, tid, cid, sid string) (string, error) {
-			st, _, err := teams.Read(tid)
-			if err != nil {
-				return "", err
-			}
-			if st.Conversations[cid].Kind == "group" {
-				return coordinators.PresentationWorkspace(ctx, tid, sid)
-			}
-			return privatePresentationWorkspace(ctx, teams, native, tid, cid, sid)
-		},
-	})
 	if err = native.Schedule.Start(runCtx); err != nil {
 		return err
 	}
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
-		ExtraActivity: func() (sessionformat.ActivitySnapshot, error) {
-			activity, err := coordinators.Activity()
-			other, e := channelAgents.Activity()
-			activity.Idle = activity.Idle && other.Idle
-			if other.Since.After(activity.Since) {
-				activity.Since = other.Since
-			}
-			return activity, errors.Join(err, e)
-		},
-		PresentationSessions: func() map[string]httpapi.NativePresentationRuntime {
-			return nativePresentationSources(root, native, coordinators)
-		},
-		TeamEvents:    teams.SubscribeAll,
+		ExtraActivity: channelAgents.Activity,
 		HostFilesRoot: root,
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)
@@ -739,14 +674,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			w.WriteHeader(202)
 			cancel()
 		default:
-			if strings.HasPrefix(r.URL.Path, "/v1/teams/") && (strings.HasSuffix(r.URL.Path, "/presentations") || strings.Contains(r.URL.Path, "/conversations/") && strings.Contains(r.URL.Path, "/sessions/")) {
-				presentationHTTP.ServeHTTP(w, r)
-				return
-			}
-			if r.URL.Path == "/v1/teams" || strings.HasPrefix(r.URL.Path, "/v1/teams/") {
-				teamHTTP.ServeHTTP(w, r)
-				return
-			}
 			if r.URL.Path == channels.Path || strings.HasPrefix(r.URL.Path, channels.Path+"/") {
 				channelHTTP.ServeHTTP(w, r)
 				return
@@ -810,5 +737,5 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if errors.Is(runErr, http.ErrServerClosed) {
 		runErr = nil
 	}
-	return errors.Join(runErr, teams.Close(), native.Close(shutdown))
+	return errors.Join(runErr, native.Close(shutdown))
 }

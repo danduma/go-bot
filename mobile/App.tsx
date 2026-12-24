@@ -1,6 +1,3 @@
-import { TeamEventCache } from '../frontend/src/team/events'
-import { TeamCreation } from './src/TeamCreation'
-import { Teams } from './src/Teams'
 import { BrowserEvents } from '../frontend/src/browser/store'
 import { MobileSpaceMedia, SpaceMediaViewer } from './src/spaceMedia'
 import { Introduction, introduced } from './src/Introduction'
@@ -14,11 +11,10 @@ import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, P
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Bot, Goal as GoalIcon, Languages, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
+import { Goal as GoalIcon, Languages, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
 import { Chat, type Outgoing } from './src/Chat'
 import { BoardScreen } from './src/board/Board'
-import { BotsScreen } from './src/board/Bots'
 import { boardApi, type BoardPage } from '../frontend/src/board/board'
 import { splitReplies } from '../frontend/src/chat/replies'
 import { dark } from './src/theme'
@@ -33,10 +29,9 @@ import { Me, type LeaveGuard, type MePage, type Section } from './src/Me'
 import { TranscriptCache } from '../frontend/src/chat/transcriptCache'
 import { HostConnection } from '../frontend/src/chat/hostConnection'
 import { messageText } from '../frontend/src/chat/transcript'
-import { loadMessagePage, teamPath, type TeamEvent, type TeamView } from '../frontend/src/team/types'
 import { BackgroundWork } from './src/backgroundWork'
 import { trackBackgroundWork, turnNotifier } from './src/turnNotifier'
-import { accent, SheetVisibilityContext, Ambient, Button, edge, Field, Hint, ink, muted, Panel, s, useReducedMotion } from './src/ui'
+import { accent, Ambient, Button, edge, Field, Hint, ink, muted, Panel, s, useReducedMotion } from './src/ui'
 
 const profileFile = new File(Paths.document, 'controller-profile.json')
 
@@ -56,11 +51,10 @@ function connectionError(error: unknown) {
 
 const tabs = [
   { id: 'chat', label: '聊天', Icon: MessageCircle }, { id: 'feed', label: 'Feed', Icon: Newspaper }, { id: 'ideas', label: 'Ideas', Icon: Lightbulb },
-  { id: 'goals', label: 'Goals', Icon: GoalIcon }, { id: 'bots', label: 'Bots', Icon: Bot },
+  { id: 'goals', label: 'Goals', Icon: GoalIcon },
 ] as const
 type Tab = 'chat' | 'me'
-type BoardTab = BoardPage | 'bots'
-type Pane = { space?: string; market?: boolean; team?: string; conversation?: string; board?: BoardTab }
+type Pane = { space?: string; market?: boolean; board?: BoardPage }
 
 export default function App() {
   return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><ChiefProvider><Main /></ChiefProvider></LocaleProvider></SafeAreaProvider>
@@ -163,23 +157,14 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const [spaceId, setSpaceId] = useState<string>()
   useEffect(() => spaceCache.subscribe('@spaces', () => setSpaceId(current => current && spaceCache.isDeleted(current) ? undefined : current)), [spaceCache])
   const [spaceMarketOpen, setSpaceMarketOpen] = useState(false)
-  const [teamsOpen, setTeamsOpen] = useState(false)
-  const [teamAction,setTeamAction]=useState<'create'|'definitions'>()
-  const [teamSelection,setTeamSelection]=useState<{id:string;conversationId?:string}>({id:''})
-  const [board, setBoard] = useState<BoardTab>()
+  const [board, setBoard] = useState<BoardPage>()
   const [meeting, setMeeting] = useState(false)
   const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
   const [outgoing, setOutgoing] = useState<Outgoing>()
-  const selectedTeamId=teamSelection.id
-  const selectTeam=useCallback((id:string)=>{setTeamSelection({id});if(!id)setTeamsOpen(false)},[])
   // The chat pane shows one page at a time; with nothing chosen it is the chat.
   const showPane = useCallback((pane: Pane = {}) => {
-    setSpaceId(pane.space); setSpaceMarketOpen(!!pane.market); setBoard(pane.board); setTeamsOpen(!!pane.team)
-    if (pane.team) setTeamSelection({ id: pane.team, conversationId: pane.conversation })
+    setSpaceId(pane.space); setSpaceMarketOpen(!!pane.market); setBoard(pane.board)
   }, [])
-  const [teamsVisited,setTeamsVisited]=useState(false)
-  useEffect(()=>{if(teamsOpen)setTeamsVisited(true)},[teamsOpen])
-  const [teamEvents] = useState(() => new TeamEventCache())
   const compactSpace = !!spaceId && tab === 'chat' && width > height
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
@@ -207,7 +192,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   const pagePosition = useRef(new Animated.Value(0)).current
   const barWidth = Math.min(width - 32, 400)
   const itemWidth = (barWidth - 12) / tabs.length
-  const selected = tab === 'me' || spaceId || spaceMarketOpen ? undefined : teamsOpen ? 'bots' : board ?? 'chat'
+  const selected = tab === 'me' || spaceId || spaceMarketOpen ? undefined : board ?? 'chat'
   const selectedIndex = tabs.findIndex(item => item.id === selected)
   const pillPosition = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -229,19 +214,13 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
 
   useEffect(() => {
     const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), event => { teamEvents.receive(event); work.team(event as TeamEvent) })
+      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event))
     const work: BackgroundWork = new BackgroundWork({
       notifier: turnNotifier, chats: transcriptCache, connection,
       text: { working: t('生成中') + '…', ready: t('Reply ready'), waiting: t('助手需要你的确认') },
-      loadTeam: id => api.request<TeamView>(teamPath(id)),
       chatReply: id => {
         const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')
         return last ? splitReplies(messageText(last)).text.trim().slice(0, 500) : ''
-      },
-      teamReply: async (teamId, conversationId, botId) => {
-        const page = await loadMessagePage((path, options) => api.request(path, options), teamPath(teamId) + '/conversations/' + encodeURIComponent(conversationId) + '/messages', [])
-        const last = page.messages.findLast(message => message.sender.id === botId)
-        return last?.content.map(part => part.text ?? '').join(' ').trim().slice(0, 500) ?? ''
       },
     })
     trackBackgroundWork(work)
@@ -250,9 +229,9 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     turnNotifier?.watch?.(api.profile.server, api.profile.account)
     caughtUp()
     function openFromNotification() {
-      const [kind, id] = turnNotifier?.takeOpened()?.split(':') ?? []
+      const [, id] = turnNotifier?.takeOpened()?.split(':') ?? []
       if (!id) return
-      const show = () => { setSection(null); setTab('chat'); showPane(kind === 'team' ? { team: id } : {}); if (kind !== 'team') setSession(id) }
+      const show = () => { setSection(null); setTab('chat'); showPane(); setSession(id) }
       if (leaveGuard.current) leaveGuard.current(show)
       else show()
     }
@@ -263,7 +242,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
       else if (state === 'active') { work.enter(); caughtUp(); openFromNotification() }
     })
     return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
-  }, [api, transcriptCache, teamEvents, browserEvents, t, showPane])
+  }, [api, transcriptCache, browserEvents, t, showPane])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {
@@ -315,10 +294,10 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
   const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 76
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}{teamAction&&<TeamCreation action={teamAction} api={api} topInset={inset.top} selectedTeamId={selectedTeamId} onClose={()=>setTeamAction(undefined)} onOpenTeam={id=>{setTeamAction(undefined);showPane({team:id})}}/>}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><SpaceCacheContext.Provider value={spaceCache}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
-      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} selectedTeams={teamsOpen} selectedTeam={teamsOpen ? selectedTeamId : undefined} watchTeams={teamEvents.watch} topInset={inset.top} bottomInset={inset.bottom}
-        close={closeNavigation} onAddTeam={setTeamAction} onTeams={team => showPane({ team })} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
+      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedSpace={spaceId} selectedMarket={spaceMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
+        close={closeNavigation} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
         onChat={id => { showPane(); setSession(id) }} onSpace={id => { showPane({ space: id }); void spaceCache.refresh(id).catch(() => {}) }} onModelSettings={openModelSettings} />
     </Animated.View>
     <Animated.View style={{ flex: 1, backgroundColor: '#fff', borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0,
@@ -327,12 +306,10 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen || teamsOpen || board ? 'none' : 'flex' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenSpace={setSpaceId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !teamsOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: spaceId || spaceMarketOpen || board ? 'none' : 'flex' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenSpace={setSpaceId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !spaceId && !spaceMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
-        {(teamsOpen||teamsVisited)&&<View style={{flex:1,display:teamsOpen?'flex':'none'}} pointerEvents={teamsOpen?'auto':'none'} accessibilityElementsHidden={!teamsOpen} importantForAccessibility={teamsOpen?'auto':'no-hide-descendants'}><SheetVisibilityContext.Provider value={teamsOpen&&tab==='chat'&&!navigationVisible}><Teams selection={teamSelection} onSelectTeam={selectTeam} api={api} watch={teamEvents.watch} topInset={inset.top} active={teamsOpen && tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => showPane({ board: 'bots' })} /></SheetVisibilityContext.Provider></View>}
-        {board === 'bots' && <BotsScreen api={api} active={tab === 'chat' && !navigationVisible} watch={teamEvents.watch} topInset={inset.top} bottomInset={bottomInset} add={setTeamAction} open={(team, conversation) => showPane({ team, conversation })} />}
-        {board && board !== 'bots' && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
+        {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
         {spaceMarketOpen && <SpaceMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setSpaceMarketOpen(false)} />}
         {spaceId && <Spaces api={api} active={tab === 'chat'} selectedId={spaceId} sidebar bottomInset={compactSpace ? Math.max(inset.bottom, 8) : bottomInset}
           onExit={() => setSpaceId(undefined)} />}

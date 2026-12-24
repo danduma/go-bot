@@ -307,7 +307,7 @@ func (r *Registry) ResumeConfigured(ctx context.Context, ref SessionRef, value S
 }
 
 // ScopeDeleter releases and removes every execution session owned by an exact
-// application scope. Scope is opaque; adapters never parse Team identifiers.
+// application scope. Scope is opaque; adapters never parse it.
 // It does not delete the shared workspace or application records.
 type ScopeDeleter interface {
 	DeleteScope(context.Context, string) error

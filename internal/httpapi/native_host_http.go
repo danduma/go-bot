@@ -47,7 +47,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/stream" {
-			streamHostEventsWithTeams(w, r, host, visible, options.TeamEvents, options.PresentationSessions)
+			streamHostEvents(w, r, host, visible)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/files" {

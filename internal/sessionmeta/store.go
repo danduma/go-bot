@@ -68,8 +68,8 @@ func (s *Store) Write(r Record) error {
 	return localstate.WritePrivate(filepath.Join(s.Root, r.SessionID+".json"), data)
 }
 
-// Environment reads generic per-session process settings. There is no Team
-// lookup, token registry or callback into an upper service.
+// Environment reads generic per-session process settings. There is no
+// token registry or callback into an upper service.
 func (s *Store) Environment(id string) []string {
 	record, err := s.Read(id)
 	if err != nil {

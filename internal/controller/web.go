@@ -17,7 +17,7 @@ type WebOptions struct {
 // webPages are the client routes without an ID. Keep them in step with
 // frontend/src/navigation/routes.ts so that refreshing a page reopens it.
 var webPages = map[string]bool{
-	"/": true, "/teams": true, "/spaces": true, "/tasks": true, "/plugins": true,
+	"/": true, "/spaces": true, "/tasks": true, "/plugins": true,
 	"/feed": true, "/ideas": true, "/goals": true, "/library": true, "/settings/personality": true,
 	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
 	"/settings/proactive": true, "/settings/companion": true,
@@ -55,9 +55,6 @@ func serveWeb(w http.ResponseWriter, r *http.Request, files fs.FS) bool {
 		id, chat := strings.CutPrefix(r.URL.Path, "/chat/")
 		if spaceID, space := strings.CutPrefix(r.URL.Path, "/spaces/"); space {
 			id, chat = spaceID, true
-		}
-		if teamID, team := strings.CutPrefix(r.URL.Path, "/teams/"); team {
-			id, chat = teamID, true
 		}
 		if !chat || len(id) != 36 || uuid.Validate(id) != nil {
 			return false

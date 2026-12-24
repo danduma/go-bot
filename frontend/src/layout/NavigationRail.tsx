@@ -1,14 +1,14 @@
 import userPicture from '../assets/companions/headphone-fluff/original.webp'
 import { useEffect, useRef, useState } from 'react'
-import { CalendarClock, FolderOpen, Goal, Images, Layers2, Lightbulb, MessageCircle, Newspaper, Power, Puzzle, Settings2, UserRound, Users } from 'lucide-react'
+import { CalendarClock, FolderOpen, Goal, Images, Layers2, Lightbulb, MessageCircle, Newspaper, Power, Puzzle, Settings2, UserRound } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import type { BoardPage } from '../board/board'
 import { LanguagePicker, useLocale } from '../locale'
 
 type Props = {
-  userId: string; section: 'teams' | 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
+  userId: string; section: 'spaces' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
   ready: boolean; stopping: boolean; error: string
-  onBoard: (page: BoardPage) => void; onTeams: () => void; onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
+  onBoard: (page: BoardPage) => void; onSpaces: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
   onStop: () => void; onSwitch: () => void
 }
 export function NavigationRail(props: Props) {
@@ -26,7 +26,6 @@ export function NavigationRail(props: Props) {
     { id: 'feed', label: 'Feed', Icon: Newspaper, run: () => props.onBoard('feed') },
     { id: 'ideas', label: 'Ideas', Icon: Lightbulb, run: () => props.onBoard('ideas') },
     { id: 'goals', label: 'Goals', Icon: Goal, run: () => props.onBoard('goals') },
-    { id: 'teams', label: 'Teams', Icon: Users, run: props.onTeams },
     { id: 'library', label: 'Library', Icon: Images, run: () => props.onBoard('library') },
     { id: 'spaces', label: 'Spaces', Icon: Layers2, run: props.onSpaces },
     { id: 'tasks', label: 'Tasks', Icon: CalendarClock, run: props.onTasks },

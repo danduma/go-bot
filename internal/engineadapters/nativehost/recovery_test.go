@@ -3,7 +3,6 @@ package nativehost
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,9 +11,6 @@ import (
 	"kami/harness/assembly"
 	sessionformat "kami/harness/session"
 	"kami/internal/hostruntime"
-	"kami/internal/team/domain"
-	teamservice "kami/internal/team/service"
-	teamfiles "kami/internal/team/store/files"
 )
 
 // lostTurnEnd fails the first turn/end write without a confirmed rollback.
@@ -47,7 +43,7 @@ func (j lostTurnEndJournal) Append(ctx context.Context, events []sessionformat.E
 	return j.EventJournal.Append(ctx, events)
 }
 
-func TestTeamRunSettlesAndContinuesAfterUncertainJournalWrite(t *testing.T) {
+func TestRunSettlesAndContinuesAfterUncertainJournalWrite(t *testing.T) {
 	root := t.TempDir()
 	e := testEngine(t, root, &recordingModel{})
 	build, lost := e.Host.Build, &atomic.Bool{}
@@ -58,56 +54,39 @@ func TestTeamRunSettlesAndContinuesAfterUncertainJournalWrite(t *testing.T) {
 		}
 		return runtime, err
 	}
-	store, err := teamfiles.Open(filepath.Join(root, "teams"))
+	ctx := t.Context()
+	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	registry, err := enginebridge.NewRegistry(e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc, err := teamservice.New(t.Context(), store, registry)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer svc.Close()
-	st, err := svc.Create(teamservice.CreateInput{Name: "Team", Bots: []teamservice.BotInput{{Name: "A", EngineRef: "native"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var bot string
-	for id := range st.Bots {
-		bot = id
-	}
-	chat, err := svc.CreateDirect(st.Team.ID, bot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	settle := func(text string) domain.Run {
+	settle := func(text string) enginebridge.RunState {
 		t.Helper()
-		_, ids, err := svc.Post(st.Team.ID, chat.ID, []domain.Block{{Type: "text", Text: text}}, nil)
+		ref, err := s.Submit(ctx, textInput(text))
 		if err != nil {
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {
-			view, _, err := svc.Read(st.Team.ID)
+			state, err := s.Inspect(ctx, ref)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if run := view.Runs[ids[0]]; run.Terminal() {
-				return run
+			if state.Terminal() {
+				return state
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 		t.Fatal("run never settled")
-		return domain.Run{}
+		return enginebridge.RunState{}
 	}
-	if run := settle("first"); run.Status != "failed" {
-		t.Fatalf("interrupted run = %+v", run)
+	if state := settle("first"); state.Execution != "failed" {
+		t.Fatalf("interrupted run = %+v", state)
 	}
-	if run := settle("second"); run.Status != "completed" {
-		t.Fatalf("next run = %+v", run)
+	// The owner reopens the session, as channels do, and the next message runs.
+	if s, err = e.Resume(ctx, s.Ref()); err != nil {
+		t.Fatal(err)
+	}
+	if state := settle("second"); state.Execution != "completed" {
+		t.Fatalf("next run = %+v", state)
 	}
 }
