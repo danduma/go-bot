@@ -11,7 +11,7 @@ test('cancelling a forwarded event stream aborts the upstream request and releas
     upstreamSignal = options.signal
     return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(': ready\n\n')) }, cancel() { cancelled = true } }), { headers: { 'Content-Type': 'text/event-stream' } })
   } })
-  const response = await run(new Request('kami://desktop/v1/teams/team/events'))
+  const response = await run(new Request('kami://desktop/v1/host/stream'))
   const reader = response.body.getReader()
   assert.equal(new TextDecoder().decode((await reader.read()).value), ': ready\n\n')
   await reader.cancel()
@@ -26,7 +26,7 @@ test('renderer request cancellation reaches an upstream request still opening', 
     upstreamSignal = options.signal
     return new Promise((_resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}))
   } })
-  const pending = run(new Request('kami://desktop/v1/teams/team/events',{signal:abort.signal}))
+  const pending = run(new Request('kami://desktop/v1/host/stream',{signal:abort.signal}))
   abort.abort()
   await assert.rejects(pending,{name:'AbortError'})
   assert.equal(upstreamSignal.aborted,true)
@@ -94,7 +94,7 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
     // Every page of the app must also open by its address, or a reload shows an error.
     const source = await readFile(join(__dirname, '../../frontend/src/navigation/routes.ts'), 'utf8')
     const pages = (name, prefix) => JSON.parse(new RegExp(name + ': readonly string\\[\\] = (\\[.*\\])').exec(source)[1].replaceAll("'", '"')).map(page => prefix + page)
-    for (const route of ['/', '/tasks', '/plugins', '/spaces', '/teams', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
+    for (const route of ['/', '/tasks', '/plugins', '/spaces', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
       const response = await run(new Request('kami://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)

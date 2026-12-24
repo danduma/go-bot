@@ -62,11 +62,11 @@ func TestTurnFailureUsesStructuredCodeAndDeadline(t *testing.T) {
 func TestMissingConfigurationRejectsBeforeCreatingOrSubmitting(t *testing.T) {
 	e := testEngine(t, t.TempDir(), &recordingModel{})
 	e.PrepareSession = func(string) error { return modelsettings.ErrUnconfigured }
-	if _, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team"}); enginebridge.Code(err) != "configuration_required" {
+	if _, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"}); enginebridge.Code(err) != "configuration_required" {
 		t.Fatalf("missing create diagnostic: %v", err)
 	}
 	e.PrepareSession = nil
-	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestAcceptedQueuedInputBlocksAndRecoversWithoutResubmission(t *testing.T) {
 		}
 		return runtime, nil
 	}
-	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func (failingModel) Complete(context.Context, []agent.Message, []agent.ToolSpec)
 func TestExecutionFailureSurvivesHostRestart(t *testing.T) {
 	root := t.TempDir()
 	e := testEngine(t, root, failingModel{})
-	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,7 +30,7 @@ func textInput(text string) enginebridge.Input {
 
 func TestMessageInputPreservesMentionsWithoutTaskDirectives(t *testing.T) {
 	e := testEngine(t, t.TempDir(), &recordingModel{})
-	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestLiveSubscriptionUsesAttemptIdentityForChunkFrames(t *testing.T) {
 	model := &streamingProbe{started: make(chan struct{}), release: make(chan struct{})}
 	e := testEngine(t, t.TempDir(), model)
 	ctx := context.Background()
-	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestDirectNativeCallsResumeOriginalHistoryAndDoNotDeduplicate(t *testing.T)
 	root := t.TempDir()
 	model := &recordingModel{}
 	e := testEngine(t, root, model)
-	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "team", Context: enginebridge.SessionContext{Text: "User chosen reviewer"}})
+	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "channel", Context: enginebridge.SessionContext{Text: "User chosen reviewer"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestDirectNativeCallsResumeOriginalHistoryAndDoNotDeduplicate(t *testing.T)
 		t.Fatalf("engine history was rebuilt or lost: alpha=%d assistant=%d", alpha, assistant)
 	}
 	meta, err := restarted.Metadata.Read(resumed.(*session).nativeID())
-	if err != nil || meta.OwnerScope != "team" || meta.Context.Text != "User chosen reviewer" {
+	if err != nil || meta.OwnerScope != "channel" || meta.Context.Text != "User chosen reviewer" {
 		t.Fatalf("missing ownership or identity: %+v %v", meta, err)
 	}
 }
@@ -262,7 +262,7 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 	root := t.TempDir()
 	model := &recordingModel{}
 	e := testEngine(t, root, model)
-	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "team", Context: enginebridge.SessionContext{Text: "IDENTITY_FIRST\n\nRead the application collaboration skill"}})
+	s, err := e.Create(ctx, enginebridge.SessionOptions{Scope: "channel", Context: enginebridge.SessionContext{Text: "IDENTITY_FIRST\n\nRead the application collaboration skill"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 func TestSessionEnvironmentIsDurableAndIndependentFromInstructions(t *testing.T) {
 	root := t.TempDir()
 	e := testEngine(t, root, &recordingModel{})
-	session, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "team", Context: enginebridge.SessionContext{Text: "First"}, Environment: map[string]string{"KAMI_ID": "member-id"}})
+	session, err := e.Create(t.Context(), enginebridge.SessionOptions{Scope: "channel", Context: enginebridge.SessionContext{Text: "First"}, Environment: map[string]string{"KAMI_ID": "member-id"}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -82,6 +82,7 @@ Not yet checked, so the named task starts by checking it: the four CLIs on Linux
 | `internal/engineadapters/cliagent/{engine,session,journal,recovery}.go` | The `cli` engine. `session.go` holds the one event loop per session. |
 | `internal/cliagents/tasks/{service,tools,worktree}.go` | Tasks, their agents, and Kami's tools to run them. |
 | `internal/cliagents/peers/{service,envelope,activity}.go` | Messages between agents, and what each one is working on. |
+| `cmd/kami/main.go`, `internal/cli/command.go` | The `kami` command, removed with Teams. Also add it back to `build/Dockerfile.host`, the `Makefile` and `scripts/check-dependencies.sh`. |
 | `internal/kamitools/{server,socket,catalog}.go`, `internal/cli/mcp.go`, `internal/cli/agents.go` | Kami's tools for the CLIs; `kami mcp`; `kami agents`. |
 | `internal/host/cli_agents.go`, `internal/host/persistent_home.go` | Wiring (keeps `host.go`, 814 lines, from growing) and the persistent home. |
 | `internal/httpapi/agents_http.go` | `/v1/agents/*`. |

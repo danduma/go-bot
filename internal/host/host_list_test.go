@@ -107,7 +107,7 @@ func TestManagedExecutionSessionsAreHiddenButRemainResumable(t *testing.T) {
 		journal.Close()
 	}
 	meta := sessionmeta.Store{Root: sessionmeta.Directory(root)}
-	if err := meta.Write(sessionmeta.Record{SessionID: managed, OwnerScope: "team"}); err != nil {
+	if err := meta.Write(sessionmeta.Record{SessionID: managed, OwnerScope: "channel"}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := listHostSessions(ctx, root, "", 1)
@@ -136,7 +136,7 @@ func TestDamagedSessionsDoNotHideTheOthers(t *testing.T) {
 		journal.Close()
 	}
 	meta := sessionmeta.Store{Root: sessionmeta.Directory(root)}
-	if err := meta.Write(sessionmeta.Record{SessionID: ids[0], OwnerScope: "team"}); err != nil {
+	if err := meta.Write(sessionmeta.Record{SessionID: ids[0], OwnerScope: "channel"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(sessionmeta.Directory(root), ids[1]+".json"), []byte("{"), 0o600); err != nil {
@@ -148,7 +148,7 @@ func TestDamagedSessionsDoNotHideTheOthers(t *testing.T) {
 	if page, err := latestHostSession(ctx, root); err != nil || len(page.Sessions) != 1 || page.Sessions[0].ID != ids[2] {
 		t.Fatalf("latest: %+v %v", page, err)
 	}
-	if records, err := meta.ListScope("team"); err != nil || len(records) != 1 || records[0].SessionID != ids[0] {
+	if records, err := meta.ListScope("channel"); err != nil || len(records) != 1 || records[0].SessionID != ids[0] {
 		t.Fatalf("scope: %+v %v", records, err)
 	}
 	journals, _ := filepath.Glob(filepath.Join(sessionLogRoot(root), "*", ids[2], "*"))

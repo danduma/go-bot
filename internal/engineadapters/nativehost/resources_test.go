@@ -28,7 +28,7 @@ func TestResultLeavesPresentEventsInNativeSession(t *testing.T) {
 	root := t.TempDir()
 	model := &presentingModel{}
 	e := testEngine(t, root, model)
-	s, err := e.Create(context.Background(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(context.Background(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,31 +12,12 @@ users without password authentication.
 
 Serve a custom browser UI from the same origin as the Controller API, or use the loopback development origin described in the [frontend guide](../frontend/README.md). Remote clients can use an HTTPS gateway such as Tailscale Serve. [Controller configuration](configuration.md#runtime-storage-and-entry)
 
-Team endpoints store public requests and final replies under each Team's own
-directory. Team-managed execution sessions are excluded from the personal chat
-list and its event stream. Engine calls use the in-process
-[Engine Bridge Go contract](../enginebridge/engine.go); there is no internal
-HTTP hop to NativeHost. Each `(Team, conversation, Bot)` has its own execution queue;
-one Bot's waiting or unknown admission state does not block another Bot. Only
-published public messages enter incremental delivery. Binding views expose
-`resetAllowed` so clients can distinguish local queued inputs from already
-admitted engine work without seeing engine handles. See the [Team implementation and usage guide](team-cli-coordination-plan.zh-CN.md).
-
 | Method/path | Purpose |
 |---|---|
 | GET /healthz | Process liveness |
 | GET /readyz | Application readiness |
 | GET /v1/clients | Clients reported by this account, with connection status and lastSeenAt |
 | GET /v1/capabilities | Current model protocol/search capabilities |
-| GET/POST /v1/teams | List or create file-backed Teams |
-| GET/PATCH /v1/teams/{team} | Read Team members, conversations and run states; rename or archive |
-| POST /v1/teams/{team}/bots | Add a Bot and its group membership without creating a private chat |
-| PUT /v1/teams/{team}/bots/{bot} | Edit its name, plain identity string and execution engine |
-| POST /v1/teams/{team}/conversations | Create an independent private conversation with `{botId}` |
-| POST /v1/teams/{team}/conversations/{conversation}/stop | Stop current group execution and pending questions (no group UI entry) |
-| POST /v1/teams/{team}/questions/{question}/answer | Answer a user-facing question with `{text}` |
-| POST /v1/teams/{team}/questions/{question}/cancel | Cancel a pending question |
-| GET/POST /v1/teams/{team}/conversations/{conversation}/messages | Page public dialogue or send a message with selected responder IDs |
 | POST /v1/sessions | Create, returning sessionId |
 | GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions with an optional derived title |
 | GET /v1/sessions?latest=true | Return only the newest unarchived top-level session by creation time, or an empty list |
@@ -46,7 +27,7 @@ admitted engine work without seeing engine handles. See the [Team implementation
 | POST /v1/sessions/{id}/messages?id= | JSON content or multipart content/files/images. The optional `id` is a lowercase UUID chosen by the client; repeating it does not add a second message |
 | GET /v1/sessions/{id}/events?after=&limit= | Durable events and nextCursor for active or cold sessions |
 | GET /v1/sessions/{id}/transcript?before=&limit= | Web transcript, paged by whole turns for active and cold sessions |
-| GET /v1/host/stream?cursors= | One account Host SSE per client, multiplexing session chat events, Team events, task catalog changes and transient plugin UI streams |
+| GET /v1/host/stream?cursors= | One account Host SSE per client, multiplexing session chat events, task catalog changes and transient plugin UI streams |
 | GET /v1/sessions/{id}/stream?view=chat | Optional single-session chat projection for specialized clients; bundled clients use the Host stream |
 | GET /v1/sessions/{id}/stream | Native SSE, with `Last-Event-ID` or `after` for both views |
 | POST /v1/sessions/{id}/queue/{messageId}/steer | Move one queued user message into the current turn's next step |
@@ -82,12 +63,6 @@ admitted engine work without seeing engine handles. See the [Team implementation
 | POST /v1/host/plugins/prepare | Install missing selected plugins and apply enabled state; synchronous, independent of core startup |
 | POST /v1/host/stop | Stop Docker or release ECI for the selected account |
 | DELETE /v1/host/instance | Delete compute and retain the account and external storage |
-
-Team events share the existing account Host SSE: `event: host` carries `{ "type": "team.event", "data": { "type": "changed|live|resync|deleted", "teamId": "…", ... } }`. All Teams share that connection, including while their pages are closed. Reconnect starts with resync; clients reload public messages/state. No per-Team event connection is created.
-
-The Team view also includes `flow`: the latest 120 group communication directions with actor IDs, kind, time, delivery state and optional question state. This projection excludes private-chat activity, internal message bodies and engine handles. Web/Desktop use it in the group-only collaboration panel; updates reuse the same account Host SSE.
-
-Team run states include `blocked` for accepted work waiting on engine configuration. Runs expose an optional safe `failure` (`code`, `message`, `retryable`, `action`, `rejected`) and `failureStage` (`prepare`, `submit`, `execute`, `inspect`, `result`). `retryable` never triggers automatic resubmission; `rejected` certifies that Submit did not admit an input. Read failures remain unconfirmed, while engine terminal failures are reported as failed.
 
 For multipart messages, send the `content` form field first, followed by mixed
 `images` / `files` parts in upload order. The admitted user message contains the
@@ -600,86 +575,5 @@ Live plugin observations use Host SSE `plugin.event` envelopes, separate from ch
 history and cursors. See [live browser previews](browser-streaming.md) for the
 browser protocol and card lifecycle.
 
-
-### Team attachments and coordinator presentations
-
-Team clients keep selected attachments locally until Send. They submit one multipart request to `POST /v1/teams/{team}/conversations/{conversation}/messages`: the first `content` field contains the JSON message object (`content` blocks and `targets`), followed by mixed `images` and `files` parts in selection order. The HTTP boundary reuses ordinary chat upload admission and the existing Host native image/file stores, then persists their opaque `resource` references with the message. Limits match ordinary chat: 20 images (50 MiB each), 8 other files (32 MiB each), 200 MiB total. Attachments precede text in the saved message. Text-only JSON requests remain supported. Failed sends retain the client draft and pending attachments. `GET /v1/attachments/{reference}?name=...` reads the existing stored file. There is no Team assets API or directory.
-
-`GET /v1/teams/{team}/conversations/{conversation}/presentations` returns native present events for the selected conversation using the ordinary chat projection (`sessionId` plus projected `event`). It never activates a session or returns internal coordinator dialogue. The existing account Host SSE emits `team.presentation` with `{type:"presentation",teamId}` when a selected native conversation presents files; clients reload this read-only projection, including after reconnect. Presentations are not Team messages or group-context inputs.
-
-`GET /v1/teams/{team}/conversations/{conversation}/sessions/{session}/files/content?path=...` reuses ordinary workspace-file reads, including video `inline=1`, Range and final-symlink restrictions. Files stay in the coordinator workspace. Member engine present events are not collected by Team.
-
-The same presentation routes resolve private conversations to their own recorded native session references, including pre-reset runs, and group conversations exclusively to the coordinator. Native private execution uses the generic `team-direct` owner scope. Private invalidations contain a native `sessionId` and no `teamId`; group views ignore them. They never include file contents or execution text. Private file reads validate the conversation-to-session binding before applying the same workspace restrictions.
-
-
-### Agent-facing standalone CLI
-
-The Host image builds `cmd/kami` separately and installs it as `/usr/local/bin/kami`; `/usr/local/bin/host` remains the backend entrypoint and does not dispatch Team commands. CLI clients and the Host IPC server share only `internal/team/protocol` and use a local Unix socket. The default socket is `/root/harness/.dsh/team.sock`; custom layouts can supply `--socket`.
-
-The only Team environment value is `KAMI_ID`, a public sender identifier (member Bot ID, or `coordinator:<teamId>`). Requests contain `botId`, `command` and command parameters. There are no CLI tokens, issued credentials, Socket environment variable or custom PATH injection. `kami team send --to coordinator --text '...'` and the other existing commands keep their form. Host resolves the ID to its current group binding. Generic `SessionOptions.Environment` settings are persisted by the engine with the execution session; standalone skills/help work without them.
-
-
-Team execution sessions share `/root/harness/workspaces/teams/<teamId>/`, including the coordinator, group members and private chats. Team supplies the generic `SessionOptions.Workspace` creation parameter; the native adapter uses Host's existing workspace activation and restores CWD from the session header. Session IDs and contexts remain independent. Coordinator journals are stored under `.dsh/teams/<teamId>/coordinator/sessions/`; native member journals retain the regular `.dsh/sessions/` layout. Native `present` and file download use this shared workspace without collecting or copying products.
-
-Team `execution.notice` events on the existing Host SSE carry `runId`, `conversationId`, `botId`, `status` and an optional safe `failure`. They are emitted only on a new failure/block/unknown/cancellation transition, never replayed from stored runs. Clients display the notification for three seconds; loading Team state does not create notifications.
-
-
-### Team definitions and instance ownership
-
-`GET /v1/teams/definitions` merges read-only embedded definitions with account-owned
-`.dsh/team-definitions/library.json`. `POST/PUT /v1/teams/definitions/bots[/<id>]`
-saves `{name,title,identity,avatarId?}`. Team definitions are saved through
-`POST/PUT /v1/teams/definitions/teams[/<id>]` with
-`{team:{name,instructions,botDefinitionIds},newBots?:[...]}`. Nested new Bots have
-client-generated `user:<uuid>` IDs, so the references and new definitions commit
-in one atomic file replacement. DELETE uses `/v1/teams/definitions/{kind}/{id}`;
-referenced Bot definitions cannot be removed until user Team definitions replace
-or remove their references. Built-in IDs start with `builtin:` and cannot be edited.
-
-Clients resolve definitions once into the ordinary Team/Bot creation payload.
-The new instance copies identity fields and has new member IDs. Definitions never
-create conversations, execution sessions or workspaces. Later edits and deletions
-of definitions do not alter running instances; `originDefinitionId` records only
-provenance. `name` remains the mention label; `title` is a separate role label.
-Conversation labels are derived from the current Team/Bot, not persisted a second time.
-Messages retain the author's publication-time name and title. Team shared
-`instructions`, individual identity and the typed member roster are assembled by
-Team into a single standing context and actively pushed through `UpdateContext`.
-Engine references, revisions and definition IDs are not part of the roster.
-
-`DELETE /v1/teams/{id}?deleteWorkspace=false` durably withdraws Team admission,
-stops/removes owned engine sessions (including reset sessions), deletes Team
-records and coordinator journals, and emits `deleted` over the existing Host SSE.
-Cleanup failures leave a non-executable Team that can be deleted again. Workspace
-files are preserved unless `deleteWorkspace=true`; shared account uploads and
-reusable definitions are retained. Exact application scope deletion belongs to
-the engine adapter through generic `enginebridge.ScopeDeleter`; Team never
-calculates native session journal paths.
-
-The built-in roles and combinations were informed by OpenMausBot's Ready Bots and
-community Engineering, Marketing, SEO, Competitor Watch, Inbox Follow-up and Video
-teams. Their identity descriptions were rewritten for our existing Team CLI;
-OpenMausBot-specific tools, Chief and default-responder protocols are not imported.
-See [Ready Bots](https://github.com/milind-soni/OpenMausBot/blob/0674580efe916bd6853dcaa52ec452f4b052f10b/src/lib/ready-bots.ts)
-and [community teams](https://github.com/milind-soni/openmausbot-teams/tree/39aa6538882af63c85448447ef29ef9657d406f9/teams).
-
-
-Definition cards expose use actions separately from definition editing. Both built-in
-and user Team cards create a running Team directly through `POST /v1/teams`.
-Bot cards add a member to an explicitly selected existing Team through its ordinary
-Bot endpoint. Neither action writes the definition library. Built-in cards have no
-edit, delete or copy-as-custom action. Users create custom definitions from an empty
-editor; only custom definitions have edit/delete controls. Custom Team definitions
-can reference both built-in and user Bot definitions.
-
-
-Team workspace views are retained per signed-in account after the first visit.
-Navigation hides the page while preserving the selected Team/conversation, draft,
-input attachments, loaded messages, reading position and definition-library controls.
-Returning reconciles the cached view with fresh messages through the existing Host
-SSE; this creates no second stream. Signing out discards the account-owned UI state.
-Unreadable Team directories remain detectable in the internal file-store scan, but
-are omitted from the public Team list and filtered by clients talking to older Hosts.
-The unavailable marker means a read failed; it is not a deletion record.
 
 Ordinary-chat clients retain `turn/end` events as execution facts, but never turn failures or interruptions into transcript messages. New live failure/interruption events produce local feedback for three seconds; HTTP history, older pages and SSE reconnect replay are silent. Local send/queue/stop failures use the same transient duration. No notification is written back to the Session log.

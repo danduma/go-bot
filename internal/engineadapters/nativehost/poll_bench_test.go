@@ -38,7 +38,7 @@ func longSession(t testing.TB, events int) (enginebridge.Session, enginebridge.R
 		}
 		return runtime, nil
 	}
-	s, err := e.Create(context.Background(), enginebridge.SessionOptions{Scope: "team"})
+	s, err := e.Create(context.Background(), enginebridge.SessionOptions{Scope: "channel"})
 	if err != nil {
 		t.Fatal(err)
 	}

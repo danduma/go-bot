@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
-async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend, teamJSONOverrides, spaceCard, csp } = {}) {
+async function startFixture({ webRoot, videos = false, spaceBackend, spaceCard, csp } = {}) {
   const id = '10000000-0000-4000-8000-000000000001'
   const events = [
     { seq: 1, type: 'user/message', data: { id: 'user-1', blocks: [{ id: 'u1', type: 'text', text: '帮我整理桌面客户端的实现计划。' }] } },
@@ -42,13 +42,6 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
   const server = http.createServer(async (req, res) => {
     if (csp) res.setHeader('Content-Security-Policy', csp)
     const url = new URL(req.url, 'http://localhost')
-    if (teamBackend && (url.pathname.startsWith('/v1/teams') || url.pathname.startsWith('/v1/attachments') || url.pathname === '/v1/host/stream')) {
-      records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
-      if (req.method === 'GET' && teamJSONOverrides?.has(url.pathname)) { res.writeHead(200, {'Content-Type':'application/json'}); res.end(JSON.stringify(teamJSONOverrides.get(url.pathname))); return }
-      const upstream = http.request(teamBackend + req.url, { method: req.method, headers: req.headers }, reply => { res.writeHead(reply.statusCode, reply.headers); reply.pipe(res) })
-      upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end() })
-      res.on('close', () => upstream.destroy()); req.pipe(upstream); return
-    }
     if(url.pathname==='/readyz'||url.pathname==='/healthz'){res.writeHead(200);res.end('ok');return}
     if (spaceBackend && url.pathname.startsWith('/v1/spaces')) {
       records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
@@ -65,7 +58,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     if (!url.pathname.startsWith('/v1/')) {
       if (!webRoot) { res.writeHead(404); res.end(); return }
       let filename = url.pathname
-      if (filename === '/' || /^\/(chat|settings|tasks|spaces|teams|plugins|feed|ideas|goals|library)(\/|$)/.test(filename)) filename = '/index.html'
+      if (filename === '/' || /^\/(chat|settings|tasks|spaces|plugins|feed|ideas|goals|library)(\/|$)/.test(filename)) filename = '/index.html'
       const file = path.resolve(webRoot, '.' + decodeURIComponent(filename))
       if (!file.startsWith(path.resolve(webRoot) + path.sep)) { res.writeHead(403); res.end(); return }
       try {
@@ -87,7 +80,7 @@ async function startFixture({ webRoot, videos = false, spaceBackend, teamBackend
     const body = Buffer.concat(chunks)
     if (url.pathname === '/v1/capabilities') return send({ protocols: ['responses', 'anthropic_messages'] })
     if (url.pathname === '/v1/accounts') return send({ userId: 'desktop-fixture' }, 201)
-    if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: teamBackend ? 'ready' : 'stopped' })
+    if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: 'stopped' })
     if (url.pathname === '/v1/host/start') return send({ mainSessionId: id })
     if (url.pathname === '/v1/host/stop') return send({})
     if (url.pathname === '/v1/settings/models') return send(model)

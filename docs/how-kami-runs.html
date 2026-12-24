@@ -130,7 +130,6 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <tr><td>agent-browser daemon</td><td><span class="lang other">Third-party</span></td><td>The <code>agent-browser</code> command, run in a shell</td><td>Closes after 30 idle minutes</td><td>Streams screen frames to the plugin over WebSocket</td></tr>
 <tr><td>chromium</td><td><span class="lang c">C++</span></td><td>agent-browser</td><td>As long as its browser session</td><td>Controlled by the daemon</td></tr>
 <tr><td>MCP servers</td><td><span class="lang other">Any</span></td><td>The Host, for each local server you configure</td><td>While connected</td><td>stdin and stdout. Remote MCP servers use HTTP and start no process here</td></tr>
-<tr><td>kami</td><td><span class="lang go">Go</span></td><td>A team bot, in its shell</td><td>One command</td><td><code>team.sock</code>, back into the Host</td></tr>
 <tr class="group"><td colspan="5">On your devices</td></tr>
 <tr><td>Web app</td><td><span class="lang ts">TypeScript</span> with React</td><td>You open the Controller’s address</td><td>The browser tab</td><td>HTTP and one server-sent event stream</td></tr>
 <tr><td>Desktop app</td><td><span class="lang js">JavaScript</span> main process, <span class="lang ts">TypeScript</span> window</td><td>You</td><td>Until you quit. Closing the window only hides it</td><td>The window asks <code>kami://desktop</code>; the main process passes API calls to <code>127.0.0.1:8080</code></td></tr>
@@ -141,10 +140,10 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 
 <section>
 <h2>Things that look like processes but aren’t</h2>
-<p>These are all goroutines and objects inside the single Go <code>host</code> process. Ten bots in a team are still one process, and each one only adds others when it runs a command.</p>
+<p>These are all goroutines and objects inside the single Go <code>host</code> process. Ten chats working at once are still one process, and each one only adds others when it runs a command.</p>
 <div class="cols">
 <div><h3>Chats and the agent loop</h3><p>Each chat is a durable session with its own journal. Its loop calls the model, runs the tools it asks for, and repeats. Many chats can run at once.</p></div>
-<div><h3>Bot teams and sub-agents</h3><p>Every bot and coordinator is another session in the same Host. They share a workspace folder but keep separate conversations.</p></div>
+<div><h3>Sub-agents</h3><p>Every sub-agent is another session in the same Host. It shares the workspace folder but keeps its own conversation.</p></div>
 <div><h3>Schedules and proactive work</h3><p>Timers in the Host wake sessions. The Controller has no scheduler, so nothing scheduled runs while the Host is stopped. Proactive work is off by default.</p></div>
 <div><h3>Telegram, Slack and Discord</h3><p>The Host opens these connections outward: long polling for Telegram, WebSocket for the others. That’s why you need no public address.</p></div>
 <div><h3>Connected accounts</h3><p>Every 30 minutes the Host reads changes from Gmail, GitHub, Notion and similar services into a searchable SQLite copy.</p></div>
@@ -164,7 +163,6 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <dt><code>memories/</code>, <code>attachments/</code></dt><dd>What Kami remembers, and uploaded files</dd>
 <dt><code>storages/*.json</code></dt><dd>Schedules, the board and proactive state</dd>
 <dt><code>plugins/profile/</code></dt><dd>Installed plugin packages</dd>
-<dt><code>teams/</code>, <code>team.sock</code></dt><dd>Team records and the bots’ socket</dd>
 <dt><code>../workspaces/</code></dt><dd>Files the agent works on, beside <code>.dsh</code></dd>
 </dl></div>
 <div>
@@ -193,7 +191,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <thead><tr><th>What gets built</th><th>From these folders</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td>Controller image</td><td><code>cmd/controller</code>, <code>internal/controller</code>, <code>providers/runtime</code>, <code>frontend</code></td><td>One Go binary with the built web app embedded in it, on top of the Docker CLI image</td></tr>
-<tr><td>Host image</td><td><code>cmd/host</code>, <code>cmd/kami</code>, <code>harness</code> (the agent), <code>internal</code> (the services around it), <code>providers</code>, <code>thirdparty</code>, <code>extensions/cordis</code>, <code>extensions/sdk</code></td><td>Debian with two Go binaries, Node, Python, Chromium, LibreOffice and ffmpeg</td></tr>
+<tr><td>Host image</td><td><code>cmd/host</code>, <code>harness</code> (the agent), <code>internal</code> (the services around it), <code>providers</code>, <code>thirdparty</code>, <code>extensions/cordis</code>, <code>extensions/sdk</code></td><td>Debian with one Go binary, Node, Python, Chromium, LibreOffice and ffmpeg</td></tr>
 <tr><td>Desktop app</td><td><code>desktop</code>, and the whole interface from <code>frontend/src</code></td><td>Electron app for macOS and Windows</td></tr>
 <tr><td>Mobile app</td><td><code>mobile</code>, and shared logic and text from <code>frontend/src</code></td><td>Expo app for iOS and Android</td></tr>
 <tr><td>Not in this repo</td><td><a href="https://github.com/danduma/kami-plugins">kami-plugins</a> and <a href="https://github.com/danduma/kami-spaces">kami-spaces</a></td><td>Catalogs and packages the Host downloads from GitHub Releases while running</td></tr>
@@ -242,8 +240,6 @@ const wires={
  mcp:['M1060 372V440',['stdin,','stdout'],1068,402,'start'],
  frames:['M798 585V518',['WebSocket'],806,556,'start'],
  ab:['M892 518V585',['runs'],900,556,'start'],
- kami:['M965 518V585',['runs'],973,556,'start'],
- team:['M1120 617H1128V250H1120',['team.sock'],1118,576,'end'],
  cdp:['M828 650V694'],
  codex:['M738 345H690V697H380',['HTTP, port 8091'],545,689,'middle',1],
  model:['M1120 160H1172V151H1217'],
@@ -264,13 +260,12 @@ const nodes={
  codex:[235,655,145,84,'go','codex-images',['Go, optional','runs the Codex CLI'],'A small server you start by hand so the Host can create pictures with your signed-in Codex CLI. The Codex login stays on your computer. See “Worth knowing”: it isn’t connected by default.'],
  ctl:[457,122,156,258,'go','controller',['Go, port 8080','','Serves the web app','Creates and stops Hosts','Forwards everything','else to the right Host'],'The front door. It looks up your account, makes sure its Host is running, then streams requests through. It never calls a model, and it stores no chats.'],
  redis:[457,552,156,84,'c','redis-server',['C','Which Host belongs','to which account'],'Holds one small record per account: the Host’s ID, address, token and intended state, plus connected devices. Data is kept in the controller-data volume.'],
- host:[738,122,382,250,'go','host',['Go, port 8080. All of this runs inside one process:'],'The whole agent. It runs every chat, bot, schedule and connection, calls the model provider directly with your key, and writes all data to the account’s volume.'],
+ host:[738,122,382,250,'go','host',['Go, port 8080. All of this runs inside one process:'],'The whole agent. It runs every chat, schedule and connection, calls the model provider directly with your key, and writes all data to the account’s volume.'],
  node:[738,440,120,78,'js','node',['Plugin runtime','JavaScript, Cordis'],'Runs plugin code apart from the Go process. Plugins register tools and skills here, and the Host calls them over a private Unix socket.'],
  sh:[869,440,120,78,'other','/bin/sh',['Agent commands','any language'],'Every command the agent runs: Python scripts, git, OfficeCLI, LibreOffice, builds. It has the container to itself, limited to 4 CPUs, 8 GiB and 1,024 processes.'],
  mcp:[1000,440,120,78,'other','MCP servers',['Local ones only','any language'],'One child process for each local MCP server you configure. Remote ones are reached over HTTP instead.'],
  ab:[738,585,180,65,'other','agent-browser',['Browser control daemon'],'A third-party command-line tool that comes with a default plugin. Each chat gets its own browser directory, so chats don’t share browsers.'],
  chrome:[738,694,180,84,'c','chromium',['C++, no visible window','several processes'],'A real browser inside the container. What you see in the chat is a stream of pictures of it.'],
- kami:[940,585,180,65,'go','kami team',['Go, one command'],'The command bots use to message each other. It connects to the Host’s team.sock, sends one request and exits.'],
  vol:[940,694,180,84,'plain','Account volume',['Mounted at','/root/harness'],'A Docker volume, not a process. Chats, settings, keys, memories, databases and work files are here, and they outlive the container.'],
  model:[1217,120,156,62,'plain','Model provider',['HTTPS, streamed'],'Any endpoint that speaks OpenAI Responses or Anthropic Messages. The Host calls it directly, not through the Controller.'],
  search:[1217,202,156,62,'plain','Web and search',['HTTPS'],'The search service you choose, such as DeepSeek, Tavily or Brave, and pages the agent fetches.'],
@@ -285,7 +280,7 @@ for(const k in nodes){const [x,y,w,h,c,t,sub]=nodes[k]
  el('rect',{class:'main',x,y,width:w,height:h,rx:9,...(c=='plain'?{}:{style:`fill:var(--${c})`})},g)
  el('text',{class:'t',x:x+12,y:y+25},g,t)
  sub.forEach((s,i)=>el('text',{class:'s',x:x+12,y:y+44+i*17},g,s))
- if(k=='host')['Chats, agent loop','Bot teams','Sub-agents','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Spaces','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
+ if(k=='host')['Chats, agent loop','Sub-agents','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Spaces','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
  const pick=()=>{stop();N[k].classList.add('on');say(t,nodes[k][7])}
  g.addEventListener('click',pick);g.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();pick()}})
  N[k]=g}
@@ -319,12 +314,6 @@ const traces={
   ['The Host opens that chat’s own session. A group gets only the tools you allowed there.',['host','vol'],[]],
   ['It asks the model for a reply.',['host','model'],['model']],
   ['It sends the reply to Telegram. The Controller and your apps play no part.',['host','chat'],['chat']],
- ],
- 'Let bots talk':[
-  ['One bot wants to message another, so it runs “kami team” in its shell.',['host','sh','kami'],['sh','kami']],
-  ['The command connects back to the same Host through team.sock.',['kami','host'],['team']],
-  ['The Host stores the message and wakes the other bot, which is another session in the same process.',['host','vol'],[]],
-  ['Public replies appear in the group chat on your screen.',['host','ctl','web'],['http<','web<']],
  ],
  'Kami acts on its own':[
   ['With proactive assistance on, a timer or a change wakes a background session in the Host. No client needs to be open.',['host'],[]],

@@ -68,6 +68,12 @@ func TestRunSettlesAndContinuesAfterUncertainJournalWrite(t *testing.T) {
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {
 			state, err := s.Inspect(ctx, ref)
+			// The failed write closed the session, so its owner reopens it.
+			if enginebridge.Code(err) == "session_unavailable" {
+				if s, err = e.Resume(ctx, s.Ref()); err == nil {
+					continue
+				}
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,10 +87,6 @@ func TestRunSettlesAndContinuesAfterUncertainJournalWrite(t *testing.T) {
 	}
 	if state := settle("first"); state.Execution != "failed" {
 		t.Fatalf("interrupted run = %+v", state)
-	}
-	// The owner reopens the session, as channels do, and the next message runs.
-	if s, err = e.Resume(ctx, s.Ref()); err != nil {
-		t.Fatal(err)
 	}
 	if state := settle("second"); state.Execution != "completed" {
 		t.Fatalf("next run = %+v", state)

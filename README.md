@@ -17,7 +17,6 @@ Run locally with Docker for personal use, development, and testing.
 Kami remembers your context and stays attentive to what matters to you,
 bringing useful discoveries and ideas into the conversation on its own.
 
-- **Multi Bot teams.** Give Bots distinct roles, let a coordinator organize the work, and let members communicate and hand work to one another. Follow the shared group chat, mention a member directly, or open a private chat.
 - **Personal Spaces.** Describe the dashboard, planner, or tool you need. Kami builds an interactive Space just for you, which you can keep refining through conversation.
 - **Web research and browser automation.** Search the web through a configured provider. Use Chromium to navigate pages, interact with forms, and capture screenshots.
 - **Image generation and editing.** Generate images from text or use uploaded images as references. Results appear directly in chat.
@@ -34,29 +33,6 @@ build your own mobile, desktop, or messaging interface. [HTTP API](docs/api.md) 
 Kami runs in your browser. The [Web client](#web-and-desktop) is included, so the
 [Quickstart](#quickstart) is all you need. The desktop and mobile apps have no
 published builds yet; build them from [desktop/](desktop/README.md) and [mobile/](mobile/README.md).
-
-## Multi Bot teams
-
-Bring Bots with different roles into one team. Start from a built-in team or define your own Bots, give each a name and identity, and add members as the work grows.
-
-- **Coordinate in one group chat.** Send a request to the group and the coordinator organizes the work. Use `@BotName` to address a member directly, or open a private conversation with that member.
-- **Let Bots talk to each other.** The coordinator and members can exchange messages, ask questions, and reply while they work. Members can also mention another Bot with `@BotName` in a final reply to hand work over. Group chat shows their public replies; the collaboration panel shows message flow between the coordinator and Bots, and between Bots.
-- **Work on shared files.** The coordinator and members share one team workspace while keeping their conversation contexts separate. Present images, videos, and files directly in chat for preview and download.
-
-The screenshots below show an existing **研发团队 (Engineering team)** conversation: a request for a Kami promotional film, contributions from the coordinator and members, and the delivered video. The Web view includes the collaboration diagram; iOS brings the same team conversation to mobile.
-
-<table align="center" width="67%">
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <h4>Web · collaboration flow</h4>
-      <a href="docs/showcase/teams/web.png"><img src="docs/showcase/teams/web.png" width="260" alt="Web Multi Bot team showing the original promotional-film request, member replies, a presented video, and the collaboration diagram"></a>
-    </td>
-    <td width="50%" valign="top" align="center">
-      <h4>iOS · group chat</h4>
-      <a href="docs/showcase/teams/ios.png"><img src="docs/showcase/teams/ios.png" height="360" alt="iOS Multi Bot group chat showing the user's film request and replies from the coordinator and Ada"></a>
-    </td>
-  </tr>
-</table>
 
 ## New feature: Spaces, made for you
 

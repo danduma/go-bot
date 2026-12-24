@@ -1,25 +1,15 @@
-// The chief of staff's look, morphing, and the looks of team members on real Team files.
+// Kami's look, morphing, and the studio that changes both.
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
-const os = require('node:os')
 const path = require('node:path')
-const { spawn, execFileSync } = require('node:child_process')
-const { createInterface } = require('node:readline')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
 
 async function run() {
-  const root = path.resolve(__dirname, '../..'), temp = await fs.mkdtemp(path.join(os.tmpdir(), 'bots-smoke-'))
+  const root = path.resolve(__dirname, '../..')
   const out = path.join(root, 'test-results/bots')
   await fs.mkdir(out, { recursive: true })
-  const binary = process.env.TEAM_FIXTURE_BINARY || path.join(temp, 'teamfixture')
-  if (!process.env.TEAM_FIXTURE_BINARY) execFileSync('go', ['build', '-o', binary, './internal/testsupport/teamfixture'], { cwd: root, stdio: 'pipe' })
-  const backend = spawn(binary, ['--data-root', path.join(temp, 'data')], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
-  const origin = await new Promise((resolve, reject) => {
-    createInterface({ input: backend.stdout }).once('line', line => { try { resolve(JSON.parse(line).origin) } catch (error) { reject(error) } })
-    backend.once('exit', code => reject(new Error('Team fixture exited: ' + code)))
-  })
-  const fixture = await startFixture({ webRoot: path.join(root, 'frontend/dist'), teamBackend: origin })
+  const fixture = await startFixture({ webRoot: path.join(root, 'frontend/dist') })
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, locale: 'en-US' })
   const errors = [], shot = name => page.screenshot({ path: path.join(out, name + '.png') })
@@ -74,25 +64,8 @@ async function run() {
     await page.evaluate(() => localStorage.setItem('kami.chief', 'damaged')); await page.setViewportSize({ width: 1400, height: 900 }); await page.reload()
     await page.locator('.rail-brand [data-look="bit:square.dot.sort.amethyst"]').waitFor()
 
-    // Team members
-    await page.getByRole('button', { name: 'Teams', exact: true }).click()
-    await page.getByRole('button', { name: 'Team actions', exact: true }).click(); await page.getByRole('menuitem', { name: 'Definitions', exact: true }).click()
-    await page.getByRole('button', { name: 'Bot definitions', exact: true }).click(); await page.locator('.definition-grid .team-bot-avatar').first().waitFor()
-    assert.equal(new Set(await page.locator('.definition-grid .team-bot-avatar').evaluateAll(all => all.map(bit => bit.dataset.look))).size, 32); await shot('definitions')
-    await page.getByRole('button', { name: 'Team definitions', exact: true }).click(); await shot('team-definitions')
-    await page.locator('.definition-grid article').filter({ has: page.getByRole('heading', { name: '研发团队', exact: true }) }).getByRole('button', { name: 'Create team', exact: true }).click()
-    await page.locator('.team-member-definition .team-bot-avatar').first().waitFor(); await page.locator('.team-flow-node .team-bot-avatar').first().waitFor(); await page.waitForTimeout(500); await shot('team')
-    assert.equal(await page.locator('.node-coordinator .team-bot-avatar').getAttribute('data-look'), 'bit:square.dot.sort.amethyst', 'the coordinator is the chief of staff')
-    await page.locator('.team-member-definition button').first().click()
-    const dialog = page.getByRole('dialog', { name: 'Edit Bot', exact: true })
-    await dialog.getByText('Change avatar').click(); await dialog.getByRole('button', { name: 'Cloud', exact: true }).click(); await dialog.getByRole('button', { name: 'Coral', exact: true }).click()
-    await page.waitForTimeout(900); await shot('edit-bot')
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click(); await dialog.waitFor({ state: 'hidden' })
-    await page.locator('.team-member-definition .team-bot-avatar[data-look^="bit:cloud."][data-look$=".coral"]').waitFor()
-    const team = (await (await fetch(origin + '/v1/teams')).json()).teams[0], view = await (await fetch(origin + '/v1/teams/' + team.id)).json()
-    assert.equal(view.bots.filter(bot => /^bit:cloud\..*\.coral$/.test(bot.avatarId)).length, 1); assert.ok(view.bots.every(bot => bot.avatarId.startsWith('bit:')))
-    assert.deepEqual(errors, []); console.log('Bot looks, morphing and team avatars work.')
+    assert.deepEqual(errors, []); console.log('Bot looks and morphing work.')
   } catch (error) { await shot('failure').catch(() => {}); throw error }
-  finally { await browser.close(); await fixture.close(); backend.removeAllListeners('exit'); backend.kill(); await fs.rm(temp, { recursive: true, force: true }) }
+  finally { await browser.close(); await fixture.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })

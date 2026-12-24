@@ -1,6 +1,6 @@
 import { ChiefBit } from './Bit'
 import { useLocale } from './locale'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type AccessibilityState, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -65,10 +65,6 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
   </View>
 }
 
-// Retained workspaces hide native modal surfaces with the page, without
-// treating a navigation hide as a user dismissal. Other Sheets are unchanged.
-export const SheetVisibilityContext=createContext<boolean|undefined>(undefined)
-
 type AfterClose = (action: () => void) => void
 type SheetProps = {
   beforeDismiss?: (proceed: () => void) => void
@@ -84,7 +80,6 @@ type SheetProps = {
 
 export function Sheet({ title, children, onClose, drawer = false, raised = 0, headerAction, hideTitle = false, surfaceColors, beforeDismiss }: SheetProps) {
   const { t } = useLocale()
-  const surfaceVisible=useContext(SheetVisibilityContext)
   const inset = useSafeAreaInsets()
   const [visible, setVisible] = useState(true)
   const { height, width } = useWindowDimensions()
@@ -127,7 +122,7 @@ export function Sheet({ title, children, onClose, drawer = false, raised = 0, he
     : [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [raised ? 24 : height * 0.87, 0] }) }]
 
   // Edge-to-edge Android windows no longer shrink for the keyboard.
-  return <Modal visible={visible && surfaceVisible !== false} transparent animationType="none" onRequestClose={requestDismiss} onDismiss={()=>{if(surfaceVisible===undefined||closing.current)finish()}} supportedOrientations={['portrait', 'landscape']}>
+  return <Modal visible={visible} transparent animationType="none" onRequestClose={requestDismiss} onDismiss={finish} supportedOrientations={['portrait', 'landscape']}>
     <KeyboardAvoidingView behavior="padding" style={[s.overlay, drawer && s.left]}>
       <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: motion }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('收起') + ' ' + title} style={StyleSheet.absoluteFill} onPress={requestDismiss} />
