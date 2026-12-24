@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"kami/harness/clock"
 )
 
 // NativeQuestions is the process-local foreground answer channel. The AgentLoop
@@ -156,16 +158,16 @@ func (s *NativeQuestions) ask(ctx context.Context, turn, step uint64, callID str
 		pending: Pending{Approval: approval, CallID: callID, Questions: append([]Question(nil), questions...), Turn: turn, Step: step, State: "open"},
 		result:  make(chan settled, 1),
 	}
-	s.waits[callID] = w
-	s.notifyLocked()
-	s.mu.Unlock()
-	var timer *time.Timer
+	// Whoever sees the question also finds its time limit set.
 	var timeoutCh <-chan time.Time
 	if timeout > 0 {
-		timer = time.NewTimer(timeout)
+		timer := clock.NewTimer(timeout)
 		timeoutCh = timer.C
 		defer timer.Stop()
 	}
+	s.waits[callID] = w
+	s.notifyLocked()
+	s.mu.Unlock()
 	select {
 	case result := <-w.result:
 		s.mu.Lock()

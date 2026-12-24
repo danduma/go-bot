@@ -78,7 +78,12 @@ func sessionLogRoot(dataRoot string) string {
 }
 
 func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fetch tools.WebFetcher) error {
-	root := config.DataRoot
+	sim, err := openSimulation()
+	if err != nil {
+		return err
+	}
+	where := sim.place()
+	root := where.data
 	if err := durablefs.EnsureDirectory(root); err != nil {
 		return err
 	}
@@ -89,11 +94,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if c.Host.DataMounted {
 		mode = "mounted"
 	}
-	builder, err := executor.NewVerifiedBuilder(mode)
+	builder, err := sim.builder(mode)
 	if err != nil {
 		return err
 	}
-	homes, err := openPersistentHomes(ctx, root, imagePython)
+	homes, err := sim.homes(ctx, root)
 	if err != nil {
 		return fmt.Errorf("open persistent home: %w", err)
 	}
@@ -131,7 +136,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open account settings: %w", err)
 	}
 
-	if err := seedSkillCreator(dshHome, skills.UserAgentsHome); err != nil {
+	if err := seedSkillCreator(dshHome, where.agentsHome); err != nil {
 		return fmt.Errorf("initialize skill-creator: %w", err)
 	}
 	appStore, err := apps.Open(filepath.Join(dshHome, "apps", "apps.sqlite"), filepath.Join(root, "workspaces", "apps"))
@@ -143,7 +148,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	defer appMarket.Close()
 	go appMarket.Run()
 
-	if err := seedAppBuilder(dshHome, skills.UserAgentsHome); err != nil {
+	if err := seedAppBuilder(dshHome, where.agentsHome); err != nil {
 		return err
 	}
 	images := attachments.Store{API: attachments.LocalObjectAPI{Root: dshHome}}
@@ -152,7 +157,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// The agent deliberately uses the deployment's configured HTTP(S) proxy.
 	defer transport.CloseIdleConnections()
-	model := mainmodel.Model{Images: requestImages, ImageAccessPath: images.ImageHostPath, Transport: transport}
+	model := mainmodel.Model{Images: requestImages, ImageAccessPath: images.ImageHostPath, Transport: sim.record(transport)}
 	models := &hostModels{base: model, account: account}
 	models.refresh()
 	builder.WebFetcher = fetch
@@ -362,7 +367,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return latestHostSession(ctx, root)
 	}
 	accountMemory := memory.NewStore(filepath.Join(dshHome, "memories"))
-	history, err := sessionsearch.Open(ctx, "/var/lib/kami/session-search.sqlite", c.Host.AccountID, sessionsearch.Source{
+	history, err := sessionsearch.Open(ctx, where.searchIndex, c.Host.AccountID, sessionsearch.Source{
 		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle,
 	})
 	if err != nil {
@@ -420,7 +425,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					if text != "" {
 						sections = append(sections, agent.RuntimeContextSection{Name: "session-context", Text: text, Source: "builtin:session-context"})
 					}
-					return append(sections, homes.sections(ownSession(id))...), nil
+					return sim.sections(id, append(sections, homes.sections(ownSession(id))...)), nil
 				},
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
@@ -734,8 +739,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			accountHTTP.ServeHTTP(w, r)
 		}
 	})
-	server := &http.Server{Handler: httpapi.Authenticate(c.Auth.HostToken, mcpManager.ControllerOAuth(mux)), BaseContext: func(net.Listener) context.Context { return runCtx }, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
-	listener, err := net.Listen("tcp", config.HostListen)
+	handler := sim.serve(mux, driven{root: root, native: native, models: models, account: account, background: background, connectors: connectorService, channels: channelService, engines: channelAgents, atWorkspace: atWorkspace})
+	server := &http.Server{Handler: httpapi.Authenticate(c.Auth.HostToken, mcpManager.ControllerOAuth(handler)), BaseContext: func(net.Listener) context.Context { return runCtx }, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	listener, err := net.Listen("tcp", where.listen)
 	if err != nil {
 		native.Schedule.Close()
 		return err

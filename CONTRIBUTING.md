@@ -99,11 +99,18 @@ There is no hosted CI. Before opening or merging a pull request, run `make ci`
 and record the result in the pull request. It runs every formatting, test,
 vulnerability, race and Docker smoke check; `make ci-fast` skips Docker and
 `make ci-full` adds the full Docker integration suite. You need Go, Node.js 24,
-Python 3, ripgrep and a running Docker engine. Logs go to `.cache/ci/`.
+Python 3, ripgrep, [uv](https://docs.astral.sh/uv/) and a running Docker engine.
+Logs go to `.cache/ci/`.
 
 Use Go 1.26. Run `make test vet check` while developing; run race tests for concurrency changes and
 Docker integration for runtime changes. Normal tests must not require credentials,
 Redis or cloud infrastructure. Keep upstream fixtures and source notices intact.
+
+`sim/` drives a real Host with a scripted model and a clock that it can move. After
+a change to what a Host does by itself, run `go test -tags sim` on the packages you
+touched and `uv run pytest` in `sim/`. It needs no Docker and builds its own Host with
+the `sim` build tag. The ordinary build has no part of this. New dates and timers that
+a chat or the owner can see come from `harness/clock`, or simulated time passes them by.
 
 For bundled Skill Creator helper changes, also run
 `python3 -m unittest discover -s tests/skills -v` with PyYAML installed (the Host

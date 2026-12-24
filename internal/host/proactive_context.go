@@ -154,7 +154,7 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 	ctx = agent.WithModelRoute(ctx, model.Route)
 	// Reuse normal compaction's portable/text-only adapter projection. There
 	// is no per-call API output cap: 4096 is the final injected-text budget.
-	ctx = agent.WithModelCallOptions(ctx, agent.ModelCallOptions{Purpose: "compaction"})
+	ctx = summarizing(agent.WithModelCallOptions(ctx, agent.ModelCallOptions{Purpose: "compaction"}), b, header)
 	result, err := model.Model.Complete(ctx, messages, specs)
 	if err != nil || strings.TrimSpace(result.Content) == "" || len(result.ToolCalls) != 0 {
 		row.Unavailable = "Conversation summarization failed or timed out; no summary is available."

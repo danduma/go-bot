@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mode="${1:-all}"
 case "$mode" in all|fast|full) ;; *) echo "usage: scripts/ci.sh [all|fast|full]" >&2; exit 2 ;; esac
-for tool in go node npm python3 rg; do
+for tool in go node npm python3 rg uv; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 if [[ "$mode" != fast ]] && ! docker info >/dev/null 2>&1; then
@@ -69,6 +69,15 @@ mobile() {
   npm --prefix mobile run typecheck
   npm --prefix mobile test
 }
+simulation() {
+  # The Host that simulations drive. Only packages that differ in it are tested again.
+  local packages
+  packages="$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 grep -lE '^//go:build !?sim$' | xargs -n1 dirname | sort -u | sed 's|^|./|')"
+  go vet -tags sim ./...
+  # shellcheck disable=SC2086 # one word per package
+  go test -tags sim $packages
+  (cd sim && uv run --locked pytest)
+}
 images() { make image image-controller; }
 installer() { python3 scripts/test-install.py; }
 compose_smoke() { python3 scripts/smoke-cli.py; }
@@ -83,6 +92,7 @@ finish; stop_on_failure
 start go make test vet check; finish
 start race make race; finish
 start vulnerabilities go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+start simulation simulation
 finish; stop_on_failure
 
 if [[ "$mode" != fast ]]; then

@@ -1,0 +1,608 @@
+"""Runs a real Kami Host on this computer and drives it from outside.
+
+    with Host.start(at=datetime(2031, 3, 4, 8, tzinfo=UTC)) as host:
+        chat = host.new_chat()
+        print(host.say(chat, "When is my trip?"))
+        host.move(days=1)
+        saved = host.copy()              # a second Host, from the same moment
+
+A Host has its own temporary folder and port, so several can run side by side. Its clock
+stands still except in `move`. It gets nothing from this computer's Kami, its sign-ins or its
+environment; on a Mac the system also refuses it the home folder. It stops when its block
+ends, when this program ends, and when this program is killed.
+
+The model is a scripted one unless `model` names a real one. Every request that any model
+gets is in `requests()`.
+
+What a simulated Host cannot do, because it runs without the image: shell commands and
+changes to files (both need the Linux container), plugins, and Python packages.
+"""
+
+from __future__ import annotations
+
+import atexit
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import weakref
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+SIM = "/internal/sim/"
+
+# The data folder's path is in journals and prompts. With one length for all of them, a copy
+# can get its own path without anything else in a file or a token count changing.
+DATA_PATH_LENGTH = 170
+
+
+class HostError(Exception):
+    """The Host refused something, or did not get done with it."""
+
+    def __init__(self, status, answer):
+        self.status, self.answer = status, answer
+        super().__init__(f"{status}: {answer.get('error', answer) if isinstance(answer, dict) else answer}")
+
+
+class Unsupported(Exception):
+    """This build of the Host has no such route."""
+
+
+# ---- the model
+
+@dataclass
+class Call:
+    """A tool call as a scripted answer."""
+
+    name: str
+    arguments: dict
+
+
+@dataclass
+class Asked:
+    """One request, as the scripted model sees it."""
+
+    body: dict
+
+    @property
+    def tools(self) -> list[str]:
+        return [t.get("name", "") for t in self.body.get("tools") or []]
+
+    @property
+    def kind(self) -> str:
+        """title, summary, compaction, background or chat. The Host's own record knows it better."""
+        text = json.dumps(self.body, ensure_ascii=False)
+        if "Create a concise title for an AI coding-assistant session" in text:
+            return "title"
+        if "Summarize the conversation ABOVE as historical evidence" in text:
+            return "summary"
+        if not self.body.get("stream"):
+            return "compaction"
+        return "background" if "background_progress" in self.tools else "chat"
+
+    @property
+    def said(self) -> str:
+        """What the owner wrote last."""
+        texts = [t for t in self._texts("user") if not t.startswith(("Current runtime context.", "Time sampled"))]
+        return texts[-1] if texts else ""
+
+    @property
+    def results(self) -> list[str]:
+        """What tools have returned since the last answer in words."""
+        found = []
+        for item in reversed(self.body.get("input") or []):
+            if item.get("type") == "function_call_output":
+                output = item.get("output")
+                found.append(output if isinstance(output, str) else json.dumps(output, ensure_ascii=False))
+            elif item.get("role") in ("assistant", "user"):
+                break
+        return found[::-1]
+
+    def _texts(self, role):
+        for item in self.body.get("input") or []:
+            if item.get("role") != role:
+                continue
+            content = item.get("content")
+            for part in [{"text": content}] if isinstance(content, str) else content or []:
+                if part.get("text"):
+                    yield part["text"]
+
+
+def plain_answer(asked: Asked):
+    """The same request always gets the same answer."""
+    return {
+        "title": "A short title",
+        "summary": "The owner and Kami talked.",
+        "compaction": "Earlier, the owner and Kami talked.",
+        "background": "Nothing to do.",
+    }.get(asked.kind) or f"You wrote: {asked.said}"
+
+
+class ScriptedModel:
+    """A model whose answers come from `answer`: a text, a Call, or a list of both.
+
+    It speaks the Responses protocol over HTTP, so the Host treats it like any other.
+    """
+
+    name = "scripted"
+    protocol = "responses"
+    key = "scripted"
+    local = True
+
+    def __init__(self, answer=plain_answer):
+        self.answer = answer
+        self.errors: list[BaseException] = []
+        model = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                try:
+                    reply = model._reply(body)
+                except Exception as error:  # Raised again by Host.stop: a test must see it.
+                    model.errors.append(error)
+                    self.send_error(400, "the script failed")
+                    return
+                stream = body.get("stream")
+                if stream:
+                    done = json.dumps({"type": "response.completed", "response": reply})
+                    raw = f"event: response.completed\ndata: {done}\n\n".encode()
+                else:
+                    raw = json.dumps(reply).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *_):
+                pass
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
+        self.port = self._server.server_port
+        self.url = f"http://127.0.0.1:{self.port}/v1"
+        threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def _reply(self, body):
+        answer = self.answer(Asked(body))
+        output = []
+        for i, part in enumerate(answer if isinstance(answer, list) else [answer]):
+            # Unique in a chat, and the same in every copy of it.
+            id = hashlib.sha256(f"{len(body.get('input') or [])}/{i}/{part}".encode()).hexdigest()[:16]
+            if isinstance(part, Call):
+                output.append({"type": "function_call", "id": f"fc_{id}", "call_id": f"call_{id}",
+                               "name": part.name, "arguments": json.dumps(part.arguments, ensure_ascii=False)})
+            else:
+                output.append({"type": "message", "id": f"msg_{id}", "role": "assistant",
+                               "content": [{"type": "output_text", "text": part}]})
+        return {"id": "resp", "status": "completed", "output": output}
+
+    def close(self):
+        self._server.shutdown()
+        self._server.server_close()
+
+
+@dataclass
+class RealModel:
+    """A model at a real provider. The key ends up in the Host's folder, as in a real one."""
+
+    url: str
+    key: str = field(repr=False)
+    name: str
+    protocol: str = "responses"  # or anthropic_messages
+    effort: str = ""
+    local = False
+    errors = ()
+
+    def close(self):
+        pass
+
+
+# ---- the program
+
+_built: dict[Path, Path] = {}
+_building = threading.Lock()
+
+
+def build(source: Path = REPOSITORY) -> Path:
+    """The simulated Host of a checkout, such as this one or an earlier commit elsewhere."""
+    source = Path(source).resolve()
+    with _building:
+        if source not in _built:
+            folder = REPOSITORY / "sim" / ".cache"
+            folder.mkdir(parents=True, exist_ok=True)
+            binary = folder / f"host-{hashlib.sha256(str(source).encode()).hexdigest()[:12]}"
+            fresh = folder / f"{binary.name}.{os.getpid()}"
+            environment = {"GOTOOLCHAIN": "go1.26.12", "GOFLAGS": "-p=4", **os.environ}
+            subprocess.run(["go", "build", "-tags", "sim", "-o", fresh, "./cmd/host"], cwd=source, env=environment, check=True)
+            os.replace(fresh, binary)  # Another test run may be starting the old one.
+            _built[source] = binary
+        return _built[source]
+
+
+def _confined(binary: Path, folder: Path, model) -> list[str]:
+    """The command, with the system's refusal to touch anything that is the owner's."""
+    if sys.platform != "darwin":
+        if not model.local:
+            raise RuntimeError("a real model could read this computer's files; use a Mac, where the Host is confined")
+        return [str(binary)]
+    quoted = {"home": Path.home().resolve(), "folder": folder, "binary": binary}
+    home, own, program = (json.dumps(str(p)) for p in quoted.values())
+    outside = f'(allow network-outbound (remote ip "localhost:{model.port}"))' if model.local else "(allow network-outbound)"
+    profile = f"""(version 1)
+(allow default)
+(deny file-read-data file-write* (subpath {home}))
+(deny file-write*)
+(allow file-read-data (literal {program}))
+(allow file-read* file-write* (subpath {own}))
+(allow file-write* (subpath "/private/tmp/agent-browser") (subpath "/dev"))
+(deny network-outbound)
+{outside}
+"""
+    return ["/usr/bin/sandbox-exec", "-p", profile, str(binary)]
+
+
+# ---- a running Host
+
+@dataclass(frozen=True)
+class State:
+    """What an idle Host is like. Questions wait for the owner; `Host.answer` answers one."""
+
+    now: datetime
+    questions: tuple[dict, ...]
+
+
+_running: weakref.WeakSet[Host] = weakref.WeakSet()
+
+
+@atexit.register
+def stop_all():
+    for host in list(_running):
+        host.stop()
+
+
+class Host:
+    """One Host with its folder. Make it with `start`, `open` or `copy`."""
+
+    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False):
+        self.folder = Path(folder).resolve()
+        room = DATA_PATH_LENGTH - len(str(self.folder)) - 1
+        if room < len("data"):
+            raise ValueError(f"{self.folder} is too long for the folder of a Host")
+        self.data = self.folder / "data".ljust(room, "-")
+        self.state = self.folder / "state"
+        self.binary, self.zone, self.keep = binary, zone, keep
+        self._own_model = model is None
+        self.model = model or ScriptedModel()
+        self.token = secrets.token_hex(16)
+        self.process: subprocess.Popen | None = None
+        self.port = 0
+
+    # -- starting and stopping
+
+    @classmethod
+    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None) -> Host:
+        """A new account at the time `at`. A folder of your own is kept; a temporary one is deleted.
+
+        `main` are the messages of the main chat so far, as for `write_chat`. Without them it starts
+        with Kami's welcome.
+        """
+        host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None)
+        host.run(at, main)
+        return host
+
+    @classmethod
+    def open(cls, folder: Path, model=None, *, zone="UTC", binary: Path | None = None) -> Host:
+        """Continues a stopped Host in its folder, at the time it had reached."""
+        host = cls(folder, binary or build(), model, zone=zone, keep=True)
+        host.run()
+        return host
+
+    def run(self, at: datetime | None = None, main=()):
+        if self.process:
+            raise RuntimeError("this Host runs already")
+        temporary = self.folder / "tmp"
+        for each in (self.data, self.state, temporary):
+            each.mkdir(parents=True, exist_ok=True)
+        search = shutil.which("rg")
+        tools = [str(Path(search).parent)] if search else []
+        # Nothing of this program's own environment: it may hold keys, proxies and folders.
+        environment = {
+            "PATH": os.pathsep.join(tools + ["/usr/bin", "/bin"]), "HOME": str(self.data), "TMPDIR": str(temporary),
+            "LANG": "en_US.UTF-8", "TZ": self.zone, "GIN_MODE": "release",
+            "HOST_ACCOUNT_ID": "owner", "HOST_ID": "simulated", "HOST_API_TOKEN": self.token,
+            "KAMI_SIM_DATA": str(self.data), "KAMI_SIM_STATE": str(self.state),
+            # Nobody answers there. The catalogues would differ from day to day.
+            "KAMI_PLUGIN_CATALOG_URL": "http://127.0.0.1:9/", "KAMI_APP_CATALOG_URL": "http://127.0.0.1:9/",
+        }
+        if at:
+            environment["KAMI_SIM_TIME"] = _stamp(at)
+        with open(self.folder / "log", "ab") as log:
+            begin = log.tell()
+            _running.add(self)
+            self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model), stdin=subprocess.PIPE, stdout=log, stderr=log,
+                                            cwd=self.data, env=environment, start_new_session=True)
+        try:
+            self.port = self._ready(begin)
+            self._use_model()
+            if main:
+                self.write_chat(main, main=True)
+            self.main = self.call("POST", "/internal/host/sessions/main", {"locale": "en"})["mainSessionId"]
+            self.idle()
+        except BaseException:
+            self.stop()
+            raise
+
+    def _ready(self, begin) -> int:
+        limit = time.monotonic() + 60
+        while time.monotonic() < limit:
+            ended = self.process.poll() is not None
+            if found := re.search(r"^Host ready: 127\.0\.0\.1:(\d+) ", self.log()[begin:], re.M):
+                return int(found[1])
+            if ended:
+                raise RuntimeError(f"the Host did not start:\n{self.log()[begin:][-3000:]}")
+            time.sleep(0.01)
+        raise TimeoutError(f"the Host did not get ready:\n{self.log()[begin:][-3000:]}")
+
+    def _use_model(self):
+        model = self.model
+        wanted = {"name": "sim", "baseUrl": model.url, "protocol": model.protocol, "models": [model.name], "apiKey": model.key}
+        if effort := getattr(model, "effort", ""):
+            wanted["reasoningEffort"] = effort
+        settings = "/v1/settings/models"
+        for id, endpoint in self.call("GET", settings)["endpoints"].items():
+            if endpoint["name"] == "sim":
+                self.call("PATCH", f"{settings}/endpoints/{id}", wanted)
+                return
+        self.call("POST", f"{settings}/endpoints", wanted)
+
+    def stop(self):
+        """Stops the Host and deletes a temporary folder. Stopping twice is fine."""
+        self.halt()
+        if self._own_model and self.model:
+            self.model.close()
+            self._own_model = False
+        if not self.keep:
+            shutil.rmtree(self.folder, ignore_errors=True)
+        if self.model.errors and sys.exc_info()[0] is None:
+            raise RuntimeError("the scripted model failed") from self.model.errors[0]
+
+    def halt(self):
+        """Stops the Host and leaves its folder, for `copy` or another `run`."""
+        process, self.process = self.process, None
+        _running.discard(self)
+        if process is None:
+            return
+        try:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+            process.wait(20)
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)  # The Host if it hangs, and whatever it started.
+            except (ProcessLookupError, PermissionError):
+                pass
+            process.wait()
+            process.stdin.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.stop()
+
+    def copy(self, folder: Path | None = None, model=None) -> Host:
+        """A stopped Host of the same account at the same moment. `run` starts it.
+
+        This Host must be stopped too (`halt`). The copy starts with an empty record of requests.
+        """
+        if self.process:
+            raise RuntimeError("halt the Host first; a running one changes its files")
+        new = Host(folder or tempfile.mkdtemp(prefix="kami-sim-"), self.binary, model, zone=self.zone, keep=folder is not None)
+        shutil.copytree(self.data, new.data, symlinks=True)
+        new.state.mkdir()
+        shutil.copy2(self.state / "clock", new.state / "clock")
+        _move(new.data, str(self.data), str(new.data))
+        return new
+
+    # -- talking
+
+    def call(self, method, path, body=None, within=60.0):
+        """One request to the Host. Refusals are a HostError."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=within)
+        try:
+            connection.request(method, path, None if body is None else json.dumps(body, ensure_ascii=False).encode(),
+                               {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+            response = connection.getresponse()
+            raw = response.read()
+        finally:
+            connection.close()
+        try:
+            answer = json.loads(raw) if raw else {}
+        except ValueError:
+            answer = {"error": raw.decode(errors="replace")[:500]}
+        if response.status >= 300:
+            raise HostError(response.status, answer)
+        return answer
+
+    def info(self) -> dict:
+        """The routes and formats of this build. An early one may lack some."""
+        return self.call("GET", SIM)
+
+    def _sim(self, method, route, body=None, query="", within=60.0):
+        try:
+            return self.call(method, f"{SIM}{route}{query}", body, within)
+        except HostError as error:
+            if error.status == 404 and route not in self.info()["routes"]:
+                raise Unsupported(f"this Host has no route {route}") from None
+            raise
+
+    def new_chat(self) -> str:
+        return self.call("POST", "/v1/sessions", {})["sessionId"]
+
+    def send(self, chat: str, text: str):
+        """Sends a message as the owner and does not wait."""
+        self.call("POST", f"/v1/sessions/{chat}/messages", {"content": text})
+
+    def say(self, chat: str, text: str, within=120.0) -> str:
+        """Sends a message, waits until nothing happens any more, and returns what Kami wrote in the chat."""
+        before = len(self.journal(chat))
+        self.send(chat, text)
+        self.idle(within)
+        return "\n\n".join(written(self.journal(chat)[before:]))
+
+    def answer(self, question: dict, *choices: str, custom: str | None = None):
+        """Answers the first part of a question from `State.questions`."""
+        answer = {"id": question["questions"][0]["id"], "selected": list(choices)}
+        if custom is not None:
+            answer["custom"] = custom
+        self.call("POST", f"/v1/sessions/{question['chat']}/questions/{question['callId']}/answer", {"answers": [answer]})
+
+    def compact(self, chat: str) -> bool:
+        return self.call("POST", f"/v1/sessions/{chat}/commands/compact", {})["compacted"]
+
+    def background(self, on: bool):
+        """Kami's own work between the owner's messages."""
+        self.call("PUT", "/v1/settings/proactive", {"enabled": on})
+
+    # -- time
+
+    @property
+    def now(self) -> datetime:
+        return _time(self._sim("GET", "clock")["now"])
+
+    def idle(self, within=60.0) -> State:
+        """Waits up to `within` real seconds until nothing runs that time would have to wait for."""
+        return self._state(self._sim("GET", "idle", query=f"?within={within}s", within=within + 10))
+
+    def move(self, to: datetime | None = None, within=120.0, **by) -> State:
+        """Moves the clock to a time, or by `days`, `hours`…, and lets everything happen that is due."""
+        to = to or self.now + timedelta(**by)
+        return self._state(self._sim("POST", "clock", {"to": _stamp(to), "within": f"{within}s"}, within=within + 10))
+
+    @staticmethod
+    def _state(answer) -> State:
+        return State(_time(answer["now"]), tuple(answer["questions"]))
+
+    # -- filling
+
+    def write_chat(self, messages, *, title="", main=False, id="") -> str:
+        """Writes a chat of the past: (who, time, text) with who = owner or kami. Returns its id."""
+        lines = [{"from": who, "at": _stamp(at), "text": text} for who, at, text in messages]
+        return self._sim("POST", "chats", {"id": id, "main": main, "title": title, "messages": lines})["chat"]
+
+    def add_items(self, account: str, *, mail=(), calendar=()):
+        """Adds mail (id, at, from, to, subject, text) and calendar entries (id, title, starts, ends,
+        location, with, text) to the owner's account."""
+        mail = [{**m, "at": _stamp(m["at"])} for m in mail]
+        self._sim("POST", "items", {"account": account, "mail": mail, "calendar": list(calendar)})
+
+    def hand(self, chat: str, text: str, name="facts"):
+        """Shows the model a text in the next turn of a chat, and only there."""
+        self._sim("POST", "context", {"chat": chat, "name": name, "text": text})
+
+    # -- reading
+
+    def journal(self, chat: str) -> list[dict]:
+        """The chat's journal: its header and then every event."""
+        paths = list((self.data / ".dsh" / "sessions").glob(f"*/{chat}/session.v4.jsonl"))
+        if len(paths) != 1:
+            raise FileNotFoundError(f"chat {chat} has {len(paths)} journals")
+        return [json.loads(line) for line in paths[0].read_text().splitlines()]
+
+    def requests(self, **wanted) -> list[dict]:
+        """What models got, in order. `requests(purpose="title")` filters by any field."""
+        path = self.state / "requests.jsonl"
+        lines = [json.loads(line) for line in path.read_text().splitlines()]
+        return [r for r in lines if all(r.get(k) == v for k, v in wanted.items())]
+
+    def log(self) -> str:
+        return (self.folder / "log").read_text(errors="replace")
+
+
+# ---- journals
+
+def written(events) -> list[str]:
+    """What Kami wrote in these events, without its tool calls."""
+    texts = []
+    for event in events:
+        if event.get("type") == "assistant/message":
+            text = "".join(p["text"] for p in event["data"]["message"]["content"] if p["type"] == "text")
+            if text.strip():
+                texts.append(text)
+    return texts
+
+
+_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def comparable(host: Host, value):
+    """A journal or list of requests without what differs between two Hosts by design: their
+    folders, and ids, which are random and become numbers in the order of their appearance."""
+    numbers: dict[str, str] = {}
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True).replace(str(host.data), "<data>")
+    return json.loads(_ID.sub(lambda m: numbers.setdefault(m[0], f"id-{len(numbers) + 1}"), text))
+
+
+# ---- helpers
+
+def _stamp(at: datetime) -> str:
+    if at.tzinfo is None:
+        raise ValueError(f"{at} needs a time zone")
+    return at.astimezone(timezone.utc).isoformat()
+
+
+def _time(text: str) -> datetime:
+    # The Host gives nanoseconds, which Python does not keep.
+    return datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", text))
+
+
+def _move(data: Path, old: str, new: str):
+    """Gives copied data its new path wherever the old one is written."""
+    assert len(old) == len(new)
+    names = {_folder_name(old): _folder_name(new)}
+    for path in sorted(data.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if path.is_symlink():
+            target = os.readlink(path)
+            if old in target:
+                path.unlink()
+                path.symlink_to(target.replace(old, new))
+        elif path.is_file():
+            if path.suffix in (".sqlite", ".sqlite-wal", ".sqlite-shm"):
+                if path.suffix == ".sqlite":
+                    _move_database(path, old, new)
+            elif old.encode() in (raw := path.read_bytes()):
+                path.write_bytes(raw.replace(old.encode(), new.encode()))
+        for before, after in names.items():
+            if before in path.name:
+                path.rename(path.with_name(path.name.replace(before, after)))
+
+
+def _folder_name(path: str) -> str:
+    """How journals name the folder of a working directory: harness/session/host_path.go."""
+    return re.sub(r"/+", "-", path).lstrip("-")
+
+
+def _move_database(path: Path, old: str, new: str):
+    with sqlite3.connect(path) as database:
+        virtual = [name for name, in database.execute("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE 'CREATE VIRTUAL%'")]
+        for name, in database.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+            if any(name == v or name.startswith(v + "_") for v in virtual):
+                continue  # Triggers keep a search index in step with its table.
+            for column in [row[1] for row in database.execute(f'PRAGMA table_info("{name}")')]:
+                database.execute(f'UPDATE "{name}" SET "{column}"=replace("{column}",?,?) WHERE instr("{column}",?)', (old, new, old))
+    database.close()

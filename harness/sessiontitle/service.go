@@ -95,20 +95,27 @@ func (s *Service) append(ctx context.Context, kind string, value any) error {
 // Start observes the actual model request route, never an options-only guess.
 // Auxiliary errors leave the existing fallback and never fail a user turn.
 func (s *Service) Start(route agent.ModelRoute) {
+	if done := s.start(route); done != nil {
+		beforeAnswer(done)
+	}
+}
+
+// start returns a channel that closes when the title is done, or nil without one.
+func (s *Service) start(route agent.ModelRoute) <-chan struct{} {
 	// Inbox admission precedes user/message logging. Observe after the driver
 	// claims messages, just before its actual model request.
 	if err := s.Accepted(context.Background()); err != nil {
-		return
+		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || !s.pending || route.Provider == "" || route.Model == "" {
-		return
+		return nil
 	}
 	s.pending = false
 	state, err := s.session.TitleState()
 	if err != nil || state.First == nil || state.Current != nil && state.Current.Source.Kind == "user" {
-		return
+		return nil
 	}
 	message := *state.First
 	message.Text = session.TruncateTitleUTF8(message.Text, 4096)
@@ -122,16 +129,18 @@ func (s *Service) Start(route agent.ModelRoute) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	if s.append(ctx, "session/title-llm-request", request) != nil {
 		cancel()
-		return
+		return nil
 	}
 	s.revision++
 	revision := s.revision
 	s.cancel = cancel
 	s.wg.Add(1)
+	done := make(chan struct{})
 	go func() {
 		defer s.wg.Done()
+		defer close(done)
 		defer cancel()
-		value, err := s.generate(ctx, route, text)
+		value, err := s.generate(agent.WithModelCaller(ctx, s.session.Header()), route, text)
 		if err != nil || ctx.Err() != nil {
 			return
 		}
@@ -151,6 +160,7 @@ func (s *Service) Start(route agent.ModelRoute) {
 		_ = s.append(ctx, "session/title", session.SessionTitle{Title: title, MessageSeqs: []uint64{message.Seq},
 			Source: session.TitleSource{Kind: "provider", Provider: Provider, Model: &session.ModelSelection{Provider: route.Provider, Model: route.Model}}})
 	}()
+	return done
 }
 
 func GeneratedTitle(text string) string {

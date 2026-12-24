@@ -1,0 +1,388 @@
+"""Drives the real Host program. Only the model is scripted."""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import textwrap
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from kamisim import host as hosts
+from kamisim.host import Call, Host, HostError, ScriptedModel, Unsupported, comparable, plain_answer, written
+
+START = datetime(2031, 3, 4, 8, tzinfo=timezone.utc)
+
+
+class Script(ScriptedModel):
+    """Answers plainly, except where a test gives an answer to something the owner says."""
+
+    def __init__(self):
+        self.lines, self.pause = {}, 0.0
+        super().__init__(self._answer)
+
+    def _answer(self, asked):
+        time.sleep(self.pause)
+        line = self.lines.get(asked.kind if asked.kind == "background" else asked.said)
+        return line(asked) if line else plain_answer(asked)
+
+    def when(self, said, call, then="Done."):
+        """Calls a tool when the owner says this, and then answers."""
+        self.lines[said] = lambda asked: then if asked.results else call
+
+
+@pytest.fixture
+def model():
+    script = Script()
+    yield script
+    script.close()
+    assert not script.errors
+
+
+@pytest.fixture
+def host(model):
+    with Host.start(START, model) as host:
+        yield host
+
+
+def at(record):
+    return datetime.fromisoformat(record["at"])
+
+
+def stamps(events):
+    return {datetime.fromtimestamp(e["time"] / 1000, timezone.utc) for e in events}
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+# ---- a conversation
+
+def test_a_message_leads_to_an_answer_and_a_full_record(host):
+    assert set(host.info()["routes"]) >= {"clock", "items", "idle", "context", "chats"}
+    assert host.info()["formats"] == {"memory": "two files", "requests": "json lines"}
+    chat = host.new_chat()
+    assert host.say(chat, "When is my trip?") == "You wrote: When is my trip?"
+    host.move(hours=5)
+    host.say(host.main, "Good afternoon")
+
+    title, first, second = host.requests()
+    assert [(r["n"], r["purpose"], r["chat"]) for r in (title, first, second)] == [(1, "title", chat), (2, "chat", chat), (3, "chat", host.main)]
+    assert (at(title), at(first), at(second)) == (START, START, START + timedelta(hours=5))
+    # In full: the instructions, the tools and the message, but no sign-in.
+    body = json.dumps(first["body"])
+    assert first["body"]["model"] == "scripted" and "When is my trip?" in body and "Current runtime context." in body
+    assert {"memory", "connected_search"} <= {t["name"] for t in first["body"]["tools"]}
+    assert stamps(host.journal(chat)[1:]) == {START}
+    assert START + timedelta(hours=5) in stamps(host.journal(host.main)[1:])
+
+
+def test_a_repeated_and_a_refused_request(host):
+    chat = host.new_chat()
+    with pytest.raises(HostError, match="400"):
+        host.call("POST", "/internal/sim/clock", {"to": START.isoformat(), "within": "5s", "speed": 2})
+    with pytest.raises(HostError, match="cannot go back"):
+        host.move(START - timedelta(days=1))
+    with pytest.raises(HostError, match="401"):
+        token, host.token = host.token, "wrong"
+        try:
+            host.info()
+        finally:
+            host.token = token
+    with pytest.raises(Unsupported):
+        host._sim("POST", "approvals", {})
+    assert host.compact(chat) is False  # Nothing to shorten, and nothing asked.
+    assert host.requests() == []
+
+
+# ---- "idle" is true
+
+def test_idle_means_that_nothing_happens_any_more(host, model):
+    """Every kind of work is slow here. After each wait, a pause in real time must change nothing."""
+    model.pause = 0.15
+    model.when("Remind me tomorrow", Call("schedule_create", {
+        "title": "Pack", "prompt": "Time to pack", "target": "this_session", "rrule": "DTSTART:20310305T090000Z\nRRULE:FREQ=DAILY;COUNT=1"}))
+    model.when("Look into it", Call("subagent", {"description": "Look", "prompt": "Find the tickets"}))
+    model.lines["background"] = lambda asked: "Nothing." if asked.results else Call("background_progress", {
+        "operation": "create", "at": (host.now + timedelta(days=2)).isoformat(), "purpose": "Look again"})
+    chat = host.new_chat()
+
+    def quiet():
+        seen = [(host.requests(), host.journal(c)) for c in (chat, host.main)]
+        time.sleep(0.4)
+        assert [(host.requests(), host.journal(c)) for c in (chat, host.main)] == seen
+
+    host.send(chat, "Remind me tomorrow")
+    host.idle()
+    assert [r["purpose"] for r in host.requests()] == ["title", "chat", "chat"]
+    quiet()
+    for text in ("One", "Two", "Three"):  # The second and third wait in the queue.
+        host.send(chat, text)
+    host.idle()
+    assert written(host.journal(chat))[-1] == "You wrote: Three"
+    quiet()
+    host.send(chat, "Look into it")
+    host.idle()
+    child = [r for r in host.requests() if r.get("parent") == chat]
+    assert child and "Find the tickets" in json.dumps(child[0]["body"])
+    assert "finished" in json.dumps(host.requests(chat=chat)[-1]["body"])  # Kami was told.
+    quiet()
+    assert host.compact(chat)
+    assert host.requests()[-1]["purpose"] == "compaction"
+    quiet()
+    host.background(True)
+    host.idle()
+    summaries = [r for r in host.requests(purpose="background") if r.get("about")]
+    assert {r["about"] for r in summaries} >= {chat}
+    assert len({r["chat"] for r in host.requests(purpose="background")}) == 1
+    quiet()
+    before = len(host.requests())
+    host.move(days=3)
+    quiet()
+    later = host.requests()[before:]
+    reminded = [r for r in later if r["chat"] == chat and r["purpose"] == "chat"]
+    assert [at(r) for r in reminded] == [datetime(2031, 3, 5, 9, tzinfo=timezone.utc)]
+    assert "Time to pack" in json.dumps(reminded[0]["body"])
+    due = [at(r) for r in later if r["purpose"] == "background"]
+    assert START + timedelta(days=2) in due and all(START < t <= host.now for t in due)
+
+
+def test_a_host_that_does_not_finish_says_so(host, model):
+    model.pause = 1.5
+    chat = host.new_chat()
+    host.send(chat, "Slowly")
+    with pytest.raises(HostError, match=f"504: the Host is not idle: chat {chat} is working"):
+        host.idle(within=0.3)
+    with pytest.raises(HostError, match="504"):
+        host.move(hours=1, within=0.3)
+    assert host.now == START
+    host.idle()
+
+
+def test_time_goes_on_while_a_question_waits_for_the_owner(host, model):
+    ask = Call("ask_user_question", {"questions": [{"id": "day", "question": "Which day?", "options": [{"label": "Monday"}, {"label": "Friday"}]}]})
+    model.lines["Book it"] = lambda asked: f"I read: {asked.results[-1]}" if asked.results else ask
+    chat = host.new_chat()
+    host.send(chat, "Book it")
+    question, = host.idle().questions
+    assert question["chat"] == chat and question["questions"][0]["question"] == "Which day?"
+    assert host.move(seconds=100).questions
+    host.answer(question, "Friday")
+    assert host.idle().questions == ()
+    assert "Friday" in written(host.journal(chat))[-1]
+
+    # The owner does not answer, so Kami goes on when its time is up.
+    host.send(chat, "Book it")
+    assert host.idle().questions
+    assert host.move(seconds=119).questions
+    asked = len(host.requests())
+    assert host.move(seconds=1).questions == ()
+    assert len(host.requests()) == asked + 1
+    assert "pending" in written(host.journal(chat))[-1]
+
+
+# ---- what the Host is given
+
+def test_mail_and_calendar_are_found_like_synced_ones(host, model):
+    mail = {"id": "m1", "at": START - timedelta(days=2), "from": "TAP <no-reply@tap.example>", "to": "ada@example.com", "subject": "Your booking", "text": "Seat 14C to Lisbon"}
+    event = {"id": "e1", "title": "Dentist", "starts": "2031-03-09T10:00:00Z", "ends": "2031-03-09T11:00:00Z", "location": "Rua Augusta 1", "text": ""}
+    host.add_items("ada@example.com", mail=[mail])
+    host.move(hours=3)  # The regular syncs in between must not delete anything.
+    host.add_items("ada@example.com", mail=[{**mail, "id": "m2", "at": host.now, "subject": "Gate change", "text": "Gate 22"}], calendar=[event])
+    model.lines["Search"] = lambda asked: "\n".join(asked.results) or [Call("connected_search", {"query": q}) for q in ("Lisbon", "gate", "dentist")]
+    found = host.say(host.new_chat(), "Search")
+    assert "Your booking" in found and "2031-03-02 08:00" in found
+    assert "Gate change" in found and "Dentist" in found and "2031-03-09 10:00" in found
+    with pytest.raises(HostError, match="not after"):
+        host.add_items("ada@example.com", mail=[{**mail, "id": "m3", "at": host.now + timedelta(minutes=1)}])
+
+
+def test_a_handed_text_is_there_for_one_turn(host, model):
+    model.when("Search", Call("connected_search", {"query": "tea"}))
+    chat, other = host.new_chat(), host.new_chat()
+    host.say(chat, "Hello")
+    host.hand(chat, "The owner drinks only green tea.")
+    host.say(other, "Hello")
+    host.say(chat, "Search")
+    host.say(chat, "Hello again")
+
+    def latest(request):
+        texts = [p["text"] for i in request["body"]["input"] for p in i.get("content") or [] if "Current runtime context." in p.get("text", "")]
+        return "green tea" in texts[-1]
+
+    assert [latest(r) for r in host.requests(chat=chat, purpose="chat")] == [False, True, True, False]
+    assert not any(latest(r) for r in host.requests(chat=other, purpose="chat"))
+    with pytest.raises(HostError, match="404"):
+        host.hand("11111111-1111-4111-8111-111111111111", "Nobody reads this.")
+
+
+def test_a_written_chat_goes_on_like_a_held_one(host):
+    day = START - timedelta(days=30)
+    lines = [("owner", day, "I moved to Porto."), ("owner", day + timedelta(minutes=1), "Last week."), ("kami", day + timedelta(minutes=2), "Welcome to Porto!"),
+             ("kami", day + timedelta(days=1), "The internet is connected."), ("owner", day + timedelta(days=2), "Great.")]
+    chat = host.write_chat(lines, title="Moving")
+    listed = {c["sessionId"]: c for c in host.call("GET", "/v1/sessions")["sessions"]}
+    assert listed[chat]["title"] == "Moving"
+    assert host.say(chat, "Where do I live?") == "You wrote: Where do I live?"
+    request, = host.requests(chat=chat)  # A named chat asks for no title.
+    said = [(i["role"], p["text"]) for i in request["body"]["input"] for p in i["content"]]
+    old = [("user" if who == "owner" else "assistant", text) for who, _, text in lines]
+    assert [s for s in said if s in old] == old
+    assert {at for _, at, _ in lines} < stamps(host.journal(chat)[1:])
+    with pytest.raises(HostError, match="409"):
+        host.write_chat(lines, id=chat)
+    for wrong in ([], lines[::-1], [("owner", START + timedelta(days=1), "Tomorrow")], [("bob", day, "Hi")]):
+        with pytest.raises(HostError, match="400"):
+            host.write_chat(wrong)
+
+
+def test_the_main_chat_can_be_written_before_it_exists(model, tmp_path):
+    with Host.start(START, model, main=[("owner", START - timedelta(days=1), "Call me Ada."), ("kami", START - timedelta(days=1), "Gladly, Ada.")]) as host:
+        host.say(host.main, "Hello")
+        body = json.dumps(host.requests(chat=host.main)[-1]["body"])
+        assert "Call me Ada." in body and "Gladly, Ada." in body
+        with pytest.raises(HostError, match="409"):
+            host.write_chat([("owner", START, "Again")], main=True)
+
+
+# ---- copies
+
+def test_the_same_message_gives_the_same_journal_in_two_copies(host, model):
+    model.when("Remember", Call("memory", {"target": "user", "operations": [{"action": "add", "content": "The owner drinks tea."}]}))
+    model.lines["background"] = lambda asked: "Nothing." if asked.results else [
+        Call("background_progress", {"operation": "create", "at": (START + timedelta(days=9)).isoformat(), "purpose": "Look again"}), Call("session_search", {"query": "tea"})]
+    chat = host.new_chat()
+    host.say(chat, "Remember")
+    host.add_items("ada@example.com", mail=[{"id": "m1", "at": START, "from": "b@x.example", "to": "ada@example.com", "subject": "Tea", "text": "Tea at five"}])
+    host.background(True)
+    host.move(days=2)
+    with pytest.raises(RuntimeError, match="halt"):
+        host.copy()
+    host.halt()
+    original = host.journal(chat)
+
+    copies = [host.copy(model=model), host.copy(model=model)]
+    outcomes = []
+    try:
+        for copy in copies:
+            copy.run()
+        for copy in copies:  # Both run at the same time.
+            assert copy.now == START + timedelta(days=2)
+            assert copy.journal(chat)[1:] == json.loads(json.dumps(original[1:]).replace(str(host.data), str(copy.data)))
+            assert copy.requests() == []
+            fresh = copy.new_chat()
+            assert copy.say(chat, "Remember") == "Done."
+            copy.say(fresh, "Hello")
+            copy.move(days=1)
+            own = copy.requests(purpose="background")[0]["chat"]
+            journals = [copy.journal(c) for c in (chat, fresh, copy.main, own)]
+            # Several conversations are summarized at once, so only their order may differ.
+            asked = sorted(copy.requests(), key=lambda r: (r["at"], r["chat"] == own, r.get("about", "~")))
+            for request in asked:
+                del request["n"]
+            outcomes.append(comparable(copy, {"journals": journals, "requests": asked}))
+            leftover = [p for p in copy.data.rglob("*") if p.is_file() and str(host.data).encode() in p.read_bytes()]
+            assert leftover == []
+    finally:
+        for copy in copies:
+            copy.stop()
+    assert outcomes[0]["journals"] == outcomes[1]["journals"]
+    assert outcomes[0]["requests"] == outcomes[1]["requests"]
+    assert host.journal(chat) == original
+
+
+# ---- its own place, and an end
+
+def test_it_starts_again_where_it_stopped(model, tmp_path):
+    folder = tmp_path / "life"
+    with Host.start(START, model, folder=folder) as host:
+        chat = host.new_chat()
+        host.say(chat, "One")
+        host.move(days=1)
+    assert folder.exists() and not host.process
+    with Host.open(folder, model) as host:
+        assert host.now == START + timedelta(days=1)
+        host.say(chat, "Two")
+        assert [r["n"] for r in host.requests()] == [1, 2, 3]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host")
+def test_it_cannot_read_the_owners_files(host, model):
+    here = str(Path(__file__).resolve())  # Inside the owner's home folder, and harmless.
+    model.lines["Read"] = lambda asked: "\n".join(asked.results) or [Call("readfile", {"path": here}), Call("listfiles", {"path": str(Path.home())})]
+    answer = host.say(host.new_chat(), "Read")
+    assert "Drives the real Host" not in answer and "Library" not in answer
+    assert answer.count("operation not permitted") == 2
+
+
+def test_only_this_computer_reaches_it(host):
+    # The Host prints what it listens on, and `_ready` accepts no other address.
+    assert re.search(rf"^Host ready: 127\.0\.0\.1:{host.port} ", host.log(), re.M)
+
+
+SCRIPT = """
+    import os, sys, time
+    sys.path.insert(0, {folder!r})
+    from datetime import datetime, timezone
+    from kamisim.host import Host
+    host = Host.start(datetime(2031, 3, 4, tzinfo=timezone.utc))
+    print(host.process.pid, host.folder, flush=True)
+    {then}
+"""
+
+
+@pytest.mark.parametrize("then, end, cleaned", [
+    ("time.sleep(60)", signal.SIGINT, True),
+    ("time.sleep(60)", signal.SIGTERM, False),
+    ("time.sleep(60)", signal.SIGKILL, False),
+    ("raise ValueError('a failed test')", None, True),
+], ids=["ctrl-c", "terminated", "killed", "failed"])
+def test_it_stops_with_the_program_that_started_it(then, end, cleaned):
+    hosts.build()
+    code = textwrap.dedent(SCRIPT.format(folder=str(Path(hosts.__file__).parents[1]), then=then))
+    program = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    pid, folder = program.stdout.readline().split()
+    try:
+        if end:
+            assert alive(int(pid))
+            program.send_signal(end)
+        program.wait(30)
+        limit = time.monotonic() + 20
+        while alive(int(pid)) and time.monotonic() < limit:
+            time.sleep(0.02)
+        assert not alive(int(pid))
+        assert not (cleaned and Path(folder).exists())
+    finally:
+        program.stdout.close()
+        subprocess.run(["rm", "-rf", folder], check=True)
+
+
+# ---- the ordinary program
+
+def test_the_ordinary_host_has_nothing_of_this(tmp_path):
+    """Neither the routes nor a clock that can be set nor the record are in the program people run."""
+    ordinary = tmp_path / "host"
+    environment = {"GOTOOLCHAIN": "go1.26.12", "GOFLAGS": "-p=4", **os.environ}
+    subprocess.run(["go", "build", "-o", ordinary, "./cmd/host"], cwd=hosts.REPOSITORY, env=environment, check=True)
+    texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved"]
+    functions = ["kami/harness/clock.Start", "kami/harness/clock.Advance", "kami/internal/host.recordingTransport.RoundTrip",
+                 "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated"]
+
+    def contents(program):
+        raw = program.read_bytes()
+        symbols = subprocess.run(["go", "tool", "nm", program], env=environment, cwd=hosts.REPOSITORY, check=True, capture_output=True, text=True).stdout
+        names = {line.split(None, 2)[2] for line in symbols.splitlines() if len(line.split(None, 2)) == 3}
+        return [t for t in texts if t in raw], [f for f in functions if f in names]
+
+    assert contents(ordinary) == ([], [])
+    assert contents(hosts.build()) == (texts, functions)  # So the search does find them.

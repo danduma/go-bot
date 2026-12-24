@@ -260,7 +260,7 @@ func (a *NativeLoop) completeModel(ctx context.Context, messages []Message) (mod
 		return modeldata.AssistantMessage{}, ErrModelCallBudget
 	}
 	a.modelCalls++
-	return a.model.Complete(ctx, messages, a.toolSpecs)
+	return a.model.Complete(WithModelCaller(ctx, a.session.Header()), messages, a.toolSpecs)
 }
 
 // completeAttemptModel records the exact chunks delivered by a streaming
@@ -315,7 +315,7 @@ func (a *NativeLoop) completeAttemptModel(ctx context.Context, turn uint64, step
 		response.StreamRecords = accumulator.records
 		response.StreamCount = accumulator.chunks
 	}()
-	response, err = streaming.StreamChunks(ctx, messages, a.toolSpecs, recordChunk)
+	response, err = streaming.StreamChunks(WithModelCaller(ctx, a.session.Header()), messages, a.toolSpecs, recordChunk)
 	return
 }
 

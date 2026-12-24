@@ -1,0 +1,123 @@
+//go:build sim
+
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"kami/harness/agent"
+	"kami/harness/clock"
+	sessionformat "kami/harness/session"
+	"kami/internal/proactive"
+)
+
+// The Host as a whole is tested from outside, by sim/tests/test_host.py.
+
+func TestRequestRecordIsCompleteAndInOrder(t *testing.T) {
+	start := time.Date(2031, 3, 4, 8, 0, 0, 0, time.UTC)
+	t.Cleanup(clock.Start(start))
+	received := []string{}
+	model := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		received = append(received, string(body))
+	}))
+	defer model.Close()
+	path := filepath.Join(t.TempDir(), "requests.jsonl")
+	// The Host was killed while it wrote the second line.
+	if err := os.WriteFile(path, []byte(`{"n":1}`+"\n"+`{"n":2,"bo`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	record, err := openRequestRecord(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: recordingTransport{record, http.DefaultTransport}}
+	send := func(ctx context.Context, body string) error {
+		request, _ := http.NewRequestWithContext(ctx, "POST", model.URL, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer secret")
+		response, err := client.Do(request)
+		if err == nil {
+			response.Body.Close()
+		}
+		return err
+	}
+	chat := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "chat"})
+	purpose := func(ctx context.Context, purpose string) context.Context {
+		return agent.WithModelCallOptions(ctx, agent.ModelCallOptions{Purpose: purpose})
+	}
+	child := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "child", ParentSession: "chat"})
+	background := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "own", AgentPreset: proactive.PresetID})
+	for i, ctx := range []context.Context{chat, purpose(chat, "session-title"), purpose(chat, "compaction"), child, background, purpose(background, "compaction")} {
+		if err := send(ctx, `{"text":"<`+string(rune('a'+i))+`>"}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What cannot be recorded truly is not sent.
+	for name, ctx := range map[string]context.Context{"from nobody": t.Context(), "for a new purpose": purpose(chat, "horoscope")} {
+		if err := send(ctx, `{}`); err == nil {
+			t.Errorf("a request %s was sent", name)
+		}
+	}
+	if err := send(chat, `not JSON`); err == nil {
+		t.Error("a request that the record cannot hold was sent")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "secret") {
+		t.Error("the record holds the sign-in")
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")[1:]
+	want := []recordedRequest{{Purpose: "chat", Chat: "chat"}, {Purpose: "title", Chat: "chat"}, {Purpose: "compaction", Chat: "chat"},
+		{Purpose: "chat", Chat: "child", Parent: "chat"}, {Purpose: "background", Chat: "own"}, {Purpose: "compaction", Chat: "own"}}
+	if len(lines) != len(want) || len(received) != len(want) {
+		t.Fatalf("%d lines and %d requests, want %d", len(lines), len(received), len(want))
+	}
+	for i, line := range lines {
+		var got recordedRequest
+		if err := json.Unmarshal([]byte(line), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Number != i+2 || got.At != "2031-03-04T08:00:00Z" || got.Purpose != want[i].Purpose || got.Chat != want[i].Chat || got.Parent != want[i].Parent || string(got.Body) != received[i] {
+			t.Errorf("line %d is %s", i, line)
+		}
+	}
+}
+
+func TestSimulationBeginsWhereItEnded(t *testing.T) {
+	folder := t.TempDir()
+	s := &simulation{clockFile: filepath.Join(folder, "clock")}
+	begin := func(at string) (string, error) {
+		t.Setenv(simTime, at)
+		now, err := s.beginning()
+		return now.UTC().Format(time.RFC3339), err
+	}
+	if _, err := begin(""); err == nil {
+		t.Error("began without a time")
+	}
+	if now, err := begin("2031-03-04T08:00:00Z"); err != nil || now != "2031-03-04T08:00:00Z" {
+		t.Error(now, err)
+	}
+	if err := os.WriteFile(s.clockFile, []byte("2031-03-05T08:00:00Z\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := begin(""); err != nil || now != "2031-03-05T08:00:00Z" {
+		t.Error(now, err)
+	}
+	if now, err := begin("2031-04-01T00:00:00Z"); err != nil || now != "2031-04-01T00:00:00Z" {
+		t.Error(now, err)
+	}
+	if _, err := begin("2031-03-04T08:00:00Z"); err == nil {
+		t.Error("went back in time")
+	}
+}

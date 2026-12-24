@@ -59,6 +59,7 @@ type NativeRuntime struct {
 	live                  *assembly.NativeLive
 	children              *nativeChildManager
 	wake                  chan struct{}
+	kicked, served        atomic.Uint64 // wakes asked for, and those the driver has finished with
 	drain                 chan struct{}
 	done                  chan struct{}
 	cancel                context.CancelFunc
@@ -285,7 +286,9 @@ func (r *NativeRuntime) Activity() (sessionformat.ActivitySnapshot, error) {
 	if r.activatedAt.After(snapshot.Since) {
 		snapshot.Since = r.activatedAt
 	}
-	if r.activeCancel != nil || r.compactDone != nil || r.stopping || r.fatalErr != nil {
+	// Between two turns, and before the first, the driver holds no turn but can
+	// still start one.
+	if r.kicked.Load() != r.served.Load() || r.activeCancel != nil || r.compactDone != nil || r.stopping || r.fatalErr != nil {
 		snapshot.Idle = false
 	}
 	if r.live.Resource.Jobs != nil {
@@ -385,6 +388,7 @@ func nativeBoundContextSummary(summary string) string {
 }
 
 func (r *NativeRuntime) kick() {
+	r.kicked.Add(1)
 	select {
 	case r.wake <- struct{}{}:
 	default:
@@ -794,6 +798,8 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 			draining = true
 		default:
 		}
+		// Input is accepted before its wake, so this pass sees all of it.
+		pass := r.kicked.Load()
 		for ctx.Err() == nil {
 			r.mu.Lock()
 			compactDone := r.compactDone
@@ -866,6 +872,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 				break
 			}
 		}
+		r.served.Store(pass)
 		if draining {
 			return
 		}
