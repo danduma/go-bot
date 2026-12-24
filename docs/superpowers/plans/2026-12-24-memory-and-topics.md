@@ -323,7 +323,7 @@ Every call to Google goes through the `Transport` in `connectors.Options`: sync,
 
 **Connecting**
 
-- [ ] The owner signs in to Google once on a `sim` Host on this Mac, with the read-only scopes. Its data folder is in `~/kami-sim-private/`. Google itself refuses any change made with that sign-in.
+- [ ] The owner signs in to Google once on a `sim` Host on this Mac, with the read-only scopes. The client key is `../brain/client_secret_desktop.json`. The data folder is in `~/kami-sim-private/`. Google itself refuses any change made with that sign-in.
 - [ ] The gate passes the service's `OAuth.Token` address through untouched, because sign-in and hourly renewal are `POST` calls there. Token expiry stays on real time.
 - [ ] A route in the `sim` Host saves mail and calendar into `mailbox.sqlite` with the stored sign-in: all message IDs and dates, full messages of the last 13 months, older ones when a search first finds them, and what `history.list` still has about reading and archiving. Mail in Trash and Spam is left out: if the owner binned it, it was not important.
 - [ ] Google allows 6,000 units per minute per user and a full message costs 60, so about 100 messages a minute. Save the history first, because Gmail keeps it for only about a week, and again every few days. The save paces itself and continues where it stopped. Normal Gmail sync also waits for the next minute: today `raw` gives up after about 15 seconds.
@@ -343,15 +343,15 @@ Every call to Google goes through the `Transport` in `connectors.Options`: sync,
 - [ ] An event shows from its `created` time. A deleted one shows until it was deleted, if Google still returns its details. For one changed after the simulated time, the older version comes from the invitation mail, with that mail's date as `updated`. Without one it is marked "changed later" and left out of the scores.
 - [ ] Drive and other services are off in these runs.
 
-**What Kami tries to change**
+**No changes**
 
-- [ ] The test connection is set to `Ask`, and `sim` builds skip its "sign in again" status. The gate answers these as Google would and shows the result in later reads: Gmail draft create, update and send; message send, modify, trash and untrash; Calendar event insert, patch, update and delete. Any other change gets the 403 of a read-only sign-in. Nothing reaches Google.
-- [ ] A change refused because the background Agent works unattended is recorded as "Kami wanted to do this".
+- [ ] The connection stays on "Only read", the default. Google's sign-in has read-only scopes, and before a run starts the Host checks the granted scopes and stops if any of them allows changes.
+- [ ] When Kami tries to draft, send, label or edit, it is refused as in the real app. The attempt is recorded as "Kami wanted to do this" with the full request.
 
 **Checks**
 
 - [ ] Moving the clock runs a sync at each moment when mail or an event arrived, so Kami meets every email at its real time and in its real order.
-- [ ] Test on made-up mail: a later message is invisible by search, ID, thread, count, sync and page token. Each kind of change is tried, and no Google API host ever receives anything but `GET`. A run longer than one hour renews its sign-in.
+- [ ] Test on made-up mail: a later message is invisible by search, ID, thread, count, sync and page token. Each kind of change is tried and refused, and no Google API host ever receives anything but `GET`. A run longer than one hour renews its sign-in.
 - [ ] After every real run, a check goes through all recorded model requests and fails if one contains an item from the future.
 - [ ] Check on the real account: search for ten known emails as a person would, and compare the result at two dates with what Gmail itself shows for `before:` those dates.
 
@@ -369,7 +369,7 @@ Both chats are on this Mac and ignored by Git:
 - [ ] Run Kami through the days, twice, each time with an empty memory at the start: 1 to 24 December in the dot's place and 9 to 23 December in Muse's place.
   - A message from the owner that stands by itself ("find me a hotel with a pool") is sent at its real time.
   - A message that answers Muse or the dot is sent only if Kami raised the same matter. Facts and rules in it that Kami would otherwise never hear are sent as plain statements at that time.
-  - An approval question from Kami is recorded and answered with yes.
+  - What Kami wanted to change is recorded and never carried out.
 - [ ] Next to these free runs, replay single moments: the real conversation up to that point through the `chats` route, the inbox at that time, and Kami writes only the next reply. This compares answers to the same question.
 - [ ] Compare per event, not per message: who raised it, how long after it arrived, what was looked up to answer it (searches and mails opened), whether the facts match the source, and who stayed silent. What Muse and the dot searched is not in their chats, so for them only the result and the facts are compared.
 - [ ] Report these apart, because they would make the comparison unfair:
