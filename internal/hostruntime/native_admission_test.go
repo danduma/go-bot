@@ -68,3 +68,40 @@ func TestNativeRuntimeReadsWhileAMessageWaitsForPreparation(t *testing.T) {
 	}
 	waitNativeTurn(t, worker, 2)
 }
+
+// The driver can find the inbox empty just before a message is accepted, and
+// look at the stop request just after it. It must then read the inbox again.
+func TestNativeRuntimeStopDrainsInputAcceptedAfterTheLastEmptyRead(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	worker := &NativeRuntime{
+		Factory:  nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{}),
+		Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: "session-late-input", Workspace: "/workspace"},
+	}
+	// Holding admission from before the start, as a submission does, parks the
+	// driver right after its first empty read. The pause only lets it get there:
+	// a slower machine makes this test weaker, never red.
+	worker.admission.Lock()
+	if err := worker.Start(ctx, false); err != nil {
+		worker.admission.Unlock()
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	_, acceptErr := worker.live.Agent.AcceptText(ctx, "accepted before the stop")
+	worker.kick()
+	stopped := make(chan error, 1)
+	go func() { stopped <- worker.Stop(ctx) }()
+	for stopping := false; !stopping && ctx.Err() == nil; time.Sleep(time.Millisecond) {
+		worker.mu.Lock()
+		stopping = worker.stopping
+		worker.mu.Unlock()
+	}
+	worker.admission.Unlock()
+	if err := <-stopped; err != nil || acceptErr != nil {
+		t.Fatalf("stop: %v, accept: %v", err, acceptErr)
+	}
+	if left := worker.live.Session.Inbox().NextTurn; len(left) != 0 {
+		t.Fatalf("graceful stop left %d accepted messages unanswered", len(left))
+	}
+	waitNativeTurn(t, worker, 1)
+}

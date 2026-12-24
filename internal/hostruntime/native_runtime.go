@@ -786,6 +786,14 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 		case <-r.wake:
 		case <-r.drain:
 		}
+		// Stop closes drain once no more input can be accepted. Only an inbox
+		// found empty after that is final, so look before the pass, not after.
+		draining := false
+		select {
+		case <-r.drain:
+			draining = true
+		default:
+		}
 		for ctx.Err() == nil {
 			r.mu.Lock()
 			compactDone := r.compactDone
@@ -858,10 +866,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 				break
 			}
 		}
-		r.mu.Lock()
-		stopping := r.stopping
-		r.mu.Unlock()
-		if stopping {
+		if draining {
 			return
 		}
 	}
