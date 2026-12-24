@@ -48,12 +48,15 @@ final class AppView: ExpoView {
     page.onCanGoBack = { [weak self] in self?.onCanGoBack(["canGoBack": $0]) }
     page.onCrashed = { [weak self] in self?.onStopped(["reason": "crashed"]) }
     // Kami's own background shows until the app has drawn something: no white flash in the dark.
-    page.webView.isOpaque = false
-    page.webView.backgroundColor = .clear
+    if wanted.appId != "vb" { page.webView.isOpaque = false
+    page.webView.backgroundColor = .clear }
     page.webView.scrollView.contentInsetAdjustmentBehavior = .never
     page.webView.frame = bounds
     page.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(page.webView)
+    if wanted.appId == "va" { page.webView.allowsBackForwardNavigationGestures = false; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { page.webView.allowsBackForwardNavigationGestures = true } }
+    if wanted.appId == "vc" { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { var v: UIView? = self; while let x = v { for g in x.gestureRecognizers ?? [] { NSLog("KAMIG %@ %@", String(describing: type(of: x)), String(describing: type(of: g))); if x !== page.webView { g.isEnabled = false } }; v = x.superview }
+      for g in page.webView.gestureRecognizers ?? [] { NSLog("KAMIG web %@", String(describing: g)) } } }
     self.page = page
   }
 }
