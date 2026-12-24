@@ -1,6 +1,6 @@
 # Conversations, topics, apps and agents
 
-Status: proposal, 24 December 2026. It sets one model for three plans:
+Status: agreed direction, 24 December 2026; not built yet. It sets one model for three plans:
 [CLI agents](superpowers/plans/2026-12-24-cli-agents.md),
 [memory and topics](superpowers/plans/2026-12-24-memory-and-topics.md) and
 [Kami Apps](kami-apps-plan.md).
@@ -123,7 +123,7 @@ Today's Teams are group chats with a coordinator, permanent Bots with identities
 private chats with each Bot. They mix all of the above: a topic (the room), duties
 (the instructions) and tasks (the work), with a second set of conversations.
 
-The proposal is to replace the feature and keep its ideas:
+The feature is replaced and its ideas are kept:
 
 - **Built-in teams become topic starters.** "Marketing", "SEO", "Inbox follow-up" and
   "Competitor watch" each create a topic with suggested duties and the right skills.
@@ -192,10 +192,10 @@ Neither plan is edited yet; both are still under review.
 
 | Where | Change |
 | --- | --- |
-| Goal, milestone | If confirmed, Teams are replaced by topics with duties instead of moved to CLIs |
+| Goal, milestone | Teams are replaced by topics with duties instead of moved to CLIs |
 | Task 9 | Offer `app` and `show_app` instead of `space` and `showspace`. Drop `kami team` |
 | Task 10 | A task records the place that asked and, for app work, the app |
-| Task 12 | If confirmed, replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
+| Task 12 | Replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
 | Tasks 12, 13 | No saved teams or old child sessions to migrate |
 | Tasks 14 to 16 | Drop the Bot editor. The task card gets a bot and loses its message field, since redirecting goes through Kami. The header button lists all running tasks |
 
@@ -213,7 +213,7 @@ Neither plan is edited yet; both are still under review.
 
 ## Order across the three plans
 
-1. **Clear the ground.** Remove Teams if confirmed, and rename Spaces to Apps.
+1. **Clear the ground.** Remove Teams and rename Spaces to Apps.
    This goes first because every later step edits the same files.
 2. **Side by side.** The app view, builds and records; the CLI drivers and tasks;
    the memory baseline and folder. They barely overlap.
@@ -224,11 +224,13 @@ Neither plan is edited yet; both are still under review.
 Apps can be built by Kami itself, as Spaces are today, until step 3. So no plan
 waits for another before then.
 
-## Decided and open
+## Decided by the owner
 
-Decided: no data to carry over, because the owner has never used Kami. Side chats stay.
-
-Open: whether Teams is replaced by topics with duties, as proposed above.
+- No data to carry over: the owner has never used Kami.
+- Side chats stay.
+- Topics with duties replace Teams entirely.
+- `@` brings a topic into any chat.
+- Customer support is separate: Kami on its own channel, with its own access.
 
 ## Sources
 
