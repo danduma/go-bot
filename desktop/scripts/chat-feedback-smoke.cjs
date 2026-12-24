@@ -6,7 +6,7 @@ const {chromium,_electron} = require('playwright')
 const {startFixture} = require('./controller-fixture.cjs')
 
 async function run() {
-  const root=path.resolve(__dirname,'../..'), native=process.env.TEAM_NATIVE_DESKTOP==='1'
+  const root=path.resolve(__dirname,'../..'), native=process.env.CHAT_NATIVE_DESKTOP==='1'
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'chat-feedback-'))
   const fixture=await startFixture({webRoot:path.join(root,'frontend/dist')})
   // Persisted failures remain execution facts, without becoming chat messages.
