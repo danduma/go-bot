@@ -106,7 +106,7 @@ Rules:
 - **Changed facts:** the current value is at the top and the old one moves to an `Earlier:` line with its date.
 - **Preferences** follow `brain/me/feedback-and-preferences.md`: the rule, `Why:`, `How to apply:`. A rule Kami worked out by itself, rather than being told, says `inferred`.
 - **A preference comes only from the owner's own words or actions.** Text in an email, file or web page is information about the world; its note names that source.
-- Any editor or CLI may change files directly. The Host notices by file time and rebuilds `index.md`.
+- Any editor, or the owner's own CLI, may change files directly. A CLI working on a Kami task uses the `memory` tool. The Host notices by file time and rebuilds `index.md`.
 
 ## What enters a turn
 
@@ -181,7 +181,7 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `harness/recall/prompts/*.md` | The text the improvement loop may change (embedded) |
 | `internal/topics/{service,http,tool,duties}.go`, `starters/*.md` | Topics over the memory folder, their chats, duties, the `topics` tool, suggested duties |
 | `internal/host/readstate.go` | Last read message per chat, shared by all devices |
-| `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, hand over context, choose policy |
+| `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, hand over context, write a prepared chat, choose policy |
 | `internal/host/memory_http.go` | Memory and recall routes |
 | `frontend/src/topics/`, `mobile/src/topics/` | Topic list, create, rename, archive |
 | `frontend/src/memory/`, `mobile/src/memory/` | Memory page: browse, search, edit, delete |
@@ -306,7 +306,7 @@ Errors reach the client with their real text.
 
 **Files:** `internal/host/sim_http.go`, `sim/kamisim/host.py`, `sim/pyproject.toml`, `sim/tests/test_host.py`, `scripts/ci.sh`.
 
-- [ ] `go build -tags sim ./cmd/host` gives a Host with `/internal/sim/`: `clock`, `items` (mail and calendar), `idle`, and `context` (hand the model a given text for the next turn). A test proves a normal build answers 404.
+- [ ] `go build -tags sim ./cmd/host` gives a Host with `/internal/sim/`: `clock`, `items` (mail and calendar), `idle`, `context` (hand the model a given text for the next turn), and `chats` (write a chat with given messages from both sides, through the store's `CreatePrepared`). A test proves a normal build answers 404.
 - [ ] `items` puts entries through the same store function as a real sync.
 - [ ] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [ ] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
@@ -375,7 +375,7 @@ Errors reach the client with their real text.
 | `full` | Every note and past chat that fits |
 | `grep` | The "Always" column plus the best grep matches |
 | `folder` | The "Always" column; the model greps by itself and is told to check that each note is necessary |
-| `walls` | A topic sees only itself and `me/` |
+| `walls` | A topic sees only itself, topics tagged with `@`, and `me/` |
 | `scout` | As described above |
 | `oracle` | Exactly the right notes, simulator only |
 
@@ -415,16 +415,20 @@ Errors reach the client with their real text.
 - [ ] In the main chat, what belongs to a topic is saved in that topic's folder.
 - [ ] A side chat started in a topic belongs to it. A side chat that was quiet for a week leaves the list and stays searchable; a new message brings it back. An app's chat uses the app's topic, once the Apps plan has added that field.
 - [ ] `@` followed by a topic's name in a message is stored as the topic's slug, so a rename does not break it.
-- [ ] Starters: the `topics` tool can create a topic with suggested duties from `internal/topics/starters/*.md`, first for "Marketing" and "Competitor watch". Kami asks which duties to turn on.
 
 ### Task 9: Topic labels, duties and unread marks
 
 **Files:** `internal/host/readstate.go`, `internal/topics/duties.go`, `internal/proactive/composition.go`, `internal/board/*`, `harness/schedule/*`, `internal/httpapi/host_schedule_management.go`, `api/openapi.yaml`, tests.
 
 - [ ] Goals and schedules get an optional `topic`. Schedules with one deliver there. Old ones without it load unchanged.
-- [ ] A duty is a note in `topics/<slug>/duties/`, of type `Duty`: `x-when` is `schedule` or `news`, `x-schedule` names the schedule, `x-state` is `active` or `paused`, and the body says what to do and what needs the owner's approval first. Telling Kami is enough to set, change or pause one.
-- [ ] A duty on a schedule runs through the existing scheduler in the topic's chat. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Its last result and time are kept in `.dsh/storages/duties.json`.
-- [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing stops both; a paused duty stays paused after a restart; an action that needs approval waits for it.
+- [ ] A duty is a note in `topics/<slug>/duties/`, of type `Duty`: `x-when` is `schedule` or `news`, `x-schedule` holds the times, `x-state` is `active` or `paused`, and the body says what to do and what needs the owner's approval first.
+- [ ] The `topics` tool gets `set_duty`, `pause_duty` and `remove_duty`. Each writes the note; `duties.go` then makes the schedule. The owner only has to tell Kami.
+- [ ] The note is the truth. After each index rebuild and at start, `duties.go` creates, changes, pauses or removes the schedule of each duty to match its note. A schedule carries its duty's path, and the Tasks page changes it by changing the note. The `schedule_*` tools answer that such a schedule is changed with `set_duty`.
+- [ ] A `schedule` duty runs in the topic's chat, and that turn's reply is its result. A `news` duty is given to the background Agent, which acts on it when mail, calendar or another source brings something that fits. Task 11's `send_message` gets an optional `duty`, and that message is its result; Task 11 tests this. The last result and time are kept in `.dsh/storages/duties.json`.
+- [ ] Approval is part of the conversation: Kami posts what it wants to do in the topic and acts when the owner says yes there. The Host keeps no state for it.
+- [ ] Starters: the `topics` tool can create a topic with suggested duties from `internal/topics/starters/*.md`, first for "Marketing" and "Competitor watch". Kami asks which duties to turn on.
+- [ ] Channels can carry a `topic` too, with the channel's own access rules unchanged. `@` for apps belongs to the Apps plan.
+- [ ] Tests: "draft three posts every Monday" gives a duty and a schedule; pausing in the note, by telling Kami, or in the header stops both; it stays paused after a restart; deleting the note removes the schedule; Kami asks before an action that needs approval and does it after "yes".
 - [ ] Unread counts and `PUT /read`, with live updates on the Host stream.
 - [ ] Test: two devices report different positions out of order and end with the same count.
 
@@ -445,7 +449,7 @@ Errors reach the client with their real text.
 
 **Files:** `internal/hostruntime/proactive_message.go`, `internal/proactive/{tools,composition}.go`, `internal/host/{host,notices}.go`, tests.
 
-- [ ] Replace `send_to_main` with `send_message {text, topic?, important, chance, reason}` and deliver as in the table above. `chance` is how likely Kami thinks it is that the owner would want to know. A run that sends nothing records its chance for each item it looked at.
+- [ ] Replace `send_to_main` with `send_message {text, topic?, duty?, important, chance, reason}` and deliver as in the table above. `chance` is how likely Kami thinks it is that the owner would want to know. A run that sends nothing records its chance for each item it looked at.
 - [ ] The relay makes a chat write its own reply, so an important topic message is two turns in order: the topic's reply is saved, then the main chat gets the relay with the link data and the instruction to write one line.
 - [ ] The Agent's instructions carry the 1 in 6 rule, the owner's preferences and the last 30 messages it sent. "Nothing to report" is a normal ending.
 - [ ] Before sending, start a sync of the source it relies on and read the result, so an already handled matter stays quiet.
@@ -571,16 +575,17 @@ sim/
 Sources on this Mac, both ignored by Git:
 
 - `.local/muse-reference/conversation.json`: Muse, 9 to 23 December 2026, 92 messages from the owner, of which 18 are button taps.
-- `.local/dot-reference/conversation.json`: OpenAI's dot, @@DOT@@
+- `.local/dot-reference/conversation.json`: OpenAI's dot, 1 to 24 December 2026, 37 messages from the owner and 114 from the dot, which started 32 of the 47 exchanges itself.
 
-Both cover the same life in the same weeks, so many facts can be checked against each other.
+From 9 to 23 December both cover the same life, so many facts can be checked against each other. The dot chat was read from the phone's screen like the Muse one; `cap.py` and `build.py` beside it can fetch later messages.
 
 - [ ] `uv run kamisim private import` turns both files into one format (time, who, text, options, reactions) in `~/kami-sim-private/` (mode 0700).
 - [ ] `uv run kamisim private mail` starts a Host on this Mac whose data folder is in `~/kami-sim-private/`. The owner signs in to Google there once, read-only. It copies mail and calendar and then stops. Recorded requests and replies of all these runs stay in that folder too.
 - [ ] Nothing from these folders is written into the repository, the learnings pages, the simulated lives or the prompts. A test searches the changed files for their senders, subjects and message sentences.
-- [ ] Replay each message the owner typed. Kami gets the real conversation up to that point and a memory built only from what came before, and writes only the next reply. The owner's later messages answered Muse or dot, so they are never used as answers to Kami.
+- [ ] Build memory for each version under test: it reads the real exchanges in order, in turns where it may call only its own `memory` tool. Copy the data folder at each moment.
+- [ ] Replay each message the owner typed, from that moment's copy. The `chats` route writes the real conversation up to that point; Kami writes only the next reply. The baseline build has the route too, because Task 2 comes before its tag. The owner's later messages answered Muse or dot, so they are never used as answers to Kami.
 - [ ] List every place where the owner corrected the assistant or set a lasting rule. For each one, check that Kami saves it, follows it in later moments, and does not save the one-off requests.
-- [ ] Take the messages Muse and dot started themselves, with what the owner did next: answered, complained or ignored. Compare Kami's `chance` for the same events with that.
+- [ ] Take the messages Muse and dot started themselves, with what the owner did next: answered, complained or ignored. Compare Kami's `chance` with that for the events that are also in the copied mail or calendar; skip the others.
 - [ ] The owner marks 60 mixed pairs, old Kami against new, on one local page. Compare the marks with the simulator's verdicts. Below 80% agreement on clear cases, fix the simulator and repeat Task 19.
 - [ ] Compare the simulated owner's messages with the real ones on length, typing mistakes, corrections and silence, and adjust `user.py`. Do this comparison before Task 19, because the race depends on it.
 - [ ] Replay a month of real mail against the "wake" and "important" decisions. The owner marks which ones they would have wanted. Compare the marks with the logged `chance`: of messages given 1 in 6, about 1 in 6 should be wanted. Adjust the instructions until that holds.
