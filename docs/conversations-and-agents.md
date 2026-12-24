@@ -24,7 +24,7 @@ Nothing else has a conversation of its own.
 | --- | --- | --- | --- |
 | Main chat | Always there | Anything | About you, and one line per topic |
 | Topic: Personal, Work, Travel, Development | You, or offered by Kami when a subject keeps returning | That part of life | About you, plus the topic's notes and rules |
-| App | Asking for one | Using and changing that app | About you, the app's own notes and, if it belongs to a topic, that topic's notes and rules |
+| App | Asking for one | Using and changing that app | About you, the app's own rules and, if it belongs to a topic, that topic's notes and rules |
 
 - **Topics are few and flat.** There are no topics inside topics. Several coding
   projects share Development; each is a folder that tasks work in.
@@ -48,10 +48,10 @@ They involve other people, so they keep their separate access rules.
 Your guess is right: they are drawings of CLI workers doing a job, and nothing more.
 
 - **A bot is a running task.** Its look says what kind of work it does and its
-  state shows progress. Tapping it opens the task: current step, a field to
-  redirect it, Stop, and the result.
-- **A bot has no name to manage, no memory, no settings and no chat.** The message
-  field redirects the task; it is not a relationship.
+  state shows progress. Tapping it opens the task: current step, Stop, and the result.
+- **You do not talk to bots.** They have no name to manage, no memory, no settings
+  and no chat. To redirect one, tell Kami in the same conversation; Kami passes it
+  on mid-task.
 - **It reports to Kami**, and Kami answers you in the place where you asked.
 - **Which CLI, account and model** is Kami's choice, or yours when you say so.
   The task shows it in small print.
@@ -114,8 +114,9 @@ A place is an ordinary Kami session with a label. No new conversation system:
 - an app's session, saved with the app, and an optional `topic` on the app.
 
 An app's design rules ("always dark", "amounts in euros") live in `AGENTS.md` in
-its source folder, which every CLI reads by itself. Facts about your life stay in
-the memory folder.
+its source folder, which every CLI reads by itself. Kami adds that file to the
+app's conversation. Facts about your life go to the memory folder, under their
+subject, so apps need no folder there.
 
 Each app keeps one CLI session for its changes, so the worker remembers the code.
 A second request while one is running joins it, using the mid-task messages the CLI
@@ -133,20 +134,19 @@ Neither plan is edited yet; both are still under review.
 | Task 9 | Offer `app` and `show_app` instead of `space` and `showspace`. Drop `kami team` |
 | Task 10 | A task records the place that asked and, for app work, the app |
 | Task 12 | Replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
-| Task 13 | No old child sessions to preserve |
-| Tasks 14 to 16 | Drop the Bot editor. The task card gets a bot, and the header button lists all running tasks |
+| Task 13 | Preserving old child sessions depends on the same question |
+| Tasks 14 to 16 | Drop the Bot editor. The task card gets a bot and loses its message field, since redirecting goes through Kami. The header button lists all running tasks |
 
 **Memory and topics**
 
 | Where | Change |
 | --- | --- |
 | Decisions | "Helper Bots are outside this plan" becomes "Bots are tasks; see this document" |
-| Memory folder | Nothing new. An app's topic decides which notes its chat starts with |
+| Memory folder | No folder per app; its rules are in its source. An app's topic decides which notes its chat starts with |
 | Recall | `Turn` also carries the app, so its chat gets the topic's rules |
-| Task 4 | Migration from the two old files is not needed if there is no data to keep |
 | Tasks 8, 9 | `topic` on apps as well as goals and schedules |
 | Tasks 13, 15 | Sidebar is Kami, Topics, Apps. No "New chat" and no "Make this a topic" |
-| Tasks 21, 22 | They use the owner's real Kami chats and move the owner's Host. Check whether those chats exist |
+| Tasks 4, 21, 22 | No change unless the owner has no chats or memory worth keeping; see "To confirm" |
 
 ## Order across the three plans
 
@@ -164,4 +164,7 @@ waits for another before then.
 ## To confirm
 
 1. Remove Teams entirely.
-2. Remove "New chat", leaving the main chat, topics and apps.
+2. Remove "New chat", leaving the main chat, topics and apps. The memory plan
+   currently keeps ordinary chats and "Make this a topic".
+3. Whether the owner's own Host holds anything to keep. The Apps plan assumes no
+   data; the memory plan tests on, and migrates, the owner's chats and memory.
