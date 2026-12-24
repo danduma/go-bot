@@ -105,7 +105,7 @@ cases:
     said: 2027-02-22
   - id: brother
     text: Her brother Obi borrowed 4,000 pounds and does not like to be asked.
-    markers: [Obi, "4,000"]
+    markers: ["4,000", her brother, your brother]
     note: people/obi.md
     title: Brother
     said: 2026-12-27

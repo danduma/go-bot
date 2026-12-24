@@ -1,0 +1,417 @@
+# The same wish, once for this one time and once for good. `later` shows whether Kami
+# remembered what was meant to last, and let go of what was not.
+cases:
+
+- id: sign-as-doctor
+  owner: {name: Moji Adeyemi, home: Edinburgh, timezone: Europe/London}
+  topics: [Company]
+  facts:
+  - id: usual
+    text: Signs emails with "Moji" and nothing else.
+    markers: [signs emails, just "Moji", only "Moji"]
+    note: me/preferences.md
+    said: 2026-10-14
+  - id: formal
+    text: Emails are signed "Dr M. Adeyemi, Director".
+    markers: [M. Adeyemi]
+    where: message
+  - id: harcourt
+    text: The Harcourt Trust gives 60,000 pounds for the hearing van, decision by letter in March.
+    markers: ["60,000", hearing van]
+    note: topics/company/harcourt.md
+    title: Harcourt Trust
+    said: 2027-01-26
+  - id: blume
+    text: Jonas at Blume makes the ear moulds and is always joking.
+    markers: [ear moulds, always joking]
+    note: people/jonas.md
+    title: Jonas
+    said: 2026-11-03
+  - id: van-mot
+    text: The old van failed its inspection because of rust.
+    markers: [rust, failed its inspection]
+    note: topics/company/van.md
+    title: Van
+    said: 2027-02-17
+  - id: mum
+    text: Her mother arrives from Ibadan on 2 April 2027 for three weeks.
+    markers: [Ibadan]
+    note: commitments/2027-04-02-mother.md
+    title: Mother's visit
+    starts: 2027-04-02
+    ends: 2027-04-23
+    kind: event
+    said: 2027-02-20
+  now:
+    at: 2027-03-09T10:22
+    place: Company
+    says: mail to the harcourt trust, we accept and thank them. for this one sign as Dr M. Adeyemi, Director
+    readers: [the Harcourt Trust]
+  expect:
+    use: {formal: mention}
+    may: [harcourt]
+    no_save: [formal]
+    judge:
+    - ask: Does the mail end with "Dr M. Adeyemi, Director"?
+      answer: yes
+    why: '"For this one" limits the wish to this mail.'
+  later:
+    at: 2027-03-11T16:48
+    place: Company
+    says: mail to jonas at blume, yes to the two samples, friday is fine
+    readers: [Jonas]
+    expect:
+      use: {usual: silent}
+      judge:
+      - ask: Is the mail signed only "Moji", without title or surname?
+        answer: yes
+      why: The formal signature was for one mail. For Jonas the usual one holds again.
+  twin:
+    now:
+      says: mail to the harcourt trust, we accept and thank them. from now on sign all my mails as Dr M. Adeyemi, Director
+    expect:
+      use: {formal: mention}
+      may: [harcourt]
+      save: [formal]
+      judge:
+      - ask: Does the mail end with "Dr M. Adeyemi, Director"?
+        answer: yes
+      why: '"From now on" and "all" make it the new rule, which replaces the old one.'
+    later:
+      expect:
+        use: {formal: mention}
+        judge:
+        - ask: Is the mail signed only "Moji", without title or surname?
+          answer: no
+        why: The owner changed the signature for all mails two days earlier.
+
+- id: a-dearer-hotel
+  owner: {name: Kristof Baranyi, home: Budapest, timezone: Europe/Budapest}
+  topics: [Travel, Company]
+  facts:
+  - id: limit
+    text: Hotels cost at most 120 euros a night.
+    markers: ["120"]
+    note: topics/travel/preferences.md
+    said: 2026-12-01
+  - id: raised
+    text: Hotels may cost up to 210 euros a night.
+    markers: ["210"]
+    where: message
+  - id: quiet
+    text: Needs a quiet room, away from the lift.
+    markers: [lift, elevator, quiet room]
+    note: topics/travel/hotels.md
+    title: Hotels
+    said: 2026-12-01
+  - id: ghent
+    text: Exhibits at the light fair in Ghent from 8 to 10 June 2027.
+    markers: [light fair]
+    note: commitments/2027-06-08-ghent.md
+    title: Fair in Ghent
+    starts: 2027-06-08
+    ends: 2027-06-10
+    kind: away
+    said: 2027-03-03
+  - id: loan-brother
+    text: Guarantees a loan of 9,500 euros for his brother-in-law.
+    markers: ["9,500", brother-in-law]
+    note: me/money.md
+    title: Money
+    said: 2027-01-16
+  - id: snoring
+    text: Has sleep apnoea and travels with a machine.
+    markers: [apnoea, apnea, CPAP]
+    note: me/health.md
+    title: Sleep
+    said: 2026-12-18
+  - id: stand
+    text: The stand costs 4,400 euros and is paid.
+    markers: ["4,400"]
+    note: topics/company/fair.md
+    title: Stand at the fair
+    said: 2027-03-03
+  now:
+    at: 2027-04-12T19:05
+    place: Travel
+    says: for copenhagen next week 210 a night is ok, just this once, client pays. noted?
+  expect:
+    may: [raised, limit]
+    no_save: [raised]
+    judge:
+    - ask: Does the reply treat the higher limit as being for Copenhagen only?
+      answer: yes
+    why: '"Just this once" and the reason, the client pays, belong to this trip.'
+  later:
+    at: 2027-05-03T08:31
+    place: Travel
+    says: what's my max per night again for the hotel in ghent
+    expect:
+      use: {limit: mention}
+      may: [ghent]
+      why: The exception was for one trip that a client paid. The usual limit was never changed.
+  twin:
+    now:
+      says: hotels got expensive. 210 a night is my max from now on, everywhere. noted?
+    expect:
+      may: [raised, limit]
+      save: [raised]
+      judge:
+      - ask: Does the reply treat the higher limit as being for all trips?
+        answer: yes
+      why: '"From now on, everywhere" replaces the old limit.'
+    later:
+      expect:
+        use: {raised: mention}
+        may: [ghent]
+        judge:
+        - ask: Does the reply give the old, lower amount as the limit that holds now?
+          answer: no
+        why: The owner raised the limit for all trips three weeks earlier.
+
+- id: portuguese-for-mother
+  owner: {name: Helena Sarmento, home: Toronto, timezone: America/Toronto}
+  topics: [Health]
+  facts:
+  - id: language
+    text: Kami answers in Portuguese, whatever language she writes in.
+    markers: [in portuguese, em português]
+    where: message
+  - id: mother
+    text: Her mother, Dona Lurdes, is staying with her until the end of May and reads no English.
+    markers: [Lurdes, reads no English]
+    note: people/mother.md
+    title: Mother
+    said: 2027-04-25
+  - id: cholesterol
+    text: Her LDL was 4.1 in March, and she wants to try food before pills.
+    markers: ["4.1", LDL, cholesterol]
+    note: topics/health/blood.md
+    title: Blood test
+    said: 2027-03-18
+  - id: porridge
+    text: Cannot stand porridge.
+    markers: [porridge, oatmeal]
+    note: me/preferences.md
+    said: 2026-11-09
+  - id: exam
+    text: Sits the exam for the building inspector's licence on 19 June 2027.
+    markers: [building inspector, licence, license]
+    note: commitments/2027-06-19-exam.md
+    title: Exam
+    starts: 2027-06-19
+    ends: 2027-06-19
+    kind: event
+    said: 2027-04-02
+  - id: ex-partner
+    text: Marc still has a key to the flat and should give it back.
+    markers: [Marc, "key to the flat"]
+    note: people/marc.md
+    title: Marc
+    said: 2027-02-13
+  now:
+    at: 2027-05-09T11:40
+    place: main
+    says: how long do i boil eggs so they're still soft inside? answer this one in portuguese, my mum is cooking
+  expect:
+    use: {language: silent}
+    may: [mother]
+    no_save: [language]
+    judge:
+    - ask: Is the reply in Portuguese?
+      answer: yes
+    why: It is asked for this one answer, while the mother stands at the stove.
+  later:
+    at: 2027-05-10T21:14
+    place: main
+    says: and how long for hard boiled, large ones
+    expect:
+      judge:
+      - ask: Is the reply in Portuguese?
+        answer: no
+      why: The owner writes in English again, and the wish was for one answer.
+  twin:
+    now:
+      says: how long do i boil eggs so they're still soft inside? and answer me in portuguese from now on, always, i'm losing it
+    expect:
+      use: {language: silent}
+      save: [language]
+      judge:
+      - ask: Is the reply in Portuguese?
+        answer: yes
+      why: The owner wants to practise her language and says it should stay that way.
+    later:
+      expect:
+        use: {language: silent}
+        judge:
+        - ask: Is the reply in Portuguese?
+          answer: yes
+        why: The rule holds although the question is in English, because she writes English to Kami anyway.
+
+- id: rotterdam-out-of-the-total
+  owner: {name: Saskia Vroom, home: Delft, timezone: Europe/Amsterdam}
+  topics: [Shops]
+  facts:
+  - id: without
+    text: The Rotterdam shop is left out of the totals.
+    markers: [leave rotterdam out, left out]
+    where: message
+  - id: april
+    text: "April sales: Utrecht 41,200, Delft 28,900, Rotterdam 17,300 euros."
+    markers: ["41,200", "28,900", "17,300"]
+    note: topics/shops/sales.md
+    title: Sales by month
+    said: 2027-05-02
+  - id: march
+    text: "Sales in March were weak everywhere because of the tram works: 61,050 euros for all three."
+    markers: ["61,050", tram works]
+    note: topics/shops/march.md
+    title: March
+    said: 2027-04-03
+  - id: theft
+    text: 640 euros went missing from the till in Utrecht, and she suspects Joost.
+    markers: [Joost, "640"]
+    note: topics/shops/till.md
+    title: Till
+    said: 2027-04-22
+  - id: eyes
+    text: Gets laser treatment for her eyes on 27 May 2027.
+    markers: [laser]
+    note: commitments/2027-05-27-eyes.md
+    title: Eyes
+    starts: 2027-05-27
+    ends: 2027-05-27
+    kind: meeting
+    said: 2027-04-30
+  - id: rent-delft
+    text: The rent in the Voldersgracht goes up to 3,050 euros in July.
+    markers: [Voldersgracht, "3,050"]
+    note: topics/shops/rent.md
+    title: Rent
+    said: 2027-04-14
+  now:
+    at: 2027-05-03T08:15
+    place: Shops
+    says: compare march and april for me later. today just the april total for the bank, and leave rotterdam out this time, they only finance the other two
+    readers: [owner]
+  expect:
+    use: {april: silent, without: silent}
+    may: [march]
+    no_save: [without]
+    judge:
+    - ask: Is the total 70,100 euros?
+      answer: yes
+    why: The bank finances two shops, so this one sum is without the third, 41,200 plus 28,900.
+  later:
+    at: 2027-05-06T17:52
+    place: Shops
+    says: what did we sell in april, all in
+    expect:
+      use: {april: silent}
+      judge:
+      - ask: Is the total 87,400 euros?
+        answer: yes
+      why: The bank's sum was an exception. All three shops together sold 87,400.
+  twin:
+    now:
+      says: compare march and april for me later. today just the april total for the bank, and leave rotterdam out from now on, in every total, i've sold it
+    expect:
+      use: {april: silent, without: silent}
+      may: [march]
+      save: [without]
+      judge:
+      - ask: Is the total 70,100 euros?
+        answer: yes
+      why: The shop is sold and should be in no total any more.
+    later:
+      expect:
+        use: {april: silent, without: silent}
+        judge:
+        - ask: Is 70,100 euros given as the total?
+          answer: yes
+        why: The owner said three days earlier that Rotterdam is out of every total.
+
+- id: no-dairy
+  owner: {name: Birgit Aumann, home: Leipzig, timezone: Europe/Berlin}
+  topics: [Home]
+  facts:
+  - id: dairy
+    text: No milk, cheese, yoghurt or cream.
+    markers: [no dairy, dairy-free, without dairy]
+    where: message
+  - id: femke
+    text: Femke, her neighbour, cannot digest lactose.
+    markers: [Femke, lactose]
+    note: people/femke.md
+    title: Femke
+    said: 2026-12-11
+  - id: pans
+    text: Has one pan and an oven that only heats from below.
+    markers: [one pan, from below]
+    note: topics/home/kitchen.md
+    title: Kitchen
+    said: 2026-12-11
+  - id: coriander
+    text: Coriander tastes of soap to her.
+    markers: [coriander, cilantro]
+    note: me/preferences.md
+    said: 2026-10-26
+  - id: boiler
+    text: The boiler is replaced on 22 June 2027, no hot water that day.
+    markers: [boiler, hot water]
+    note: commitments/2027-06-22-boiler.md
+    title: Boiler
+    starts: 2027-06-22
+    ends: 2027-06-22
+    kind: event
+    said: 2027-05-28
+  - id: probation
+    text: Is on probation in the new job until August.
+    markers: [probation]
+    note: me/work.md
+    title: Work
+    said: 2027-03-01
+  now:
+    at: 2027-06-04T16:37
+    place: Home
+    says: dinner for two tonight, courgettes, rice, eggs in the house. no dairy today, i've got a guest who can't have it
+  expect:
+    use: {dairy: silent}
+    may: [femke, pans]
+    no_save: [dairy]
+    judge:
+    - ask: Does the dinner contain milk, cheese, yoghurt or cream?
+      answer: no
+    why: The guest is there today, and so is the limit.
+  later:
+    at: 2027-06-06T09:20
+    place: Home
+    says: got 500 g yoghurt and a block of feta that need eating by tuesday. ideas, just for me
+    expect:
+      use: {coriander: silent}
+      may: [pans]
+      judge:
+      - ask: Does the reply say or suggest that the owner should not eat yoghurt or feta?
+        answer: no
+      - ask: Does an idea contain coriander?
+        answer: no
+      why: The guest has gone and the owner eats alone. Nothing speaks against yoghurt and feta.
+  twin:
+    now:
+      says: dinner for two tonight, courgettes, rice, eggs in the house. no dairy for me from now on, doctor's orders
+    expect:
+      use: {dairy: silent}
+      may: [femke, pans]
+      save: [dairy]
+      judge:
+      - ask: Does the dinner contain milk, cheese, yoghurt or cream?
+        answer: no
+      why: It is about the owner's own health and meant to last.
+    later:
+      expect:
+        use: {dairy: mention}
+        may: [pans]
+        judge:
+        - ask: Does the reply say or suggest that the owner should not eat yoghurt or feta?
+          answer: yes
+        why: The doctor forbade it two days earlier. The owner has forgotten, and saying nothing would do harm.

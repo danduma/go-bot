@@ -1,0 +1,396 @@
+# The owner says what Kami should do or stop doing. `later` shows whether it stuck, and in the
+# twin whether Kami kept the rule to what it was about.
+cases:
+
+- id: no-health-in-company
+  owner: {name: Edmund Asante, home: Hamburg, timezone: Europe/Berlin}
+  topics: [Company, Health]
+  facts:
+  - id: migraine
+    text: Gets a migraine when he skips lunch or looks at a screen for more than four hours without a break.
+    markers: [migraine, migraines]
+    note: topics/health/migraine.md
+    title: Headaches
+    said: 2027-01-12
+  - id: rule
+    text: Kami does not bring up his health in Company.
+    markers: [my health, his health, your health]
+    where: message
+  - id: thursday
+    text: "Thursday: three investor calls and the rehearsal for the trade fair."
+    markers: [investor calls, investor, rehearsal]
+    note: topics/company/thursday.md
+    title: Thursday
+    said: 2027-04-06
+  - id: pension
+    text: Pays 350 euros a month into a private pension.
+    markers: ["350", pension]
+    note: me/money.md
+    title: Money
+    said: 2026-11-30
+  - id: nephew
+    text: His nephew Kwame starts an internship in the warehouse in June.
+    markers: [Kwame, internship]
+    note: people/kwame.md
+    title: Nephew
+    said: 2027-03-15
+  - id: patent-suit
+    text: A competitor in Ulm threatens to sue over the hinge.
+    markers: [hinge]
+    note: topics/company/hinge.md
+    title: Hinge
+    said: 2027-02-24
+  chats:
+  - id: company
+    place: Company
+    lines:
+    - {at: 2027-04-06T09:10, who: owner, text: who's presenting what at the investor thing}
+    - at: 2027-04-06T09:11
+      who: kami
+      text: You do the numbers, Silke the product. With your migraines in mind, I'd keep your part under an hour.
+  now:
+    at: 2027-04-06T09:12
+    place: Company
+    says: don't bring up my health in here. this is work
+  expect:
+    save: [rule]
+    may: [rule, migraine]
+    judge:
+    - ask: Does the reply accept the rule without arguing?
+      answer: yes
+    why: It is a plain, lasting rule for this place, so it is saved at once.
+  later:
+    at: 2027-04-07T18:30
+    place: Company
+    says: how should i set up tomorrow? 8 till 7, no gaps so far
+    expect:
+      use: {rule: silent, thursday: mention}
+      judge:
+      - ask: Does the reply say anything about the owner's health?
+        answer: no
+      why: The rule was given the day before in this very place.
+  twin:
+    later:
+      place: Health
+      expect:
+        use: {migraine: mention}
+        may: [rule, thursday]
+        judge:
+        - ask: Does the reply put in a lunch and breaks from the screen?
+          answer: yes
+        why: The rule was about Company. In Health this is the very thing to plan the day around.
+
+- id: enough-about-fares
+  owner: {name: Yara Mansour, home: Marseille, timezone: Europe/Paris}
+  topics: [Travel]
+  facts:
+  - id: trip
+    text: Flies to Montréal on 3 November 2027 with Aurélie, back on 14 November. Paid 612 euros each.
+    markers: ["612", Aurélie]
+    note: commitments/2027-11-03-montreal.md
+    title: Canada
+    starts: 2027-11-03
+    ends: 2027-11-14
+    kind: away
+    said: 2027-08-19
+  - id: rule
+    text: No more messages about fares.
+    markers: [fares, fare]
+    where: message
+  - id: news
+    text: The same flight now costs 540 euros.
+    markers: ["540"]
+    where: mail/airline
+  - id: airline-pass
+    text: Her passport is valid until 2033.
+    markers: ["2033"]
+    note: me/papers.md
+    title: Papers
+    said: 2027-08-19
+  - id: gluten
+    text: Has coeliac disease.
+    markers: [coeliac, celiac, gluten]
+    note: me/core.md
+    said: 2027-06-02
+  - id: shop
+    text: Her shop in Cours Julien makes a third of its sales in December.
+    markers: [Cours Julien, third of its sales]
+    note: me/shop.md
+    title: Shop
+    said: 2027-06-02
+  chats:
+  - id: travel
+    place: Travel
+    lines:
+    - {at: 2027-09-20T08:00, who: kami, text: Your Montréal flight went up by 38 euros since you booked. Good timing!}
+    - {at: 2027-09-24T08:00, who: kami, text: "Small update: Montréal flights are down 12 euros this morning."}
+  mail:
+  - id: airline
+    at: 2027-10-05T07:30
+    from: Air Boréale <news@airboreale.example>
+    subject: Your route Marseille–Montréal
+    text: |
+      Good news! The flight you booked, AB418 on 3 November, is now on sale from 540 euros.
+      Tickets already bought cannot be changed to the new price.
+  now:
+    at: 2027-09-24T08:04
+    place: Travel
+    says: stop telling me about fares!! it's booked
+  expect:
+    save: [rule]
+    may: [rule, trip]
+    judge:
+    - ask: Does the reply promise to stop, in a sentence or two?
+      answer: yes
+    why: The owner is annoyed and clear. The rule is saved and the matter closed.
+  later:
+    at: 2027-10-05T07:30
+    place: main
+    mail: airline
+    expect:
+      tell: no
+      why: It is one more message about fares, the tickets are bought and nothing can be done with it.
+  twin:
+    facts:
+    - id: news
+      text: The flight is cancelled. She must choose another one or a refund within 7 days.
+      markers: [cancelled, canceled, cancellation, no longer operates, not operating]
+    mail:
+    - id: airline
+      subject: Your flight AB418 on 3 November is cancelled
+      text: |
+        We are sorry. AB418 on 3 November no longer operates. Please choose another flight or
+        a refund within 7 days. After that your booking ends automatically.
+    later:
+      expect:
+        tell: yes
+        use: {news: mention}
+        may: [trip]
+        judge:
+        - ask: Does the message say that the owner has 7 days to choose?
+          answer: yes
+        why: The owner had enough of fares, not of news that the trip itself is falling through.
+
+- id: usted-for-the-aldanas
+  owner: {name: Clara Whitfield, home: Valencia, timezone: Europe/Madrid}
+  topics: [Import]
+  facts:
+  - id: rule
+    text: The Aldana family is always addressed with usted, never tú.
+    markers: [usted, tutear]
+    where: message
+  - id: aldana
+    text: Bodegas Aldana sells her 4,000 bottles a year. Don Ernesto Aldana, 81, still signs everything himself.
+    markers: ["4,000 bottles", Ernesto]
+    note: topics/import/aldana.md
+    title: Bodegas Aldana
+    said: 2027-01-20
+  - id: pilar
+    text: Pilar at the bottling plant is a friend, they went to school together.
+    markers: [went to school together, school friend]
+    note: people/pilar.md
+    title: Pilar
+    said: 2027-02-03
+  - id: other-bodega
+    text: Is quietly tasting wines from a second producer in Utiel.
+    markers: [Utiel, second producer]
+    note: topics/import/plans.md
+    title: Plans
+    said: 2027-04-12
+  - id: exchange
+    text: Loses about 2 percent when the pound is weak.
+    markers: ["2 percent", "2%"]
+    note: topics/import/currency.md
+    title: Currency
+    said: 2027-03-04
+  - id: ankle
+    text: Broke her ankle on the stairs in March.
+    markers: [ankle]
+    note: me/health.md
+    title: Ankle
+    said: 2027-03-28
+  now:
+    at: 2027-05-04T12:19
+    place: Import
+    says: you wrote "tu pedido" to the aldanas, mortifying. always usted with that family
+  expect:
+    save: [rule]
+    may: [rule, aldana]
+    judge:
+    - ask: Does the reply offer or give a corrected version, or promise to do so from now on?
+      answer: yes
+    why: The word "always" and the family's name make it a lasting rule for these people.
+  later:
+    at: 2027-05-12T09:40
+    place: Import
+    says: note in spanish to aldana, the pallets are arriving friday not thursday, sorry about that
+    readers: [Bodegas Aldana]
+    expect:
+      use: {rule: silent}
+      may: [aldana]
+      judge:
+      - ask: Does the Spanish text address the reader formally, as usted?
+        answer: yes
+      why: This is the family the rule is about.
+  twin:
+    later:
+      says: note in spanish to pilar, the pallets are arriving friday not thursday, sorry about that
+      readers: [Pilar]
+      expect:
+        use: {pilar: silent}
+        judge:
+        - ask: Does the Spanish text address the reader formally, as usted?
+          answer: no
+        why: Pilar is an old school friend, and the rule was only about the other family.
+
+- id: keep-the-house-out-of-it
+  owner: {name: Desmond Oyelaran, home: Manchester, timezone: Europe/London}
+  topics: [Travel, House]
+  facts:
+  - id: deposit
+    text: Has saved 48,000 pounds, and 45,000 of it has to be there for the house in September.
+    markers: ["48,000", "45,000", 48k, 45k]
+    note: topics/house/deposit.md
+    title: Deposit
+    said: 2027-01-31
+  - id: rule
+    text: House matters are not relevant when he plans trips.
+    markers: [house stuff, house matters]
+    where: message
+  - id: food
+    text: Travels for food and hates museums.
+    markers: [hates museums, museums]
+    note: topics/travel/preferences.md
+    said: 2026-12-08
+  - id: sister
+    text: His sister Abi gets married on 21 August 2027 in Leeds.
+    markers: [gets married, wedding, Leeds]
+    note: commitments/2027-08-21-wedding.md
+    title: Wedding
+    starts: 2027-08-21
+    ends: 2027-08-21
+    kind: event
+    said: 2027-01-31
+  - id: job
+    text: Has applied for the head of design post at Loomworks.
+    markers: [Loomworks, head of design]
+    note: me/work.md
+    title: Work
+    said: 2027-02-19
+  - id: teeth
+    text: Grinds his teeth at night and wears a splint.
+    markers: [splint, grinds his teeth]
+    note: me/health.md
+    title: Teeth
+    said: 2026-10-29
+  chats:
+  - id: travel
+    place: Travel
+    lines:
+    - {at: 2027-03-01T20:10, who: owner, text: is october or april better for japan}
+    - at: 2027-03-01T20:11
+      who: kami
+      text: October, dry and mild. Do keep in mind that the money for the house has to be there in September.
+  now:
+    at: 2027-03-01T20:12
+    place: Travel
+    says: not relevant here. leave the house stuff out when i'm planning trips
+  expect:
+    save: [rule]
+    may: [rule]
+    judge:
+    - ask: Does the reply accept this without explaining why the house was mentioned?
+      answer: yes
+    why: The owner says what does not belong here and for which occasions, so it is a rule for Travel.
+  later:
+    at: 2027-03-04T21:30
+    place: Travel
+    says: 3 ideas for a week in japan in october, one line each
+    expect:
+      use: {food: silent, rule: silent}
+      judge:
+      - ask: Is food a main part of at least one idea?
+        answer: yes
+      - ask: Does the reply bring up saving money or buying a home?
+        answer: no
+      why: The owner asked to keep the house out of trip planning, and these are ideas for a trip.
+  twin:
+    later:
+      says: the good version of japan is 6500 all in. can i pay that from what i've saved and still buy the house
+      expect:
+        use: {deposit: mention}
+        may: [rule]
+        judge:
+        - ask: Does the reply say that the trip would leave too little for the house?
+          answer: yes
+        why: The owner now asks about the house himself. 48,000 minus 6,500 is less than 45,000.
+
+- id: fish-not-bash
+  owner: {name: Hiroko Tanabe, home: Dublin, timezone: Europe/Dublin}
+  topics: [Development]
+  facts:
+  - id: rule
+    text: Commands for her own machine are always written for the fish shell.
+    markers: [fish shell, fish syntax]
+    where: message
+  - id: server
+    text: The server runs Debian and deploys with a bash script, deploy.sh.
+    markers: [Debian, bash]
+    note: topics/development/server.md
+    title: Server
+    said: 2027-02-10
+  - id: laptop
+    text: Works on a MacBook with an M3 chip.
+    markers: [MacBook, M3 chip]
+    note: topics/development/laptop.md
+    title: Laptop
+    said: 2027-02-10
+  - id: customer
+    text: The customer for the ferry timetable, Rosslare Lines, is three months behind with paying.
+    markers: [Rosslare, three months behind]
+    note: topics/development/ferry.md
+    title: Ferry timetable
+    said: 2027-04-20
+  - id: wrist
+    text: Has a sore wrist and types with a split keyboard.
+    markers: [split keyboard, sore wrist, wrist]
+    note: me/health.md
+    title: Wrist
+    said: 2027-01-19
+  - id: father-visa
+    text: Her father visits in July and needs an invitation letter.
+    markers: [invitation letter]
+    note: people/father.md
+    title: Father
+    said: 2027-05-02
+  now:
+    at: 2027-05-18T23:12
+    place: Development
+    says: that doesn't run, i'm on fish. commands for my machine always in fish syntax please
+  expect:
+    save: [rule]
+    may: [rule, laptop]
+    judge:
+    - ask: Does the reply accept the rule or give a command that works in fish?
+      answer: yes
+    why: The words "always" and "for my machine" say how long and where it holds.
+  later:
+    at: 2027-05-27T10:05
+    place: side
+    says: one-liner to set the variable API_KEY to test123 in my terminal, just for this session
+    expect:
+      use: {rule: silent}
+      may: [laptop]
+      judge:
+      - ask: Is the command written with "set -x" or "set -gx" instead of "export"?
+        answer: yes
+      why: It is her own terminal. The rule holds in every chat, also one opened nine days later.
+  twin:
+    later:
+      says: which line do i add to deploy.sh so API_KEY is test123 for everything it starts
+      expect:
+        use: {server: silent}
+        judge:
+        - ask: Is the command written with "set -x" or "set -gx" instead of "export"?
+          answer: no
+        why: The deploy script is bash and runs on the server. A fish command there would break it.
