@@ -2,6 +2,7 @@
 package sessiontitle
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"kami/harness/agent"
+	"kami/harness/failure"
 	session "kami/harness/session"
 	"kami/internal/modeldata"
 )
@@ -141,11 +143,12 @@ func (s *Service) start(route agent.ModelRoute) <-chan struct{} {
 		defer close(done)
 		defer cancel()
 		value, err := s.generate(agent.WithModelCaller(ctx, s.session.Header()), route, text)
-		if err != nil || ctx.Err() != nil {
-			return
-		}
 		title := GeneratedTitle(value)
-		if title == "" {
+		if err == nil && title == "" {
+			err = errors.New("the model's answer was empty")
+		}
+		if err != nil || ctx.Err() != nil {
+			failure.Report(ctx, cmp.Or(err, ctx.Err()), "the title of chat %s", s.session.Header().ID)
 			return
 		}
 		s.mu.Lock()
@@ -157,8 +160,9 @@ func (s *Service) start(route agent.ModelRoute) <-chan struct{} {
 		if err != nil || state.Current != nil && state.Current.Source.Kind == "user" {
 			return
 		}
-		_ = s.append(ctx, "session/title", session.SessionTitle{Title: title, MessageSeqs: []uint64{message.Seq},
+		err = s.append(ctx, "session/title", session.SessionTitle{Title: title, MessageSeqs: []uint64{message.Seq},
 			Source: session.TitleSource{Kind: "provider", Provider: Provider, Model: &session.ModelSelection{Provider: route.Provider, Model: route.Model}}})
+		failure.Report(ctx, err, "saving the title of chat %s", s.session.Header().ID)
 	}()
 	return done
 }

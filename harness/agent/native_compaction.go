@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"kami/harness/content"
+	"kami/harness/failure"
 	"kami/harness/session"
 	"kami/internal/modeldata"
 )
@@ -187,7 +188,7 @@ func (a *NativeLoop) CompactNow(ctx context.Context) (bool, error) {
 	defer a.runMu.Unlock()
 	a.mu.Lock()
 	inbox := a.session.Inbox()
-	if len(inbox.NextTurn) != 0 || len(inbox.NextStep) != 0 {
+	if inbox.StartsTurn() {
 		a.mu.Unlock()
 		return false, errors.New("native Agent has pending input")
 	}
@@ -368,6 +369,9 @@ func (a *NativeLoop) compactNativeWithCommand(ctx context.Context, turn uint64, 
 		}
 	}
 	if summarizeErr != nil {
+		if commandID == "" { // Whoever gave the command gets the error.
+			failure.Report(ctx, summarizeErr, "the compaction of chat %s", a.session.Header().ID)
+		}
 		end := marker(compactionID)
 		end["error"] = map[string]any{"name": "Error", "message": summarizeErr.Error()}
 		_, endErr := a.append("compaction/end", end, nil, nil)

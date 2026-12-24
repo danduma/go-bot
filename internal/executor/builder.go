@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -33,6 +34,9 @@ type Builder struct {
 	ImageInputEnabled bool
 	ImageGenerator    tools.ImageGenerator
 	ImageSaved        func(content.ImageAttachment, string)
+	// BrowserRoot holds the browser sockets of every Session. It is empty in the
+	// image, where only one Host uses the usual place.
+	BrowserRoot string
 }
 
 // NewVerifiedBuilder performs the Host-wide mount and file-semantics check
@@ -71,7 +75,7 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 			return assembly.Resources{}, err
 		}
 	}
-	environment, err := browserEnvironment(sessionID)
+	environment, err := browserEnvironment(cmp.Or(b.BrowserRoot, defaultBrowserRoot), sessionID)
 	if err != nil {
 		return assembly.Resources{}, err
 	}

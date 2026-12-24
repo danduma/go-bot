@@ -21,6 +21,7 @@ import (
 	"kami/harness/assembly"
 	"kami/harness/attachments"
 	"kami/harness/content"
+	"kami/harness/failure"
 	"kami/harness/interaction"
 	"kami/harness/memory"
 	"kami/harness/schedule"
@@ -134,6 +135,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	account, newAccount, err := openAccountSettings(ctx, dshHome, c.Host.AccountID, credentialStore)
 	if err != nil {
 		return fmt.Errorf("open account settings: %w", err)
+	}
+	if err := sim.useModel(ctx, account); err != nil {
+		return fmt.Errorf("use the simulated model: %w", err)
 	}
 
 	if err := seedSkillCreator(dshHome, where.agentsHome); err != nil {
@@ -381,6 +385,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		defer close(indexed)
 		if err := history.Sync(runCtx); err != nil && runCtx.Err() == nil {
 			slog.Error("sync Host session search index", "error", err)
+			failure.Report(runCtx, err, "indexing the chats")
 		}
 	}()
 	defer func() { cancel(); <-indexed }()

@@ -9,7 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,13 +30,17 @@ type simulation struct {
 	busy   int           // holds, and fired timers whose work is not done
 	begun  uint64        // how often work has begun
 	quiet  chan struct{} // closed when busy returns to zero
+
+	// Only to say why a jump takes too long: functions, and how often each.
+	holding map[string]int
+	fired   map[string]int // since the last jump began
 }
 
 // Start sets the clock to t and stops it there. Call it before anything that
 // uses the clock: a timer that exists already stays on real time. stop returns
 // to real time for the next test; timers that still wait then never fire.
 func Start(t time.Time) (stop func()) {
-	s := &simulation{moving: make(chan struct{}, 1), now: t.Round(0).Local()}
+	s := &simulation{moving: make(chan struct{}, 1), now: t.Round(0).Local(), holding: map[string]int{}, fired: map[string]int{}}
 	if !simulated.CompareAndSwap(nil, s) {
 		panic("clock: already started")
 	}
@@ -64,15 +71,19 @@ func Advance(ctx context.Context, t time.Time, settle func(context.Context) erro
 		return fmt.Errorf("the clock cannot go back from %s to %s", now.Format(time.RFC3339Nano), t.Format(time.RFC3339Nano))
 	}
 	t = t.Round(0).Local()
+	s.mu.Lock()
+	clear(s.fired)
+	s.mu.Unlock()
 	for {
 		begun, err := s.finished(ctx)
+		if err == nil && settle != nil {
+			err = settle(ctx)
+		}
+		if err != nil && ctx.Err() != nil {
+			return s.explain(err)
+		}
 		if err != nil {
 			return err
-		}
-		if settle != nil {
-			if err := settle(ctx); err != nil {
-				return err
-			}
 		}
 		if s.move(t, begun) {
 			return nil
@@ -95,13 +106,14 @@ func Hold() (release func()) {
 	if s == nil {
 		return func() {}
 	}
+	who := caller()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.begin()
+	s.begin(who)
 	return sync.OnceFunc(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.end()
+		s.end(who)
 	})
 }
 
@@ -130,6 +142,34 @@ func (s *simulation) finished(ctx context.Context) (uint64, error) {
 	}
 }
 
+// explain adds to err, for which there was no more time, what took so long.
+func (s *simulation) explain(err error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy > 0 {
+		err = fmt.Errorf("at work: %s: %w", strings.Join(slices.Sorted(maps.Keys(s.holding)), ", "), err)
+	}
+	total, most := 0, ""
+	for who, times := range s.fired {
+		total += times
+		if times > s.fired[most] || (times == s.fired[most] && who < most) {
+			most = who
+		}
+	}
+	if total == 0 {
+		return err
+	}
+	return fmt.Errorf("%w (%d timers fired on the way, %d of them of %s)", err, total, s.fired[most], most)
+}
+
+// caller names the function outside this package that called into it.
+func caller() string {
+	pcs := make([]uintptr, 1)
+	runtime.Callers(3, pcs)
+	frame, _ := runtime.CallersFrames(pcs).Next()
+	return frame.Function
+}
+
 // move goes to the next timer, or to t if none is left before it. It does
 // nothing if work began since begun was read.
 func (s *simulation) move(t time.Time, begun uint64) (arrived bool) {
@@ -150,7 +190,8 @@ func (s *simulation) move(t time.Time, begun uint64) (arrived bool) {
 }
 
 // begin and end are called with mu held.
-func (s *simulation) begin() {
+func (s *simulation) begin(who string) {
+	s.holding[who]++
 	if s.busy == 0 {
 		s.quiet = make(chan struct{})
 	}
@@ -158,7 +199,10 @@ func (s *simulation) begin() {
 	s.begun++
 }
 
-func (s *simulation) end() {
+func (s *simulation) end(who string) {
+	if s.holding[who]--; s.holding[who] == 0 {
+		delete(s.holding, who)
+	}
 	if s.busy--; s.busy == 0 {
 		close(s.quiet)
 	}
@@ -173,6 +217,7 @@ type Timer struct {
 
 	// The rest belongs to a simulated timer and is guarded by clock.mu.
 	clock   *simulation
+	owner   string
 	send    chan time.Time
 	at      time.Time
 	working bool // it fired, and neither Stop nor Reset was called since
@@ -187,7 +232,7 @@ func NewTimer(d time.Duration) *Timer {
 		return &Timer{C: real.C, real: real}
 	}
 	send := make(chan time.Time, 1)
-	t := &Timer{C: send, clock: s, send: send}
+	t := &Timer{C: send, clock: s, owner: caller(), send: send}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t.set(d)
@@ -233,7 +278,8 @@ func (t *Timer) set(d time.Duration) {
 
 func (t *Timer) fire() {
 	t.working = true
-	t.clock.begin()
+	t.clock.fired[t.owner]++
+	t.clock.begin(t.owner)
 	t.send <- t.clock.now // Never blocks: clear emptied it.
 }
 
@@ -250,7 +296,7 @@ func (t *Timer) clear() (active bool) {
 	}
 	if t.working {
 		t.working = false
-		s.end()
+		s.end(t.owner)
 	}
 	return active
 }

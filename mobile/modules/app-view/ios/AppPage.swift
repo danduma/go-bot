@@ -38,6 +38,9 @@ final class AppPage: NSObject {
     self.address = address
     let settings = WKWebViewConfiguration()
     settings.setURLSchemeHandler(AppFileHandler(address: address, files: files), forURLScheme: AppAddress.scheme)
+    // A store of its own, because WebKit cannot list or delete what one custom-scheme origin keeps in
+    // the shared store. On iOS 16 apps share it, still each under its own origin.
+    if #available(iOS 17, *) { settings.websiteDataStore = WKWebsiteDataStore(forIdentifier: address.uuid) }
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
     // As in Safari: sound waits for a tap, silent video does not. With .all a video does not even load before one.
     settings.mediaTypesRequiringUserActionForPlayback = .audio
@@ -78,6 +81,14 @@ final class AppPage: NSObject {
   }
 
   func goBack() -> Bool { webView.goBack() != nil }
+
+  /// Deletes what an app kept in the web view. Fails while the app is still open, and on iOS 16.
+  static func deleteData(of address: AppAddress) async throws {
+    guard #available(iOS 17, *) else { throw CocoaError(.featureUnsupported) }
+    // Asked for before any other use of WebKit, the next call crashes (iOS 26, macOS 15). This starts WebKit.
+    _ = WKWebsiteDataStore.nonPersistent()
+    try await WKWebsiteDataStore.remove(forIdentifier: address.uuid)
+  }
 
   func close() {
     webView.stopLoading()

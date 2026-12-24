@@ -4,14 +4,17 @@ package schedule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"kami/harness/clock"
+	"kami/harness/failure"
 )
 
 func startSimulatedService(t *testing.T, path string, delivered *[]string) (*Service, context.Context) {
@@ -93,5 +96,91 @@ func TestJumpRightAfterCreatingASchedule(t *testing.T) {
 		if want := id + " " + now.Format("02") + " 09:00"; len(delivered) != day+1 || delivered[day] != want {
 			t.Fatalf("delivered %q, want %q last", delivered, want)
 		}
+	}
+}
+
+// A reminder is held while the chat still works on the last one, for days if
+// that waits for the owner. The clock must not stop to ask all the time, and
+// the reminder must go on at the moment the chat is done.
+func TestJumpDoesNotStopForAHeldReminder(t *testing.T) {
+	start := time.Date(2031, 3, 4, 8, 0, 0, 0, time.UTC)
+	t.Cleanup(clock.Start(start))
+	var busy atomic.Bool
+	var asked atomic.Int64
+	var delivered []string
+	service, err := NewHostService(FileStore{Path: filepath.Join(t.TempDir(), "schedule.json")}, noOpHostPrepare, func(context.Context, string, string) (string, error) {
+		busy.Store(true)
+		delivered = append(delivered, clock.Now().UTC().Format("02 15:04"))
+		return fmt.Sprintf("message-%d", len(delivered)), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.ConfigureDelivery(Limits{}, func(_ context.Context, _ Receipt, recovering bool) (bool, error) {
+		asked.Add(1)
+		return !recovering && busy.Load(), nil
+	}, nil)
+	if err := service.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(service.Close)
+	if _, err := service.CreateFor(t.Context(), "chat", func(now time.Time) (Record, error) {
+		return NewEvery("repeat", "Repeat", "Every hour", 3600, now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := clock.Advance(ctx, start.Add(30*24*time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"04 09:00"}; !slices.Equal(delivered, want) || asked.Load() > 100 {
+		t.Fatalf("delivered %q and asked %d times", delivered, asked.Load())
+	}
+	busy.Store(false)
+	service.ExecutionEnded()
+	if err := clock.Advance(ctx, start.Add(30*24*time.Hour+90*time.Minute), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"04 09:00", "03 08:00"}; !slices.Equal(delivered, want) {
+		t.Fatalf("after the chat was done: %q, want %q", delivered, want)
+	}
+}
+
+// A reminder that is delivered later, after another attempt, was still late.
+func TestAReminderThatIsNotDeliveredIsAFailure(t *testing.T) {
+	start := time.Date(2031, 3, 4, 8, 0, 0, 0, time.UTC)
+	t.Cleanup(clock.Start(start))
+	var got []string
+	receive := func(text string) { got = append(got, text) }
+	failure.Receiver.Store(&receive)
+	t.Cleanup(func() { failure.Receiver.Store(nil) })
+	broken := true
+	service, err := NewHostService(FileStore{Path: filepath.Join(t.TempDir(), "schedule.json")}, noOpHostPrepare, func(context.Context, string, string) (string, error) {
+		if broken {
+			broken = false
+			return "", errors.New("the chat cannot be opened")
+		}
+		return "message", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(service.Close)
+	if _, err := service.CreateFor(t.Context(), "chat", func(now time.Time) (Record, error) {
+		return NewAfter("once", "Once", "After an hour", 3600, now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := clock.Advance(ctx, start.Add(24*time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "the chat cannot be opened") || !strings.Contains(got[0], "once") {
+		t.Fatalf("%q", got)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"kami/harness/failure"
 	"kami/harness/session"
 
 	_ "modernc.org/sqlite"
@@ -164,6 +165,7 @@ func (i *Index) sync(ctx context.Context) error {
 				if err != nil {
 					// The other sessions stay searchable, as does what was indexed here.
 					slog.Warn("session could not be indexed", "session", header.ID, "error", err)
+					failure.Report(ctx, err, "indexing chat %s", header.ID)
 					break
 				}
 				if snapshot.More && (len(snapshot.Events) == 0 || !snapshot.Reset && snapshot.Next <= cursor.Next) {

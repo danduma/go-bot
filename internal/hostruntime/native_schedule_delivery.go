@@ -114,7 +114,7 @@ func (h *NativeHost) NotifyScheduleChange(ctx context.Context, id, text string) 
 		return nil
 	}
 	message, err := json.Marshal(map[string]any{
-		"id": uuid.NewString(), "role": "user", "source": map[string]any{"kind": "schedule"},
+		"id": uuid.NewString(), "role": "user", "source": map[string]any{"kind": "schedule", "form": "notice"},
 		"content": []map[string]any{{"type": "text", "text": text}},
 	})
 	if err != nil {

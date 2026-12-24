@@ -18,6 +18,7 @@ import (
 
 	"kami/harness/clock"
 	agentcontent "kami/harness/content"
+	"kami/harness/failure"
 	"kami/harness/session"
 	"kami/internal/modeldata"
 )
@@ -503,6 +504,7 @@ func (a *NativeLoop) CancelPending(ctx context.Context) error {
 func (a *NativeLoop) RunNext(ctx context.Context) (ran bool, answer string, err error) {
 	a.runMu.Lock()
 	defer a.runMu.Unlock()
+	defer func() { failure.Report(ctx, err, "a turn of chat %s", a.session.Header().ID) }()
 	a.mu.Lock()
 	if _, err := sessionformat.RepairInterruptedTurn(ctx, a.session); err != nil {
 		a.mu.Unlock()
@@ -534,7 +536,7 @@ func (a *NativeLoop) RunNext(ctx context.Context) (ran bool, answer string, err 
 		}
 		inbox = a.session.Inbox()
 	}
-	if len(inbox.NextTurn) == 0 && len(inbox.NextStep) == 0 {
+	if !inbox.StartsTurn() {
 		a.mu.Unlock()
 		return false, "", nil
 	}
@@ -590,6 +592,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 	stepOpen := false
 	maxTokensSeen := false
 	blocked := false
+	var said, worked, forUser bool
 	// Claimed messages have left the inbox but are not in the conversation yet.
 	var unrecorded []json.RawMessage
 	defer func() {
@@ -724,6 +727,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		if claimedDirectUser {
 			a.repeatGuard.reset()
 		}
+		forUser = forUser || claimedDirectUser
 		releaseClaim()
 		if err = a.maybeCompactNativePressure(ctx, turn); err != nil {
 			return "", err
@@ -762,6 +766,7 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 			return "", err
 		}
 		maxTokensSeen = maxTokensSeen || response.MaxTokens
+		said, worked = said || strings.TrimSpace(response.Content) != "", worked || len(response.ToolCalls) > 0
 		answer = response.Content
 		if err = a.session.Flush(ctx); err != nil {
 			a.endStreamAttempt(response.AttemptID, response.StreamCount, "", 0, false)
@@ -805,6 +810,13 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		a.mu.Lock()
 		claimLocked = true
 		if (concluded || len(response.ToolCalls) == 0) && len(a.session.Inbox().NextStep) == 0 {
+			switch {
+			case maxTokensSeen:
+				failure.Report(ctx, errors.New("the model's answer was cut off at its token limit"), "a turn of chat %s", a.session.Header().ID)
+			case !said && !concluded && (forUser || !worked):
+				// Kami may end its own work without a word, but not when it did nothing.
+				failure.Report(ctx, errors.New("the model's answer was empty"), "a turn of chat %s", a.session.Header().ID)
+			}
 			return answer, nil
 		}
 	}

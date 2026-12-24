@@ -9,6 +9,7 @@ import (
 	"kami/harness/agent"
 	sessionformat "kami/harness/session"
 	"kami/harness/skills"
+	"kami/internal/accountsettings"
 	"kami/internal/config"
 	"kami/internal/executor"
 )
@@ -30,6 +31,8 @@ func (*simulation) builder(mode string) (executor.Builder, error) {
 func (*simulation) homes(ctx context.Context, root string) (*persistentHomes, error) {
 	return openPersistentHomes(ctx, root, imagePython), nil
 }
+
+func (*simulation) useModel(context.Context, *accountsettings.Store) error { return nil }
 
 func (*simulation) record(transport http.RoundTripper) http.RoundTripper { return transport }
 

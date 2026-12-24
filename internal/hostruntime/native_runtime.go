@@ -14,6 +14,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/assembly"
+	"kami/harness/failure"
 	"kami/harness/goal"
 	"kami/harness/interaction"
 	"kami/harness/jobs"
@@ -327,6 +328,7 @@ func (r *NativeRuntime) watchJobs(ctx context.Context, registry *jobs.Registry) 
 		if err := registry.DeliverSettled(func(job jobs.Snapshot) error {
 			return r.deliverJobCompletion(ctx, job)
 		}); err != nil {
+			failure.Report(ctx, err, "telling chat %s of a finished job", r.live.Session.Header().ID)
 			r.mu.Lock()
 			r.failLocked(err)
 			r.mu.Unlock()
@@ -512,7 +514,7 @@ func (r *NativeRuntime) CompactNow(ctx context.Context) (bool, error) {
 		return false, ErrNativeCompactionBusy
 	}
 	inbox := r.live.Session.Inbox()
-	if len(inbox.NextTurn) != 0 || len(inbox.NextStep) != 0 {
+	if inbox.StartsTurn() {
 		r.mu.Unlock()
 		return false, ErrNativeCompactionBusy
 	}
@@ -781,6 +783,12 @@ func (r *NativeRuntime) CancelQuestion(ctx context.Context, callID string) error
 
 func (r *NativeRuntime) drive(ctx context.Context) {
 	defer close(r.done)
+	// A schedule may wait until this Session has nothing more to do.
+	rested := func() {}
+	if service := r.Factory.Schedule; service != nil {
+		rested = service.ExecutionEnded
+	}
+	defer rested()
 	for {
 		select {
 		case <-ctx.Done():
@@ -857,6 +865,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 			if err == nil {
 				queued, queueErr := r.queueGoalContinuation(ctx)
 				if queueErr != nil {
+					failure.Report(ctx, queueErr, "going on with the goal of chat %s", r.live.Session.Header().ID)
 					r.mu.Lock()
 					r.failLocked(queueErr)
 					r.mu.Unlock()
@@ -870,6 +879,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 				break
 			}
 		}
+		rested()
 		r.served.Store(pass)
 		if draining {
 			return
@@ -889,7 +899,7 @@ func (r *NativeRuntime) queueGoalContinuation(ctx context.Context) (bool, error)
 		return false, nil
 	}
 	inbox := r.live.Session.Inbox()
-	if len(inbox.NextTurn) != 0 || len(inbox.NextStep) != 0 {
+	if inbox.StartsTurn() {
 		return false, nil
 	}
 	view, found, err := r.live.Goals.Get()

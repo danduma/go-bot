@@ -185,7 +185,7 @@ func (s *simulation) advance(ctx context.Context, to func(now time.Time) time.Ti
 		return s.saveClock()
 	}
 	if known := new(unfinished); ctx.Err() != nil && !errors.As(err, &known) {
-		err = &unfinished{[]string{"a schedule delivery, a sync, a title or the background Agent is at work (" + s.host.Load().background.service.Status().Phase + ")"}, err}
+		err = &unfinished{[]string{err.Error()}, err} // The clock knows who holds it.
 	}
 	return errors.Join(err, s.saveClock())
 }
@@ -210,6 +210,19 @@ func (s *simulation) answerWhenIdle(w http.ResponseWriter, r *http.Request, with
 		settingsJSON(w, status, map[string]string{"error": err.Error(), "now": now})
 		return
 	}
+	failed, err := s.failures.tell()
+	if err != nil {
+		failed = append(failed, err.Error())
+	}
+	// Told every time, because no background work happens until someone turns
+	// it off and on again.
+	if background := s.host.Load().background.service.Status(); background.Phase == "error" || background.Phase == "waiting-for-model" {
+		failed = append(failed, "background work has stopped: "+background.Error)
+	}
+	if len(failed) > 0 {
+		settingsJSON(w, 502, map[string]string{"error": strings.Join(failed, "; "), "now": now})
+		return
+	}
 	work, err := s.look()
 	if err != nil {
 		simFailure(w, 409, err.Error())
@@ -219,7 +232,11 @@ func (s *simulation) answerWhenIdle(w http.ResponseWriter, r *http.Request, with
 	if len(work.Waiting) > 0 {
 		state = "waiting"
 	}
-	settingsJSON(w, 200, map[string]any{"now": now, "state": state, "questions": append([]hostruntime.WaitingQuestion{}, work.Waiting...)})
+	settingsJSON(w, 200, map[string]any{"now": now, "state": state, "questions": openQuestions(work)})
+}
+
+func openQuestions(work hostruntime.Work) []hostruntime.WaitingQuestion {
+	return append([]hostruntime.WaitingQuestion{}, work.Waiting...) // An empty list, not null.
 }
 
 func (s *simulation) idleHTTP(w http.ResponseWriter, r *http.Request) {
@@ -230,10 +247,16 @@ func (s *simulation) idleHTTP(w http.ResponseWriter, r *http.Request) {
 	s.answerWhenIdle(w, r, r.URL.Query().Get("within"), func(now time.Time) time.Time { return now })
 }
 
-// clockHTTP tells the time, or moves it to a later one.
+// clockHTTP moves the time to a later one, or tells it and which questions wait
+// for the owner at this moment.
 func (s *simulation) clockHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		settingsJSON(w, 200, map[string]string{"now": clock.Now().UTC().Format(time.RFC3339Nano)})
+		work, err := s.look()
+		if err != nil {
+			simFailure(w, 409, err.Error())
+			return
+		}
+		settingsJSON(w, 200, map[string]any{"now": clock.Now().UTC().Format(time.RFC3339Nano), "questions": openQuestions(work)})
 		return
 	}
 	var input struct {

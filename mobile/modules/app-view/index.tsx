@@ -1,4 +1,4 @@
-import { requireNativeView } from 'expo'
+import { requireNativeModule, requireNativeView } from 'expo'
 import type { Ref } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 
@@ -14,7 +14,7 @@ export type AppViewHandle = {
 export type AppViewProps = {
   ref?: Ref<AppViewHandle>
   style?: StyleProp<ViewStyle>
-  /** Lower-case letters, digits and dashes, 50 at most. The app's stored data belongs to this ID. */
+  /** The app's UUID in lower case. What the page stores belongs to this ID and survives new builds. */
   appId: string
   /** The build to show, as a path or a file:// address, with an index.html in it. A new folder restarts the app. */
   folder: string
@@ -36,3 +36,11 @@ export type AppViewProps = {
 
 /** Shows one app from its folder on the phone. Nothing is fetched except from `allowed`. */
 export const AppView = requireNativeView<AppViewProps>('KamiAppView')
+
+/**
+ * Deletes what the app's page stored on this phone: localStorage, IndexedDB and files.
+ * Rejects while the app is still open, just after it closes, and always on iOS 16.
+ */
+export function deleteAppData(appId: string): Promise<void> {
+  return requireNativeModule<{ deleteData(appId: string): Promise<void> }>('KamiAppView').deleteData(appId)
+}

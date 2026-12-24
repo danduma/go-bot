@@ -1,6 +1,8 @@
 import WebKit
 import XCTest
 
+private let id = "018f6d2e-0000-7000-8000-000000000001", other = "018f6d2e-0000-7000-8000-000000000002"
+
 final class AppViewTests: XCTestCase {
   private var folder: URL!
   private var files: AppFiles!
@@ -55,16 +57,16 @@ final class AppViewTests: XCTestCase {
   }
 
   func testAddresses() throws {
-    for id in ["", "A", "a.b", "a/b", "a b", "a\n", "-a", "a-", "a@b", "a:1", String(repeating: "a", count: 51)] {
-      XCTAssertNil(AppAddress(id: id, allowed: []), id)
+    for bad in ["", "a", id.uppercased(), id + "\n", id + "/", "{\(id)}", id.replacingOccurrences(of: "-", with: ""), "\(id)@b", "\(id):1"] {
+      XCTAssertNil(AppAddress(id: bad, allowed: []), bad)
     }
     for outside in ["http://a.com", "https://a.com/", "https://a.com; script-src *", "https://*", "https:", "*", "https://a.com\n", "https://me@a.com", "file://a"] {
-      XCTAssertNil(AppAddress(id: "a", allowed: [outside]), outside)
+      XCTAssertNil(AppAddress(id: id, allowed: [outside]), outside)
     }
-    let address = try XCTUnwrap(AppAddress(id: "018f-one", allowed: ["https://api.example.com", "wss://a.com:8443"]))
+    let address = try XCTUnwrap(AppAddress(id: id, allowed: ["https://api.example.com", "wss://a.com:8443"]))
     XCTAssertTrue(address.policy.contains("default-src 'self' data: blob: https://api.example.com wss://a.com:8443;"))
-    XCTAssertTrue(address.owns(URL(string: "kami-app://018f-one/a?b#c")))
-    for url in ["kami-app://018f-two/", "kami-app://018f-one:1/", "kami-app://me@018f-one/", "kami-app://018f-one.x/", "https://018f-one/", "file:///index.html"] {
+    XCTAssertTrue(address.owns(URL(string: "kami-app://\(id)/a?b#c")))
+    for url in ["kami-app://\(other)/", "kami-app://\(id):1/", "kami-app://me@\(id)/", "kami-app://\(id).x/", "https://\(id)/", "file:///index.html"] {
       XCTAssertFalse(address.owns(URL(string: url)), url)
     }
   }
@@ -84,7 +86,7 @@ final class AppViewTests: XCTestCase {
       say('missing', await read('nothing.txt'))
       say('encoded', await read('..%2fsecret.txt'))
       say('link', await read('link.txt'))
-      say('other app', await read('kami-app://other/'))
+      say('other app', await read('kami-app://\(other)/'))
       say('file', await read('file:///etc/hosts'))
       say('internet', await read('https://example.com/', { mode: 'no-cors' }))
       say('webrtc', typeof RTCPeerConnection)
@@ -96,7 +98,7 @@ final class AppViewTests: XCTestCase {
       say('ready', true)
       </script>
       """, to: folder.appendingPathComponent("index.html"))
-    let address = try XCTUnwrap(AppAddress(id: "mine", allowed: []))
+    let address = try XCTUnwrap(AppAddress(id: id, allowed: []))
     let page = try XCTUnwrap(AppPage(address: address, folder: folder.path, startScript: "window.started = '!'"))
     defer { page.close() }
     var said: [String: AnyHashable] = [:], refused: [String] = []
@@ -121,19 +123,60 @@ final class AppViewTests: XCTestCase {
   }
 
   @MainActor func testAFolderWithoutAnAppIsRefused() throws {
-    let address = try XCTUnwrap(AppAddress(id: "mine", allowed: []))
+    let address = try XCTUnwrap(AppAddress(id: id, allowed: []))
     XCTAssertNil(AppPage(address: address, folder: folder.appendingPathComponent("assets").path, startScript: ""))
     XCTAssertNil(AppPage(address: address, folder: folder.appendingPathComponent("nothing").path, startScript: ""))
   }
 }
 
-#if os(macOS)
+/// Not a test case: XCTest empties its memory pool only after a test, and until a web view is
+/// really gone its data counts as in use and cannot be deleted.
+@MainActor enum StoredDataCheck {
+  static func run() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kami-app-view-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try """
+      <script>const visits = +(localStorage.visits ?? 0); localStorage.visits = visits + 1
+      const r = indexedDB.open('d', 1); let made = false; r.onupgradeneeded = () => made = true
+      r.onsuccess = () => kamiNative.postMessage(visits + (made ? ' new' : ' kept'))</script>
+      """.write(to: folder.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+    func visit(_ id: String) async throws -> String {
+      let page = AppPage(address: AppAddress(id: id, allowed: [])!, folder: folder.path, startScript: "")!
+      defer { page.close() }
+      let said = await withCheckedContinuation { done in page.onMessage = { done.resume(returning: $0) } }
+      // WebKit writes localStorage a moment later.
+      try await Task.sleep(nanoseconds: 1_000_000_000)
+      return said
+    }
+    func delete(_ id: String) async throws {
+      for _ in 0..<50 {
+        do { return try await AppPage.deleteData(of: AppAddress(id: id, allowed: [])!) } catch { try await Task.sleep(nanoseconds: 100_000_000) }
+      }
+      throw CocoaError(.fileWriteUnknown)
+    }
+    try await delete(id); try await delete(other)
+    var seen = try await [visit(id), visit(other), visit(id)]
+    guard seen == ["0 new", "0 new", "1 kept"] else { fatalError("Not kept per app: \(seen)") }
+    try await delete(id)
+    seen = try await [visit(id), visit(other)]
+    guard seen == ["0 new", "1 kept"] else { fatalError("Not deleted per app: \(seen)") }
+    try await delete(id); try await delete(other)
+  }
+}
+
 @main enum AppViewTestRunner {
   static func main() {
+    var checked = false
+    Task { @MainActor in
+      do { try await StoredDataCheck.run() } catch { fatalError("Stored data: \(error)") }
+      checked = true
+    }
+    while !checked { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)) }
+    print("Stored data is kept per app and can be deleted")
     let suite = XCTestSuite(forTestCaseClass: AppViewTests.self)
     suite.run()
     guard let result = suite.testRun, result.executionCount == 6, result.totalFailureCount == 0 else { exit(1) }
     print("Executed 6 tests, with 0 failures")
   }
 }
-#endif

@@ -14,6 +14,7 @@ import (
 	"kami/harness/agentpreset"
 	"kami/harness/attachments"
 	"kami/harness/clock"
+	"kami/harness/failure"
 	"kami/harness/goal"
 	"kami/harness/interaction"
 	"kami/harness/memory"
@@ -633,6 +634,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 			sections, err := f.Memory.PromptSections()
 			if err != nil {
 				slog.Warn("read account memory", "error", err)
+				failure.Report(ctx, err, "reading the memory for chat %s", id)
 			}
 			for _, section := range sections {
 				rows = append(rows, agent.RuntimeContextSection{Name: section.Name, Text: section.Text, Source: "builtin:memory"})
@@ -763,7 +765,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		})
 	}
 	loop.SetGoalClaimGuard(func(message json.RawMessage, inbox sessionformat.InboxState) (bool, error) {
-		if len(inbox.NextTurn) != 1 || len(inbox.NextStep) != 0 {
+		if len(inbox.NextTurn) != 1 || (sessionformat.InboxState{NextStep: inbox.NextStep}).StartsTurn() {
 			return false, nil // a competing accepted input takes precedence
 		}
 		var data struct {

@@ -97,6 +97,7 @@ type Service struct {
 	tasks              map[string]Task
 	order              []string
 	wake               chan func() // carries the release of a clock.Hold
+	ended              chan func() // the same, after a held execution may have ended
 	done               chan struct{}
 	changed            chan struct{}
 	cancelMu           sync.Mutex
@@ -126,7 +127,7 @@ func NewService(store Store, deliver Deliver) (*Service, error) {
 	}
 	return &Service{store: store, deliver: func(ctx context.Context, _ string, text string) (string, error) {
 		return deliver(ctx, text)
-	}, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1)}, nil
+	}, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1), ended: make(chan func(), 1)}, nil
 }
 
 // NewHostService owns one task table and timer for every Session of a user.
@@ -136,7 +137,7 @@ func NewHostService(store Store, prepare HostPrepare, deliver HostDeliver) (*Ser
 	if store == nil || prepare == nil || deliver == nil {
 		return nil, errors.New("Host Schedule requires storage, Session activation, and delivery")
 	}
-	return &Service{store: store, prepare: prepare, deliver: deliver, hostWide: true, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1)}, nil
+	return &Service{store: store, prepare: prepare, deliver: deliver, hostWide: true, now: clock.Now, tasks: make(map[string]Task), wake: make(chan func(), 1), ended: make(chan func(), 1)}, nil
 }
 
 // SetSessionCreator configures the embedding's idempotent restore-or-create
@@ -226,10 +227,16 @@ func (s *Service) Close() {
 	}
 }
 
-func (s *Service) signal() {
+func (s *Service) signal() { send(s.wake) }
+
+// ExecutionEnded tells that a Session has nothing more to do, so a schedule
+// that waited for it may go on. It never blocks.
+func (s *Service) ExecutionEnded() { send(s.ended) }
+
+func send(wake chan func()) {
 	release := clock.Hold()
 	select {
-	case s.wake <- release:
+	case wake <- release:
 	default:
 		release()
 	}
@@ -325,7 +332,7 @@ func (s *Service) recoverSave(ctx context.Context) {
 	writeCtx, cancel := context.WithTimeout(ctx, saveTimeout)
 	defer cancel()
 	if err := s.store.Save(writeCtx, snapshotTasks(s.unsaved.tasks, s.unsaved.order)); err != nil {
-		log.Printf("Schedule storage is still unavailable: %v", err)
+		logFailure(ctx, err, "Schedule: save the tasks")
 		return
 	}
 	s.tasks, s.order = s.unsaved.tasks, s.unsaved.order
@@ -732,10 +739,12 @@ func (s *Service) run(ctx context.Context, release func()) {
 	defer func() {
 		timer.Stop()
 		release()
-		select {
-		case release := <-s.wake:
-			release()
-		default:
+		for _, wake := range []chan func(){s.wake, s.ended} {
+			select {
+			case release := <-wake:
+				release()
+			default:
+			}
 		}
 	}()
 	failed := map[string]bool{}
@@ -786,27 +795,18 @@ func (s *Service) run(ctx context.Context, release func()) {
 			}
 		}
 		now := s.now()
-		polling := false
+		// ExecutionEnded tells when a held execution is over. Looking as well
+		// covers a Session that ended in a way that tells nobody. That is a
+		// process to wait for, so it takes real time.
+		var look <-chan time.Time
 		if len(s.executing) != 0 {
-			poll := now.Add(time.Second)
-			if earliest.IsZero() || earliest.After(poll) {
-				earliest, polling = poll, true
-			}
+			look = time.After(time.Second)
 		}
 		s.mu.Unlock()
+		delay := earliest.Sub(now)
 		if earliest.IsZero() {
 			timer.Stop()
-			release()
-			select {
-			case <-ctx.Done():
-				return
-			case release = <-s.wake:
-				failed = map[string]bool{}
-				continue
-			}
-		}
-		delay := earliest.Sub(now)
-		if delay <= 0 {
+		} else if delay <= 0 {
 			for id := range s.dispatchDue(ctx, failed) {
 				failed[id] = true
 				s.mu.Lock()
@@ -814,25 +814,24 @@ func (s *Service) run(ctx context.Context, release func()) {
 				s.mu.Unlock()
 			}
 			continue
+		} else {
+			const maxTimer = 2147483647 * time.Millisecond
+			timer.Reset(min(delay, maxTimer))
 		}
-		const maxTimer = 2147483647 * time.Millisecond
-		if delay > maxTimer {
-			delay = maxTimer
-		}
-		timer.Reset(delay)
 		release()
 		select {
 		case <-ctx.Done():
 			return
 		case release = <-s.wake:
 			failed = map[string]bool{}
+		case release = <-s.ended:
+		case <-look:
+			release = clock.Hold()
 		case <-timer.C:
 			// A later timer starts a new drive, just like upstream requestDrive.
 			// Only suppress failed tasks within the scan that reported failure;
 			// another due obligation may provide the next retry opportunity.
-			if !polling {
-				failed = map[string]bool{}
-			}
+			failed = map[string]bool{}
 		}
 	}
 }
@@ -874,7 +873,7 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 				if taskDueAt(task, s.now()) {
 					failed[task.Record.ID] = true
 				}
-				log.Printf("serveragent Schedule Session %s could not be prepared: %v", task.SessionID, err)
+				logFailure(ctx, err, "Schedule: prepare Session %s for %s", task.SessionID, task.Record.ID)
 				if s.poisoned {
 					return failed
 				}
@@ -891,7 +890,7 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 			text := reminderText(task, task.Record.ScheduledAt)
 			if err := s.deliverAndCommit(ctx, prepared, sessionID, text, task.Record.ScheduledAt, ""); err != nil {
 				failed[task.Record.ID] = true
-				log.Printf("serveragent Schedule delivery %s was not acknowledged: %v", task.Record.ID, err)
+				logFailure(ctx, err, "Schedule: deliver %s", task.Record.ID)
 				if s.poisoned {
 					return failed
 				}
@@ -916,7 +915,7 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 					failed[member.Record.ID] = true
 				}
 			}
-			log.Printf("serveragent Schedule Session %s could not be prepared: %v", task.SessionID, err)
+			logFailure(ctx, err, "Schedule: prepare Session %s for %s", task.SessionID, task.Record.ID)
 			if s.poisoned {
 				return failed
 			}
@@ -939,7 +938,7 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 			}
 			if err != nil {
 				failed[task.Record.ID] = true
-				log.Printf("Schedule delivery %s was not acknowledged: %v", task.Record.ID, err)
+				logFailure(ctx, err, "Schedule: deliver %s", task.Record.ID)
 			}
 			if s.poisoned {
 				return failed
@@ -990,7 +989,7 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 		occurrence, err := ResolveRecurringOccurrence(task.Record, now)
 		if err != nil {
 			failed[task.Record.ID] = true
-			log.Printf("serveragent Schedule rule %s could not resolve its due occurrence: %v", task.Record.ID, err)
+			logFailure(ctx, err, "Schedule: resolve the due occurrence of %s", task.Record.ID)
 			continue
 		}
 		items = append(items, reminder{task.Record.ID, occurrence.OccurrenceAt, task.Record.Prompt})
@@ -1001,8 +1000,11 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 	}
 	text := "[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: " + encodeJSON(items)
 	messageID, err := s.deliver(ctx, sessionID, text)
-	if err != nil || messageID == "" {
-		log.Printf("serveragent Schedule recurring batch was not acknowledged: %v", err)
+	if err == nil && messageID == "" {
+		err = errors.New("Schedule delivery returned no message ID")
+	}
+	if err != nil {
+		logFailure(ctx, err, "Schedule: deliver a batch to Session %s", sessionID)
 		for _, item := range items {
 			failed[item.ScheduleID] = true
 		}
@@ -1022,7 +1024,7 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 		task := advanced(index)
 		if err := s.commitReceipt(ctx, task, sessionID, item.OccurrenceAt, messageID); err != nil {
 			failed[item.ScheduleID] = true
-			log.Printf("serveragent Schedule receipt %s was not committed: %v", item.ScheduleID, err)
+			logFailure(ctx, err, "Schedule: save the receipt of %s", item.ScheduleID)
 			if s.poisoned {
 				// The rest of the group was delivered in the same message.
 				for rest := index + 1; rest < len(items); rest++ {

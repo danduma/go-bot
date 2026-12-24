@@ -3,7 +3,6 @@ package schedule
 import (
 	"context"
 	"errors"
-	"log"
 )
 
 var ErrSessionHasSchedule = errors.New("session is the target of a scheduled reminder")
@@ -50,7 +49,7 @@ func (s *Service) ArchiveSession(ctx context.Context, id string, stopActivity bo
 		}
 	}
 	if err := s.saveLocked(context.WithoutCancel(ctx), next, order, true); err != nil {
-		log.Printf("Schedule: remove active tasks for archived Session %s: %v", id, err)
+		logFailure(ctx, err, "Schedule: remove active tasks for archived Session %s", id)
 		return nil
 	}
 	for _, task := range armed {

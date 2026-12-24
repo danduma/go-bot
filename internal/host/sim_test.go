@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,36 @@ func TestRequestRecordIsCompleteAndInOrder(t *testing.T) {
 			t.Errorf("line %d is %s", i, line)
 		}
 	}
+}
+
+func TestAFailureIsToldOnceAndSurvivesAStop(t *testing.T) {
+	t.Cleanup(clock.Start(time.Date(2031, 3, 4, 8, 0, 0, 0, time.UTC)))
+	path := filepath.Join(t.TempDir(), "failures.json")
+	open := func() *failureList {
+		t.Helper()
+		l, err := openFailureList(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	expect := func(l *failureList, when string, want ...string) {
+		t.Helper()
+		if got, err := l.tell(); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %q, %v", when, got, err)
+		}
+	}
+	first := open()
+	host, stop := context.WithCancel(t.Context())
+	first.until(host)
+	first.add("a turn failed")
+	first.add("a title failed")
+	stop()
+	first.add("broken off by the stop")
+	second := open()
+	expect(second, "after a stop", "2031-03-04T08:00:00Z: a turn failed", "2031-03-04T08:00:00Z: a title failed")
+	expect(second, "told already")
+	expect(open(), "after another stop")
 }
 
 func TestSimulationBeginsWhereItEnded(t *testing.T) {

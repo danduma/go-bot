@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"kami/harness/clock"
+	"kami/harness/failure"
 	"kami/thirdparty/accounts"
 )
 
@@ -53,6 +54,7 @@ func (s *Service) follow(id string, l *live, release func()) {
 		<-s.slots
 		if err != nil && l.ctx.Err() == nil {
 			s.options.Log.Warn("index a connection", "connection", id, "error", err)
+			failure.Report(l.ctx, err, "indexing connection %s", id)
 		}
 		timer.Reset(s.options.Every)
 		release()

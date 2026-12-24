@@ -21,6 +21,7 @@ changes to files (both need the Linux container), plugins, and Python packages.
 from __future__ import annotations
 
 import atexit
+import fcntl
 import hashlib
 import http.client
 import json
@@ -35,7 +36,6 @@ import sys
 import tempfile
 import threading
 import time
-import weakref
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -71,6 +71,9 @@ class Call:
     arguments: dict
 
 
+_CONTEXT = ("Current runtime context.", "Time sampled")  # What Kami adds in the owner's role.
+
+
 @dataclass
 class Asked:
     """One request, as the scripted model sees it."""
@@ -96,7 +99,7 @@ class Asked:
     @property
     def said(self) -> str:
         """What the owner wrote last."""
-        texts = [t for t in self._texts("user") if not t.startswith(("Current runtime context.", "Time sampled"))]
+        texts = [t for t in self._texts("user") if not t.startswith(_CONTEXT)]
         return texts[-1] if texts else ""
 
     @property
@@ -107,9 +110,14 @@ class Asked:
             if item.get("type") == "function_call_output":
                 output = item.get("output")
                 found.append(output if isinstance(output, str) else json.dumps(output, ensure_ascii=False))
-            elif item.get("role") in ("assistant", "user"):
+            elif item.get("role") == "assistant" or (item.get("role") == "user" and not self._is_context(item)):
                 break
         return found[::-1]
+
+    @staticmethod
+    def _is_context(item) -> bool:
+        content = item.get("content")
+        return all((p.get("text") or "").startswith(_CONTEXT) for p in ([{"text": content}] if isinstance(content, str) else content or []))
 
     def _texts(self, role):
         for item in self.body.get("input") or []:
@@ -214,24 +222,50 @@ class RealModel:
 
 # ---- the program
 
-_built: dict[Path, Path] = {}
+CACHE = REPOSITORY / "sim" / ".cache"
+_built: dict[Path, tuple[Path, int]] = {}  # with the lock that keeps the file
 _building = threading.Lock()
 
 
 def build(source: Path = REPOSITORY) -> Path:
-    """The simulated Host of a checkout, such as this one or an earlier commit elsewhere."""
+    """The simulated Host of a checkout, such as this one or an earlier commit elsewhere.
+
+    This program keeps the binary of its first call: another one that builds changed code
+    meanwhile gets a file of its own, because the content is in the name.
+    """
     source = Path(source).resolve()
     with _building:
         if source not in _built:
-            folder = REPOSITORY / "sim" / ".cache"
-            folder.mkdir(parents=True, exist_ok=True)
-            binary = folder / f"host-{hashlib.sha256(str(source).encode()).hexdigest()[:12]}"
-            fresh = folder / f"{binary.name}.{os.getpid()}"
-            environment = {"GOTOOLCHAIN": "go1.26.12", "GOFLAGS": "-p=4", **os.environ}
-            subprocess.run(["go", "build", "-tags", "sim", "-o", fresh, "./cmd/host"], cwd=source, env=environment, check=True)
-            os.replace(fresh, binary)  # Another test run may be starting the old one.
-            _built[source] = binary
-        return _built[source]
+            CACHE.mkdir(parents=True, exist_ok=True)
+            with open(CACHE / "lock", "w") as turn:  # One program at a time builds and tidies up.
+                fcntl.flock(turn, fcntl.LOCK_EX)
+                fresh = CACHE / "building"
+                environment = {"GOTOOLCHAIN": "go1.26.12", "GOFLAGS": "-p=4", **os.environ}
+                # Without the commit in it, the same code is the same file.
+                subprocess.run(["go", "build", "-buildvcs=false", "-tags", "sim", "-o", fresh, "./cmd/host"], cwd=source, env=environment, check=True)
+                with open(fresh, "rb") as file:
+                    binary = CACHE / f"host-{hashlib.file_digest(file, 'sha256').hexdigest()[:16]}"
+                if binary.exists():
+                    fresh.unlink()
+                else:
+                    fresh.rename(binary)
+                used = os.open(binary, os.O_RDONLY)
+                fcntl.flock(used, fcntl.LOCK_SH)  # Until this program ends, however it does.
+                _built[source] = binary, used
+                for old in CACHE.glob("host-*"):
+                    _delete_unused(old)
+        return _built[source][0]
+
+
+def _delete_unused(binary: Path):
+    file = os.open(binary, os.O_RDONLY)
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        binary.unlink()
+    except BlockingIOError:
+        pass  # A program runs Hosts of it.
+    finally:
+        os.close(file)
 
 
 def _confined(binary: Path, folder: Path, model) -> list[str]:
@@ -249,7 +283,7 @@ def _confined(binary: Path, folder: Path, model) -> list[str]:
 (deny file-write*)
 (allow file-read-data (literal {program}))
 (allow file-read* file-write* (subpath {own}))
-(allow file-write* (subpath "/private/tmp/agent-browser") (subpath "/dev"))
+(allow file-write* (subpath "/dev"))
 (deny network-outbound)
 {outside}
 """
@@ -266,13 +300,33 @@ class State:
     questions: tuple[dict, ...]
 
 
-_running: weakref.WeakSet[Host] = weakref.WeakSet()
+@dataclass(frozen=True)
+class Custom:
+    """The owner's own words, as an answer to a part of a question."""
+
+    text: str
+
+
+_open: set[Host] = set()  # Made, and not stopped yet. A halted one still has its folder.
 
 
 @atexit.register
 def stop_all():
-    for host in list(_running):
-        host.stop()
+    """Stops every Host. An error with one does not keep the others."""
+    _all(host.stop for host in list(_open))
+
+
+def _all(steps):
+    errors = []
+    for step in steps:
+        try:
+            step()
+        except Exception as error:
+            errors.append(error)
+    if len(errors) == 1:
+        raise errors[0]
+    if errors:
+        raise ExceptionGroup("several things went wrong", errors)
 
 
 class Host:
@@ -291,6 +345,7 @@ class Host:
         self.token = secrets.token_hex(16)
         self.process: subprocess.Popen | None = None
         self.port = 0
+        _open.add(self)
 
     # -- starting and stopping
 
@@ -306,8 +361,9 @@ class Host:
         return host
 
     @classmethod
-    def open(cls, folder: Path, model=None, *, zone="UTC", binary: Path | None = None) -> Host:
-        """Continues a stopped Host in its folder, at the time it had reached."""
+    def open(cls, folder: Path, model=None, *, zone: str | None = None, binary: Path | None = None) -> Host:
+        """Continues a stopped Host in its folder, at the time it had reached and in its time zone."""
+        zone = zone or (Path(folder) / "state" / "zone").read_text()
         host = cls(folder, binary or build(), model, zone=zone, keep=True)
         host.run()
         return host
@@ -318,6 +374,8 @@ class Host:
         temporary = self.folder / "tmp"
         for each in (self.data, self.state, temporary):
             each.mkdir(parents=True, exist_ok=True)
+        (self.state / "zone").write_text(self.zone)
+        self._give_model()
         search = shutil.which("rg")
         tools = [str(Path(search).parent)] if search else []
         # Nothing of this program's own environment: it may hold keys, proxies and folders.
@@ -333,18 +391,21 @@ class Host:
             environment["KAMI_SIM_TIME"] = _stamp(at)
         with open(self.folder / "log", "ab") as log:
             begin = log.tell()
-            _running.add(self)
             self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model), stdin=subprocess.PIPE, stdout=log, stderr=log,
                                             cwd=self.data, env=environment, start_new_session=True)
         try:
             self.port = self._ready(begin)
-            self._use_model()
+            if (self.state / "model.json").exists():
+                raise RuntimeError("this Host did not take its model")
             if main:
                 self.write_chat(main, main=True)
             self.main = self.call("POST", "/internal/host/sessions/main", {"locale": "en"})["mainSessionId"]
             self.idle()
-        except BaseException:
-            self.stop()
+        except BaseException as error:
+            try:
+                self.stop()
+            except Exception as another:
+                error.add_note(f"Stopping it failed too: {another}")
             raise
 
     def _ready(self, begin) -> int:
@@ -358,33 +419,38 @@ class Host:
             time.sleep(0.01)
         raise TimeoutError(f"the Host did not get ready:\n{self.log()[begin:][-3000:]}")
 
-    def _use_model(self):
+    def _give_model(self):
+        """The Host reads this before anything in it can act, and deletes it."""
         model = self.model
-        wanted = {"name": "sim", "baseUrl": model.url, "protocol": model.protocol, "models": [model.name], "apiKey": model.key}
-        if effort := getattr(model, "effort", ""):
-            wanted["reasoningEffort"] = effort
-        settings = "/v1/settings/models"
-        for id, endpoint in self.call("GET", settings)["endpoints"].items():
-            if endpoint["name"] == "sim":
-                self.call("PATCH", f"{settings}/endpoints/{id}", wanted)
-                return
-        self.call("POST", f"{settings}/endpoints", wanted)
+        path = self.state / "model.json"
+        path.touch(0o600)
+        path.write_text(json.dumps({"url": model.url, "key": model.key, "name": model.name, "protocol": model.protocol,
+                                    "effort": getattr(model, "effort", "")}))
 
     def stop(self):
         """Stops the Host and deletes a temporary folder. Stopping twice is fine."""
-        self.halt()
-        if self._own_model and self.model:
-            self.model.close()
+        failing = sys.exc_info()[0] is not None  # Then the reader has a better error than the script's.
+        _all([self.halt, self._close_model, self._delete] + ([] if failing else [self._check_script]))
+
+    def _close_model(self):
+        if self._own_model:
             self._own_model = False
+            self.model.close()
+
+    def _delete(self):
         if not self.keep:
             shutil.rmtree(self.folder, ignore_errors=True)
-        if self.model.errors and sys.exc_info()[0] is None:
+            if self.folder.exists():  # Something wrote until now, or it cannot be deleted.
+                shutil.rmtree(self.folder)
+        _open.discard(self)
+
+    def _check_script(self):
+        if self.model.errors:
             raise RuntimeError("the scripted model failed") from self.model.errors[0]
 
     def halt(self):
         """Stops the Host and leaves its folder, for `copy` or another `run`."""
         process, self.process = self.process, None
-        _running.discard(self)
         if process is None:
             return
         try:
@@ -413,20 +479,25 @@ class Host:
         if self.process:
             raise RuntimeError("halt the Host first; a running one changes its files")
         new = Host(folder or tempfile.mkdtemp(prefix="kami-sim-"), self.binary, model, zone=self.zone, keep=folder is not None)
-        shutil.copytree(self.data, new.data, symlinks=True)
-        new.state.mkdir()
-        shutil.copy2(self.state / "clock", new.state / "clock")
-        _move(new.data, str(self.data), str(new.data))
+        try:
+            shutil.copytree(self.data, new.data, symlinks=True)
+            new.state.mkdir()
+            for name in ("clock", "zone"):
+                shutil.copy2(self.state / name, new.state / name)
+            _move(new.data, str(self.data), str(new.data))
+        except BaseException:
+            new.stop()
+            raise
         return new
 
     # -- talking
 
-    def call(self, method, path, body=None, within=60.0):
+    def call(self, method, path, body=None, within=60.0, **headers):
         """One request to the Host. Refusals are a HostError."""
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=within)
         try:
             connection.request(method, path, None if body is None else json.dumps(body, ensure_ascii=False).encode(),
-                               {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+                               {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json", **headers})
             response = connection.getresponse()
             raw = response.read()
         finally:
@@ -449,6 +520,8 @@ class Host:
         except HostError as error:
             if error.status == 404 and route not in self.info()["routes"]:
                 raise Unsupported(f"this Host has no route {route}") from None
+            if self.model.errors:  # The Host knows only that the model gave no answer.
+                raise error from self.model.errors[0]
             raise
 
     def new_chat(self) -> str:
@@ -456,7 +529,8 @@ class Host:
 
     def send(self, chat: str, text: str):
         """Sends a message as the owner and does not wait."""
-        self.call("POST", f"/v1/sessions/{chat}/messages", {"content": text})
+        # The apps name their time zone with every message.
+        self.call("POST", f"/v1/sessions/{chat}/messages", {"content": text}, **{"X-Client-Time-Zone": self.zone})
 
     def say(self, chat: str, text: str, within=120.0) -> str:
         """Sends a message, waits until nothing happens any more, and returns what Kami wrote in the chat."""
@@ -465,12 +539,23 @@ class Host:
         self.idle(within)
         return "\n\n".join(written(self.journal(chat)[before:]))
 
-    def answer(self, question: dict, *choices: str, custom: str | None = None):
-        """Answers the first part of a question from `State.questions`."""
-        answer = {"id": question["questions"][0]["id"], "selected": list(choices)}
-        if custom is not None:
-            answer["custom"] = custom
-        self.call("POST", f"/v1/sessions/{question['chat']}/questions/{question['callId']}/answer", {"answers": [answer]})
+    def answer(self, question: dict, answer):
+        """Answers a question from `State.questions`: with an option, a list of options, or Custom.
+
+        A question with several parts needs a dict with such an answer for the id of each.
+        """
+        ids = [part["id"] for part in question["questions"]]
+        answers = answer if isinstance(answer, dict) else dict.fromkeys(ids[:1], answer)
+        if set(answers) != set(ids):
+            raise ValueError(f"this question needs an answer for each of its parts: {', '.join(ids)}")
+        parts = []
+        for id in ids:
+            given = answers[id]
+            if isinstance(given, Custom):
+                parts.append({"id": id, "selected": [], "custom": given.text})
+            else:
+                parts.append({"id": id, "selected": [given] if isinstance(given, str) else list(given)})
+        self.call("POST", f"/v1/sessions/{question['chat']}/questions/{question['callId']}/answer", {"answers": parts})
 
     def compact(self, chat: str) -> bool:
         return self.call("POST", f"/v1/sessions/{chat}/commands/compact", {})["compacted"]

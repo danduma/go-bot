@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
+const { homedir, tmpdir } = require('node:os')
 const path = require('node:path')
 
 // The page and its files are plain WebKit and Foundation, so they run on a Mac without a simulator.
@@ -21,8 +21,10 @@ test('Apple app view serves an app from its folder and keeps a hostile page insi
       ...['AppFiles', 'AppAddress', 'AppFileHandler', 'AppPage'].map(name => path.join(module, name + '.swift')),
       path.join(__dirname, 'native/AppViewTests.swift'), '-o', binary], { timeout: 120000, stdio: 'pipe' })
     const output = execFileSync(binary, { timeout: 60000, encoding: 'utf8' })
+    assert.match(output, /Stored data is kept per app and can be deleted/)
     assert.match(output, /Executed 6 tests, with 0 failures/)
   } finally {
     rmSync(directory, { recursive: true, force: true })
+    for (const kept of ['WebKit', 'Caches']) rmSync(path.join(homedir(), 'Library', kept, 'app-view-tests'), { recursive: true, force: true })
   }
 })

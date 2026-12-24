@@ -4,17 +4,19 @@ import Foundation
 struct AppAddress {
   static let scheme = "kami-app"
   let id: String
+  let uuid: UUID
   let allowed: [String]
 
   /// Nil if the ID or an address could be read as something else inside an address or a policy.
   init?(id: String, allowed: [String]) {
-    // \z and not $, which would let a line break through.
     // Lower case only: WebKit does not fold the case of a host under a custom scheme,
     // so "A" and "a" would be two origins on iOS and one on Android.
-    guard id.range(of: "^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?\\z", options: .regularExpression) != nil,
+    guard let uuid = UUID(uuidString: id), uuid.uuidString.lowercased() == id,
+          // \z and not $, which would let a line break through.
           allowed.allSatisfy({ $0.range(of: "^(https|wss)://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?\\z", options: .regularExpression) != nil })
     else { return nil }
     self.id = id
+    self.uuid = uuid
     self.allowed = allowed
   }
 

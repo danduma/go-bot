@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // InboxState is the durable pending-input projection of agent/inbox/spliced.
@@ -15,6 +16,16 @@ type InboxState struct {
 
 func (s InboxState) Clone() InboxState {
 	return InboxState{NextTurn: cloneRawMessages(s.NextTurn), NextStep: cloneRawMessages(s.NextStep)}
+}
+
+// StartsTurn reports whether something waits that an idle Agent must act on. A
+// notice about a changed schedule asks for nothing: the next turn reads it,
+// whenever that comes, and until then the Session is idle.
+func (s InboxState) StartsTurn() bool {
+	return len(s.NextTurn) != 0 || slices.ContainsFunc(s.NextStep, func(raw json.RawMessage) bool {
+		var message struct{ Source struct{ Kind, Form string } }
+		return json.Unmarshal(raw, &message) != nil || message.Source.Kind != "schedule" || message.Source.Form != "notice"
+	})
 }
 
 func cloneRawMessages(messages []json.RawMessage) []json.RawMessage {

@@ -13,6 +13,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/assembly"
+	"kami/harness/failure"
 	"kami/harness/jobs"
 	"kami/harness/permission"
 	"kami/harness/session"
@@ -453,6 +454,7 @@ func (m *nativeChildManager) watchChildJobs(ctx context.Context, process *native
 			m.wakeChild(process)
 			return nil
 		}); err != nil {
+			failure.Report(ctx, err, "telling subagent %s of a finished job", process.live.Session.Header().ID)
 			m.mu.Lock()
 			process.jobError = err
 			m.mu.Unlock()
@@ -487,7 +489,7 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 		jobError := process.jobError
 		m.mu.Unlock()
 		if jobError != nil {
-			_ = m.deliverSettlement(process, "", jobError)
+			_ = m.deliverSettlement(context.Background(), process, "", jobError)
 		}
 		_ = process.live.Close()
 		// Keep this process in the manager until its Session and resources
@@ -527,7 +529,7 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 					// The accepted message stays in the child's inbox and runs
 					// when send_message resumes the child.
 					if ctx.Err() == nil {
-						_ = m.deliverSettlement(process, "", runErr)
+						_ = m.deliverSettlement(ctx, process, "", runErr)
 					}
 					return
 				}
@@ -539,7 +541,7 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 			if runErr != nil {
 				process.live.Goals.Disarm()
 			}
-			if err := m.deliverSettlement(process, answer, runErr); err != nil || errors.Is(runErr, sessionformat.ErrV4UncertainWrite) {
+			if err := m.deliverSettlement(ctx, process, answer, runErr); err != nil || errors.Is(runErr, sessionformat.ErrV4UncertainWrite) {
 				return // An uncertain journal must be reopened before more work.
 			}
 			m.mu.Lock()
@@ -550,8 +552,10 @@ func (m *nativeChildManager) driveChild(ctx, firstTurn context.Context, process 
 	}
 }
 
-func (m *nativeChildManager) deliverSettlement(process *nativeChildProcess, answer string, runErr error) error {
+// deliverSettlement tells the parent, even when ctx has just ended.
+func (m *nativeChildManager) deliverSettlement(ctx context.Context, process *nativeChildProcess, answer string, runErr error) (err error) {
 	id := process.live.Session.Header().ID
+	defer func() { failure.Report(ctx, err, "telling the parent of subagent %s how it ended", id) }()
 	summary := fmt.Sprintf("Background subagent %s finished and will do no further work unless you send it more.", id)
 	if runErr != nil {
 		summary = fmt.Sprintf("Background subagent %s failed before it finished.", id)
@@ -575,9 +579,9 @@ func (m *nativeChildManager) deliverSettlement(process *nativeChildProcess, answ
 	if parent == nil {
 		return errors.New("native child parent is no longer live")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	deliver, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := parent.Agent.SteerMessage(ctx, message); err != nil {
+	if _, err := parent.Agent.SteerMessage(deliver, message); err != nil {
 		return err
 	}
 	if parentProcess == nil {

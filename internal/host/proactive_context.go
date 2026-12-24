@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"kami/harness/agent"
+	"kami/harness/failure"
 	sessionformat "kami/harness/session"
 )
 
@@ -57,6 +59,7 @@ func (b *backgroundService) collectConversationSummaries(ctx context.Context, ma
 	for cursor := ""; ; {
 		page, err := b.native.List(ctx, cursor, 100)
 		if err != nil {
+			failure.Report(ctx, err, "listing the chats for background work")
 			view.Unavailable = "Some conversations could not be listed; the collected summaries do not cover all recent activity."
 			break
 		}
@@ -69,6 +72,7 @@ func (b *backgroundService) collectConversationSummaries(ctx context.Context, ma
 			break
 		}
 		if page.NextCursor <= cursor {
+			failure.Report(ctx, errors.New("it made no progress"), "listing the chats for background work")
 			view.Unavailable = "Conversation listing made no progress; coverage is incomplete."
 			break
 		}
@@ -102,10 +106,14 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 	ctx, cancel := context.WithTimeout(ctx, proactiveSummaryTimeout)
 	defer cancel()
 	row := &proactiveConversationSummary{SessionID: header.ID}
+	unavailable := func(err error, text string) *proactiveConversationSummary {
+		failure.Report(ctx, err, "the summary of chat %s", header.ID)
+		row.Unavailable = text
+		return row
+	}
 	artifact, err := b.native.SessionArtifact(ctx, header.ID)
 	if err != nil {
-		row.Unavailable = "Conversation context could not be read; its recent activity and contents are unknown."
-		return row
+		return unavailable(err, "Conversation context could not be read; its recent activity and contents are unknown.")
 	}
 	updated := proactiveConversationActivity(artifact.Events)
 	if updated < now.Add(-7*24*time.Hour).UnixMilli() {
@@ -114,16 +122,14 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 	row.UpdatedAt = proactiveHistoricalTime(updated)
 	surface, messages, err := agent.ProjectHistoryContext(artifact.Events, b.filePath)
 	if err != nil {
-		row.Unavailable = "The current conversation context could not be projected."
-		return row
+		return unavailable(err, "The current conversation context could not be projected.")
 	}
 	if len(messages) == 0 {
 		row.Unavailable = "The current conversation context has no model-visible messages."
 		return row
 	}
 	if modelErr != nil {
-		row.Unavailable = "The summary model is unavailable."
-		return row
+		return unavailable(modelErr, "The summary model is unavailable.")
 	}
 	// Supply historical message times without altering the normal message and
 	// attachment projection or requiring the model to generate source metadata.
@@ -146,8 +152,7 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 			Header struct{ Tools []agent.ToolSpec }
 		}
 		if err := json.Unmarshal(event.Data, &request); err != nil {
-			row.Unavailable = "The conversation request header could not be read."
-			return row
+			return unavailable(err, "The conversation request header could not be read.")
 		}
 		specs = request.Header.Tools
 	}
@@ -156,9 +161,11 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 	// is no per-call API output cap: 4096 is the final injected-text budget.
 	ctx = summarizing(agent.WithModelCallOptions(ctx, agent.ModelCallOptions{Purpose: "compaction"}), b, header)
 	result, err := model.Model.Complete(ctx, messages, specs)
-	if err != nil || strings.TrimSpace(result.Content) == "" || len(result.ToolCalls) != 0 {
-		row.Unavailable = "Conversation summarization failed or timed out; no summary is available."
-		return row
+	if err == nil && (strings.TrimSpace(result.Content) == "" || len(result.ToolCalls) != 0) {
+		err = errors.New("the model's answer was not a text")
+	}
+	if err != nil {
+		return unavailable(err, "Conversation summarization failed or timed out; no summary is available.")
 	}
 	row.Summary, row.Partial = boundProactiveSummary(result.Content, result.MaxTokens)
 	return row

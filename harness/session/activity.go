@@ -20,6 +20,6 @@ func (s *LiveSession) DurableActivity() ActivitySnapshot {
 		panic(cell.durable.err)
 	}
 	state := cell.durable.state.(runtimeProjection)
-	snapshot := ActivitySnapshot{Since: time.UnixMilli(state.Since).UTC(), Idle: !state.Boundary.Open && len(s.inbox.NextTurn) == 0 && len(s.inbox.NextStep) == 0}
+	snapshot := ActivitySnapshot{Since: time.UnixMilli(state.Since).UTC(), Idle: !state.Boundary.Open && !s.inbox.StartsTurn()}
 	return snapshot
 }

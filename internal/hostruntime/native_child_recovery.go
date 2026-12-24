@@ -8,6 +8,7 @@ import (
 	"log"
 
 	"kami/harness/assembly"
+	"kami/harness/failure"
 	"kami/harness/session"
 )
 
@@ -18,6 +19,7 @@ func reportStoppedChildren(ctx context.Context, parent *assembly.NativeLive) {
 	events, err := parent.Session.DurableEventsFrom(int(parent.Session.InheritedEventCount()))
 	if err != nil {
 		log.Printf("could not read child history of Session %s: %v", parent.Session.Header().ID, err)
+		failure.Report(ctx, err, "looking for stopped subagents of chat %s", parent.Session.Header().ID)
 		return
 	}
 	for _, id := range unreportedChildren(events) {
@@ -30,6 +32,7 @@ func reportStoppedChildren(ctx context.Context, parent *assembly.NativeLive) {
 		}
 		if err != nil {
 			log.Printf("could not report stopped child %s: %v", id, err)
+			failure.Report(ctx, err, "telling of stopped subagent %s", id)
 			return
 		}
 	}

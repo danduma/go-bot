@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/harness/clock"
+	"kami/harness/failure"
 	"kami/internal/durablefs"
 	"kami/internal/localstate"
 )
@@ -287,7 +288,8 @@ func (s *Service) save(state State) error {
 	return nil
 }
 
-func (s *Service) fail(err error) error {
+func (s *Service) fail(ctx context.Context, err error) error {
+	failure.Report(ctx, err, "background work")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Runner errors must already be safe for the user's settings page. Do not
@@ -466,6 +468,7 @@ func (s *Service) Run(ctx context.Context) error {
 			return nil
 		}
 		slog.Error("proactive state could not be saved; retrying", "error", err)
+		failure.Report(ctx, err, "saving the state of background work")
 		timer := time.NewTimer(saveRetry)
 		select {
 		case <-ctx.Done():
@@ -506,7 +509,7 @@ func (s *Service) drive(ctx context.Context) error {
 	if s.hooks.Recover != nil {
 		completed, err := s.hooks.Recover(ctx, s.Snapshot())
 		if err != nil {
-			if err := s.fail(err); err != nil {
+			if err := s.fail(ctx, err); err != nil {
 				return err
 			}
 		} else if completed != nil {
@@ -536,7 +539,7 @@ func (s *Service) drive(ctx context.Context) error {
 					return nil
 				}
 				if enabled {
-					if err := s.fail(err); err != nil {
+					if err := s.fail(ctx, err); err != nil {
 						return err
 					}
 				}
@@ -573,7 +576,7 @@ func (s *Service) drive(ctx context.Context) error {
 			enabled := s.enabled
 			s.mu.Unlock()
 			if enabled {
-				if err := s.fail(err); err != nil {
+				if err := s.fail(ctx, err); err != nil {
 					return err
 				}
 			}

@@ -1,7 +1,9 @@
 """Drives the real Host program. Only the model is scripted."""
 
+import hashlib
 import json
 import os
+import random
 import re
 import signal
 import subprocess
@@ -14,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from kamisim import host as hosts
-from kamisim.host import Call, Host, HostError, ScriptedModel, Unsupported, comparable, plain_answer, written
+from kamisim.host import Call, Custom, Host, HostError, Raw, ScriptedModel, Unsupported, comparable, plain_answer, written
 
 START = datetime(2031, 3, 4, 8, tzinfo=timezone.utc)
 
@@ -28,7 +30,7 @@ class Script(ScriptedModel):
 
     def _answer(self, asked):
         time.sleep(self.pause)
-        line = self.lines.get(asked.kind if asked.kind == "background" else asked.said)
+        line = self.lines.get(asked.kind) or self.lines.get(asked.said)
         return line(asked) if line else plain_answer(asked)
 
     def when(self, said, call, then="Done."):
@@ -52,6 +54,15 @@ def host(model):
 
 def at(record):
     return datetime.fromisoformat(record["at"])
+
+
+def remind(when, target="this_session"):
+    return Call("schedule_create", {"title": "Pack", "prompt": "Time to pack", "target": target,
+                                    "rrule": f"DTSTART:{when:%Y%m%dT%H%M%SZ}\nRRULE:FREQ=DAILY;COUNT=1"})
+
+
+def reminded(host):
+    return [r for r in host.requests(purpose="chat") if "Time to pack" in json.dumps(r["body"]["input"][-3:])]
 
 
 def stamps(events):
@@ -157,6 +168,87 @@ def test_idle_means_that_nothing_happens_any_more(host, model):
     assert START + timedelta(days=2) in due and all(START < t <= host.now for t in due)
 
 
+def test_a_notice_that_starts_no_turn_is_no_work(host, model):
+    model.lines["Remind me"] = lambda asked: "Done." if asked.results else remind(START + timedelta(days=1))
+    chat, other = host.new_chat(), host.new_chat()
+    host.say(chat, "Remind me")
+    task, = host.call("GET", "/v1/host/schedules")["tasks"]
+    id = task["record"]["id"]
+    asked = len(host.requests())
+    host.call("PATCH", f"/v1/host/schedules/{id}", {"action": "update", "patch": {"title": "Pack the big bag"}})
+    host.idle(within=5)
+    # Also in a chat that is opened again.
+    host.halt()
+    host.run()
+    host.send(other, "Hello")
+    host.idle(within=5)
+    assert len(host.requests(chat=chat)) == asked
+    host.say(chat, "Hello")
+    assert "Pack the big bag" in json.dumps(host.requests(chat=chat)[-1]["body"])
+
+
+def _files(host):
+    return {str(p.relative_to(host.folder)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for top in (host.data, host.state) for p in top.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_no_file_changes_after_any_mix_of_work(host, model, seed):
+    """Whatever the owner and time set off together, all of it is over when the Host says so."""
+    chance = random.Random(seed)
+    model.pause = 0.01
+    model.lines["background"] = lambda asked: "Nothing." if asked.results else Call("background_progress", {
+        "operation": "create", "at": (host.now + timedelta(hours=chance.randint(6, 90))).isoformat(), "purpose": "Look again"})
+    model.lines["Remind me"] = lambda asked: "Done." if asked.results else remind(
+        host.now + timedelta(minutes=chance.randint(1, 600)), chance.choice(["this_session", "new_once"]))
+    model.when("Look into it", Call("subagent", {"description": "Look", "prompt": "Find the tickets"}))
+    model.when("Remember", Call("memory", {"target": "user", "operations": [{"action": "add", "content": "The owner drinks tea."}]}))
+    chats = [host.main, host.new_chat(), host.new_chat()]
+    host.background(True)
+
+    def rename():
+        tasks = [t for t in host.call("GET", "/v1/host/schedules")["tasks"] if t["status"] == "active"]
+        if tasks:
+            title = f"Pack {chance.random()}"
+            host.call("PATCH", f"/v1/host/schedules/{chance.choice(tasks)['record']['id']}", {"action": "update", "patch": {"title": title}})
+
+    for step in range(12):
+        for _ in range(chance.randint(1, 4)):
+            chance.choice([
+                lambda: host.send(chance.choice(chats), "Remind me"),
+                lambda: host.send(chance.choice(chats), chance.choice(["Hello", "Remember"])),
+                lambda: host.send(chance.choice(chats[1:]), "Look into it"),
+                rename,
+            ])()
+        if chance.random() < 0.6:
+            host.move(minutes=chance.randint(1, 600))
+        else:
+            host.idle()
+        seen = _files(host)
+        time.sleep(0.15)
+        now = _files(host)
+        assert {name for name in seen | now if seen.get(name) != now.get(name)} == set(), f"after step {step}"
+
+
+def test_time_flies_while_a_reminder_waits_for_an_answer(host, model):
+    ask = Call("ask_user_question", {"timeout": -1, "questions": [{"id": "bag", "question": "Which bag?", "options": [{"label": "Big"}, {"label": "Small"}]}]})
+
+    def answer(asked):
+        return remind(START + timedelta(hours=1)) if not asked.results else "Done."
+
+    model.lines["Remind me"] = answer
+    plain = model.answer
+    model.answer = lambda asked: ask if "[SCHEDULE REMINDER" in asked.said and not asked.results else plain(asked)
+    chat = host.new_chat()
+    host.say(chat, "Remind me")
+    question, = host.move(days=30, within=20).questions
+    assert question["questions"][0]["question"] == "Which bag?"
+    host.answer(question, "Big")
+    assert host.idle().questions == ()
+    task, = host.call("GET", "/v1/host/schedules")["tasks"]
+    assert not task.get("executionActive")
+
+
 def test_a_host_that_does_not_finish_says_so(host, model):
     model.pause = 1.5
     chat = host.new_chat()
@@ -189,6 +281,25 @@ def test_time_goes_on_while_a_question_waits_for_the_owner(host, model):
     assert host.move(seconds=1).questions == ()
     assert len(host.requests()) == asked + 1
     assert "pending" in written(host.journal(chat))[-1]
+
+
+def test_a_question_with_several_parts(host, model):
+    ask = Call("ask_user_question", {"questions": [
+        {"id": "day", "question": "Which day?", "options": [{"label": "Monday"}, {"label": "Friday"}]},
+        {"id": "with", "question": "With whom?", "multi_select": True, "options": [{"label": "Ada"}, {"label": "Bob"}, {"label": "Cleo"}]},
+        {"id": "why", "question": "Why?"}]})
+    model.lines["Book it"] = lambda asked: f"I read: {asked.results[-1]}" if asked.results else ask
+    chat = host.new_chat()
+    host.send(chat, "Book it")
+    question, = host.idle().questions
+    with pytest.raises(ValueError, match="day, with, why"):
+        host.answer(question, "Friday")
+    with pytest.raises(ValueError, match="day, with, why"):
+        host.answer(question, {"day": "Friday", "with": "Ada"})
+    host.answer(question, {"day": "Friday", "with": ["Ada", "Cleo"], "why": Custom("A birthday")})
+    assert host.idle().questions == ()
+    said = written(host.journal(chat))[-1]
+    assert all(part in said for part in ("Friday", "Ada", "Cleo", "A birthday")) and "Bob" not in said
 
 
 # ---- what the Host is given
@@ -301,6 +412,161 @@ def test_the_same_message_gives_the_same_journal_in_two_copies(host, model):
     assert host.journal(chat) == original
 
 
+class Other(Script):
+    name = "another"
+
+
+def test_a_copy_that_starts_later_asks_its_own_model(host, model):
+    """What became due in the time that it skips must not go to the model of the original."""
+    model.lines["Remind me"] = lambda asked: "Done." if asked.results else remind(START + timedelta(days=1))
+    chat = host.new_chat()
+    host.say(chat, "Remind me")
+    host.halt()
+    new = Other()
+    copy = host.copy(model=new)
+    try:
+        copy.run(START + timedelta(days=3))
+        assert [(r["chat"], r["body"]["model"]) for r in copy.requests()] == [(chat, "another")]
+        assert reminded(copy) and written(copy.journal(chat))[-1].startswith("You wrote:")
+    finally:
+        copy.stop()
+        new.close()
+
+
+def test_a_script_that_fails_is_an_error_at_once():
+    def broken(asked):
+        raise KeyError("no line for this")
+
+    host = Host.start(START, ScriptedModel(broken))
+    try:
+        host.send(host.new_chat(), "Hello")
+        with pytest.raises(HostError) as caught:
+            host.idle()
+        assert isinstance(caught.value.__cause__, KeyError)
+    finally:
+        with pytest.raises(RuntimeError, match="scripted model failed"):
+            host.stop()
+        host.model.close()
+
+
+NOTHING = Raw({"id": "resp", "status": "completed", "output": []})
+FAILED = Raw({"id": "resp", "status": "failed", "output": []})
+REFUSED = Raw({"error": {"message": "refused"}}, status=400)
+
+
+def every_day(asked):
+    """Background work that arranges to go on tomorrow."""
+    if asked.results:
+        return "Nothing to do."
+    now = datetime.fromisoformat(re.findall(r"Time sampled[^\n]*?(\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))", json.dumps(asked.body))[-1])
+    return Call("background_progress", {"operation": "create", "id": "daily", "at": (now + timedelta(days=1)).isoformat(), "purpose": "Look again"})
+
+
+@pytest.mark.parametrize("answer", [NOTHING, FAILED], ids=["empty", "failed"])
+@pytest.mark.parametrize("kind, work", [("title", "the title of chat {chat}"), ("summary", "the summary of chat {chat}"),
+                                        ("background", "background work"), ("Hello", "a turn of chat {chat}")], ids=lambda v: v.split()[0])
+def test_an_answer_that_kami_cannot_use_is_an_error(host, model, kind, work, answer):
+    """The provider said 200, and Kami goes on without a word about it."""
+    if kind == "Hello" and answer is FAILED:
+        pytest.skip("the same way as background, and Kami tries a turn again for 15 seconds")
+    chat = host.new_chat()
+    if kind in ("title", "Hello"):
+        model.lines[kind] = lambda asked: answer
+        with pytest.raises(HostError, match=f"502: .*{work.format(chat=chat)}"):
+            host.say(chat, "Hello")
+    else:
+        host.say(chat, "Hello")
+        model.lines[kind] = lambda asked: answer
+        host.background(True)
+        with pytest.raises(HostError, match=f"502: .*{work.format(chat=chat)}"):
+            host.move(hours=1)
+
+
+def test_a_later_success_does_not_hide_a_failure(host, model):
+    asked_for = []
+    model.lines["background"] = every_day
+    model.lines["summary"] = lambda asked: asked_for.append(1) or (REFUSED if len(asked_for) == 1 else "The owner said hello.")
+    chat = host.new_chat()
+    host.say(chat, "Hello")
+    host.background(True)
+    with pytest.raises(HostError, match=f"the summary of chat {chat}.*400") as caught:
+        host.move(days=3)
+    assert len(asked_for) > 1 and str(caught.value).count("the summary of") == 1
+    host.move(days=1)  # Told once.
+
+
+def test_background_work_that_stopped_is_an_error_until_it_goes_on(host, model):
+    model.lines["background"] = lambda asked: REFUSED
+    host.background(True)
+    for days in (1, 30):
+        with pytest.raises(HostError, match="background work"):
+            host.move(days=days)
+    assert host.call("GET", "/v1/settings/proactive")["phase"] == "error"
+    with pytest.raises(HostError, match="background work"):
+        host.idle()
+    model.lines["background"] = every_day
+    host.background(False)
+    host.background(True)
+    host.move(days=3)
+    assert host.call("GET", "/v1/settings/proactive")["phase"] == "waiting"
+
+
+def test_a_failure_is_known_after_a_restart(host, model):
+    model.lines["Hello"] = lambda asked: REFUSED
+    chat = host.new_chat()
+    host.send(chat, "Hello")
+    limit = time.monotonic() + 20
+    while not any(e.get("type") == "turn/end" for e in host.journal(chat)) and time.monotonic() < limit:
+        time.sleep(0.01)
+    host.halt()
+    copy = host.copy(model=model)
+    try:
+        for each in (host, copy):
+            with pytest.raises(HostError, match=f"a turn of chat {chat}.*400"):
+                each.run()
+            assert not each.process and each.folder.exists()
+            each.run()
+            assert each.say(chat, "Again") == "You wrote: Again"
+    finally:
+        copy.stop()
+
+
+def test_a_copy_cannot_take_an_open_question_along(host, model):
+    model.when("Plan", Call("ask_user_question", {"questions": [{"id": "place", "question": "Where to?", "options": [{"label": "Porto"}, {"label": "Rome"}]}]}))
+    chat = host.new_chat()
+    host.say(chat, "Plan")
+    host.halt()
+    with pytest.raises(RuntimeError, match=f"(?s)Where to.*{chat}"):
+        host.copy()
+    host.run()  # Its question is gone, as after a crash.
+    host.say(chat, "Plan")
+    question, = host.idle().questions
+    host.answer(question, "Porto")
+    host.idle()
+    host.halt()
+    host.copy(model=model).stop()
+
+
+def test_one_folder_has_one_host(host, model):
+    chat = host.new_chat()
+    before = {p: p.read_bytes() for p in host.state.iterdir() if p.is_file()}
+    with pytest.raises(RuntimeError, match="runs already"):
+        Host.open(host.folder, model, zone="Asia/Tokyo")
+    with pytest.raises(RuntimeError, match="runs already"):
+        Host.start(START, model, folder=host.folder)
+    assert before == {p: p.read_bytes() for p in host.state.iterdir() if p.is_file()}
+    assert host.say(chat, "Still here?") == "You wrote: Still here?"
+    other = Host(host.folder, host.binary, model, keep=True)
+    with pytest.raises(RuntimeError, match="runs already"):
+        other.copy()
+    other.stop()
+    assert host.say(chat, "And now?") == "You wrote: And now?"
+    # A Host that was killed leaves nothing that keeps the next one out.
+    host.process.kill()
+    host.halt()
+    host.run()
+
+
 # ---- its own place, and an end
 
 def test_it_starts_again_where_it_stopped(model, tmp_path):
@@ -314,6 +580,88 @@ def test_it_starts_again_where_it_stopped(model, tmp_path):
         assert host.now == START + timedelta(days=1)
         host.say(chat, "Two")
         assert [r["n"] for r in host.requests()] == [1, 2, 3]
+
+
+def test_the_time_zone_stays(model, tmp_path):
+    folder = tmp_path / "life"
+    with Host.start(START, model, folder=folder, zone="Asia/Tokyo") as host:
+        chat = host.new_chat()
+
+    def clock_in(host):
+        host.say(chat, "What time is it?")
+        return "17:00:00+09:00[Asia/Tokyo]" in json.dumps(host.requests()[-1]["body"])
+
+    with Host.open(folder, model) as host:
+        assert clock_in(host)
+    saved = host.copy(tmp_path / "saved", model)  # Never run here.
+    with Host.open(saved.folder, model) as copy:
+        assert clock_in(copy)
+
+
+def test_the_binary_stays_the_one_that_was_built(tmp_path):
+    """Another process that builds this checkout must not change what later Hosts of this one run."""
+    source, cache = tmp_path / "source", tmp_path / "cache"
+    (source / "cmd" / "host").mkdir(parents=True)
+    (source / "go.mod").write_text("module example\n\ngo 1.26\n")
+    code = textwrap.dedent(f"""
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, {str(hosts.REPOSITORY / "sim")!r})
+        from kamisim import host
+        host.CACHE = Path({str(cache)!r})
+        print(host.build(Path({str(source)!r})), flush=True)
+        sys.stdin.read()
+    """)
+
+    def built(version):
+        (source / "cmd" / "host" / "main.go").write_text(f'package main\n\nfunc main() {{ print("{version}") }}\n')
+        program = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        return program, Path(program.stdout.readline().strip())
+
+    programs = []
+    try:
+        for version in ("one", "two", "one"):
+            programs.append(built(version))
+        binaries = [binary for _, binary in programs]
+        said = [subprocess.run([b], capture_output=True, text=True, check=True).stderr for b in binaries]
+        assert said == ["one", "two", "one"] and binaries[0] == binaries[2]
+        for program, _ in programs:
+            program.communicate()
+        programs.append(built("three"))  # Nobody uses the others any more.
+        assert [p.name for p in cache.glob("host-*")] == [programs[-1][1].name]
+    finally:
+        for program, _ in programs:
+            program.kill()
+            program.wait()
+            program.stdin.close()
+            program.stdout.close()
+
+
+def test_a_host_that_fails_to_stop_does_not_keep_the_others(monkeypatch):
+    """At the end of the program every folder goes, and every error is told."""
+    model = ScriptedModel()
+    running = [Host.start(START, model) for _ in range(3)]
+    running[2].halt()  # Not running, but its folder is still there.
+    halt = Host.halt
+
+    def fails(self):
+        halt(self)
+        if self in running[:2]:
+            raise TimeoutError(f"{self.folder.name} hangs")
+
+    monkeypatch.setattr(Host, "halt", fails)
+    monkeypatch.setattr(hosts, "_open", set(running))
+    with pytest.raises(ExceptionGroup) as caught:
+        hosts.stop_all()
+    model.close()
+    assert sorted(str(e) for e in caught.value.exceptions) == sorted(f"{h.folder.name} hangs" for h in running[:2])
+    assert not any(h.folder.exists() or h.process for h in running)
+
+
+def test_everything_a_host_writes_is_in_its_folder(host):
+    host.say(host.new_chat(), "Hello")
+    assert "agent-browser" not in " ".join(hosts._confined(host.binary, host.folder, host.model))
+    assert list(host.folder.glob("tmp/agent-browser/*/owner.json"))
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host")
@@ -335,7 +683,7 @@ SCRIPT = """
     sys.path.insert(0, {folder!r})
     from datetime import datetime, timezone
     from kamisim.host import Host
-    host = Host.start(datetime(2031, 3, 4, tzinfo=timezone.utc))
+    host = Host.start(datetime(2031, 3, 4, tzinfo=timezone.utc), binary={binary!r})
     print(host.process.pid, host.folder, flush=True)
     {then}
 """
@@ -348,8 +696,7 @@ SCRIPT = """
     ("raise ValueError('a failed test')", None, True),
 ], ids=["ctrl-c", "terminated", "killed", "failed"])
 def test_it_stops_with_the_program_that_started_it(then, end, cleaned):
-    hosts.build()
-    code = textwrap.dedent(SCRIPT.format(folder=str(Path(hosts.__file__).parents[1]), then=then))
+    code = textwrap.dedent(SCRIPT.format(binary=str(hosts.build()), folder=str(Path(hosts.__file__).parents[1]), then=then))
     program = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     pid, folder = program.stdout.readline().split()
     try:

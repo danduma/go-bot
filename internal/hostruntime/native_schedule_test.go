@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -373,4 +374,109 @@ func TestNativeHostActivityDoesNotMissColdOneShotDelivery(t *testing.T) {
 	if !found || resumed == initial {
 		t.Fatal("Schedule did not cold-resume the original Session")
 	}
+}
+
+// A notice about a changed schedule is for the next turn, whenever that comes.
+func TestScheduleChangeNoticeIsNoWork(t *testing.T) {
+	ctx := context.Background()
+	store := &nativeRuntimeStore{}
+	host := &NativeHost{UserID: "alice"}
+	host.Build = func(id string, _ bool) (*NativeRuntime, error) {
+		return &NativeRuntime{Factory: nativeRuntimeTestFactory(t, store, nativeRuntimeModel{}),
+			Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: id, Workspace: "/workspace"}}, nil
+	}
+	defer host.Close(ctx)
+	turns := func() (count int) {
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		for _, event := range store.events {
+			if event.Type == "turn/start" {
+				count++
+			}
+		}
+		return count
+	}
+	runtime, err := host.Activate(ctx, "chat", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.SubmitText(ctx, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitNativeTurn(t, runtime, 1)
+	if err := host.NotifyScheduleChange(ctx, "chat", "the reminder has a new title"); err != nil {
+		t.Fatal(err)
+	}
+	expectIdle := func(when string) {
+		t.Helper()
+		for range 20 { // Longer than the driver needs for a turn.
+			if activity, err := host.Activity(); err != nil || !activity.Idle || turns() != 1 {
+				t.Fatalf("%s: %+v, %v, %d turns", when, activity, err, turns())
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	// Neither a stray wake nor a restart makes the model read it.
+	expectIdle("after the notice")
+	runtime.kick()
+	expectIdle("after a wake")
+	// This chat is too short to shorten, but that must be the only obstacle.
+	if _, err := runtime.CompactNow(ctx); err != nil && !strings.Contains(err.Error(), "does not shrink") {
+		t.Fatalf("the notice kept the chat from being shortened: %v", err)
+	}
+	if err := host.StopSession(ctx, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if runtime, err = host.Activate(ctx, "chat", true); err != nil {
+		t.Fatal(err)
+	}
+	expectIdle("after a restart")
+
+	if _, err := runtime.SubmitText(ctx, "hello again"); err != nil {
+		t.Fatal(err)
+	}
+	waitNativeTurn(t, runtime, 2)
+	events, err := runtime.DurableEventsAfter(nil, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := slices.IndexFunc(events, func(e sessionformat.Event) bool {
+		return e.Type == "user/message" && strings.Contains(string(e.Data), "the reminder has a new title")
+	})
+	if read < 0 || len(runtime.live.Session.Inbox().NextStep) != 0 {
+		t.Fatal("the next turn did not read the notice")
+	}
+}
+
+// A goal goes on by itself, so a notice that waits must not hold it up.
+func TestScheduleChangeNoticeDoesNotEndAGoal(t *testing.T) {
+	ctx := context.Background()
+	host := &NativeHost{UserID: "alice"}
+	host.Build = func(id string, _ bool) (*NativeRuntime, error) {
+		return &NativeRuntime{Factory: nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{}),
+			Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: id, Workspace: "/workspace"}}, nil
+	}
+	defer host.Close(ctx)
+	runtime, err := host.Activate(ctx, "chat", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := runtime.live.Goals.Create(ctx, "Finish the request", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused, err := runtime.live.Goals.Pause(ctx, sessionformat.GoalRef{ID: created.Goal.ID, Revision: created.Goal.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.NotifyScheduleChange(ctx, "chat", "changed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.ResumeGoal(ctx, sessionformat.GoalRef{ID: paused.Goal.ID, Revision: paused.Goal.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	nativeWaitFor(t, func() bool {
+		view, _, err := runtime.live.Goals.Get()
+		return err == nil && view.RoundsStarted == 1 && view.Goal.Phase == "blocked"
+	})
 }

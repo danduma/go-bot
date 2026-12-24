@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -63,6 +64,41 @@ func TestReusedScheduleWaitsAndCoalescesAfterAgentIdle(t *testing.T) {
 		!strings.Contains(catchup.Record.ScheduledAt, "00:05:00") {
 		t.Fatalf("catch-up did not collapse to the latest occurrence: %+v, %+v, %v", catchup, page, err)
 	}
+}
+
+// A chat that ends its work without saying so still releases its reminder.
+func TestHeldScheduleIsReleasedWithoutAnEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var busy atomic.Bool
+		var delivered []time.Time
+		service, err := NewHostService(&memoryStore{document: Document{Version: 1}}, noOpHostPrepare, func(context.Context, string, string) (string, error) {
+			busy.Store(true)
+			delivered = append(delivered, time.Now())
+			return fmt.Sprintf("message-%d", len(delivered)), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		service.ConfigureDelivery(Limits{}, func(_ context.Context, _ Receipt, recovering bool) (bool, error) {
+			return !recovering && busy.Load(), nil
+		}, nil)
+		if err := service.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer service.Close()
+		begin := time.Now()
+		if _, err := service.CreateFor(t.Context(), "chat", func(now time.Time) (Record, error) { return NewEvery("a", "A", "Check", 60, now) }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(150 * time.Second)
+		busy.Store(false)
+		time.Sleep(2 * time.Second)
+		service.mu.Lock()
+		defer service.mu.Unlock()
+		if len(delivered) != 2 || delivered[0].Sub(begin) > 61*time.Second || delivered[1].Sub(begin) > 152*time.Second {
+			t.Fatalf("delivered at %v, began at %v", delivered, begin)
+		}
+	})
 }
 
 func TestScheduleRecoveryRecognizesPriorInboxMessage(t *testing.T) {

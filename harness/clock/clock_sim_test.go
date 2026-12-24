@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -292,4 +293,45 @@ func TestConcurrentUse(t *testing.T) {
 	if fired.Load() != expected.Load() {
 		t.Fatalf("%d of %d timers fired", fired.Load(), expected.Load())
 	}
+}
+
+// Whoever moved the clock learns what kept it, not only that it took too long.
+func TestAJumpThatTakesTooLongSaysWhy(t *testing.T) {
+	ctx := start(t)
+	release := clock.Hold()
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	err := clock.Advance(short, day.Add(time.Hour), nil)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "clock_test.TestAJumpThatTakesTooLongSaysWhy") {
+		t.Fatalf("held: %v", err)
+	}
+	release()
+
+	stop := make(chan struct{})
+	done := everySecond(stop)
+	defer func() { close(stop); <-done }()
+	short, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	err = clock.Advance(short, day.AddDate(1000, 0, 0), nil)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timers fired on the way") || !strings.Contains(err.Error(), "clock_test.everySecond") {
+		t.Fatalf("crawling: %v", err)
+	}
+}
+
+func everySecond(stop chan struct{}) (done chan struct{}) {
+	done = make(chan struct{})
+	timer := clock.NewTimer(time.Second)
+	go func() {
+		defer close(done)
+		defer timer.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-timer.C:
+				timer.Reset(time.Second)
+			}
+		}
+	}()
+	return done
 }

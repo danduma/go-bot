@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"kami/harness/clock"
+	"kami/harness/failure"
 )
 
 // HostExecution checks a held execution or finds the last accepted reminder
@@ -70,7 +71,7 @@ func (s *Service) refreshExecutions(ctx context.Context) bool {
 	for id, receipt := range s.executing {
 		busy, err := s.observeExecution(ctx, receipt, false)
 		if err != nil {
-			log.Printf("Schedule: observe execution %s: %v", id, err)
+			logFailure(ctx, err, "Schedule: observe execution %s", id)
 		}
 		if !busy {
 			delete(s.executing, id)
@@ -90,7 +91,7 @@ func (s *Service) executionPending(ctx context.Context, task Task) bool {
 	}
 	pending, err := s.observeExecution(ctx, *task.LastDelivery, true)
 	if err != nil {
-		log.Printf("Schedule: recover execution %s: %v", task.Record.ID, err)
+		logFailure(ctx, err, "Schedule: recover execution %s", task.Record.ID)
 		return false
 	}
 	if !pending {
@@ -116,6 +117,12 @@ func reminderText(task Task, occurrenceAt string) string {
 		"schedule_id_json: " + encodeJSON(task.Record.ID) + "\n" +
 		"occurrence_at: " + occurrenceAt + "\n" +
 		"reminder_prompt_json: " + encodeJSON(task.Record.Prompt)
+}
+
+// logFailure is for work that nobody waits for.
+func logFailure(ctx context.Context, err error, work string, args ...any) {
+	log.Printf(work+": %v", append(args, err)...)
+	failure.Report(ctx, err, work, args...)
 }
 
 func (s *Service) RunNow(ctx context.Context, id string) (Entry, error) {
@@ -200,7 +207,7 @@ func (s *Service) deliverNotices(ctx context.Context) {
 		for _, notice := range queue {
 			for _, id := range notice.sessions {
 				if err := s.notifyChange(ctx, id, notice.text); err != nil {
-					log.Printf("Schedule: notify Session %s: %v", id, err)
+					logFailure(ctx, err, "Schedule: notify Session %s", id)
 				}
 			}
 			notice.release()
