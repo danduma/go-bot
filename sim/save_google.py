@@ -254,6 +254,7 @@ def main():
     google = Google(next(iter(json.loads(a.client.read_text()).values())), a.folder / "google-token.json", a.wait)
     say("Signed in, read-only")
     db = sqlite3.connect(a.folder / "mailbox.sqlite")
+    db.execute("PRAGMA journal_mode=WAL")  # Others can read while this copies.
     db.executescript("""
         CREATE TABLE IF NOT EXISTS runs(at REAL, history_id TEXT, total INTEGER);
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, body TEXT);
