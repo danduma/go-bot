@@ -300,12 +300,12 @@ Errors reach the client with their real text.
 
 **Files:** `harness/clock/*`, the callers listed below, tests.
 
-- [ ] Test: with the `sim` tag, setting the clock forward one day fires two timers in time order, and `clock.Now()` equals each timer's time while it runs.
-- [ ] Add `harness/clock`. Normal builds call `time` directly and contain no way to set it.
-- [ ] Pass `clock.Now` where a clock is already accepted: schedules, proactive work, the board. Use `clock.NewTimer` for the timers in `harness/schedule/service.go` and `internal/proactive/service.go`, so a jump wakes them.
-- [ ] Use it for message stamps (`native_loop.go`, `session/live.go`, `session/preparation.go`), the time shown to the model (`native_time_context.go`), session goals, `internal/host/{proactive,main_session}.go` connector sync times and the listing windows in `thirdparty/accounts/{google,files}.go`. Token expiry stays on real time.
-- [ ] Leave network timeouts, heartbeats and process waits on real time.
-- [ ] Test: after a jump, a new message, the time the model sees, a schedule and a background run all show the simulated date.
+- [x] Test: with the `sim` tag, setting the clock forward one day fires two timers in time order, and `clock.Now()` equals each timer's time while it runs.
+- [x] Add `harness/clock`. Normal builds call `time` directly and contain no way to set it.
+- [x] Pass `clock.Now` where a clock is already accepted: schedules, proactive work, the board. Use `clock.NewTimer` for the timers in `harness/schedule/service.go` and `internal/proactive/service.go`, so a jump wakes them.
+- [x] Use it for message stamps (`native_loop.go`, `session/live.go`, `session/preparation.go`), the time shown to the model (`native_time_context.go`), session goals, `internal/host/{proactive,main_session}.go` connector sync times and the listing windows in `thirdparty/accounts/{google,files}.go`. Token expiry stays on real time.
+- [x] Leave network timeouts, heartbeats and process waits on real time.
+- [x] Test: after a jump, a new message, the time the model sees, a schedule and a background run all show the simulated date.
 
 ### Task 2: Drive a real Host from outside
 
