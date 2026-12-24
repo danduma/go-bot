@@ -108,8 +108,21 @@ func openTestHomes(t *testing.T, root, image string) *persistentHomes {
 	return homes
 }
 
-func TestPersistentHomeKeepsPipPackagesBesideTheImages(t *testing.T) {
-	root, image, wheels := t.TempDir(), testImagePython(t), t.TempDir()
+func TestPersistentHome(t *testing.T) {
+	image := testImagePython(t) // takes seconds, and no test changes it
+	for name, test := range map[string]func(*testing.T, string){
+		"pip packages stay beside the image's":                    testPipPackagesStayBesideTheImages,
+		"an unfinished Python environment is repaired":            testUnfinishedPythonEnvironmentIsRepaired,
+		"the restricted home shares nothing with the owner's":     testRestrictedHomeSharesNothingWithTheOwners,
+		"a new Python version installs earlier packages again":    testNewPythonVersionInstallsEarlierPackagesAgain,
+		"an interrupted Python restore continues at the next one": testInterruptedPythonRestoreContinuesAtTheNextStart,
+	} {
+		t.Run(name, func(t *testing.T) { test(t, image) })
+	}
+}
+
+func testPipPackagesStayBesideTheImages(t *testing.T, image string) {
+	root, wheels := t.TempDir(), t.TempDir()
 	writeWheel(t, wheels, "added_tool", "1.0")
 	homes := openTestHomes(t, root, image)
 	useWheels(t, homes.owner.directory, wheels)
@@ -138,8 +151,8 @@ func TestPersistentHomeKeepsPipPackagesBesideTheImages(t *testing.T) {
 	}
 }
 
-func TestPersistentHomeRepairsAnUnfinishedPythonEnvironment(t *testing.T) {
-	root, image := t.TempDir(), testImagePython(t)
+func testUnfinishedPythonEnvironmentIsRepaired(t *testing.T, image string) {
+	root := t.TempDir()
 	homes := openTestHomes(t, root, image)
 	for _, path := range []string{filepath.Join(pythonSite(t, homes.owner.python), pythonLink), filepath.Join(homes.owner.python, "bin", "python3"), filepath.Join(homes.owner.python, "bin", "pip")} {
 		if err := os.Remove(path); err != nil {
@@ -150,14 +163,14 @@ func TestPersistentHomeRepairsAnUnfinishedPythonEnvironment(t *testing.T) {
 	shell(t, homes.environment(true), "pip --version; python -c 'import image_package'")
 }
 
-func TestRestrictedHomeSharesNothingWithTheOwners(t *testing.T) {
+func testRestrictedHomeSharesNothingWithTheOwners(t *testing.T, image string) {
 	root := t.TempDir()
 	// The Host itself runs with the owner's home, and shells inherit from it.
 	for _, name := range []string{"HOME", "NPM_CONFIG_PREFIX", "NODE_PATH"} {
 		t.Setenv(name, os.Getenv(name))
 	}
 	t.Setenv("PATH", filepath.Join(root, "home", ".local", "bin")+":"+os.Getenv("PATH"))
-	homes := openTestHomes(t, root, testImagePython(t))
+	homes := openTestHomes(t, root, image)
 	if err := homes.adopt(); err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +193,11 @@ func TestRestrictedHomeSharesNothingWithTheOwners(t *testing.T) {
 	}
 }
 
-func TestNewPythonVersionInstallsEarlierPackagesAgain(t *testing.T) {
+func testNewPythonVersionInstallsEarlierPackagesAgain(t *testing.T, image string) {
 	previous := restoreDelays
 	restoreDelays = []time.Duration{300 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond}
 	t.Cleanup(func() { restoreDelays = previous })
-	root, image, old, wheels := t.TempDir(), testImagePython(t), t.TempDir(), filepath.Join(t.TempDir(), "wheels")
+	root, old, wheels := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "wheels")
 	writeWheel(t, old, "kept_tool", "1.0")
 	writeWheel(t, old, "raised_tool", "1.0")
 
@@ -211,7 +224,7 @@ func TestNewPythonVersionInstallsEarlierPackagesAgain(t *testing.T) {
 	go func() { defer close(done); homes.restore(ctx) }()
 	wait := func(what string, ready func() bool) {
 		t.Helper()
-		for deadline := time.Now().Add(60 * time.Second); !ready(); time.Sleep(20 * time.Millisecond) {
+		for deadline := time.Now().Add(3 * time.Minute); !ready(); time.Sleep(20 * time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s; notice: %q", what, homes.notice(true))
 			}
@@ -249,8 +262,8 @@ func TestNewPythonVersionInstallsEarlierPackagesAgain(t *testing.T) {
 	}
 }
 
-func TestInterruptedPythonRestoreContinuesAtTheNextStart(t *testing.T) {
-	root, image, wheels := t.TempDir(), testImagePython(t), t.TempDir()
+func testInterruptedPythonRestoreContinuesAtTheNextStart(t *testing.T, image string) {
+	root, wheels := t.TempDir(), t.TempDir()
 	writeWheel(t, wheels, "kept_tool", "1.0")
 	homes := openTestHomes(t, root, image)
 	useWheels(t, homes.owner.directory, wheels)

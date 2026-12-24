@@ -54,7 +54,7 @@ type hostHome struct {
 
 type persistentHomes struct {
 	owner, restricted hostHome
-	imageEnvironment  []string // for apt, which must not run programs from a home
+	imageEnvironment  []string // for apt, whose scripts must not run programs from a home
 
 	restoring sync.Mutex // held for as long as a restore runs
 	mu        sync.Mutex
@@ -197,15 +197,11 @@ func openPythonHome(ctx context.Context, home, image, path string) (string, erro
 	}
 	for _, name := range []string{"pip", "pip3", "pip" + version} {
 		script := "#!" + filepath.Join(venv, "bin", "python3") + "\nimport sys\nfrom pip._internal.cli.main import main\nsys.exit(main())\n"
-		file, err := os.OpenFile(filepath.Join(venv, "bin", name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
-		if errors.Is(err, os.ErrExist) {
+		path := filepath.Join(venv, "bin", name)
+		if _, err := os.Stat(path); err == nil && !fresh {
 			continue // The user may have installed a newer pip.
 		}
-		if err == nil {
-			_, err = file.WriteString(script)
-			err = errors.Join(err, file.Close())
-		}
-		if err != nil {
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 			return "", err
 		}
 	}
@@ -311,7 +307,7 @@ func (h *persistentHomes) missingDebian(ctx context.Context) ([]string, error) {
 			slog.Warn("skip an invalid package name", "name", name)
 			continue
 		}
-		output, err := runTool(ctx, h.imageEnvironment, "dpkg-query", "-W", "-f=${db:Status-Status}\n", name)
+		output, err := runTool(ctx, h.imageEnvironment, "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}\n", name)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -342,7 +338,7 @@ func (h *persistentHomes) restoreDebian(ctx context.Context) (restoreStatus, err
 	}
 	apt := func(arguments ...string) error {
 		options := []string{"-q", "-o", "Dir::State::lists=" + lists, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache="}
-		_, err := runTool(ctx, environment, "apt-get", append(options, arguments...)...)
+		_, err := runTool(ctx, environment, "/usr/bin/apt-get", append(options, arguments...)...)
 		return err
 	}
 	install := func(names ...string) error {
@@ -350,7 +346,7 @@ func (h *persistentHomes) restoreDebian(ctx context.Context) (restoreStatus, err
 	}
 	// Finish what a stopped container left half configured. This fails while the
 	// user's own apt command holds the lock; that command then does the same.
-	if _, err := runTool(ctx, environment, "dpkg", "--configure", "-a"); err != nil && ctx.Err() == nil {
+	if _, err := runTool(ctx, environment, "/usr/bin/dpkg", "--configure", "-a"); err != nil && ctx.Err() == nil {
 		slog.Info("could not finish an interrupted installation yet", "error", err)
 	}
 	if err := apt("update", "-o", "APT::Update::Error-Mode=any"); err != nil {
