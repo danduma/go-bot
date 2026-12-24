@@ -72,7 +72,13 @@ type restoreStatus struct {
 // openPersistentHomes creates both homes and their Python environments. It does
 // no network access, so it does not hold up the Host.
 func openPersistentHomes(ctx context.Context, root, image string) (*persistentHomes, error) {
-	path, nodePath := os.Getenv("PATH"), os.Getenv("NODE_PATH")
+	// The image names the owner's programs in PATH for `docker exec`. The
+	// restricted home must not get them.
+	own := filepath.Join(root, ownerHome) + string(filepath.Separator)
+	path := strings.Join(slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(entry string) bool {
+		return strings.HasPrefix(entry, own)
+	}), string(filepath.ListSeparator))
+	nodePath := os.Getenv("NODE_PATH")
 	h := &persistentHomes{status: map[string]restoreStatus{}}
 	h.imageEnvironment = toolEnvironment([]string{"HOME=/root", "PATH=" + path})
 	open := func(name string, after []string) (hostHome, error) {

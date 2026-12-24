@@ -5,6 +5,7 @@ package executor
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,16 +156,29 @@ func TestShellUsesTheSessionsHome(t *testing.T) {
 	t.Setenv("HOME", "/owner/home")
 	t.Setenv("NPM_CONFIG_PREFIX", "/owner/home/.local")
 	t.Setenv("PATH", "/owner/home/.local/bin:/usr/bin:/bin")
-	workdir := t.TempDir()
 	shell := Executor{verified: true, home: HomeEnvironment("/shared/home", nil, nil, "/usr/bin:/bin", "")}
-	for _, mode := range []permission.Mode{permission.FullAccess, permission.WorkspaceWrite, permission.ReadOnly} {
-		ctx := permission.WithScope(t.Context(), permission.Scope{Mode: mode, Root: workdir})
-		result, err := shell.Run(ctx, `echo "$HOME $NPM_CONFIG_PREFIX $PATH"; env`, workdir, 65536)
-		if err != nil || result.ExitCode != 0 {
-			t.Fatal(mode, err, result.Stderr)
+	result, err := shell.Run(t.Context(), "env", t.TempDir(), 65536)
+	if err != nil || result.ExitCode != 0 {
+		t.Fatal(err, result.Stderr)
+	}
+	seen := map[permission.Mode][]string{permission.FullAccess: strings.Split(result.Stdout, "\n")}
+	// The environment is checked without running it, because the sandbox needs a
+	// newer kernel than some Docker machines have.
+	for _, mode := range []permission.Mode{permission.WorkspaceWrite, permission.ReadOnly} {
+		cmd, err := shell.command(permission.WithScope(t.Context(), permission.Scope{Mode: mode, Root: "/tmp"}), "", "env")
+		if err != nil {
+			t.Fatal(err)
 		}
-		if want := "/shared/home /shared/home/.local /shared/home/.local/bin:/usr/bin:/bin\n"; !strings.HasPrefix(result.Stdout, want) || strings.Contains(result.Stdout, "/owner/") {
-			t.Errorf("%s: %s", mode, result.Stdout)
+		seen[mode] = cmd.Environ()
+	}
+	for mode, environment := range seen {
+		for _, want := range []string{"HOME=/shared/home", "NPM_CONFIG_PREFIX=/shared/home/.local", "PATH=/shared/home/.local/bin:/usr/bin:/bin"} {
+			if !slices.Contains(environment, want) {
+				t.Errorf("%s lacks %s: %q", mode, want, environment)
+			}
+		}
+		if strings.Contains(strings.Join(environment, "\n"), "/owner/") {
+			t.Errorf("%s names another home: %q", mode, environment)
 		}
 	}
 }

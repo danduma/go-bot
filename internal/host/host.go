@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -92,12 +91,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	builder, err := executor.NewVerifiedBuilder(mode)
 	if err != nil {
-		return err
-	}
-	// Plugins run on the Node and pnpm of the image, whatever the owner installs.
-	node, nodeErr := exec.LookPath("node")
-	pnpm, pnpmErr := exec.LookPath("pnpm")
-	if err := errors.Join(nodeErr, pnpmErr); err != nil {
 		return err
 	}
 	homes, err := openPersistentHomes(ctx, root, imagePython)
@@ -220,9 +213,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	connectorRef.Store(connectorService)
 	defer connectorService.Close()
+	// Plugins run on the image's Node and pnpm, whatever the owner installs.
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
-		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Node: node, Main: "/usr/share/kami/cordis/src/main.mjs", Home: homes.owner.directory, DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
+		Runtime: plugins.RuntimeConfig{Streams: pluginStreams, UserID: c.Host.AccountID, HostID: c.Host.RunID, Authorization: commonAuthorization, Credentials: credentialStore, Node: "/usr/local/bin/node", Main: "/usr/share/kami/cordis/src/main.mjs", Home: homes.owner.directory, DSHHome: dshHome, MCP: mcpManager, Skills: builder.Skills, Workspace: root,
 			ProactiveChanged: func() error {
 				if background := backgroundRef.Load(); background != nil {
 					return background.changed()
@@ -235,7 +229,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				}
 				return proactive.EventReceipt{Reason: "not-ready"}, nil
 			}},
-		PackageMain: "/usr/share/kami/cordis/src/package-main.mjs", PNPM: pnpm, Changed: capabilitiesChanged,
+		PackageMain: "/usr/share/kami/cordis/src/package-main.mjs", PNPM: "/usr/local/bin/pnpm", Changed: capabilitiesChanged,
 	})
 	if err != nil {
 		return err

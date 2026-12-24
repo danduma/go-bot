@@ -82,7 +82,8 @@ ENV KAMI_DEV_NODE_MODULES=/usr/share/kami/apps/node_modules PATH="/usr/share/kam
 COPY build/apt/record-packages /usr/share/kami/apt/record-packages
 COPY build/apt/90kami /etc/apt/apt.conf.d/90kami
 RUN apt-mark showmanual > /usr/share/kami/apt/image-packages.txt && test -s /usr/share/kami/apt/image-packages.txt
-ENV HOME=/root/harness/home
+# The Host sets the same for itself and adds Python; this is for `docker exec`.
+ENV HOME=/root/harness/home NPM_CONFIG_PREFIX=/root/harness/home/.local PATH="/root/harness/home/.local/bin:${PATH}"
 COPY build/host-launcher /usr/local/bin/host
 COPY --from=compile /out/host /usr/local/lib/kami/host
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/

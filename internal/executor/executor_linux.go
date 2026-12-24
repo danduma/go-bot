@@ -60,21 +60,9 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 	if temp != "" {
 		defer os.RemoveAll(temp)
 	}
-	var cmd *exec.Cmd
-	if permission.From(ctx).Restricted() {
-		cmd, err = sandboxCommand(ctx, "shell", temp, command)
-		if err != nil {
-			return tools.ShellResult{}, err
-		}
-		cmd.Env = append(cmd.Env, e.home...)
-		// A confined command must not connect to a browser daemon from a
-		// preceding full-access invocation or inherit Host service credentials.
-		if temp != "" {
-			cmd.Env = append(cmd.Env, "TMPDIR="+temp, "AGENT_BROWSER_SOCKET_DIR="+temp)
-		}
-	} else {
-		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", command)
-		cmd.Env = append(append(shellEnvironment(), e.home...), e.environment...)
+	cmd, err := e.command(ctx, temp, command)
+	if err != nil {
+		return tools.ShellResult{}, err
 	}
 	cmd.Dir = workdir
 	cmd.Stdin = nil
@@ -130,6 +118,26 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 		return result, nil
 	}
 	return result, err
+}
+
+// command prepares the shell with the session's own home, confined or not.
+func (e Executor) command(ctx context.Context, temp, command string) (*exec.Cmd, error) {
+	if !permission.From(ctx).Restricted() {
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
+		cmd.Env = append(append(shellEnvironment(), e.home...), e.environment...)
+		return cmd, nil
+	}
+	cmd, err := sandboxCommand(ctx, "shell", temp, command)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Env = append(cmd.Env, e.home...)
+	// A confined command must not connect to a browser daemon from a
+	// preceding full-access invocation or inherit Host service credentials.
+	if temp != "" {
+		cmd.Env = append(cmd.Env, "TMPDIR="+temp, "AGENT_BROWSER_SOCKET_DIR="+temp)
+	}
+	return cmd, nil
 }
 
 // The direct shell can exit before a same-group child. Cancellation waits a

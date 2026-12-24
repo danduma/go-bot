@@ -152,11 +152,12 @@ func TestPersistentHomeRepairsAnUnfinishedPythonEnvironment(t *testing.T) {
 
 func TestRestrictedHomeSharesNothingWithTheOwners(t *testing.T) {
 	root := t.TempDir()
-	homes := openTestHomes(t, root, testImagePython(t))
 	// The Host itself runs with the owner's home, and shells inherit from it.
-	for _, name := range []string{"HOME", "PATH", "NPM_CONFIG_PREFIX", "NODE_PATH"} {
+	for _, name := range []string{"HOME", "NPM_CONFIG_PREFIX", "NODE_PATH"} {
 		t.Setenv(name, os.Getenv(name))
 	}
+	t.Setenv("PATH", filepath.Join(root, "home", ".local", "bin")+":"+os.Getenv("PATH"))
+	homes := openTestHomes(t, root, testImagePython(t))
 	if err := homes.adopt(); err != nil {
 		t.Fatal(err)
 	}
