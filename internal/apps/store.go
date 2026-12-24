@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 	"kami/internal/durablefs"
 	_ "modernc.org/sqlite"
 )
@@ -97,7 +97,7 @@ func (s *Store) Close() error { s.mediaCancel(); s.mediaWG.Wait(); return s.db.C
 
 const timestampLayout = "2006-01-02T15:04:05.000000000Z"
 
-func now() string            { return time.Now().UTC().Format(timestampLayout) }
+func now() string            { return clock.Now().UTC().Format(timestampLayout) }
 func validID(id string) bool { return uuid.Validate(id) == nil }
 func scan(row interface{ Scan(...any) error }) (App, error) {
 	var v App

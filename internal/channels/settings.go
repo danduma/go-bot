@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"kami/harness/clock"
 )
 
 // Overview is everything the settings page and the agent's tool show.
@@ -92,7 +92,7 @@ func (s *Service) saveTokens(ctx context.Context, c Connection, tokens map[strin
 }
 
 func (s *Service) AddConnection(ctx context.Context, in ConnectionInput) (Connection, error) {
-	c := Connection{ID: uuid.NewString(), Service: in.Service, Name: "Kami", Enabled: true, PairCode: newPairCode(), CreatedAt: time.Now().UTC()}
+	c := Connection{ID: uuid.NewString(), Service: in.Service, Name: "Kami", Enabled: true, PairCode: newPairCode(), CreatedAt: clock.Now().UTC()}
 	names := tokenNames(in.Service)
 	if len(names) == 0 {
 		return c, fmt.Errorf("%w: unknown service", ErrInvalid)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/enginebridge"
+	"kami/harness/clock"
 )
 
 const (
@@ -594,7 +595,7 @@ func (s *Service) answer(ctx context.Context, ch Channel, in Incoming, owner boo
 		if _, err := tx.Exec("UPDATE messages SET asks='' WHERE channel=? AND external=?", ch.ID, external); err != nil || in.Choice != nil {
 			return err
 		}
-		_, err := addMessage(tx, ch.ID, Message{ID: uuid.NewString(), External: in.ID, Thread: in.Thread, SenderID: in.From.ID, SenderName: in.From.Name, Role: roleOwner, Text: in.Text, At: time.Now()}, true, nil)
+		_, err := addMessage(tx, ch.ID, Message{ID: uuid.NewString(), External: in.ID, Thread: in.Thread, SenderID: in.From.ID, SenderName: in.From.Name, Role: roleOwner, Text: in.Text, At: clock.Now()}, true, nil)
 		return err
 	})
 }

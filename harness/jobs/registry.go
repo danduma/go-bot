@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"kami/harness/clock"
 )
 
 const (
@@ -119,7 +121,7 @@ func (r *Registry) Start(kind, label string, run Runner) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("%w: background job limit %d reached; wait for or kill an unneeded job", ErrCapacity, r.max)
 	}
 	ctx, cancel := context.WithCancelCause(r.ctx)
-	rec := &record{snapshot: Snapshot{ID: uuid.NewString(), Kind: kind, Label: label, Status: Running, StartedAt: time.Now().UTC()}, cancel: cancel, done: make(chan struct{})}
+	rec := &record{snapshot: Snapshot{ID: uuid.NewString(), Kind: kind, Label: label, Status: Running, StartedAt: clock.Now().UTC()}, cancel: cancel, done: make(chan struct{})}
 	r.jobs[rec.snapshot.ID] = rec
 	snapshot := rec.snapshot
 	r.mu.Unlock()
@@ -150,7 +152,7 @@ func (r *Registry) run(ctx context.Context, rec *record, runner Runner) {
 	if err != nil {
 		rec.snapshot.Error = err.Error()
 	}
-	rec.snapshot.FinishedAt = time.Now().UTC()
+	rec.snapshot.FinishedAt = clock.Now().UTC()
 	snapshot := rec.snapshot
 	if rec.visible && rec.waiters == 0 && !r.closed {
 		r.enqueueSettled(rec)

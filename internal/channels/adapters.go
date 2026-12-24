@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"kami/harness/clock"
 	"kami/thirdparty/discord"
 	"kami/thirdparty/slack"
 	"kami/thirdparty/telegram"
@@ -533,7 +534,7 @@ func (a *slackAdapter) receive(ctx context.Context, sink Sink, e slack.Event) er
 func slackTime(ts string) time.Time {
 	seconds, err := strconv.ParseFloat(ts, 64)
 	if err != nil {
-		return time.Now()
+		return clock.Now()
 	}
 	return time.UnixMilli(int64(seconds * 1000))
 }

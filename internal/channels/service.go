@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/enginebridge"
+	"kami/harness/clock"
 	"kami/internal/credentials"
 )
 
@@ -410,7 +411,7 @@ func (s *Service) receive(ctx context.Context, l *link, in Incoming) error {
 		m.replyThread = in.Thread
 	}
 	if m.At.IsZero() {
-		m.At = time.Now()
+		m.At = clock.Now()
 	}
 	switch {
 	case in.From.Bot:
@@ -568,7 +569,7 @@ func (s *Service) ensure(c Connection, in Incoming, owner bool) (Channel, error)
 	}
 	topic := clip(strings.TrimSpace(in.Chat.Topic), 1000)
 	if errors.Is(err, ErrNotFound) {
-		ch = Channel{ID: uuid.NewString(), ConnectionID: c.ID, Chat: in.Chat.ID, Kind: group, Name: name, Topic: topic, Status: Pending, Reply: Mentions, Grants: Grants{Connectors: []string{}}, CreatedAt: time.Now().UTC()}
+		ch = Channel{ID: uuid.NewString(), ConnectionID: c.ID, Chat: in.Chat.ID, Kind: group, Name: name, Topic: topic, Status: Pending, Reply: Mentions, Grants: Grants{Connectors: []string{}}, CreatedAt: clock.Now().UTC()}
 		if ch.Name == "" {
 			ch.Name = "Unnamed chat"
 		}
@@ -712,7 +713,7 @@ func (s *Service) ask(c Connection, ch Channel) {
 	target, err := s.ownerChat(c.ID)
 	if err == nil && target != nil {
 		_, err = s.store.updateChannel(ch.ID, func(tx *sql.Tx, ch *Channel) error {
-			ch.AskedAt = time.Now().UTC()
+			ch.AskedAt = clock.Now().UTC()
 			return enqueue(tx, target.ConnectionID, target.ID, outgoing{id: uuid.NewString(), Notice: true, Text: question})
 		})
 		s.flush(target.ConnectionID)
@@ -721,7 +722,7 @@ func (s *Service) ask(c Connection, ch Channel) {
 			return
 		}
 		if err = s.options.NotifyMain(s.ctx, uuid.NewString(), "[Channels] "+c.Name+" was added to the group "+where+" (channel "+ch.ID+"), where other people take part, and has no instructions for it yet. Ask the user what they want you to do there. When they answer, save it with the channels tool."); err == nil {
-			_, err = s.store.updateChannel(ch.ID, func(_ *sql.Tx, ch *Channel) error { ch.AskedAt = time.Now().UTC(); return nil })
+			_, err = s.store.updateChannel(ch.ID, func(_ *sql.Tx, ch *Channel) error { ch.AskedAt = clock.Now().UTC(); return nil })
 		}
 	}
 	if err != nil && s.ctx.Err() == nil {
@@ -835,7 +836,7 @@ func (l *link) deliver(ctx context.Context, row outgoing) error {
 		if out.FileName != "" {
 			text = strings.TrimSpace("[Sent the file " + out.FileName + "]\n" + text)
 		}
-		_, e := addMessage(tx, ch.ID, Message{ID: uuid.NewString(), External: external, Thread: row.Thread, SenderName: "Kami", Role: roleSelf, Text: text, At: time.Now()}, !row.Notice, row.Asks)
+		_, e := addMessage(tx, ch.ID, Message{ID: uuid.NewString(), External: external, Thread: row.Thread, SenderName: "Kami", Role: roleSelf, Text: text, At: clock.Now()}, !row.Notice, row.Asks)
 		return e
 	})
 }

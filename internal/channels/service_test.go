@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/enginebridge"
+	"kami/harness/clock"
 	"kami/internal/credentials"
 )
 
@@ -62,7 +63,7 @@ func (f *fakeChat) Typing(context.Context, string, string) {}
 func (f *fakeChat) write(t *testing.T, in Incoming) {
 	t.Helper()
 	if in.At.IsZero() {
-		in.At = time.Now()
+		in.At = clock.Now()
 	}
 	d := delivery{in, make(chan error, 1)}
 	select {
@@ -216,6 +217,11 @@ func newFixture(t *testing.T) *fixture { return newFixtureWith(t, 4000) }
 func newFixtureWith(t *testing.T, textLimit int) *fixture {
 	t.Helper()
 	t.Parallel()
+	return openFixture(t, textLimit)
+}
+
+func openFixture(t *testing.T, textLimit int) *fixture {
+	t.Helper()
 	dir := t.TempDir()
 	store, err := credentials.Open(filepath.Join(dir, "credentials.yaml"), credentials.Options{})
 	if err != nil {
