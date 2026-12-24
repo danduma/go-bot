@@ -1,6 +1,7 @@
 # Kami Apps plan
 
-Status: proposal, 24 December 2026. Nothing here is built yet. Facts about the
+Status: proposal, 24 December 2026. Step 1, the rename, is built, and so is the
+phone's Apps tab. The rest is not. Facts about the
 current code come from reading it. How apps relate to topics, conversations and
 agents is in [Conversations, topics, apps and agents](conversations-and-agents.md).
 
@@ -17,7 +18,7 @@ machinery.
 Spaces already does part of this. Kami Apps is Spaces renamed and finished, not
 a second system beside it.
 
-## Where Spaces stands
+## Where the apps stand today
 
 | Need | Today | Gap |
 | --- | --- | --- |
@@ -192,7 +193,7 @@ Everything ships in the first release. The order only keeps `main` working.
 | Step | Deliver | Done when |
 | --- | --- | --- |
 | 0. Trial | The native app view on iOS and Android, tried with a React app, a WebAssembly app and a 3D game | All three open in airplane mode on both systems, or the approach changes |
-| 1. Rename | Apps everywhere, no old names left | A search for the old names finds only history; `make ci` passes |
+| 1. Rename (done, except the public catalog) | Apps everywhere, no old names left | A search for the old names finds only history; `make ci` passes |
 | 2. Builds | Numbered builds, phone storage, change events | Second open makes no request; airplane mode works; a build cut off halfway leaves the old one running |
 | 3. Records | Per-app database, phone copy, sync, queries from chat | Two devices edit offline and both sets of changes survive; a killed app loses nothing |
 | 4. Live information | Fetch, jobs, Kami's tools, model calls | A dashboard with weather and today's calendar stays current for a day with no Agent runs |

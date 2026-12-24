@@ -239,7 +239,7 @@ plan already has.
 
 ## Order across the three plans
 
-1. **Clear the ground.** Remove Teams and rename Spaces to Apps.
+1. **Clear the ground (done).** Remove Teams and rename Spaces to Apps.
    This goes first because every later step edits the same files.
 2. **Side by side.** The app view, builds and records; the CLI drivers and tasks;
    the memory baseline and folder. They barely overlap.
@@ -247,7 +247,7 @@ plan already has.
    data through Kami's tools, bots as tasks.
 4. **Release once**, with all of it working.
 
-Apps can be built by Kami itself, as Spaces are today, until step 3. So no plan
+Apps can be built by Kami itself, as it does today, until step 3. So no plan
 waits for another before then.
 
 ## Decided by the owner

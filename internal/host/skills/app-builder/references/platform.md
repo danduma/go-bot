@@ -1,12 +1,12 @@
-# App applications
+# Kami Apps platform
 
-Build an ordinary browser app in its projectPath under `/root/harness/workspaces/apps/`, using any suitable development tools and project layout. Keep its source project there for later editing. Publish a finished directory containing index.html and every file the app needs. App copies that directory to account-local disk and serves it; publication neither compiles code nor installs dependencies. There is no required preview step, special manifest, checksum list, or application version. The Agent chooses how to check its work.
+Build an ordinary browser app in its projectPath under `/root/harness/workspaces/apps/`, using any suitable development tools and project layout. Keep its source project there for later editing. Publish a finished directory containing index.html and every file the app needs. Publishing copies that directory to account-local disk and serves it; publication neither compiles code nor installs dependencies. There is no required preview step, special manifest, checksum list, or application version. The Agent chooses how to check its work.
 
 ## Development environment
 
 Host has shared dependencies under `/usr/share/kami/apps/node_modules`: React/ReactDOM 19.3.1, Three.js 0.187.0 (r187), Vite, TypeScript, corresponding type declarations, and @kami/apps. They are available through the ordinary ancestor node_modules in `/root/harness/workspaces/apps/`, so all App projects can import react, three and @kami/apps without installing them again. Vite/tsc binaries are on PATH. Declare project dependencies normally; local node_modules naturally overrides the shared installation. Other libraries can be installed with ordinary package tools. This is an available environment, not a required framework or template.
 
-The deployed app runs under an App-specific URL prefix. Produce relative asset URLs (for Vite, `vite build --base=./`) so modules, CSS, fonts, videos and model sidecars stay within the app. Include resources addressed by dynamically constructed paths with the build tool's normal copy/public-file mechanism. Runtime code cannot read the Host workspace or load external scripts.
+The deployed app runs under its own URL prefix. Produce relative asset URLs (for Vite, `vite build --base=./`) so modules, CSS, fonts, videos and model sidecars stay within the app. Include resources addressed by dynamically constructed paths with the build tool's normal copy/public-file mechanism. Runtime code cannot read the Host workspace or load external scripts.
 
 Three.js uses normal imports: `import * as THREE from 'three'`, with optional `three/addons/...` modules such as OrbitControls or GLTFLoader. Models/textures/decoder files are normal app resources. Use the build tool to include them. Adapt canvas size to its container; limit device pixel ratio where appropriate. Pause animations when hidden and dispose renderers, geometries, materials and textures on unmount. Check WebGL availability and provide a useful fallback. Mobile pointer/touch controls must not rely on hover.
 
@@ -58,6 +58,6 @@ Conversation uploads remain conversation attachments. They do not automatically 
 
 ## Runtime scope
 
-The SDK provides data, asset uploads/downloads and ordinary state subscription only. It cannot invoke Agents or schedule background tasks. App has no originating conversation or per-App Agent execution state.
+The SDK provides data, asset uploads/downloads and ordinary state subscription only. It cannot invoke Agents or schedule background tasks. An App has no originating conversation or Agent execution state of its own.
 
-Apps run in sandboxed frames on Web/desktop and isolated WebViews on mobile, using the same files. Conversation cards are read-only and cannot upload or write data. Cards can appear in any conversation without binding the application to it. Host availability and the account volume determine persistence. There is no App management page, candidate-build service, application history, backup subsystem, Agent-action subsystem or timed background refresh.
+Apps run in sandboxed frames on Web/desktop and isolated WebViews on mobile, using the same files. Conversation cards are read-only and cannot upload or write data. Cards can appear in any conversation without binding the application to it. Host availability and the account volume determine persistence. There is no management page, candidate-build service, application history, backup subsystem, Agent-action subsystem or timed background refresh.

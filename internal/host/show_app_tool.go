@@ -17,7 +17,7 @@ type showAppTool struct {
 }
 
 func (showAppTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "show_app", Description: "Show a published App in chat as a read-only App card that opens the actual App when clicked. Use after creating or updating an App, and when the user asks to see it. Do not present an HTML file as a substitute. Only pass the existing App ID; clients render their shared cached App.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{"id":{"type":"string","format":"uuid"}}}`)}
+	return agent.ToolSpec{Name: "show_app", Description: "Show a published App in chat as a read-only card that opens the actual App when clicked. Use after creating or updating an App, and when the user asks to see it. Do not present an HTML file as a substitute. Only pass the existing App ID; clients render their shared cached App.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{"id":{"type":"string","format":"uuid"}}}`)}
 }
 func (showAppTool) Validate(raw json.RawMessage) error {
 	var args struct {

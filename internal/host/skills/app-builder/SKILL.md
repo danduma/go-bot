@@ -1,6 +1,6 @@
 ---
 name: app-builder
-description: Build, edit and maintain personal apps in Kami Apps. Use for requested apps, trackers, interactive apps, games or changes to an existing App; ordinary downloadable documents do not need this skill.
+description: Build, edit and maintain Kami Apps, the user's personal apps. Use for requested dashboards, trackers, visualizations, games and other interactive apps, or changes to an existing App; ordinary downloadable documents do not need this skill.
 ---
 
 Read [the platform reference](references/platform.md) for the available environment, SDK and publishing interface. Develop the application as an ordinary project under `/root/harness/workspaces/apps/`. Choose its file organization, libraries and build tools to suit the user's goal. App accepts a finished static output directory; it does not build the project or require a special project manifest.
