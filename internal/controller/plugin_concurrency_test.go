@@ -45,7 +45,7 @@ func TestSlowPluginInstallDoesNotBlockAccountRequests(t *testing.T) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set(UserHeader, "alice")
 		out := httptest.NewRecorder()
-		manager.Handler().ServeHTTP(out, r)
+		signedIn(manager).ServeHTTP(out, r)
 		return out
 	}
 	installed := make(chan *httptest.ResponseRecorder, 1)

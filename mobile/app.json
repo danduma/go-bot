@@ -89,6 +89,12 @@
           "microphonePermission": "Talk to Kami instead of typing.",
           "speechRecognitionPermission": "Turn what you say into messages for Kami."
         }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
       ]
     ],
     "icon": "./assets/app-icon.png"

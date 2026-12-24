@@ -124,6 +124,8 @@ else {
     ses.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
     ses.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write')
     // All remote data passes through the fixed Controller gateway. Remote HTML never executes.
+    // Write a new sign-in to disk at once; a crash must not sign the user out.
+    ses.cookies.on('changed', () => { void ses.cookies.flushStore().catch(console.error) })
     ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.resourceType !== 'mainFrame' && !['kami:', 'blob:', 'data:'].some(scheme => details.url.startsWith(scheme)) && details.webContentsId === windowContents }))
     protocol.handle('kami', gateway({ root: path.join(__dirname, '../dist'), getController: () => controller, fetchImpl: (...args) => net.fetch(...args) }))
     setupIPC(); createWindow(); syncTray()

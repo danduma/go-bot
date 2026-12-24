@@ -85,6 +85,10 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			m.createAccountHTTP(w, r)
 			return
 		}
+		if r.URL.Path == "/v1/session" {
+			m.sessionHTTP(w, r)
+			return
+		}
 		isHost := r.URL.Path == "/v1/host" || strings.HasPrefix(r.URL.Path, "/v1/host/") || strings.HasPrefix(r.URL.Path, "/v1/hosts/")
 		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/apps" || strings.HasPrefix(r.URL.Path, "/v1/apps/") || r.URL.Path == "/v1/board" || strings.HasPrefix(r.URL.Path, "/v1/board/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
 		for _, path := range []string{"/v1/channels", "/v1/connectors"} {
@@ -96,32 +100,8 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		id := r.Header.Get(UserHeader)
-		if account := applicationFileAccount(r); account != "" {
-			if id != "" && id != account {
-				httpError(w, http.StatusBadRequest, "conflicting user identifiers")
-				return
-			}
-			id = account
-		}
-
-		// Native media elements cannot set X-User-ID. Keep query routing
-		// confined to inline session-file reads; it is not an API-wide login.
-		if isInlineSessionFile(r) || isInlineAppFile(r) || isAppMarketAsset(r) || (r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/v1/attachments/") || strings.HasPrefix(r.URL.Path, "/v1/board/media/"))) {
-			queryID := r.URL.Query().Get("userId")
-			if id != "" && queryID != "" && id != queryID {
-				httpError(w, http.StatusBadRequest, "conflicting user identifiers")
-				return
-			}
-			if id == "" {
-				id = queryID
-			}
-			query := r.URL.Query()
-			query.Del("userId")
-			r.URL.RawQuery = query.Encode()
-		}
-		if !userName.MatchString(id) {
-			httpError(w, http.StatusBadRequest, "provide a valid X-User-ID")
+		id, ok := m.requireUser(w, r)
+		if !ok {
 			return
 		}
 		// Keep the actual, validated public callback with this request. Invalid
@@ -148,24 +128,37 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 
 func (m *Manager) createAccountHTTP(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		UserID string `json:"userId"`
+		UserID   string `json:"userId"`
+		Password string `json:"password"`
 	}
 	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 16<<10), &input); err != nil {
 		httpError(w, http.StatusBadRequest, "invalid account request")
 		return
 	}
-	if err := m.CreateAccount(r.Context(), input.UserID); err != nil {
+	if !userName.MatchString(input.UserID) {
+		httpError(w, http.StatusBadRequest, errInvalidAccount.Error())
+		return
+	}
+	hash, err := hashPassword(input.Password)
+	if err == nil {
+		err = m.Store.Create(r.Context(), input.UserID, Account{DesiredState: stopped, PasswordHash: hash})
+	}
+	var signIn SignIn
+	if err == nil {
+		signIn, err = OpenSession(r.Context(), m.Store, input.UserID)
+	}
+	if err != nil {
 		switch {
 		case errors.Is(err, ErrAccountExists):
 			httpError(w, http.StatusConflict, "account already exists")
-		case errors.Is(err, errInvalidAccount):
+		case errors.Is(err, errInvalidPassword):
 			httpError(w, http.StatusBadRequest, err.Error())
 		default:
 			httpError(w, http.StatusServiceUnavailable, "could not save account")
 		}
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{"userId": input.UserID})
+	writeSignIn(w, r, http.StatusCreated, signIn)
 }
 
 func (m *Manager) hostHTTP(w http.ResponseWriter, r *http.Request, id string) {
@@ -201,6 +194,7 @@ func (m *Manager) hostHTTP(w http.ResponseWriter, r *http.Request, id string) {
 		m.preparePluginsHTTP(w, r, id)
 		return
 	case r.URL.Path == "/v1/host/start" && r.Method == http.MethodPost:
+		renewSessionCookie(w, r) // Every client opens the account this way.
 		var input struct {
 			WelcomeLocale string `json:"welcomeLocale"`
 		}
@@ -306,6 +300,14 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 			req.SetURL(target)
 			req.Out.Header.Del(UserHeader)
 			req.Out.Header.Del(ClientHeader)
+			// Agents control their Host, so it never sees the user's session.
+			req.Out.Header.Del("Cookie")
+			req.Out.Header.Del(SessionTokenHeader)
+			query := req.Out.URL.Query()
+			if query.Has(appAccessQuery) {
+				query.Del(appAccessQuery)
+				req.Out.URL.RawQuery = query.Encode()
+			}
 			req.Out.Header.Del(mcpconfig.ControllerOriginHeader)
 			req.Out.Header.Del(mcpconfig.OAuthCallbackHeader)
 			req.Out.Header.Del(plugin.AuthorizationCallbackHeader)
@@ -320,6 +322,7 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 		ModifyResponse: func(response *http.Response) error {
 			// Controller supplies CORS once, including for Host static files.
 			response.Header.Del("Access-Control-Allow-Origin")
+			response.Header.Del("Set-Cookie")
 			if identity != nil && response.StatusCode == http.StatusOK && strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 				stopPresence = m.trackClient(r.Context(), id, *identity)
 			}
@@ -351,16 +354,7 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 	proxy.ServeHTTP(w, r)
 }
 
-// isInlineSessionFile deliberately excludes listings, attachments and mutations.
-func isInlineSessionFile(r *http.Request) bool {
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.Query().Get("inline") != "1" {
-		return false
-	}
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	return len(parts) == 5 && parts[0] == "v1" && parts[1] == "sessions" && uuid.Validate(parts[2]) == nil && parts[3] == "files" && parts[4] == "content"
-}
-
-// Account routing for media elements and portable backup downloads only.
+// Files that an app shows from its own uploads.
 func isInlineAppFile(r *http.Request) bool {
 	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.Query().Get("inline") != "1" {
 		return false
@@ -369,16 +363,24 @@ func isInlineAppFile(r *http.Request) bool {
 	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && uuid.Validate(parts[4]) == nil && (parts[3] == "assets" && parts[5] == "content")
 }
 
-// Published applications use an account path segment so ordinary relative URLs
-// retain account routing. This is the same read-only account selector as inline
-// media, never an API-wide authentication mechanism.
-func applicationFileAccount(r *http.Request) string {
+// Published applications carry the app key as a path segment, so their ordinary
+// relative URLs keep it. It only ever opens these read-only files.
+func applicationFileAccess(r *http.Request) string {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return ""
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(parts) >= 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && parts[3] == "app" && userName.MatchString(parts[4]) {
+	if len(parts) >= 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && parts[3] == "app" {
 		return parts[4]
 	}
 	return ""
+}
+
+const appAccessQuery = "access"
+
+func appFileAccess(r *http.Request) string {
+	if isInlineAppFile(r) {
+		return r.URL.Query().Get(appAccessQuery)
+	}
+	return applicationFileAccess(r)
 }

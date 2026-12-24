@@ -9,6 +9,10 @@
 .account-card label, .model-form label { display: grid; gap: 8px; font-size: 12px; font-weight: 500; }
 .account-card input, .model-form input, .model-form select, .model-form textarea { width: 100%; min-height: 40px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); color: var(--ink); padding: 9px 11px; font-size: 13px; }
 .account-card input:focus, .model-form input:focus, .model-form select:focus, .model-form textarea:focus { border-color: var(--accent); }
+.account-password { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.account-password input { grid-area: 2 / 1; padding-right: 44px; }
+.account-password button { grid-area: 2 / 1; place-self: center end; margin-right: 4px; }
+.account-password small { font-size: 12px; color: var(--muted); }
 .account-submit { margin-top: 5px; }
 .account-card .account-submit { width: 100%; }
 .account-switch { width: 100%; font-size: 12px; color: var(--muted); margin-top: 20px; padding: 8px; }

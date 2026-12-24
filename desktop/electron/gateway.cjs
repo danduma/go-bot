@@ -50,6 +50,14 @@ function forwardedBody(response, abort, detach) {
   })
 }
 
+// Electron keeps the session cookie and the renderer never sees it. Kami Apps run
+// in frames with an opaque origin; their requests must not use the account.
+function usesSession(request, appFile) {
+  if (appFile) return false
+  const origin = request.headers.get('origin')
+  return origin === APP_ORIGIN || (origin === null && ['GET', 'HEAD'].includes(request.method))
+}
+
 function gateway({ root, getController, fetchImpl = fetch }) {
   return async request => {
     try {
@@ -67,6 +75,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
         headers.set('Origin', origin)
         headers.set('X-Kami-Controller-Origin', origin)
         const method = request.method
+        const appFile = /^\/v1\/apps\/[^/]+\/app\/[^/]+\//.test(url.pathname)
         const abort = new AbortController()
         const relay = () => abort.abort(request.signal.reason)
         const detach = () => request.signal.removeEventListener('abort', relay)
@@ -76,6 +85,7 @@ function gateway({ root, getController, fetchImpl = fetch }) {
         try {
           response = await fetchImpl(origin + url.pathname + url.search, {
             method, headers, signal: abort.signal, redirect: 'manual',
+            credentials: usesSession(request, appFile) ? 'include' : 'omit',
             ...(!['GET', 'HEAD'].includes(method) ? { body: request.body, duplex: 'half' } : {}),
           })
         } catch (error) { detach(); throw error }
@@ -85,7 +95,6 @@ function gateway({ root, getController, fetchImpl = fetch }) {
           detach()
           return Response.json({ error: 'Controller redirected the API request. Check its address or gateway authentication.' }, { status: 502 })
         }
-        const appFile = /^\/v1\/apps\/[^/]+\/app\/[^/]+\//.test(url.pathname)
         const returned = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
         // Preserve the Host's document sandbox for directly opened app HTML/SVG.
         // Leave worker/module resources free of the shell's document policy.

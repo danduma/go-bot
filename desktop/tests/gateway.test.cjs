@@ -160,3 +160,19 @@ test('desktop shell allows the local execution inherited by srcdoc apps', async 
   }
   assert.deepEqual(directives.get('connect-src'), ["'self'", 'blob:', 'data:'])
 })
+
+test('only the Kami shell uses the signed-in session, and its cookie never reaches the renderer', async () => {
+  let credentials
+  const run = gateway({ root: '/unused', getController: () => 'https://controller.example', fetchImpl: async (_url, options) => {
+    credentials = options.credentials
+    return Response.json({ userId: 'alice' }, { headers: { 'Set-Cookie': 'kami_session=secret; HttpOnly' } })
+  } })
+  const send = async (path, options) => { const response = await run(new Request('kami://desktop' + path, options)); assert.equal(response.headers.has('set-cookie'), false); return credentials }
+  const from = (origin, method = 'GET') => ({ method, headers: { Origin: origin } })
+  assert.equal(await send('/v1/sessions'), 'include')
+  assert.equal(await send('/v1/session', from('kami://desktop', 'POST')), 'include')
+  assert.equal(await send('/v1/sessions', from('null')), 'omit')
+  assert.equal(await send('/v1/sessions', from('null', 'POST')), 'omit')
+  assert.equal(await send('/v1/sessions', { method: 'POST' }), 'omit')
+  assert.equal(await send('/v1/apps/owned/app/key/index.html'), 'omit')
+})

@@ -8,6 +8,7 @@ import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
 import type { LibraryEntry } from './library'
+import type { Session } from './session'
 import type { ProactiveStatus } from '../../frontend/src/settings/proactiveState'
 
 export type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionRow }
@@ -45,6 +46,7 @@ export function problem(error: unknown, fallback = '操作未完成，请重试�
     if (error.code === 'session_has_schedule') return '此会话还有关联任务。'
     if (error.code === 'session_busy') return '会话正在执行中。'
     if (error.status === 413) return '附件超过上传限制。'
+    if (error.code === 'sign_in_required') return 'You were signed out. Sign in again.'
     if (error.status === 401 || error.status === 403) return '入口拒绝了请求。请检查服务器地址或代理设置。'
   }
   return fallback
@@ -58,14 +60,30 @@ const scheduleURL = (id: string) => schedulePath + '/' + part(id)
 
 export class Controller {
   mainSessionId = ''
-  constructor(readonly profile: Profile) {}
+  /** The server no longer accepts this session. Being offline does not end it. */
+  onSignedOut?: () => void
+  constructor(readonly profile: Profile, readonly session: Session) {}
 
-  get headers() { return { 'X-User-ID': this.profile.account, 'X-Kami-Controller-Origin': new URL(this.profile.server).origin } }
+  static async signIn(profile: Profile, password: string, create: boolean): Promise<Session> {
+    const signedOut = new Controller(profile, { userId: '', token: '', appAccess: '' })
+    await signedOut.response('/readyz', undefined, 8000)
+    const init = json('POST', { userId: profile.account, password })
+    const session = await signedOut.request<Session>(create ? '/v1/accounts' : '/v1/session', { ...init, headers: { ...init.headers, 'X-Kami-Session': 'token' } })
+    if (!session.token) throw new Error('这个地址未返回 Kami 账号数据。')
+    return session
+  }
+  signOut() { return this.request<void>('/v1/session', { method: 'DELETE' }, 8000) }
+
+  get headers() {
+    return {
+      'X-User-ID': this.profile.account, 'X-Kami-Controller-Origin': new URL(this.profile.server).origin,
+      ...(this.session.token && { Authorization: 'Bearer ' + this.session.token }),
+    } as Record<string, string>
+  }
 
   async response(path: string, init?: RequestInit, timeout?: number) {
     const headers = new Headers(init?.headers)
-    headers.set('X-User-ID', this.profile.account)
-    headers.set('X-Kami-Controller-Origin', new URL(this.profile.server).origin)
+    for (const [name, value] of Object.entries(this.headers)) headers.set(name, value)
     const deadline = timeout && !init?.signal ? new AbortController() : undefined
     const timer = deadline ? setTimeout(() => deadline.abort(), timeout) : undefined
     const response = await fetch(this.profile.server + path, {
@@ -73,6 +91,7 @@ export class Controller {
     }).finally(() => clearTimeout(timer))
     if (!response.ok) {
       const body = await response.json().catch(() => null)
+      if (response.status === 401 && body?.error === 'sign_in_required') this.onSignedOut?.()
       throw new ApiError(response.status, typeof body?.error === 'string' ? body.error : '', typeof body?.detail === 'string' ? body.detail : typeof body?.message === 'string' ? body.message : undefined)
     }
     return response
@@ -83,22 +102,10 @@ export class Controller {
     return response.status === 204 ? undefined as T : await response.json() as T
   }
 
-  async connect(create = false, welcomeLocale: string = 'en') {
+  async connect(welcomeLocale: string = 'en') {
     await this.response('/readyz', undefined, 8000)
-    if (create) {
-      try { await this.request('/v1/accounts', json('POST', { userId: this.profile.account })) }
-      catch (error) {
-        if (error instanceof ApiError && error.status === 409) throw new Error('账号已存在。请直接连接。')
-        throw error
-      }
-    }
-    try {
-      const host = await this.request<{ status: string }>('/v1/host')
-      if (typeof host?.status !== 'string') throw new Error('这个地址未返回 Kami 账号数据。')
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) throw new Error('找不到这个账号。请检查账号名，或用下方入口创建。')
-      throw error
-    }
+    const host = await this.request<{ status: string }>('/v1/host')
+    if (typeof host?.status !== 'string') throw new Error('这个地址未返回 Kami 账号数据。')
     const started = await this.response('/v1/host/start', json('POST', { welcomeLocale }), 320000)
     this.mainSessionId = (await started.json()).mainSessionId
     if (!this.mainSessionId) throw new Error('主会话未能准备完成。')

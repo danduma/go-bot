@@ -5,6 +5,7 @@ const path = require('node:path')
 const os = require('node:os')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), native = process.env.APPS_NATIVE_DESKTOP === '1'
@@ -28,8 +29,7 @@ async function run() {
     page.on('pageerror', e => errors.push(e.message))
     if (native) { await page.evaluate(() => localStorage.setItem('kami.desktop-language', 'en')); await page.reload() }
     async function login() {
-      const input = page.getByLabel('Account name', { exact: true })
-      await input.fill('desktop-fixture'); await page.getByRole('button', { name: 'Open account', exact: true }).click()
+      await signIn(page)
       await page.locator('.chat-app-card').first().waitFor()
     }
     const count = () => fixture.records.filter(r => r.path.endsWith('/view')).length

@@ -6,8 +6,8 @@ export class BrowserAppMedia implements AppMediaTransport {
   query: string
   private flights = new Map<string, Promise<Thumbnail>>()
   private db?: Promise<IDBDatabase>
-  constructor(private scope: string, private userId: string, private request: AppRequest, private origin = location.protocol + '//' + location.host) {
-    this.query = new URLSearchParams({ inline: '1', userId }).toString()
+  constructor(private scope: string, private userId: string, access: string, private request: AppRequest, private origin = location.protocol + '//' + location.host) {
+    this.query = new URLSearchParams({ inline: '1', access }).toString()
   }
   async remove(id: string) {
     const prefix = this.scope + '/' + id + '/'

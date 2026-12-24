@@ -3,6 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..')
@@ -14,8 +15,7 @@ async function run() {
   await page.route('**/v1/settings/plugins*', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(view) }))
   try {
     await page.goto(fixture.origin)
-    await page.getByLabel('Account name', { exact: true }).fill('plugin-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page, 'plugin-fixture')
     await page.getByRole('button', { name: 'Plugin market', exact: true }).click()
     await page.getByRole('button', { name: /Office tools/ }).first().click()
     await page.getByRole('switch', { name: 'Enable plugin' }).waitFor()

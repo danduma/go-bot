@@ -21,14 +21,14 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
   override fun doWork(): Result {
     val saved = preferences(applicationContext)
     val server = saved.getString("server", null) ?: return Result.success()
-    val account = saved.getString("account", null) ?: return Result.success()
+    val token = saved.getString("token", null) ?: return Result.success()
     val seen = saved.getLong("seen", -1)
     return try {
       val connection = URL(server + "/v1/board/notices" + if (seen >= 0) "?after=$seen" else "").openConnection() as HttpURLConnection
       connection.connectTimeout = 10_000
       connection.readTimeout = 10_000
       connection.instanceFollowRedirects = false
-      connection.setRequestProperty("X-User-ID", account)
+      connection.setRequestProperty("Authorization", "Bearer $token")
       val body = try {
         if (connection.responseCode != 200) { Log.w(NAME, "The server answered " + connection.responseCode); return Result.success() }
         JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
@@ -56,11 +56,11 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
 
     fun remember(context: Context, seq: Long) { preferences(context).edit().putLong("seen", seq).apply() }
 
-    fun watch(context: Context, server: String, account: String) {
+    fun watch(context: Context, server: String, account: String, token: String) {
       val saved = preferences(context)
       val edit = saved.edit()
       if (saved.getString("server", null) != server || saved.getString("account", null) != account) edit.remove("seen")
-      edit.putString("server", server).putString("account", account).apply()
+      edit.putString("server", server).putString("account", account).putString("token", token).apply()
       val work = PeriodicWorkRequestBuilder<NoticeWorker>(15, TimeUnit.MINUTES)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
       WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, work)

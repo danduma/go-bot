@@ -11,8 +11,10 @@ import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, P
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Link2, MessageCircle, Newspaper } from 'lucide-react-native'
+import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Eye, EyeOff, LogIn, MessageCircle, Newspaper } from 'lucide-react-native'
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
+import { clearSession, loadSession, saveSession, type Session } from './src/session'
+import { signInError } from '../frontend/src/signInError'
 import { Chat, type Outgoing } from './src/Chat'
 import { BoardScreen } from './src/board/Board'
 import { boardApi, type BoardPage } from '../frontend/src/board/board'
@@ -46,7 +48,9 @@ function saveProfile(profile: Profile, autoConnect: boolean) {
 function connectionError(error: unknown) {
   if (error instanceof ApiError && error.code === 'legacy_account_settings') return problem(error)
   const message = error instanceof Error ? error.message : ''
-  return /[\u4e00-\u9fff]/.test(message) ? message : '无法连接。请确认地址、账号和网络，并检查 Controller 是否已启动。'
+  if (/[\u4e00-\u9fff]/.test(message)) return message
+  // The server answered with a reason; anything else is a connection problem.
+  return error instanceof ApiError && error.code ? signInError(error) : '无法连接。请确认地址、账号和网络，并检查 Controller 是否已启动。'
 }
 
 const tabs = [
@@ -64,6 +68,10 @@ function Main() {
   const { language, t } = useLocale()
   const inset = useSafeAreaInsets()
   const [fields, setFields] = useState<Profile>({ server: '', account: '' })
+  const [password, setPassword] = useState('')
+  const [passwordShown, setPasswordShown] = useState(false)
+  const [create, setCreate] = useState(false)
+  const [session, setSession] = useState<Session>()
   const [api, setApi] = useState<Controller>()
   const [busy, setBusy] = useState(false)
   const [restoring, setRestoring] = useState(true)
@@ -74,22 +82,16 @@ function Main() {
     let active = true
     async function restore() {
       try {
+        const known = await loadSession()
+        if (active) setSession(known)
         if (!profileFile.exists) return
         const saved = JSON.parse(await profileFile.text())
         const profile = normalizeProfile(saved)
         if (!active) return
         setFields(profile)
-        if (saved.autoConnect === false) return
-        const controller = new Controller(profile)
-        try {
-          await controller.connect(false, language)
-          if (active) {
-            setLanguageOpen(false)
-            setApi(controller)
-          }
-        } catch (error) {
-          if (active) setError(connectionError(error))
-        }
+        if (saved.autoConnect === false || known?.userId !== profile.account) return
+        try { await open(profile, known, () => active) }
+        catch (error) { if (active) failed(error) }
       } catch {} finally {
         if (active) setRestoring(false)
       }
@@ -97,30 +99,72 @@ function Main() {
     void restore()
     return () => { active = false }
   }, [])
-  async function connect(create = false) {
+
+  function failed(error: unknown) {
+    if (error instanceof ApiError && error.code === 'sign_in_required') setSession(undefined)
+    setError(connectionError(error))
+  }
+  async function open(profile: Profile, session: Session, wanted = () => true) {
+    const controller = new Controller(profile, session)
+    await controller.connect(language)
+    if (!wanted()) return
+    controller.onSignedOut = () => {
+      turnNotifier?.stopWatching?.()
+      setSession(undefined)
+      setError('You were signed out. Sign in again.')
+      setApi(undefined)
+    }
+    saveProfile(profile, true)
+    setFields(profile)
+    setLanguageOpen(false)
+    setPassword('')
+    setCreate(false)
+    setApi(controller)
+  }
+  // The password is only needed once. The server's address may change, for
+  // example away from home, without signing in again.
+  const known = !create && session?.userId === fields.account.trim() ? session : undefined
+  async function connect() {
     setError('')
     setBusy(true)
     try {
       const profile = normalizeProfile(fields)
-      const controller = new Controller(profile)
-      await controller.connect(create, language)
-      saveProfile(profile, true)
-      setFields(profile)
-      setLanguageOpen(false)
-      setApi(controller)
-    } catch (e) {
-      setError(connectionError(e))
+      let current = known
+      if (!current) {
+        current = await Controller.signIn(profile, password, create)
+        // Keep it even if the Host then fails to start.
+        await saveSession(current).catch(() => {})
+        saveProfile(profile, true)
+        setSession(current)
+        setCreate(false)
+      }
+      await open(profile, current)
+    } catch (error) {
+      failed(error)
     } finally { setBusy(false) }
   }
+  function leave(controller: Controller) {
+    controller.onSignedOut = undefined
+    saveProfile(controller.profile, false)
+    turnNotifier?.stopWatching?.()
+    setApi(undefined)
+  }
+  function signOut(controller: Controller) {
+    leave(controller)
+    setSession(undefined)
+    void clearSession().catch(() => {})
+    void controller.signOut().catch(() => {})
+  }
+  const ready = !!fields.server.trim() && !!fields.account.trim() && (!!known || password.length >= (create ? 8 : 1))
 
   return <View style={[styles.app, !api && { paddingTop: inset.top }]}>
     <Ambient />
-    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} exitAccount={() => { saveProfile(api.profile, false); turnNotifier?.stopWatching?.(); setApi(undefined) }} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
+    {api ? <Workspace key={api.profile.server + '/' + api.profile.account} api={api} signOut={() => signOut(api)} onStopped={() => leave(api)} /> : <KeyboardAvoidingView style={styles.app} behavior="padding">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.connect, { paddingBottom: Math.max(inset.bottom, 20) }]}>
         <View style={styles.brand}><ChiefBit size={44} /><Text style={styles.wordmark}>Kami</Text></View>
         <Panel style={{ gap: 17, borderColor: '#d1d4d8' }}>
           <View style={styles.connectHeader}>
-            <Text accessibilityRole="header" style={styles.connectHeading}>{t('连接服务器')}</Text>
+            <Text accessibilityRole="header" style={styles.connectHeading}>{create ? t('Create an account') : t('Sign in')}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t('语言')} accessibilityState={{ expanded: languageOpen }}
               style={({ pressed }) => [styles.languageButton, pressed && s.pressed]} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true) }}>
               <Languages size={16} color={muted} />
@@ -129,14 +173,23 @@ function Main() {
           </View>
           <Field label={t('服务器地址')} keyboardType="url" autoCorrect={false} autoComplete="url" editable={!restoring && !busy} value={fields.server}
             placeholder="https://harness.example.com" onChangeText={server => setFields(old => ({ ...old, server }))} />
-          <Field label={t('账号')} autoComplete="username" autoCorrect={false} editable={!restoring && !busy} value={fields.account}
-            placeholder={t('输入已有账号')} onChangeText={account => setFields(old => ({ ...old, account }))} />
-          <Button label={busy || restoring && fields.server ? t('正在连接…') : t('连接')} primary onPress={() => connect()} busy={busy || (restoring && !!fields.server)} disabled={restoring || !fields.server.trim() || !fields.account.trim()}><Link2 color="white" size={18} /></Button>
-          <Pressable accessibilityRole="button" onPress={() => connect(true)} disabled={restoring || busy || !fields.server.trim() || !fields.account.trim()}
+          <Field label={t('账号')} autoComplete="username" textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account}
+            onChangeText={account => setFields(old => ({ ...old, account }))} />
+          {!known && !restoring && <View>
+            <Field key={create ? 'new' : 'current'} label={t('Password')} secureTextEntry={!passwordShown} autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
+              importantForAutofill="yes" autoCorrect={false} maxLength={256} editable={!busy} value={password} style={{ paddingRight: 52 }}
+              placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={setPassword} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t(passwordShown ? 'Hide password' : 'Show password')} onPress={() => setPasswordShown(!passwordShown)} style={styles.reveal}>
+              {passwordShown ? <EyeOff size={19} color={muted} /> : <Eye size={19} color={muted} />}
+            </Pressable>
+          </View>}
+          <Button label={busy || restoring && fields.server ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
+            busy={busy || (restoring && !!fields.server)} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
+          {!known && <Pressable accessibilityRole="button" onPress={() => { setCreate(!create); setError('') }} disabled={restoring || busy}
             style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}>
-            <Text style={s.caption}>{t('创建账号并连接')}</Text>
-          </Pressable>
-          <Hint error>{t(error)}</Hint>
+            <Text style={s.caption}>{create ? t('I already have an account') : t('Create an account')}</Text>
+          </Pressable>}
+          <Hint error>{t(error, { name: fields.account.trim() })}</Hint>
         </Panel>
       </ScrollView>
       {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
@@ -144,7 +197,7 @@ function Main() {
   </View>
 }
 
-function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => void }) {
+function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () => void; onStopped: () => void }) {
   const [appCache] = useState(() => new AppCache((path, options) => api.request(path, options), mobileAppStorage(api.profile.server + '/' + api.profile.account), new MobileAppMedia(api)))
   const [browserEvents] = useState(() => new BrowserEvents(input => api.request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void appCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
@@ -232,7 +285,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
     trackBackgroundWork(work)
     // Only messages that arrive after this point need an Android notification.
     const caughtUp = () => { void boardApi((path, options) => api.request(path, options)).latestNotice().then(({ latest }) => turnNotifier?.noticed?.(latest)).catch(() => {}) }
-    turnNotifier?.watch?.(api.profile.server, api.profile.account)
+    turnNotifier?.watch?.(api.profile.server, api.profile.account, api.session.token)
     caughtUp()
     function openFromNotification() {
       const [, id] = turnNotifier?.takeOpened()?.split(':') ?? []
@@ -321,7 +374,7 @@ function Workspace({ api, exitAccount }: { api: Controller; exitAccount: () => v
           onExit={appId ? closeApp : closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onCreate={() => showPane()} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
-        section={section} open={setSection} close={() => setSection(null)} exitAccount={exitAccount} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
+        section={section} open={setSection} close={() => setSection(null)} signOut={signOut} onStopped={onStopped} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
         openChat={id => { showPane(); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
@@ -353,7 +406,7 @@ const styles = StyleSheet.create({
   connectHeading: { color: ink, fontSize: 23, lineHeight: 30, fontWeight: '600', letterSpacing: -0.3 },
   languageButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 4 },
   brand: { alignItems: 'center', gap: 6 },
-  connectLogo: { width: 104, height: 104 },
+  reveal: { position: 'absolute', right: 4, bottom: 2, width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   wordmark: { color: ink, fontSize: 24, fontWeight: '600', letterSpacing: -0.5 },
   navDock: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 32, padding: 5,
     boxShadow: '0 4px 22px rgba(23,25,28,0.07)', borderWidth: StyleSheet.hairlineWidth, borderColor: '#eceef0' },

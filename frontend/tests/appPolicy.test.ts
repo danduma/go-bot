@@ -4,11 +4,11 @@ import { mediaDocument } from '../src/apps/documentMedia.ts'
 
 test('App permits local buffers and JS/WASM without admitting other network paths', () => {
   const html = mediaDocument('<html><head></head><body></body></html>', {
-    baseURL: 'https://controller.example/v1/apps/owned/assets/', query: 'userId=alice', preview: false,
+    baseURL: 'https://controller.example/v1/apps/owned/assets/', query: 'access=app-key', preview: false,
   })
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)![1]
   const directives = new Map(policy.split('; ').map(part => { const [name, ...values] = part.split(' '); return [name, values] }))
-  const base = 'https://controller.example/v1/apps/owned/app/alice/'
+  const base = 'https://controller.example/v1/apps/owned/app/app-key/'
   for (const name of ['connect-src', 'media-src', 'font-src', 'worker-src']) {
     assert.ok(directives.get(name)?.includes('blob:'), name + ' must support in-memory resources')
     assert.ok(directives.get(name)?.includes('data:'), name + ' must support embedded resources')
@@ -22,7 +22,7 @@ test('App permits local buffers and JS/WASM without admitting other network path
 })
 
 test('The App policy comes before anything the author wrote', () => {
-  const config = { baseURL: 'https://controller.example/v1/apps/owned/assets/', query: 'userId=alice', preview: false, labels: { Retry: "$& $' $` $1" } }
+  const config = { baseURL: 'https://controller.example/v1/apps/owned/assets/', query: 'access=app-key', preview: false, labels: { Retry: "$& $' $` $1" } }
   for (const html of [
     '<!-- <head> --><html><head><title>x</title></head><body></body></html>',
     '<!DOCTYPE html><HTML lang="en"><HEAD></HEAD><BODY></BODY></HTML>',

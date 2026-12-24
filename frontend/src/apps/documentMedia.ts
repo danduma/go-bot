@@ -1,8 +1,8 @@
 export type AppMediaConfig = { baseURL: string; query: string; preview: boolean; labels?: Record<string, string> }
 export function mediaDocument(html: string, config?: AppMediaConfig) {
   if (!config) return html
-  const account = new URLSearchParams(config.query).get('userId') ?? '-'
-  const appBase = config.baseURL.replace(/\/assets\/$/, '/app/' + encodeURIComponent(account) + '/')
+  const access = new URLSearchParams(config.query).get('access') ?? '-'
+  const appBase = config.baseURL.replace(/\/assets\/$/, '/app/' + encodeURIComponent(access) + '/')
   const setup = '<script>window.__kamiMedia=' + JSON.stringify(config).replace(/</g, '\\u003c') + ';</script>'
   // Contain the application at the frame/SDK boundary. Local buffers and normal
   // JS/WASM execution are application capabilities, not additional Host access.

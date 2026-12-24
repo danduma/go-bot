@@ -15,7 +15,7 @@ func TestControllerOnlyRoutesPluginAssetsToTheAccountHost(t *testing.T) {
 	calls := 0
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.Header.Get("Authorization") != "Bearer alice-token" || r.Header.Get(UserHeader) != "" || r.URL.Query().Get("userId") != "" {
+		if r.Header.Get("Authorization") != "Bearer alice-token" || r.Header.Get(UserHeader) != "" {
 			t.Error("invalid account routing", r.Header, r.URL)
 		}
 		if r.URL.Path != "/assets/plugins/officecli/setup.en.mp4" || r.URL.Query().Get("v") != "0.1.0" {
@@ -36,13 +36,13 @@ func TestControllerOnlyRoutesPluginAssetsToTheAccountHost(t *testing.T) {
 		}
 		r.Header.Set("Range", "bytes=2-5")
 		out := httptest.NewRecorder()
-		manager.Handler().ServeHTTP(out, r)
+		signedIn(manager).ServeHTTP(out, r)
 		if out.Code != want {
 			t.Fatal(out.Code, out.Body)
 		}
 		return out
 	}
-	out := call("GET", "&userId=alice", "", 206)
+	out := call("GET", "", "alice", 206)
 	if out.Body.String() != "2345" || !strings.Contains(out.Header().Get("Cache-Control"), "immutable") {
 		t.Fatal(out.Header(), out.Body)
 	}
@@ -50,10 +50,10 @@ func TestControllerOnlyRoutesPluginAssetsToTheAccountHost(t *testing.T) {
 	if out.Body.Len() != 0 {
 		t.Fatal(out.Body)
 	}
-	call("GET", "&userId=bob", "alice", 400)
-	call("GET", "", "", 400)
-	call("GET", "&userId=bob", "", 503)
-	call("POST", "&userId=alice", "", 405)
+	call("GET", "&userId=alice", "", 401)
+	call("GET", "", "", 401)
+	call("GET", "", "bob", 503)
+	call("POST", "", "alice", 405)
 	if calls != 2 {
 		t.Fatal("unexpected Host calls", calls)
 	}

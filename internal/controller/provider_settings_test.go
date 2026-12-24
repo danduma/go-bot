@@ -46,7 +46,7 @@ func TestUserSettingsForwardToHostWithoutControllerPersistence(t *testing.T) {
 	if received != len(paths) {
 		t.Fatalf("received %d settings requests", received)
 	}
-	if out := controllerCall(manager, "GET", "/v1/settings/models", "missing", ""); out.Code != 404 {
+	if out := controllerCall(manager, "GET", "/v1/settings/models", "missing", ""); out.Code != 401 {
 		t.Fatal("missing account was routed")
 	}
 }

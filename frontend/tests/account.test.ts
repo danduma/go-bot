@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { APIError, accountStartError, getHostStatus, openAccount } from '../src/api/controller.ts'
+import { APIError, accountStartError, getHostStatus, onSignedOut, openAccount, signIn } from '../src/api/controller.ts'
+import { signInError } from '../src/signInError.ts'
 
 test('opening a stopped account checks Controller state before starting its Host', async () => {
   const original = globalThis.fetch
@@ -32,4 +33,28 @@ test('legacy settings errors describe the affected account without reporting a s
     })
     assert.equal(accountStartError(new Error('private server details')), 'Could not start your Host. Try again.')
   } finally { globalThis.fetch = original }
+})
+
+test('only a refused session signs this device out', async () => {
+  const original = globalThis.fetch
+  let signedOut = 0, reply = () => Response.json({ error: 'sign_in_required' }, { status: 401 })
+  globalThis.fetch = async () => reply()
+  const stop = onSignedOut(() => { signedOut++ })
+  try {
+    await assert.rejects(getHostStatus('alice'))
+    assert.equal(signedOut, 1)
+    reply = () => Response.json({ error: 'wrong_credentials' }, { status: 401 })
+    await assert.rejects(signIn('alice', 'wrong horse'), error => {
+      assert.equal(signInError(error), 'Wrong account name or password.')
+      return true
+    })
+    // A restarting server or a gateway in front of it must not cost the session.
+    for (const status of [401, 502, 503]) {
+      reply = () => new Response('gateway', { status })
+      await assert.rejects(getHostStatus('alice'))
+    }
+    globalThis.fetch = async () => { throw new TypeError('offline') }
+    await assert.rejects(getHostStatus('alice'))
+    assert.equal(signedOut, 1)
+  } finally { stop(); globalThis.fetch = original }
 })

@@ -28,7 +28,7 @@ func (e *HTTPError) Error() string {
 
 type Client struct {
 	BaseURL string
-	UserID  string
+	Token   string // Bearer token from POST /v1/session.
 	HTTP    *http.Client
 }
 
@@ -48,8 +48,8 @@ func (c Client) Do(ctx context.Context, method, path string, body any) (*http.Re
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	if c.UserID != "" {
-		request.Header.Set("X-User-ID", c.UserID)
+	if c.Token != "" {
+		request.Header.Set("Authorization", "Bearer "+c.Token)
 		request.Header.Set(mcpconfig.ControllerOriginHeader, request.URL.Scheme+"://"+request.URL.Host)
 	}
 	transport := c.HTTP

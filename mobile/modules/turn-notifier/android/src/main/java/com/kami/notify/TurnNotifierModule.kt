@@ -22,7 +22,7 @@ class TurnNotifierModule : Module() {
     Function("show") { key: String, title: String, text: String -> Notifications.reply(context, key, title, text) }
     Function("clear") { Notifications.clearReplies(context) }
     // Messages Kami sends on its own are looked up while the app is closed.
-    Function("watch") { server: String, account: String -> NoticeWorker.watch(context, server, account) }
+    Function("watch") { server: String, account: String, token: String -> NoticeWorker.watch(context, server, account, token) }
     Function("noticed") { seq: Double -> NoticeWorker.remember(context, seq.toLong()) }
     Function("stopWatching") { NoticeWorker.stop(context) }
     // The conversation whose notification opened the app, reported once.

@@ -5,7 +5,7 @@ import { updateAvailable, installLabel, marketAssetPath, marketMatches, marketTe
 import { useAppMarket } from './useAppMarket'
 import './market.css'
 
-export function AppMarket({ request, userId, language, t, onInstalled }: { request: AppRequest; userId: string; language: string; t: (text: string) => string; onInstalled: () => void }) {
+export function AppMarket({ request, language, t, onInstalled }: { request: AppRequest; language: string; t: (text: string) => string; onInstalled: () => void }) {
   const market = useAppMarket(request, language), [query, setQuery] = useState(''), [selected, setSelected] = useState<string>()
   const heading = useRef<HTMLHeadingElement>(null), lastTrigger = useRef<HTMLButtonElement | null>(null)
   const knownInstallations = useRef(new Set<string>())
@@ -16,7 +16,7 @@ export function AppMarket({ request, userId, language, t, onInstalled }: { reque
     if (changed) onInstalled()
   }, [market.view, onInstalled])
   const entry = market.view?.catalog.find(row => row.id === selected)
-  const asset = (e: MarketEntry, name: string) => marketAssetPath(e.id, name) + '?userId=' + encodeURIComponent(userId)
+  const asset = (e: MarketEntry, name: string) => marketAssetPath(e.id, name)
   useEffect(() => { if (selected) heading.current?.focus(); else lastTrigger.current?.focus() }, [selected])
   const action = (e: MarketEntry) => {
     const installation = market.view?.installations[e.id], update = updateAvailable(e, installation), installed = !!installation && !update, op = market.view?.operations[e.id]

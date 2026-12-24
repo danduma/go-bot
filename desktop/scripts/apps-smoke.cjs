@@ -5,6 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..')
@@ -38,8 +39,7 @@ async function run() {
       })
       await page.reload()
     }
-    await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page)
     await page.getByRole('button', { name: 'Apps', exact: true }).click()
     await page.locator('.app-entry').filter({ hasText: 'Travel checklist' }).click()
     const frame = page.frameLocator('iframe.app-frame')

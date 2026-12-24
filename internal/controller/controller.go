@@ -74,6 +74,8 @@ func New(c config.Config, driver runtime.Driver, store AccountStore) *Manager {
 	}
 }
 
+// CreateAccount creates an account that nobody can sign in to until it has a
+// password. See SetPassword.
 func (m *Manager) CreateAccount(ctx context.Context, id string) error {
 	if !userName.MatchString(id) {
 		return errInvalidAccount

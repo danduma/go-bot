@@ -53,7 +53,7 @@ func isPublishedAppFile(r *http.Request) bool {
 		read.Method = r.Header.Get("Access-Control-Request-Method")
 		r = &read
 	}
-	return applicationFileAccount(r) != "" || isInlineAppFile(r)
+	return applicationFileAccess(r) != "" || isInlineAppFile(r)
 }
 
 // sameOrigin compares the page with the address the browser used. A gateway may

@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), output = path.join(root, '.local/app-update')
@@ -31,8 +32,7 @@ async function run() {
       return route.fulfill({ json: {} })
     })
     await page.goto(fixture.origin)
-    await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page)
     await page.getByRole('button', { name: 'Apps', exact: true }).click()
     const frame = page.frameLocator('.app-content > .app-view iframe'), entry = page.locator('.app-entry')
     await entry.click(); await frame.getByText('Version one', { exact: true }).waitFor()

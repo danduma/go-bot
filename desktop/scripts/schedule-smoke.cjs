@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), output = path.join(root, '.local/schedules')
@@ -14,8 +15,7 @@ async function run() {
     const page = await browser.newPage({ viewport: { width: 1300, height: 900 }, locale: 'en-US' })
     const errors = []; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(8000)
     await page.goto(fixture.origin)
-    await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page)
     await page.getByRole('button', { name: 'Tasks', exact: true }).click()
     const [task] = fixture.schedules, action = name => page.getByRole('button', { name, exact: true })
     await action('Run now').click()

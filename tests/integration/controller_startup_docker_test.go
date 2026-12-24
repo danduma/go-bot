@@ -105,6 +105,7 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	tokens := map[string]string{}
 	call := func(method, path, user, body string, status int) []byte {
 		t.Helper()
 		req, err := http.NewRequestWithContext(ctx, method, base+path, strings.NewReader(body))
@@ -112,7 +113,7 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 			t.Fatal(err)
 		}
 		if user != "" {
-			req.Header.Set(controller.UserHeader, user)
+			req.Header.Set("Authorization", "Bearer "+tokens[user])
 		}
 		res, err := client.Do(req)
 		if err != nil {
@@ -125,6 +126,27 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 		}
 		return data
 	}
+	signIn := func(path, user string, status int) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, "POST", base+path, strings.NewReader(fmt.Sprintf(`{"userId":%q,"password":"fixture password"}`, user)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(controller.SessionTokenHeader, "token")
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var result controller.SignIn
+		if err := json.NewDecoder(res.Body).Decode(&result); err != nil || res.StatusCode != status {
+			t.Fatalf("%s for %s: %d %v", path, user, res.StatusCode, err)
+		}
+		tokens[user] = result.Token
+	}
+	signIn("/v1/session", "legacy", 403)
+	run("exec", controllerName, "sh", "-c", "echo 'fixture password' | controller password --user legacy")
+	signIn("/v1/session", "legacy", 200)
 	if page := call("GET", "/", "", "", 200); !strings.Contains(string(page), "Kami") {
 		t.Fatal("Web UI is unavailable")
 	}
@@ -135,8 +157,8 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 		}
 	}
 	call("GET", "/v1/host", "legacy", "", 200)
-	call("POST", "/v1/host/start", "missing", "", 404)
-	call("POST", "/v1/accounts", "", fmt.Sprintf(`{"userId":%q}`, account), 201)
+	call("POST", "/v1/host/start", "missing", "", 401)
+	signIn("/v1/accounts", account, 201)
 	first := call("POST", "/v1/host/start", account, "", 200)
 	call("GET", "/v1/settings/models", account, "", 200)
 	call("POST", "/v1/host/stop", account, "", 204)

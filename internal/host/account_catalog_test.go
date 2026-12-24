@@ -78,7 +78,7 @@ func TestHostScheduledCatalogPreservesSelectedReleases(t *testing.T) {
 		t.Fatal("missing packages must resolve the latest release for recovery", resolved)
 	}
 	for _, entry := range view.Catalog {
-		if entry.Icon != pluginAssetURL(catalog.AssetPrefix+entry.ID+"/icon.png", account.Snapshot().Profile.UserID) {
+		if entry.Icon != catalog.AssetPrefix+entry.ID+"/icon.png" {
 			t.Fatal("display assets must not contain a version parameter", entry)
 		}
 	}

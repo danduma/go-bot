@@ -110,7 +110,7 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
     <section className="app-content" aria-label={chosen?.title || t('Apps')}>
       {market ? <>
         <header className="app-toolbar app-market-toolbar"><button type="button" className="icon-button app-catalog-back" aria-label={t('Back')} onClick={() => setMarket(false)}><ArrowLeft size={18} /></button><div className="app-toolbar-title"><Layers2 size={17} /><strong>{t('App market')}</strong></div>{headerActions}</header>
-        <AppMarket request={request} userId={userId} language={language} t={t} onInstalled={() => setRefresh(value => value + 1)} />
+        <AppMarket request={request} language={language} t={t} onInstalled={() => setRefresh(value => value + 1)} />
       </> : <>
       <header className="app-toolbar">
         {chosen ? <>

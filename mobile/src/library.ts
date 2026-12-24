@@ -73,7 +73,9 @@ async function save(source: Source, kind: Kind, id = nonce(), move = false): Pro
 }
 
 function remoteID(source: RemoteFile, kind: Kind) {
-  return 'remote-' + sha256(JSON.stringify([kind, source.uri, Object.entries(source.headers).sort()]))
+  // A new sign-in must still find the files saved before it.
+  const headers = Object.entries(source.headers).filter(([name]) => name !== 'Authorization').sort()
+  return 'remote-' + sha256(JSON.stringify([kind, source.uri, headers]))
 }
 
 export function saveRemote(source: RemoteFile, kind: Kind, workspace?: WorkspaceFileSource): Promise<LibraryEntry> {

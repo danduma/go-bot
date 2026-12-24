@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const {chromium,_electron} = require('playwright')
 const {startFixture} = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root=path.resolve(__dirname,'../..'), native=process.env.CHAT_NATIVE_DESKTOP==='1'
@@ -25,7 +26,7 @@ async function run() {
     }
     page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message))
     await page.emulateMedia({reducedMotion:'reduce'})
-    async function login(){await page.getByLabel('Account name',{exact:true}).fill('desktop-fixture');await page.getByRole('button',{name:'Open account',exact:true}).click();await page.getByText('desktop-plan.txt',{exact:true}).waitFor()}
+    async function login(){await signIn(page);await page.getByText('desktop-plan.txt',{exact:true}).waitFor()}
     await login()
     // Unsent text and files wait in their chat.
     const box=page.getByLabel('Message',{exact:true})

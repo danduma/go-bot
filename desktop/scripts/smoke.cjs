@@ -4,6 +4,7 @@ const path = require('node:path')
 const os = require('node:os')
 const { _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const fixture = await startFixture()
@@ -34,8 +35,7 @@ async function run() {
     await page.locator('.language-picker select').selectOption('en')
     await page.waitForTimeout(150)
     assert.deepEqual(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label).filter(label => label !== 'Kami')), ['File', 'Edit', 'View', 'Window', 'Help'])
-    await page.locator('input[autocomplete=username]').fill('desktop-fixture')
-    await page.locator('button.account-submit').click()
+    await signIn(page)
     await page.getByText('desktop-plan.txt', { exact: true }).waitFor()
     await page.locator('textarea').fill('Check the streaming connection')
     await page.getByRole('button', { name: 'Send message', exact: true }).click()

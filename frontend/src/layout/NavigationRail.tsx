@@ -1,6 +1,6 @@
 import userPicture from '../assets/companions/headphone-fluff/original.webp'
 import { useEffect, useRef, useState } from 'react'
-import { CalendarClock, FolderOpen, Goal, Images, Layers2, Lightbulb, MessageCircle, Newspaper, Power, Puzzle, Settings2, UserRound } from 'lucide-react'
+import { CalendarClock, FolderOpen, Goal, Images, Layers2, Lightbulb, LogOut, MessageCircle, Newspaper, Power, Puzzle, Settings2 } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import type { BoardPage } from '../board/board'
 import { LanguagePicker, useLocale } from '../locale'
@@ -9,7 +9,7 @@ type Props = {
   userId: string; section: 'apps' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
   ready: boolean; stopping: boolean; error: string
   onBoard: (page: BoardPage) => void; onApps: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
-  onStop: () => void; onSwitch: () => void
+  onStop: () => void; onSignOut: () => void
 }
 export function NavigationRail(props: Props) {
   const { t } = useLocale()
@@ -53,7 +53,7 @@ export function NavigationRail(props: Props) {
           <div className="rail-more">{items.filter(({ id }) => minor(id)).map(({ id, label, Icon, run }) => <button key={id} type="button" disabled={unavailable(id)} onClick={() => { setAccount(false); run() }}><Icon size={17} />{t(label)}</button>)}</div>
           <button type="button" onClick={() => { setAccount(false); props.onSettings() }}><Settings2 size={17} />{t('Settings')}</button>
           <div className="account-language"><LanguagePicker /></div>
-          <button type="button" onClick={props.onSwitch}><UserRound size={17} />{t('Switch account')}</button>
+          <button type="button" onClick={props.onSignOut}><LogOut size={17} />{t('Sign out')}</button>
           <button type="button" className="stop-host" disabled={!props.ready || props.stopping} onClick={props.onStop}><Power size={17} />{t(props.stopping ? 'Stopping Host…' : 'Stop Host')}</button>
           {props.error && <p className="feedback" role="alert">{t(props.error)}</p>}
         </div>}

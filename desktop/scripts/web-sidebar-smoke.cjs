@@ -4,13 +4,14 @@ const fs = require('node:fs/promises')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
 const { verifySidebar } = require('./sidebar-check.cjs')
+const { signIn } = require('./sign-in.cjs')
 ;(async () => {
   const fixture = await startFixture({ webRoot: path.resolve(__dirname, '../../frontend/dist') })
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true })
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
     await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto(fixture.origin)
-    const login = async () => { await page.locator('input[autocomplete=username]').fill('desktop-fixture'); await page.locator('button.account-submit').click(); await page.getByText('desktop-plan.txt', { exact: true }).waitFor() }
+    const login = async () => { await signIn(page); await page.getByText('desktop-plan.txt', { exact: true }).waitFor() }
     await login()
     const streams = fixture.records.filter(record => record.path === '/v1/host/stream')
     assert.ok(streams.length > 0, 'Web chat opens its event stream')

@@ -5,6 +5,7 @@ const os = require('node:os')
 const http = require('node:http')
 const { _electron, chromium } = require('playwright')
 const { startModelOAuthFixture } = require('./model-oauth-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 async function send(origin, route, options) { const r = await fetch(origin + route, options); assert.ok(r.ok, route + ': ' + r.status); return r.json() }
 async function pending(origin) {
  const entries = await send(origin, '/v1/settings/models/authorization'), entry = entries.find(e => e.inFlight)
@@ -22,8 +23,7 @@ async function prepare(page, origin) {
  page.setDefaultTimeout(15000)
  await page.locator('input[autocomplete=username]').waitFor()
  await page.locator('.language-picker select').selectOption('en')
- await page.locator('input[autocomplete=username]').fill('model-oauth-qa')
- await page.locator('button.account-submit').click()
+ await signIn(page, 'model-oauth-qa')
  // The narrow layout keeps Settings in the account menu.
  if (page.viewportSize()?.width < 760) await page.getByRole('button', { name: 'Account actions', exact: true }).click()
  await page.getByRole('button', { name: 'Settings', exact: true }).click()

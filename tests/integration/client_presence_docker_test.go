@@ -87,9 +87,16 @@ func TestDockerClientPresenceUsesOnlyTheUserHash(t *testing.T) {
 	}
 	manager := controller.New(config.Default(), nil, second)
 	request := httptest.NewRequest(http.MethodGet, "/v1/clients", nil)
-	request.Header.Set(controller.UserHeader, "alice")
+	signIn, err := controller.OpenSession(ctx, second, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+signIn.Token)
 	response := httptest.NewRecorder()
 	manager.Handler().ServeHTTP(response, request)
+	if err := controller.CloseSession(ctx, second, signIn.Token); err != nil {
+		t.Fatal(err)
+	}
 	var view struct{ Clients []controller.ClientDevice }
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &view) != nil || len(view.Clients) != 2 || strings.Contains(response.Body.String(), "connections") || strings.Contains(response.Body.String(), "-connection") {
 		t.Fatal(response.Code, response.Body)

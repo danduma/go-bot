@@ -5,6 +5,7 @@ const path = require('node:path')
 const os = require('node:os')
 const {chromium, _electron} = require('playwright')
 const {startFixture} = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), native = process.env.APPS_NATIVE_DESKTOP === '1'
@@ -19,8 +20,7 @@ async function run() {
     else { browser = await chromium.launch({channel:'chrome',headless:true}); page = await browser.newPage({viewport:{width:1440,height:1000}}); await page.goto(fixture.origin) }
     page.setDefaultTimeout(30000); page.on('pageerror', error => errors.push(error.message))
     await page.locator('.language-picker select').selectOption('en')
-    await page.getByLabel('Account name', {exact:true}).fill('desktop-fixture')
-    await page.getByRole('button', {name:'Open account',exact:true}).click()
+    await signIn(page)
     await page.getByRole('button', {name:'Apps',exact:true}).click()
     await page.getByRole('button', {name:'App market',exact:true}).click()
     const card = page.locator('.app-market-card').first()

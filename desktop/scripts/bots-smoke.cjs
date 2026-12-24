@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..')
@@ -17,8 +18,7 @@ async function run() {
     page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message))
     await page.goto(fixture.origin)
     await page.locator('.brand-mark[data-look="bit:square.dot.sort.amethyst"]').waitFor()
-    await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page)
     await page.locator('.rail-brand .bit-icon').waitFor(); await page.waitForTimeout(400); await shot('chat')
     await page.goto(fixture.origin + '/settings/companion')
     const preview = page.locator('.kami-stage-bit'), outline = () => preview.locator('path').evaluateAll(paths => paths.map(path => path.getAttribute('d')).find(d => d.length > 1000))

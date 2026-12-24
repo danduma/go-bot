@@ -37,7 +37,7 @@ func TestMCPIsPluginOwnedAndHasNoAccountConfigurationAPI(t *testing.T) {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set(UserHeader, "alice")
 		w := httptest.NewRecorder()
-		controller.Handler().ServeHTTP(w, r)
+		signedIn(controller).ServeHTTP(w, r)
 		return w
 	}
 	for _, path := range []string{"/v1/settings/mcp", "/v1/settings/mcp/servers/knowledge", "/v1/settings/mcp/credentials/key"} {
@@ -82,7 +82,7 @@ func TestStoppedHostMCPStatusDoesNotStartHost(t *testing.T) {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Header.Set(UserHeader, "alice")
 		w := httptest.NewRecorder()
-		controller.Handler().ServeHTTP(w, r)
+		signedIn(controller).ServeHTTP(w, r)
 		if w.Code != tc.code {
 			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body)
 		}
@@ -109,7 +109,7 @@ func TestRuntimeMCPProbeDoesNotWaitForAccountMutationLock(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, mcpconfig.RuntimePath+"/servers/test/probe", nil)
 		r.Header.Set(UserHeader, "alice")
 		w := httptest.NewRecorder()
-		controller.Handler().ServeHTTP(w, r)
+		signedIn(controller).ServeHTTP(w, r)
 		finished <- w
 	}()
 	select {

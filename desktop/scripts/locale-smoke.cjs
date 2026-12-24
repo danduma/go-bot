@@ -5,6 +5,7 @@ const path = require('node:path')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
 const { languages, resolveLanguage } = require('../../frontend/src/i18n/languages.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const { translate } = await import('../../frontend/src/i18n/translate.ts')
@@ -49,8 +50,7 @@ async function run() {
     const web = await context.newPage(); watch(web); await web.goto(fixture.origin)
     const launches = []
     web.on('request', request => { if (request.url().endsWith('/v1/host/start')) launches.push(request.postDataJSON()) })
-    await web.locator('input[autocomplete=username]').fill('locale-fixture')
-    await web.locator('button.account-submit').click()
+    await signIn(web, 'locale-fixture')
     await web.getByText('desktop-plan.txt', { exact: true }).waitFor()
     assert.deepEqual(launches, [{ welcomeLocale: 'fr' }], 'the selected language reaches Controller for the initial welcome')
 
@@ -76,8 +76,7 @@ async function run() {
       return page
     }
     let desktop = await launchDesktop()
-    await desktop.locator('input[autocomplete=username]').fill('locale-fixture')
-    await desktop.locator('button.account-submit').click()
+    await signIn(desktop, 'locale-fixture')
     await desktop.getByText('desktop-plan.txt', { exact: true }).waitFor()
     for (const [name, page] of [['web', web], ['desktop', desktop]]) {
       for (const { id } of languages) {

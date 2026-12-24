@@ -13,9 +13,9 @@ import { AppCacheContext } from './apps/cacheContext'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
-import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, type SessionRow } from './api/controller'
+import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
-import { saveAccount, savedAccount } from './savedAccount'
+import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
 import { Chat, type Outgoing } from './chat/Chat'
 import { TranscriptCache } from './chat/transcriptCache'
 import { HostConnection } from './chat/hostConnection'
@@ -62,22 +62,25 @@ function errorDeleting(error: unknown) {
 
 export function App() {
   useEffect(fetchPagesWhenIdle, [])
-  const [userId, setUserID] = useState(savedAccount)
-  return <ExtensionDialogs>{userId ? <AccountChat key={userId} userId={userId} onExit={() => {
-    saveAccount()
-    window.history.replaceState(null, '', '/')
-    setUserID(undefined)
-  }} /> : <AccountEntry onOpen={(id, created) => {
-    if (created) window.history.replaceState(null, '', '/')
-    saveAccount(id)
-    setUserID(id)
-  }} />}</ExtensionDialogs>
+  const [account, setAccount] = useState(savedAccount)
+  const [lastName, setLastName] = useState<string>()
+  const change = useCallback((next?: SavedAccount) => { saveAccount(next); setAccount(next) }, [])
+  const userId = account?.userId
+  useEffect(() => onSignedOut(() => { setLastName(userId); change() }), [userId, change])
+  const leave = () => window.history.replaceState(null, '', '/')
+  return <ExtensionDialogs>{account && !account.paused ? <AccountChat key={account.userId} userId={account.userId} appAccess={account.appAccess}
+    onStopped={() => { leave(); change({ ...account, paused: true }) }}
+    onSignOut={() => { leave(); void signOut().catch(() => {}); setLastName(undefined); change() }} />
+    : <AccountEntry key={lastName} saved={account} lastName={lastName} onOpen={(next, created) => {
+      if (created) leave()
+      change({ userId: next.userId, appAccess: next.appAccess })
+    }} />}</ExtensionDialogs>
 }
 
-function AccountChat({ userId, onExit }: { userId: string; onExit: () => void }) {
+function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: string; appAccess: string; onStopped: () => void; onSignOut: () => void }) {
   const { t, language } = useLocale()
  const appRequest = useCallback(<T,>(path: string, options?: RequestInit) => request<T>(path, options, userId), [userId])
-  const [appCache] = useState(() => new AppCache(appRequest, browserAppStorage(platform.origin() + '/' + userId), new BrowserAppMedia(platform.origin() + '/' + userId, userId, appRequest)))
+  const [appCache] = useState(() => new AppCache(appRequest, browserAppStorage(platform.origin() + '/' + userId), new BrowserAppMedia(platform.origin() + '/' + userId, userId, appAccess, appRequest)))
   const board = useMemo(() => boardClient(userId), [userId])
   if (appCache.media) appCache.media.translate = t
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
@@ -162,7 +165,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     setStopHostError('')
     try {
       await stopHost(userId)
-      onExit()
+      onStopped()
     } catch (error) {
       setStoppingHost(false)
       setStopHostError(error instanceof APIError && error.status === 504
@@ -484,7 +487,7 @@ function AccountChat({ userId, onExit }: { userId: string; onExit: () => void })
     <AppCacheContext.Provider value={appCache}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '')}>
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSwitch={onExit} onStop={() => void exitHost()} />
+        onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Kami', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}

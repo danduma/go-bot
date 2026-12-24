@@ -4,6 +4,7 @@ const path = require('node:path')
 const os = require('node:os')
 const { _electron, chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const web = Boolean(process.env.WEB_REFERENCE_DIST)
@@ -30,8 +31,7 @@ async function run() {
     await page.locator('input[autocomplete=username]').waitFor()
     await page.evaluate(key => localStorage.setItem(key, 'en'), web ? 'kami.web-language' : 'kami.desktop-language')
     await page.reload()
-    await page.locator('input[autocomplete=username]').fill('desktop-fixture')
-    await page.locator('button.account-submit').click()
+    await signIn(page)
     const card = page.locator('.video-delivery').first(), video = card.locator('video')
     await card.scrollIntoViewIfNeeded()
     await page.waitForFunction(() => document.querySelector('video')?.readyState >= 1)

@@ -37,10 +37,10 @@ const pages = [
   { id: 'devices', label: '设备', Icon: MonitorSmartphone },
 ] as const
 
-export function Me({ api, cache, active, page, onPageChange, section, open, close, exitAccount, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami }: {
+export function Me({ api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami }: {
   meetKami: () => void
   api: Controller; cache: TranscriptCache; active: boolean; page: MePage; onPageChange: (page: MePage) => void
-  section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
+  section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
   bottomInset: number; openChat: (id: string) => void; returnToChat?: () => void; backToChat: () => void; leaveGuard: RefObject<LeaveGuard | undefined>
 }) {
   const { t } = useLocale(), inset = useSafeAreaInsets(), account = api.profile.account
@@ -73,7 +73,7 @@ export function Me({ api, cache, active, page, onPageChange, section, open, clos
   const chrome = { header, navigation, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
     <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} {...chrome} /></View>
-    <View style={page === 'settings' ? me.page : me.hidden}><Settings meetKami={meetKami} api={api} cache={cache} section={section} open={open} close={close} exitAccount={exitAccount} chrome={chrome} /></View>
+    <View style={page === 'settings' ? me.page : me.hidden}><Settings meetKami={meetKami} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
     <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>
     {avatarMenu && <Sheet title={t('更换头像')} onClose={() => setAvatarMenu(false)}>{afterClose => <SheetScroll>
@@ -112,9 +112,9 @@ const me = StyleSheet.create({
   tab: { flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
 })
 
-function Settings({ api, cache, section, open, close, exitAccount, chrome, meetKami }: {
+function Settings({ api, cache, section, open, close, signOut, onStopped, chrome, meetKami }: {
   meetKami: () => void
-  chrome: PageChrome; api: Controller; cache: TranscriptCache; section: Section | null; open: (section: Section) => void; close: () => void; exitAccount: () => void
+  chrome: PageChrome; api: Controller; cache: TranscriptCache; section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
 }) {
   const { t, language } = useLocale()
   const [languageOpen, setLanguageOpen] = useState(false)
@@ -127,7 +127,7 @@ function Settings({ api, cache, section, open, close, exitAccount, chrome, meetK
   async function stop() {
     setStopping(true)
     setError('')
-    try { await api.stopHost(); exitAccount() }
+    try { await api.stopHost(); onStopped() }
     catch (e) { setError(problem(e, '无法停止 Host，请重试。')); setStopping(false) }
   }
 
@@ -161,7 +161,7 @@ function Settings({ api, cache, section, open, close, exitAccount, chrome, meetK
           <ChevronRight size={15} color={muted} />
         </Panel>
       </Pressable>
-      <Pressable accessibilityRole="button" disabled={stopping} onPress={exitAccount}>
+      <Pressable accessibilityRole="button" disabled={stopping} onPress={signOut}>
         <Panel style={[s.row, { paddingVertical: 15, gap: 12 }]}>
           <LogOut size={20} color={muted} strokeWidth={1.7} />
           <Text style={s.body}>{t('退出登录')}</Text>

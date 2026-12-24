@@ -20,6 +20,8 @@ type Account struct {
 	HostID       string `json:"hostId,omitempty"`
 	HostToken    string `json:"hostToken,omitempty"`
 	HostEndpoint string `json:"hostEndpoint,omitempty"`
+	// PasswordHash is written by Create and SetPassword; Save leaves it alone.
+	PasswordHash string `json:"-"`
 }
 type AccountStore interface {
 	UpdateClientPresence(context.Context, string, ClientUpdate) error
@@ -28,6 +30,14 @@ type AccountStore interface {
 	Get(context.Context, string) (Account, error)
 	Save(context.Context, string, Account) error
 	CheckHostStart(context.Context, string) error
+	SetPassword(ctx context.Context, id, hash string) error
+	SaveSession(ctx context.Context, key string, session Session) error
+	Session(ctx context.Context, key string) (Session, error)
+	AppSession(ctx context.Context, access string) (Session, error)
+	DeleteSession(ctx context.Context, key string) error
+	// CountSignIn records an attempt and returns how many were made recently.
+	CountSignIn(ctx context.Context, id string) (int64, error)
+	ClearSignIns(ctx context.Context, id string) error
 }
 
 const accountPrefix = "user:"
@@ -51,6 +61,9 @@ func (a Account) hostFields() []any {
 
 func (s *RedisStore) Create(ctx context.Context, id string, record Account) error {
 	fields := record.hostFields()
+	if record.PasswordHash != "" {
+		fields = append(fields, passwordField, record.PasswordHash)
+	}
 	key := accountPrefix + id
 	return s.watch(ctx, []string{key}, func(tx *redis.Tx) error {
 		exists, err := tx.Exists(ctx, key).Result()
@@ -69,14 +82,14 @@ func (s *RedisStore) Create(ctx context.Context, id string, record Account) erro
 }
 
 func (s *RedisStore) Get(ctx context.Context, id string) (Account, error) {
-	fields, err := s.client.HMGet(ctx, accountPrefix+id, "desiredState", "hostId", "hostToken", "hostEndpoint").Result()
+	fields, err := s.client.HMGet(ctx, accountPrefix+id, "desiredState", "hostId", "hostToken", "hostEndpoint", passwordField).Result()
 	if err != nil {
 		return Account{}, err
 	}
 	if fields[0] == nil {
 		return Account{}, ErrAccountNotFound
 	}
-	return Account{DesiredState: redisString(fields[0]), HostID: redisString(fields[1]), HostToken: redisString(fields[2]), HostEndpoint: redisString(fields[3])}, nil
+	return Account{DesiredState: redisString(fields[0]), HostID: redisString(fields[1]), HostToken: redisString(fields[2]), HostEndpoint: redisString(fields[3]), PasswordHash: redisString(fields[4])}, nil
 }
 
 func (s *RedisStore) Save(ctx context.Context, id string, record Account) error {

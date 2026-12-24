@@ -21,6 +21,8 @@ type memoryStore struct {
 	mu          sync.Mutex
 	records     map[string]Account
 	startErrors map[string]error
+	sessions    map[string]Session
+	signIns     map[string]int64
 }
 
 func (s *memoryStore) CheckHostStart(_ context.Context, id string) error {
@@ -168,7 +170,7 @@ func controllerCall(m *Manager, method, path, user, body string) *httptest.Respo
 		req.Header.Set(UserHeader, user)
 	}
 	out := httptest.NewRecorder()
-	m.Handler().ServeHTTP(out, req)
+	signedIn(m).ServeHTTP(out, req)
 	return out
 }
 
@@ -184,7 +186,7 @@ func TestAccountHostsStartOnDemandAndUseTheirOwnModel(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(r.Header.Get("Authorization"))
 	})
 	for _, id := range []string{"alice", "bob"} {
-		payload := `{"userId":"` + id + `"}`
+		payload := `{"userId":"` + id + `","password":"fixture password"}`
 		out := controllerCall(manager, "POST", "/v1/accounts", "", payload)
 		if out.Code != 201 || strings.Contains(out.Body.String(), "key-") {
 			t.Fatalf("create %s: %d %s", id, out.Code, out.Body.String())
@@ -196,7 +198,7 @@ func TestAccountHostsStartOnDemandAndUseTheirOwnModel(t *testing.T) {
 	if len(driver.instances) != 0 {
 		t.Fatal("account registration created compute")
 	}
-	if out := controllerCall(manager, "POST", "/v1/host/start", "unknown", ""); out.Code != 404 {
+	if out := controllerCall(manager, "POST", "/v1/host/start", "unknown", ""); out.Code != 401 {
 		t.Fatalf("unknown account status = %d", out.Code)
 	}
 

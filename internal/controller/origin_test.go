@@ -47,7 +47,7 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 			handler.ServeHTTP(w, r)
 			want := http.StatusForbidden
 			if test.allowed {
-				want = http.StatusBadRequest // Normal account validation still runs.
+				want = http.StatusUnauthorized // Signing in is still required.
 				if method == http.MethodOptions {
 					want = http.StatusNoContent
 				}
@@ -64,7 +64,7 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 			}
 		}
 	}
-	// Creating an account needs no account name, so it is the widest route.
+	// Creating an account needs no session, so it is the widest route.
 	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/v1/accounts", nil)
 	r.Header.Set("Origin", "https://other.example")
 	w := httptest.NewRecorder()
@@ -77,7 +77,7 @@ func TestControllerAdmitsItsClientsAndRefusesOtherWebsites(t *testing.T) {
 func TestSandboxedAppsReadOnlyTheirPublishedFiles(t *testing.T) {
 	handler := (&Manager{Store: &memoryStore{records: map[string]Account{}}}).Handler()
 	app := "/v1/apps/" + appID + "/app/alice/assets/main.js"
-	upload := "/v1/apps/" + appID + "/assets/" + appID + "/content?inline=1&userId=alice"
+	upload := "/v1/apps/" + appID + "/assets/" + appID + "/content?inline=1&access=key"
 	for _, test := range []struct {
 		method, requested, path string
 		allowed                 bool

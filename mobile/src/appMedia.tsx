@@ -21,7 +21,7 @@ export class MobileAppMedia implements AppMediaTransport {
   viewer?: { appId: string; asset: AppAsset }
   private listeners = new Set<() => void>()
   constructor(private api: Controller) {
-    this.query = new URLSearchParams({ inline: '1', userId: api.profile.account }).toString()
+    this.query = new URLSearchParams({ inline: '1', access: api.session.appAccess }).toString()
     this.root = new Directory(Paths.cache, 'app-media', sha256(api.profile.server + '/' + api.profile.account))
   }
   async remove(id: string) {

@@ -19,7 +19,50 @@ import (
 	appapi "kami/internal/appmarket/protocol"
 	"kami/internal/config"
 	"kami/internal/controller"
+
+	"golang.org/x/term"
 )
+
+// passwordCommand sets a forgotten or missing password. Access to this server is
+// the proof of identity.
+func passwordCommand(user string) error {
+	if user == "" {
+		return errors.New("usage: controller password --user name")
+	}
+	var password string
+	if input := int(os.Stdin.Fd()); term.IsTerminal(input) {
+		for _, prompt := range []string{"New password: ", "Repeat it: "} {
+			fmt.Fprint(os.Stderr, prompt)
+			typed, err := term.ReadPassword(input)
+			fmt.Fprintln(os.Stderr)
+			if err != nil {
+				return err
+			}
+			if password != "" && password != string(typed) {
+				return errors.New("the passwords differ")
+			}
+			password = string(typed)
+		}
+	} else {
+		typed, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<10))
+		if err != nil {
+			return err
+		}
+		password = strings.TrimRight(string(typed), "\r\n")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := controller.OpenRedis(ctx, controller.RedisAddress())
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	if err := controller.SetPassword(ctx, store, user, password); err != nil {
+		return err
+	}
+	fmt.Println("Password set. Clients that were signed in to this account need to sign in again.")
+	return nil
+}
 
 func hostCommand(c config.Config, action, user string) error {
 	if user == "" {
@@ -43,7 +86,20 @@ func hostCommand(c config.Config, action, user string) error {
 	if err != nil {
 		return err
 	}
-	request.Header.Set(controller.UserHeader, user)
+	// The operator needs no password: reaching the account store is enough.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := controller.OpenRedis(ctx, controller.RedisAddress())
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	signIn, err := controller.OpenSession(ctx, store, user)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = controller.CloseSession(context.Background(), store, signIn.Token) }()
+	request.Header.Set("Authorization", "Bearer "+signIn.Token)
 	res, err := (&http.Client{Timeout: c.Runtime.StartTimeout}).Do(request)
 	if err != nil {
 		return err
@@ -82,7 +138,7 @@ func run() error {
 	flags := flag.NewFlagSet("controller", flag.ContinueOnError)
 	path := flags.String("config", "", "optional tuning YAML")
 	envFile := flags.String("env-file", "", "deployment environment file")
-	user := flags.String("user", "", "account name for a Host command")
+	user := flags.String("user", "", "account name for a Host or password command")
 	pluginCatalog := flags.String("plugin-catalog", catalog.DefaultURL, "reviewed plugin catalog URL fetched by each Host")
 	appCatalog := flags.String("app-catalog", appapi.DefaultURL, "public App catalog URL fetched by each Host")
 	applyMigration := flags.Bool("apply", false, "apply offline account settings migration")
@@ -92,6 +148,9 @@ func run() error {
 	printRuntime := flags.Bool("print-runtime", false, "print validated runtime and image")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if command == "password" {
+		return passwordCommand(*user)
 	}
 	c, err := config.Load(*path, *envFile)
 	if err != nil {
@@ -125,7 +184,7 @@ func run() error {
 		return store.MigrateUserSettings(ctx, c, controller.MigrationOptions{User: *user, All: *allUsers, Apply: *applyMigration, NASRoot: *nasRoot, Output: os.Stdout})
 	}
 	if command != "serve" && command != "doctor" {
-		return errors.New("usage: controller serve|check|doctor|host")
+		return errors.New("usage: controller serve|check|doctor|host|password")
 	}
 	origins, err := allowedOrigins(*envFile)
 	if err != nil {
@@ -158,11 +217,7 @@ func run() error {
 		return err
 	}
 	defer listener.Close()
-	redisAddress := os.Getenv("REDIS_ADDR")
-	if redisAddress == "" {
-		redisAddress = "127.0.0.1:6379"
-	}
-	store, err := controller.OpenRedis(ctx, redisAddress)
+	store, err := controller.OpenRedis(ctx, controller.RedisAddress())
 	if err != nil {
 		return fmt.Errorf("connect to Redis: %w", err)
 	}

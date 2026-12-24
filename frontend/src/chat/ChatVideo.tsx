@@ -22,7 +22,7 @@ export function ChatVideo({ userId, sessionId, path, name, description, fileBase
   const [downloading, setDownloading] = useState(false), [downloadError, setDownloadError] = useState(false)
   const pause = useCallback(() => video.current?.pause(), [])
   const filename = name || path.split('/').at(-1) || 'video.mp4'
-  const source = sessionId ? chatVideoURL(userId, sessionId, path, fileBase) : ''
+  const source = sessionId ? chatVideoURL(sessionId, path, fileBase) : ''
   const reveal = useCallback(() => {
     setControls(true)
     clearTimeout(timer.current)

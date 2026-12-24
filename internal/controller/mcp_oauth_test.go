@@ -103,7 +103,7 @@ func TestControllerSuppliesVerifiedCallbackOnPrivateAndProxiedHostRequests(t *te
 				r.Header.Set("X-Forwarded-Host", "attacker.example")
 				r.Header.Set("X-Forwarded-Proto", "https")
 				out := httptest.NewRecorder()
-				manager.Handler().ServeHTTP(out, r)
+				signedIn(manager).ServeHTTP(out, r)
 				want := item.want
 				if want != "" {
 					want += mcpconfig.OAuthCallbackPath + "alice"
@@ -204,7 +204,7 @@ func testControllerOAuthFlow(t *testing.T) {
 		"stopped": {DesiredState: stopped},
 	}}
 	controller := New(config.Default(), nil, store)
-	public := httptest.NewServer(controller.Handler())
+	public := httptest.NewServer(signedIn(controller))
 	defer public.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()

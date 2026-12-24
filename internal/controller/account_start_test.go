@@ -53,13 +53,13 @@ func TestLegacyAccountDoesNotBlockControllerOrOtherAccounts(t *testing.T) {
 	if out := controllerCall(manager, "GET", "/v1/host", "legacy", ""); out.Code != 200 {
 		t.Fatal("legacy Host status is unavailable")
 	}
-	if out := controllerCall(manager, "POST", "/v1/accounts", "", `{"userId":"fresh"}`); out.Code != 201 {
+	if out := controllerCall(manager, "POST", "/v1/accounts", "", `{"userId":"fresh","password":"fixture password"}`); out.Code != 201 {
 		t.Fatal("legacy account prevented new account creation")
 	}
 	if out := controllerCall(manager, "POST", "/v1/host/start", "fresh", ""); out.Code != 200 {
 		t.Fatalf("fresh account cannot start: %d %s", out.Code, out.Body)
 	}
-	if out := controllerCall(manager, "POST", "/v1/host/start", "missing", ""); out.Code != 404 {
+	if out := controllerCall(manager, "POST", "/v1/host/start", "missing", ""); out.Code != 401 {
 		t.Fatal("missing account no longer returns 404")
 	}
 	if out := controllerCall(manager, "POST", "/v1/host/stop", "legacy", ""); out.Code != 204 {

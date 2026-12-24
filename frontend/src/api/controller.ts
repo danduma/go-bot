@@ -48,9 +48,17 @@ export function settingsApplyFailed(error: unknown) {
   return error instanceof APIError && error.message === 'settings_saved_host_apply_failed'
 }
 
+let signedOut = () => {}
+/** Reports that the server no longer accepts this device's session. */
+export function onSignedOut(listener: () => void) {
+  signedOut = listener
+  return () => { signedOut = () => {} }
+}
+
 async function requireSuccess(response: Response) {
   if (response.ok) return response
   const failure = await response.json().catch(() => null)
+  if (response.status === 401 && failure?.error === 'sign_in_required') signedOut()
   throw new APIError(response.status, typeof failure?.error === 'string' ? failure.error : '', failure)
 }
 
@@ -98,8 +106,17 @@ export function saveProactiveSettings(userId: string, enabled: boolean) {
   return request<ProactiveStatus>('/v1/settings/proactive', write('PUT', { enabled }), userId)
 }
 
-export function registerAccount(userId: string) {
-  return request<{ userId: string }>('/v1/accounts', write('POST', { userId }))
+/** `appAccess` opens published app files, whose sandboxed frames cannot use the session. */
+export type SignIn = { userId: string; appAccess: string }
+
+export function registerAccount(userId: string, password: string) {
+  return request<SignIn>('/v1/accounts', write('POST', { userId, password }))
+}
+export function signIn(userId: string, password: string) {
+  return request<SignIn>('/v1/session', write('POST', { userId, password }))
+}
+export function signOut() {
+  return request<void>('/v1/session', { method: 'DELETE' })
 }
 
 const modelSettingsPath = '/v1/settings/models'
@@ -286,7 +303,7 @@ export function renameSession(userId: string, id: string, title: string) {
   return request<{ title: string }>(`/v1/sessions/${encodeURIComponent(id)}/title`, write('PUT', { title }), userId)
 }
 
-// Streaming URL for native media elements; account routing is limited to this read endpoint.
-export function chatVideoURL(userId: string, id: string, path: string, fileBase?: string) {
-  return (fileBase ?? sessionPath(id)) + '/files/content?' + new URLSearchParams({ path, userId, inline: '1' })
+// Streaming URL for native media elements, which send the session cookie themselves.
+export function chatVideoURL(id: string, path: string, fileBase?: string) {
+  return (fileBase ?? sessionPath(id)) + '/files/content?' + new URLSearchParams({ path, inline: '1' })
 }

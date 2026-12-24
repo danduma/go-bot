@@ -27,7 +27,7 @@ func TestControllerRoutesHostSchedulesForRequestedAccount(t *testing.T) {
 		t.Fatalf("list response: %d %s", out.Code, out.Body)
 	}
 	out = controllerCall(manager, http.MethodGet, "/v1/host/schedules", "missing", "")
-	if out.Code != http.StatusNotFound {
+	if out.Code != http.StatusUnauthorized {
 		t.Fatalf("missing account response: %d %s", out.Code, out.Body)
 	}
 }

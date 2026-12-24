@@ -38,7 +38,7 @@ func TestControllerAuthorizationUsesHostFlowsWithoutSavingAnswersInRedis(t *test
 		r := httptest.NewRequest(method, path, strings.NewReader(string(body)))
 		r.Header.Set(UserHeader, "alice")
 		out := httptest.NewRecorder()
-		manager.Handler().ServeHTTP(out, r)
+		signedIn(manager).ServeHTTP(out, r)
 		if out.Code != status {
 			t.Fatalf("%s %s: %d %s", method, path, out.Code, out.Body.String())
 		}
@@ -147,7 +147,7 @@ func TestControllerDisconnectsNativeAuthorizationWithoutCredentialPlaceholder(t 
 		req := httptest.NewRequest(method, path, strings.NewReader(string(body)))
 		req.Header.Set(UserHeader, "alice")
 		out := httptest.NewRecorder()
-		manager.Handler().ServeHTTP(out, req)
+		signedIn(manager).ServeHTTP(out, req)
 		if out.Code != status {
 			t.Fatalf("%s %s: %d %s", method, path, out.Code, out.Body.String())
 		}

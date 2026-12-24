@@ -120,14 +120,7 @@ func (m *hostPluginSettings) pluginView(ctx context.Context, settings plugin.Set
 	entries := make([]plugin.CatalogEntry, 0, len(releases))
 	for _, entry := range catalog.Latest(releases) {
 		display := entry.CatalogEntry
-		display.Icon = pluginAssetURL(display.Icon, m.store.Snapshot().Profile.UserID)
 		display.Tutorials = append([]plugin.Tutorial{}, entry.Tutorials...)
-		for i := range display.Tutorials {
-			display.Tutorials[i].Video = pluginAssetURL(display.Tutorials[i].Video, m.store.Snapshot().Profile.UserID)
-			if display.Tutorials[i].Poster != "" {
-				display.Tutorials[i].Poster = pluginAssetURL(display.Tutorials[i].Poster, m.store.Snapshot().Profile.UserID)
-			}
-		}
 		entries = append(entries, display)
 		for i := range status.Packages {
 			actual := &status.Packages[i]
@@ -310,11 +303,4 @@ func (m *hostPluginSettings) restartPluginsHTTP(w http.ResponseWriter, r *http.R
 	}
 
 	settingsJSON(w, http.StatusOK, m.pluginView(r.Context(), m.store.Snapshot().Plugins))
-}
-
-func pluginAssetURL(path, user string) string {
-	if path == "" {
-		return ""
-	}
-	return path + "?userId=" + url.QueryEscape(user)
 }

@@ -143,7 +143,7 @@ func TestClientPresenceTracksOnlySuccessfulStreamsAndKeepsChatProjection(t *test
 	defer host.Close()
 	store := &memoryStore{records: map[string]Account{"alice": {DesiredState: running, HostID: "host-fixture", HostEndpoint: host.URL, HostToken: "fixture"}, "bob": {DesiredState: stopped}}}
 	manager := New(config.Default(), nil, store)
-	server := httptest.NewServer(manager.Handler())
+	server := httptest.NewServer(signedIn(manager))
 	defer server.Close()
 	open := func(path string, identity ClientIdentity) *http.Response {
 		t.Helper()
@@ -215,7 +215,7 @@ func TestClientPresenceTracksOnlySuccessfulStreamsAndKeepsChatProjection(t *test
 	req := httptest.NewRequest("GET", "/v1/clients", nil)
 	req.Header.Set(UserHeader, "alice")
 	out := httptest.NewRecorder()
-	manager.Handler().ServeHTTP(out, req)
+	signedIn(manager).ServeHTTP(out, req)
 	var view struct{ Clients []ClientDevice }
 	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &view) != nil || len(view.Clients) != 1 {
 		t.Fatal(out.Code, out.Body)

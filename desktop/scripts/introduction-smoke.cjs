@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), out = path.join(root, 'test-results/introduction')
@@ -22,8 +23,7 @@ async function run() {
       await route.fulfill({ response, json: { ...await response.json(), events: [] } })
     })
     await page.goto(fixture.origin)
-    await page.getByLabel('Account name', { exact: true }).fill('desktop-fixture')
-    await page.getByRole('button', { name: 'Open account', exact: true }).click()
+    await signIn(page)
     await page.locator('.rail-brand .bit-icon').waitFor({ state: 'attached' })
   }
   const intro = () => page.getByRole('dialog', { name: 'Meet Kami', exact: true })

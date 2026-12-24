@@ -4,6 +4,7 @@ const os = require('node:os')
 const assert = require('node:assert/strict')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
+const { signIn } = require('./sign-in.cjs')
 
 async function run() {
   if (!process.env.WEB_REFERENCE_DIST) throw new Error('Set WEB_REFERENCE_DIST to an independently built Web dist directory.')
@@ -35,8 +36,7 @@ async function run() {
         await (name === 'desktop' ? page.locator('.desktop-content') : page.locator('body')).screenshot({ path: path.join(output, name + '-' + state + '.png'), animations: 'disabled', scale: 'css' })
       }
       await page.locator('input[autocomplete=username]').waitFor(); await capture('login')
-      await page.locator('input[autocomplete=username]').fill('desktop-fixture')
-      await page.locator('button.account-submit').click()
+      await signIn(page)
       await page.getByText('desktop-plan.txt', { exact: true }).waitFor(); await capture('chat')
       fixture.emit('questions.state', { questions: [{ callId: 'visual-question', turn: 2, step: 1, questions: [{ id: 'style', question: 'Choose a response style', options: [{ label: 'Concise' }, { label: 'Detailed' }] }] }] })
       await page.getByRole('form', { name: 'Agent question' }).waitFor(); await capture('question')

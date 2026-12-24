@@ -98,7 +98,7 @@ func TestControllerRoutesHostFilesAndDescribesAccountStorage(t *testing.T) {
 				out.Header().Get(hostStorageSourceHeader) != test.source || !strings.Contains(out.Body.String(), `"rootPath":"/root/harness"`) {
 				t.Fatalf("status %d, headers %v, body %s", out.Code, out.Header(), out.Body)
 			}
-			if got := controllerCall(manager, http.MethodGet, path, "unknown", "").Code; got != http.StatusNotFound {
+			if got := controllerCall(manager, http.MethodGet, path, "unknown", "").Code; got != http.StatusUnauthorized {
 				t.Fatalf("unknown account status: %d", got)
 			}
 			if got := controllerCall(manager, http.MethodDelete, path, "alice", "").Code; got != http.StatusNotFound {
@@ -145,6 +145,10 @@ func TestWebControllerRoutesChatRequestsToFakeECIInstance(t *testing.T) {
 	}
 	files := fstest.MapFS{"index.html": {Data: []byte("<title>Kami</title>")}}
 	handler := manager.HandlerWithWeb(WebOptions{Files: files})
+	signIn, err := OpenSession(t.Context(), manager.Store, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, call := range []struct {
 		method, path string
 		status       int
@@ -159,7 +163,7 @@ func TestWebControllerRoutesChatRequestsToFakeECIInstance(t *testing.T) {
 		req.Host = "controller.example.org:8443"
 		req.Header.Set("Origin", origin)
 		req.Header.Set("X-Forwarded-Proto", "https")
-		req.Header.Set(UserHeader, "alice")
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: signIn.Token})
 		handler.ServeHTTP(w, req)
 		if w.Code != call.status {
 			t.Fatalf("%s %s returned %d: %s", call.method, call.path, w.Code, w.Body.String())

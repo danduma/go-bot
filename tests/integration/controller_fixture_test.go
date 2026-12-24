@@ -136,8 +136,12 @@ func (m *fixtureManager) Handler() http.Handler {
 }
 func (m *fixtureManager) HandlerWithWeb(options controller.WebOptions) http.Handler {
 	handler := m.Manager.HandlerWithWeb(options)
+	signIn, err := controller.OpenSession(context.Background(), m.Store, m.account)
+	if err != nil {
+		panic(err)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set(controller.UserHeader, m.account)
+		r.Header.Set("Authorization", "Bearer "+signIn.Token)
 		handler.ServeHTTP(w, r)
 	})
 }
