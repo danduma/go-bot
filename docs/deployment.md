@@ -61,8 +61,15 @@ independently of this script.
 ```
 
 Build the CLI with `make build`. `doctor` checks the runtime without creating
-compute. Account commands use the running Controller. The API accepts the
-same account name through the `X-User-ID` header.
+compute. Account commands use the running Controller.
+
+Set or replace a password on the server. This signs the account out on every device:
+
+```sh
+docker compose exec controller controller password --user alice
+```
+
+Accounts created before Kami had passwords need this once.
 
 `docker compose down` shuts down Controller and Redis and retains the Redis
 volume. Stop or release each Host through the Controller before bringing

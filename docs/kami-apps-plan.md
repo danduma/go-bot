@@ -174,11 +174,6 @@ listed in their `kami.json`, shown before installing, and get no jobs or tools.
 
 ## Limits to know about
 
-- **There are no passwords yet.** The [API guide](api.md) says account names
-  identify people without authentication and asks for a trusted network. Anyone
-  who can reach the server and knows an account name can read that account's
-  apps. That is acceptable at home or on Tailscale. It must be fixed before a
-  cloud-hosted Kami holds people's finances or health records.
 - **Apple's rules for mini apps.** Guideline 4.7 allows HTML5 mini apps, but 4.7.2
   forbids giving them native features without Apple's permission, and 4.7.4 asks
   for an index with links to everything offered. The market falls under this. Whether apps a

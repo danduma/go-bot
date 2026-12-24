@@ -1,14 +1,32 @@
 # HTTP API
 
 Controller serves the API at `127.0.0.1:8080` by default. Account-scoped
-requests use the account name in the `X-User-ID` header. Opening an account
-by name starts or reconnects its Host. Direct Host requests use the internal
-Host bearer token. See [OpenAPI](../api/openapi.yaml).
+requests need a session. Direct Host requests use the internal Host bearer token. See [OpenAPI](../api/openapi.yaml).
 
 The browser test client uses this public Controller API. Custom web, mobile,
-and desktop clients can use the same HTTP endpoints and SSE streams. Keep
-access to Controller within a trusted network because account names identify
-users without password authentication.
+and desktop clients can use the same HTTP endpoints and SSE streams.
+
+## Signing in
+
+`POST /v1/accounts` creates an account and `POST /v1/session` signs in. Both take
+`{"userId":"alice","password":"…"}`. Browsers receive an HttpOnly `kami_session`
+cookie. Native clients send `X-Kami-Session: token`, keep the returned `token` in
+secure storage and send it as `Authorization: Bearer <token>`.
+
+Sessions do not expire. They end with `DELETE /v1/session` or when the account
+gets a new password. Stopping the Host or restarting the server keeps them. The
+server stores only a hash of each token. After ten failed attempts, an account
+refuses sign-ins for 15 minutes.
+
+Requests without a valid session return `401 sign_in_required`. Clients may name
+the account they show in `X-User-ID`; a mismatch returns the same error.
+
+App frames cannot send the session. The `appAccess` key from the sign-in reply
+opens published App files, in the path or as `access` in the query, and nothing else.
+
+Plain HTTP sends the password and session unencrypted. Use HTTPS or a VPN such as
+Tailscale outside a network you trust. Anyone who can reach the server can create
+an account on it.
 
 Serve a custom browser UI from the same origin as the Controller API, or use the loopback development origin described in the [frontend guide](../frontend/README.md). Remote clients can use an HTTPS gateway such as Tailscale Serve. [Controller configuration](configuration.md#runtime-storage-and-entry)
 
@@ -136,9 +154,7 @@ soon as the event arrives. Attachments use the separate attachment endpoint.
 
 Presented MP4, WebM, MOV and M4V files use inline video players in the bundled
 clients. `GET` and `HEAD` on the same file endpoint support byte ranges. Add
-`inline=1` to request an inline media response. Browser media elements may pass
-`userId` in the query instead of `X-User-ID`, only on this inline GET/HEAD route;
-other API calls still require the account header. Downloads retain attachment
+`inline=1` to request an inline media response. Downloads retain attachment
 responses. Unsupported codecs fall back to a download option.
 
 
@@ -219,7 +235,7 @@ configuration or background retry is used.
 
 | Method/path | Purpose |
 | --- | --- |
-| GET /assets/plugins/{pluginId}/{file}?userId={account} | Route to the running Host and serve a declared latest icon/tutorial from the Host temporary assets cache; supports HEAD and video Range |
+| GET /assets/plugins/{pluginId}/{file} | Route to the running Host and serve a declared latest icon/tutorial from the Host temporary assets cache; supports HEAD and video Range |
 | GET /v1/settings/plugins | Host-cached reviewed catalog, user package selections, actual Host state |
 | POST /v1/settings/plugins/packages | Install `{pluginId}`, including declared CLI dependencies; disabled initially |
 | PUT /v1/settings/plugins/packages/{name} | Set `{enabled}` for one installed plugin |
@@ -433,7 +449,7 @@ Leases renew every 30 seconds and expire after 90 seconds; a normal disconnect
 ends only that stream's lease. Status describes the application's event
 connection, rather than the device's power or network state.
 
-`GET /v1/clients` uses `X-User-ID`, does not start Host, and returns
+`GET /v1/clients` does not start Host, and returns
 `{"clients":[{"id":"device-<hash>","type":"mobile","platform":"ios","model":"iPhone 13 mini","status":"connected","lastSeenAt":1795640000000}]}`.
 The server derives the stable record ID from the grouping fields; clients match
 “this device” by those fields rather than an installation ID. Status is `connected` or

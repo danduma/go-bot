@@ -73,7 +73,7 @@ an explicit preparation operation, separate from startup.
 NAS uses the account-specific `/kami/<userId>`
 subdirectory. The mount target is the deployment-specific input.
 
-An HTTPS gateway handles TLS and forwards to the Controller's HTTP listener. Preserve the original `Host` and `X-User-ID` headers, set `X-Forwarded-Proto` to `https` for HTTPS requests, and forward SSE without buffering. Controller compares the page's origin with the request `Host` or `X-Forwarded-Host`; see [Browser origins](#browser-origins). Tailscale Serve supplies the host and scheme automatically. Restrict access at the gateway or through your private network.
+An HTTPS gateway handles TLS and forwards to the Controller's HTTP listener. Preserve the original `Host`, `Cookie`, `Authorization` and `X-User-ID` headers, set `X-Forwarded-Proto` to `https` for HTTPS requests so that the session cookie is marked secure, and forward SSE without buffering. Controller compares the page's origin with the request `Host` or `X-Forwarded-Host`; see [Browser origins](#browser-origins). Tailscale Serve supplies the host and scheme automatically. Restrict access at the gateway or through your private network.
 
 Schedule uses the upstream defaults of 30 days and 200 records per task for
 delivery history, and 60 seconds between deliveries. The optional tuning YAML

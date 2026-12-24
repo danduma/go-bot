@@ -218,7 +218,7 @@ a reachable Controller URL even when it is away from your home Wi-Fi.
    ```
 
    If your terminal cannot find `tailscale`, see the [Tailscale CLI setup guide](https://tailscale.com/docs/reference/tailscale-cli?tab=macos).
-4. **Connect Kami on the phone.** Copy the full URL printed by Serve, such as `http://my-computer.example-tailnet.ts.net:8081`. Open it in the phone's browser to check that the Kami Web UI loads. Then enter that URL and your Kami account name in the mobile app and tap **Connect**. New accounts can set up a model under **Me → Models**. [Tailscale Serve guide](https://tailscale.com/docs/features/tailscale-serve)
+4. **Connect Kami on the phone.** Copy the full URL printed by Serve, such as `http://my-computer.example-tailnet.ts.net:8081`. Open it in the phone's browser to check that the Kami Web UI loads. Then enter that URL, your account name and your password in the mobile app and tap **Sign in**. You stay signed in. New accounts can set up a model under **Me → Models**. [Tailscale Serve guide](https://tailscale.com/docs/features/tailscale-serve)
 
 If you already have an HTTPS endpoint that your phone can reach, enter its URL directly in the app.
 
@@ -269,7 +269,7 @@ you no longer need the instance to stop its compute charges.
 
 ## Mobile app
 
-The mobile app connects to the same Controller from iOS or Android. It provides chats, model switching, attachments, task status, and account settings. Enter your Controller URL and account name to connect. [Mobile development guide](mobile/README.md)
+The mobile app connects to the same Controller from iOS or Android. It provides chats, model switching, attachments, task status, and account settings. Enter your server address, account name and password to sign in. [Mobile development guide](mobile/README.md)
 
 ## Alibaba Cloud ECI
 

@@ -2,10 +2,13 @@ openapi: 3.0.3
 info:
   title: Kami HTTP API
   version: 0.1.0
-  description: The local Controller selects an account through X-User-ID.
-    Direct Host requests use the internal Host token instead.
+  description: Every account request needs a session from POST /v1/session, sent as the kami_session
+    cookie or a bearer token. Direct Host requests use the internal Host token instead.
 servers:
 - url: http://127.0.0.1:8080
+security:
+- sessionCookie: []
+- sessionToken: []
 paths:
   /v1/attachments:
     parameters:
@@ -24,7 +27,6 @@ paths:
     - {name: reference, in: path, required: true, schema: {type: string}}
     - {name: name, in: query, schema: {type: string}}
     - {name: X-User-ID, in: header, schema: {type: string}}
-    - {name: userId, in: query, schema: {type: string}, description: Read-only account selector; must match the header when both are supplied}
     get:
       summary: Read an uploaded attachment from the existing Host stores
       responses:
@@ -272,10 +274,6 @@ paths:
       in: path
       required: true
       schema: {type: string}
-    - name: userId
-      in: query
-      schema: {type: string}
-      description: Account routing for image elements; an explicit account header must agree
     get:
       summary: Proxy a catalog-declared screenshot through the account Host
       responses:
@@ -534,7 +532,6 @@ paths:
     parameters:
       - {name: pluginId, in: path, required: true, schema: {type: string}}
       - {name: file, in: path, required: true, schema: {type: string}}
-      - {name: userId, in: query, schema: {type: string}, description: Account routing identifier for native image/video elements; alternatively provide X-User-ID. Conflicting values are rejected.}
       - {name: v, in: query, schema: {type: string}, description: Reviewed plugin release version.}
     get:
       summary: Read a declared plugin resource through the account Host
@@ -1242,36 +1239,74 @@ paths:
           description: Service unavailable
   /v1/accounts:
     post:
-      summary: Create an account by name
+      summary: Create an account and sign in
       operationId: post__v1_accounts
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/SessionToken'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [userId]
+              required: [userId, password]
               properties:
                 userId:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 256
       responses:
         '201':
-          description: Account created
+          description: Account created and signed in
           content:
             application/json:
               schema:
-                type: object
-                required: [userId]
-                properties:
-                  userId:
-                    type: string
+                $ref: '#/components/schemas/SignIn'
         '400':
-          description: Invalid account name
+          description: Invalid account name or password length
         '409':
           description: Account already exists
         '503':
           description: Account store unavailable
+  /v1/session:
+    post:
+      summary: Sign in
+      description: Sets the HttpOnly kami_session cookie, or returns the token when asked to. Sessions do not expire.
+      operationId: post__v1_session
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/SessionToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, password]
+              properties:
+                userId: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignIn'
+        '401': {description: wrong_credentials}
+        '403': {description: 'password_not_set; set one with controller password --user NAME'}
+        '429': {description: too_many_sign_ins; ten failed attempts within 15 minutes}
+        '503': {description: Account store unavailable}
+    delete:
+      summary: Sign this client out
+      operationId: delete__v1_session
+      responses:
+        '204': {description: Signed out}
   /v1/settings/models:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -2505,7 +2540,7 @@ paths:
     parameters:
     - name: X-User-ID
       in: header
-      description: Account name; required unless inline=1 supplies userId for a media GET or HEAD.
+      description: Account the client shows. Optional; a mismatch with the session returns 401.
       schema:
         type: string
     - name: id
@@ -2525,11 +2560,6 @@ paths:
       schema:
         type: string
         enum: ['0', '1']
-    - name: userId
-      in: query
-      description: Browser media account routing, accepted only with inline=1. Must match X-User-ID if both are supplied.
-      schema:
-        type: string
     get:
       summary: Download or stream regular workspace file
       description: A present file block supplies the Host path. The file must be inside the session workspace. Supports Range and If-Range.
@@ -3066,7 +3096,7 @@ paths:
       parameters:
       - {name: variant, in: query, schema: {type: string, enum: [original, thumbnail, playback]}}
       - {name: inline, in: query, schema: {type: string, enum: ['1']}}
-      - {name: userId, in: query, description: Account routing for native media elements, schema: {type: string}}
+      - {name: access, in: query, description: The appAccess key from sign-in. Replaces the session for inline GET and HEAD requests from an App frame., schema: {type: string}}
       - {name: download, in: query, schema: {type: string, enum: ['1']}}
       - {name: Range, in: header, schema: {type: string}}
       - {name: If-Range, in: header, schema: {type: string}}
@@ -3083,7 +3113,15 @@ paths:
         '206': {description: Range metadata headers}
 
 components:
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: kami_session}
+    sessionToken: {type: http, scheme: bearer}
   parameters:
+    SessionToken:
+      in: header
+      name: X-Kami-Session
+      description: Send "token" to receive the session token in the reply instead of a cookie. For native clients.
+      schema: {type: string, enum: [token]}
     ControllerOrigin:
       in: header
       name: X-Kami-Controller-Origin
@@ -3093,12 +3131,19 @@ components:
     AccountName:
       in: header
       name: X-User-ID
-      required: true
-      description: Account name on Controller requests
+      required: false
+      description: Account the client shows. The session decides the account; a mismatch returns 401 sign_in_required.
       schema:
         type: string
         pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
   schemas:
+    SignIn:
+      type: object
+      required: [userId, appAccess]
+      properties:
+        userId: {type: string}
+        appAccess: {type: string, description: Read-only key for this account's published App files}
+        token: {type: string, description: Session token; only with X-Kami-Session}
     ChannelConnection:
       type: object
       description: One bot on one chat service. Tokens are never returned.

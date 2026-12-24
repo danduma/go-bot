@@ -36,11 +36,10 @@ removed when the current market is read for assets. This is disposable container
 cache, not account data, SQLite, Redis or a workspace. Cache loss simply causes a
 new download. Failed extraction leaves no partial cache and may be retried.
 
-Clients load `/assets/plugins/{id}/{file}?userId={account}`. Icons and tutorials
+Clients load `/assets/plugins/{id}/{file}`. Icons and tutorials
 always use the latest market metadata, independently of the installed version;
 there is no version query. The local files support HEAD, Range and conditional
-requests. Controller forwards these unchanged. The account query routes requests;
-it is not a Host token. A running Host is required, even before installation.
+requests. Controller forwards these unchanged. The signed-in session selects the Host. A running Host is required, even before installation.
 
 Installed versions are used to report available updates. Healthy installed code
 keeps running when the directory changes. Startup checks the actual installation;
