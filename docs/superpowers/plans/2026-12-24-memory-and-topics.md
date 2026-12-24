@@ -36,7 +36,8 @@
 | Off-limits subjects | None built in. Kami follows what the owner has told it. |
 | Learning | Kami saves what to do and what not to do from the conversation, without being asked to. |
 | Messages Kami starts | One missed important message costs as much as five needless ones. So Kami speaks when it thinks there is more than a 1 in 6 chance that the owner would want to know. |
-| Real data | The owner's Muse and dot chats and Gmail are used for testing. They stay in `~/kami-sim-private/` and `.local/`, outside Git. |
+| Real data | The owner's Muse and dot chats, Gmail and Calendar are used for testing. They stay in `~/kami-sim-private/` and `.local/`, outside Git. |
+| Fair comparison | Kami lives through the same days as Muse and the dot, on the owner's real Gmail and Calendar, connected read-only and showing only what existed at that moment. This comes before the simulator and shapes it. |
 
 ## How it works today
 
@@ -182,6 +183,7 @@ The owner can answer in the main chat. Kami records the decision in the topic's 
 | `internal/topics/{service,http,tool,duties}.go`, `starters/*.md` | Topics over the memory folder, their chats, duties, the `topics` tool, suggested duties |
 | `internal/host/readstate.go` | Last read message per chat, shared by all devices |
 | `internal/host/sim_http.go` | Build tag `sim`: set clock, add mail and calendar items, wait for idle, hand over context, write a prepared chat, choose policy |
+| `internal/connectors/asof_sim.go` | Build tag `sim`: Gmail and Calendar as they were at the simulated time |
 | `internal/host/memory_http.go` | Memory and recall routes |
 | `frontend/src/topics/`, `mobile/src/topics/` | Topic list, create, rename, archive |
 | `frontend/src/memory/`, `mobile/src/memory/` | Memory page: browse, search, edit, delete |
@@ -298,7 +300,7 @@ Errors reach the client with their real text.
 - [ ] Test: with the `sim` tag, setting the clock forward one day fires two timers in time order, and `clock.Now()` equals each timer's time while it runs.
 - [ ] Add `harness/clock`. Normal builds call `time` directly and contain no way to set it.
 - [ ] Pass `clock.Now` where a clock is already accepted: schedules, proactive work, the board. Use `clock.NewTimer` for the timers in `harness/schedule/service.go` and `internal/proactive/service.go`, so a jump wakes them.
-- [ ] Use it for message stamps (`native_loop.go`, `session/live.go`, `session/preparation.go`), the time shown to the model (`native_time_context.go`), session goals, `internal/host/{proactive,main_session}.go` and connector sync times.
+- [ ] Use it for message stamps (`native_loop.go`, `session/live.go`, `session/preparation.go`), the time shown to the model (`native_time_context.go`), session goals, `internal/host/{proactive,main_session}.go` connector sync times and the listing windows in `thirdparty/accounts/{google,files}.go`. Token expiry stays on real time.
 - [ ] Leave network timeouts, heartbeats and process waits on real time.
 - [ ] Test: after a jump, a new message, the time the model sees, a schedule and a background run all show the simulated date.
 
@@ -312,6 +314,80 @@ Errors reach the client with their real text.
 - [ ] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [ ] Record every request the model receives, so scoring can see exactly what Kami saw.
 - [ ] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs. Add `uv` to its list of required tools and to `CONTRIBUTING.md`.
+
+### Task 2A: The owner's inbox as it was
+
+**Files:** `internal/connectors/{asof_sim,asof_sim_test}.go`, `internal/connectors/service.go`, `internal/host/{host,sim_http}.go`, `thirdparty/accounts/client.go`, `sim/kamisim/private.py`, tests with made-up data.
+
+Every call to Google goes through the `Transport` in `connectors.Options`: sync, `connected_api` and sign-in. `connected_search` and `connected_read` use the local copy that sync fills. In `sim` builds a time gate wraps that transport, so Kami cannot see past the simulated time.
+
+**Connecting**
+
+- [ ] The owner signs in to Google once on a `sim` Host on this Mac, with the read-only scopes. Its data folder is in `~/kami-sim-private/`. Google itself refuses any change made with that sign-in.
+- [ ] The gate passes the service's `OAuth.Token` address through untouched, because sign-in and hourly renewal are `POST` calls there. Token expiry stays on real time.
+- [ ] A route in the `sim` Host saves mail and calendar into `mailbox.sqlite` with the stored sign-in: all message IDs and dates, full messages of the last 13 months, older ones when a search first finds them, and what `history.list` still has about reading and archiving. Mail in Trash and Spam is left out: if the owner binned it, it was not important.
+- [ ] Google allows 6,000 units per minute per user and a full message costs 60, so about 100 messages a minute. Save the history first, because Gmail keeps it for only about a week, and again every few days. The save paces itself and continues where it stopped. Normal Gmail sync also waits for the next minute: today `raw` gives up after about 15 seconds.
+- [ ] Each run starts from a copy of the signed-in folder with the simulated time already set and with `docs` and `syncs` emptied in the connector database (`connections` stays), so the first sync brings in nothing from the future.
+
+**Gmail through the gate**
+
+- [ ] A message or thread shows only what has an `internalDate` up to the simulated time. Later items answer 404, like an ID that does not exist.
+- [ ] A listing without search words, such as the sync's, is answered from the saved IDs and dates.
+- [ ] A search with words runs on real Gmail once, without its date and label terms, so matching works as Gmail does it. The result is stored, and the gate applies dates and labels for each simulated moment. `newer_than:` and `older_than:` count from the simulated time.
+- [ ] Counts, thread snippets, `historyId` and page tokens are made from the visible messages.
+- [ ] Gmail keeps no dates for labels. Mail arrives unread in the inbox and changes only where the history, or a reply from the owner, says when. Each event is marked "state known" or "state unknown". Drafts are hidden.
+
+**Calendar through the gate**
+
+- [ ] The listing window in `google.go` uses `clock.Now` (Task 1).
+- [ ] An event shows from its `created` time. A deleted one shows until it was deleted, if Google still returns its details. For one changed after the simulated time, the older version comes from the invitation mail, with that mail's date as `updated`. Without one it is marked "changed later" and left out of the scores.
+- [ ] Drive and other services are off in these runs.
+
+**What Kami tries to change**
+
+- [ ] The test connection is set to `Ask`, and `sim` builds skip its "sign in again" status. The gate answers these as Google would and shows the result in later reads: Gmail draft create, update and send; message send, modify, trash and untrash; Calendar event insert, patch, update and delete. Any other change gets the 403 of a read-only sign-in. Nothing reaches Google.
+- [ ] A change refused because the background Agent works unattended is recorded as "Kami wanted to do this".
+
+**Checks**
+
+- [ ] Moving the clock runs a sync at each moment when mail or an event arrived, so Kami meets every email at its real time and in its real order.
+- [ ] Test on made-up mail: a later message is invisible by search, ID, thread, count, sync and page token. Each kind of change is tried, and no Google API host ever receives anything but `GET`. A run longer than one hour renews its sign-in.
+- [ ] After every real run, a check goes through all recorded model requests and fails if one contains an item from the future.
+- [ ] Check on the real account: search for ten known emails as a person would, and compare the result at two dates with what Gmail itself shows for `before:` those dates.
+
+### Task 2B: Kami, Muse and the dot on the same days
+
+**Files:** `sim/kamisim/{private,compare}.py`, `sim/kamisim/report.py`, tests with made-up data.
+
+Both chats are on this Mac and ignored by Git:
+
+- `.local/dot-reference/conversation.json`: OpenAI's dot, 1 to 24 December 2026, 37 messages from the owner and 114 from the dot, which started 32 of the 47 exchanges itself. `cap.py` and `build.py` beside it can fetch later messages.
+- `.local/muse-reference/conversation.json`: Muse, 9 to 23 December 2026, 92 messages from the owner, of which 18 are button taps, and 160 from Muse.
+
+- [ ] Import the two chats into one format (time, who, text, options, reactions) in `~/kami-sim-private/`.
+- [ ] Build an event list from the saved mail and calendar: each email or thread, meeting, change and cancellation, with its time. Attach what Muse and the dot said about it, when, and what the owner did next: answered, acted by mail, complained or nothing.
+- [ ] Run Kami through the days, twice, each time with an empty memory at the start: 1 to 24 December in the dot's place and 9 to 23 December in Muse's place.
+  - A message from the owner that stands by itself ("find me a hotel with a pool") is sent at its real time.
+  - A message that answers Muse or the dot is sent only if Kami raised the same matter. Facts and rules in it that Kami would otherwise never hear are sent as plain statements at that time.
+  - An approval question from Kami is recorded and answered with yes.
+- [ ] Next to these free runs, replay single moments: the real conversation up to that point through the `chats` route, the inbox at that time, and Kami writes only the next reply. This compares answers to the same question.
+- [ ] Compare per event, not per message: who raised it, how long after it arrived, what was looked up to answer it (searches and mails opened), whether the facts match the source, and who stayed silent. What Muse and the dot searched is not in their chats, so for them only the result and the facts are compared.
+- [ ] Report these apart, because they would make the comparison unfair:
+  - moments where the other assistant used a source Kami does not have, such as Spotify, GitHub, the dot's computer or earlier ChatGPT chats;
+  - replies that used web search, which sees today's web;
+  - events whose mail was binned since, because it is not in the save;
+  - events with "state unknown", where the owner may already have read or archived the mail and only Muse and the dot could tell;
+  - events that another assistant had already raised, or the owner had already dealt with, before this one could first see them. Staying silent was right there.
+- [ ] The owner marks events, not bots: "would you have wanted to hear about this?" and "how soon?". The page shows every event any of the three raised and 50 that none raised, in mixed order without names. Score all three on the same marks with `needless + 5 × missed`, on 9 to 23 December, when both were in use. Compare Kami with the dot alone on 1 to 24 December.
+- [ ] Write `~/kami-sim-private/comparison.md` with the examples. `docs/superpowers/learnings/2026-12-24-three-assistants.md` gets only numbers and lessons in general words.
+- [ ] Run each version of Kami through the days five times and report the spread, because one run can be luck. Muse and the dot have only the one real run.
+- [ ] Run it for today's Kami now, for the finished Part B, and for each version the improvement loop accepts.
+
+What the simulator takes from this:
+
+- [ ] **Measurements** for `write.py` and `life.py`: mails per hour and day, share of each kind, length of threads, how many mails matter, how often a plan changes, how many places one fact appears in, and how long the owner takes to answer. Numbers only.
+- [ ] **Failures** become new pairs in `sim/cases/` with invented people, places and dates, but the same structure: a wrong date taken from an old mail in a thread, or a reminder about something already answered.
+- [ ] **A check on the simulator itself:** the order of today's Kami, the new Kami and simple variants must be the same on simulated lives as on the real days, wherever the difference on the real days is larger than the spread between runs. If it is not, the simulator is wrong and is fixed first. Smaller differences say nothing either way.
 
 ### Task 3: Paired cases and today's score
 
@@ -509,6 +585,7 @@ sim/
     race.py       policies × lives
     improve.py    the improvement loop
     private.py    the owner's real chats and mail
+    compare.py    Kami, Muse and the dot on the same days
   cases/          hand-written pairs
   lives/{dev,gate,final}/
   tests/
@@ -520,7 +597,7 @@ sim/
 
 - [ ] Build from the top down: a person and their circle, a year, linked events, days. Store typed records with start and end dates in SQLite. Every fact has a marker.
 - [ ] Code rejects double bookings nobody planned, impossible travel times and sums that do not add up.
-- [ ] Each life mixes a company, a public profile, travel, family, health and money, with dull days, silences, cancelled plans, spam and changed minds.
+- [ ] Each life mixes a company, a public profile, travel, family, health and money, with dull days, silences, cancelled plans, spam and changed minds, in the proportions measured in Task 2B.
 - [ ] Each fact records when and where Kami could first have seen it, which separates "forgot" from "was never told".
 
 ### Task 17: The words of a life
@@ -568,27 +645,16 @@ sim/
 - [ ] Stop after three rounds with nothing accepted. `uv run kamisim improve` starts again after a model change or new complaints.
 - [ ] Test: a rigged candidate that never uses memory is rejected, and so is one that adds praise for the judge.
 
-### Task 21: The owner's real chats and Gmail
+### Task 21: Back to the real days
 
-**Files:** `sim/kamisim/private.py`, tests with made-up data.
+**Files:** `sim/kamisim/{private,compare}.py`, tests with made-up data.
 
-Sources on this Mac, both ignored by Git:
-
-- `.local/muse-reference/conversation.json`: Muse, 9 to 23 December 2026, 92 messages from the owner, of which 18 are button taps.
-- `.local/dot-reference/conversation.json`: OpenAI's dot, 1 to 24 December 2026, 37 messages from the owner and 114 from the dot, which started 32 of the 47 exchanges itself.
-
-From 9 to 23 December both cover the same life, so many facts can be checked against each other. The dot chat was read from the phone's screen like the Muse one; `cap.py` and `build.py` beside it can fetch later messages.
-
-- [ ] `uv run kamisim private import` turns both files into one format (time, who, text, options, reactions) in `~/kami-sim-private/` (mode 0700).
-- [ ] `uv run kamisim private mail` starts a Host on this Mac whose data folder is in `~/kami-sim-private/`. The owner signs in to Google there once, read-only. It copies mail and calendar and then stops. Recorded requests and replies of all these runs stay in that folder too.
-- [ ] Nothing from these folders is written into the repository, the learnings pages, the simulated lives or the prompts. A test searches the changed files for their senders, subjects and message sentences.
-- [ ] Build memory for each version under test: it reads the real exchanges in order, in turns where it may call only its own `memory` tool. Copy the data folder at each moment.
-- [ ] Replay each message the owner typed, from that moment's copy. The `chats` route writes the real conversation up to that point; Kami writes only the next reply. The baseline build has the route too, because Task 2 comes before its tag. The owner's later messages answered Muse or dot, so they are never used as answers to Kami.
-- [ ] List every place where the owner corrected the assistant or set a lasting rule. For each one, check that Kami saves it, follows it in later moments, and does not save the one-off requests.
-- [ ] Take the messages Muse and dot started themselves, with what the owner did next: answered, complained or ignored. Compare Kami's `chance` with that for the events that are also in the copied mail or calendar; skip the others.
-- [ ] The owner marks 60 mixed pairs, old Kami against new, on one local page. Compare the marks with the simulator's verdicts. Below 80% agreement on clear cases, fix the simulator and repeat Task 19.
+- [ ] Run Task 2B again with the race winner and the improved version, beside today's Kami, Muse and the dot.
+- [ ] List every place where the owner corrected Muse or the dot or set a lasting rule. For each one, check that Kami saves it, follows it in later moments, and does not save the one-off requests.
+- [ ] The owner marks 60 mixed pairs of replies, old Kami against new, on one local page. Compare the marks with the simulator's verdicts. Below 80% agreement on clear cases, fix the simulator and repeat Task 19.
 - [ ] Compare the simulated owner's messages with the real ones on length, typing mistakes, corrections and silence, and adjust `user.py`. Do this comparison before Task 19, because the race depends on it.
-- [ ] Replay a month of real mail against the "wake" and "important" decisions. The owner marks which ones they would have wanted. Compare the marks with the logged `chance`: of messages given 1 in 6, about 1 in 6 should be wanted. Adjust the instructions until that holds.
+- [ ] Compare the marks from Task 2B with the logged `chance`: of events given 1 in 6, about 1 in 6 should be wanted. Adjust the instructions until that holds.
+- [ ] Nothing from the private folders is written into the repository, the learnings pages, the simulated lives or the prompts. A test searches the changed files for their senders, subjects and message sentences.
 
 ### Task 22: Switch over
 
@@ -605,13 +671,14 @@ From 9 to 23 December both cover the same life, so many facts can be checked aga
 
 Every task leaves `main` working and ends with its own tests passing.
 
-1. Tasks 1 to 3, in order. They measure today's Kami.
+1. Tasks 1 to 3, in order, with 2A and 2B between 2 and 3. They measure today's Kami.
 2. Tasks 4 to 6, in order.
 3. Side by side: 7 to 12 on the Host; 13 to 15 on the clients, once Task 9's routes exist; 16 to 18 in `sim/`.
-4. Task 19 needs 5 to 12, 17 and 18, because it measures topics, mail, delivery and upkeep too. The import and the message comparison of Task 21 come before it. Then 20, the rest of 21, and 22.
+4. Task 19 needs 5 to 12, 17 and 18, because it measures topics, mail, delivery and upkeep too. The message comparison of Task 21 comes before it. Then 20, the rest of 21, and 22.
 
 ## What the owner does
 
-1. Reads two simulated lives (Task 17).
-2. Signs in to Google once on a Host on this Mac (Task 21).
-3. Marks ten pairs for each accepted version, 60 pairs from the Muse and dot chats, and a month of mail (Tasks 20 and 21).
+1. Connects Google read-only on a test Host on this Mac (Task 2A).
+2. Marks which events they would have wanted to hear about (Task 2B). This also replaces marking a month of mail.
+3. Reads two simulated lives (Task 17).
+4. Marks ten pairs for each accepted version and 60 pairs from the real chats (Tasks 20 and 21).
