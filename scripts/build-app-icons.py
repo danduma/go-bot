@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Export both approved shapes and install one into all clients (default: egg).
+"""Export the Kami icon in every format and install it into all clients.
 
-Requires Pillow. Editable SVGs and matching 2048px RGBA masters live in
+Requires Pillow. The editable SVG and its matching 2048px RGBA master live in
 assets/brand; rebuilding the clients does not require any design tools.
 """
-import argparse
 import math
 from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,10 +37,10 @@ def adaptive_layer(symbol):
     return layer
 
 
-def export_shape(shape):
-    output = ROOT / 'assets/app-icons' / shape
+def export():
+    output = ROOT / 'assets/app-icons'
     output.mkdir(parents=True, exist_ok=True)
-    symbol = Image.open(ROOT / f'assets/brand/{shape}.png').convert('RGBA')
+    symbol = Image.open(ROOT / 'assets/brand/kami.png').convert('RGBA')
     square = Image.new('RGBA', (SIZE, SIZE), 'white')
     square.alpha_composite(symbol.resize((SIZE, SIZE), Image.Resampling.LANCZOS))
     square = square.convert('RGB')  # Opaque source; the OS supplies the mask.
@@ -73,14 +72,19 @@ def export_shape(shape):
 
     layer = adaptive_layer(symbol)
     layer.save(output / 'adaptive-foreground.png')
+    # Android tints this layer with one color, so the white of the eye is cut out.
     mono = Image.new('RGBA', layer.size, 'black')
-    mono.putalpha(layer.getchannel('A'))
+    red, green, blue, alpha = layer.split()
+    white = ImageChops.darker(ImageChops.darker(red, green), blue)
+    cut = white.point(lambda value: 255 - max(0, min(255, (value - 128) * 2)))
+    mono.putalpha(ImageChops.multiply(alpha, cut))
     mono.save(output / 'adaptive-monochrome.png')
-    shutil.copyfile(ROOT / f'assets/brand/{shape}.svg', output / 'symbol.svg')
+    shutil.copyfile(ROOT / 'assets/brand/kami.svg', output / 'symbol.svg')
     ET.register_namespace('', 'http://www.w3.org/2000/svg')
     vector = ET.parse(output / 'symbol.svg').getroot()
+    x, y, width, height = vector.get('viewBox').split()
     vector.insert(0, ET.Element('{http://www.w3.org/2000/svg}rect',
-                               width='256', height='256', fill='#FFFFFF'))
+                               x=x, y=y, width=width, height=height, fill='#FFFFFF'))
     (output / 'app-icon.svg').write_text(ET.tostring(vector, encoding='unicode') + '\n')
     return output
 
@@ -93,6 +97,8 @@ def install(output):
         'desktop-icon.png': ['desktop/assets/icon.png'],
         'desktop-icon.icns': ['desktop/assets/icon.icns'],
         'desktop-icon.ico': ['desktop/assets/icon.ico'],
+        'icon-192.png': ['frontend/public/icon-192.png'],
+        'icon-512.png': ['frontend/public/icon-512.png'],
         'icon-64.png': ['frontend/src/assets/harness-favicon.png',
                         'desktop/renderer/src/assets/harness-favicon.png'],
     }
@@ -101,14 +107,6 @@ def install(output):
             shutil.copyfile(output / source, ROOT / destination)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--variant', choices=('egg', 'capsule'), default='egg')
-    args = parser.parse_args()
-    outputs = {shape: export_shape(shape) for shape in ('egg', 'capsule')}
-    install(outputs[args.variant])
-    print(f'Exported egg + capsule; installed {args.variant} in mobile, desktop and web.')
-
-
 if __name__ == '__main__':
-    main()
+    install(export())
+    print('Exported the Kami icon and installed it in mobile, desktop and web.')

@@ -64,6 +64,6 @@ GIF 逐帧独立调色，导出后检查首帧、中段、交付结果和图片�
 
 移动端仍是 Word、PPT、图片、定时任务四个 GIF，加一张插件市场 PNG，中英文共用，保持 3＋2 排列。插件数据来自本次专用演示账号的真实 Controller/Host，截图通过实际原生滚动展示五个插件，不修改布局来塞入画面。Web 保持 1280×850 和双语各五项的 3＋2 排列。
 
-README 原鲸鱼展示位改为默认角色原型；标题左侧使用白底、有浅色圆角边缘的 App PNG（`assets/app-icons/egg/readme-icon.png`）。`scripts/build-app-icons.py` 可重复导出这个标题资源。登录页按用户最新确认继续使用所选虚拟角色，没有改成品牌图标。
+README 原鲸鱼展示位改为默认角色原型；标题左侧使用白底、有浅色圆角边缘的 App PNG（`assets/app-icons/readme-icon.png`）。`scripts/build-app-icons.py` 可重复导出这个标题资源。登录页按用户最新确认继续使用所选虚拟角色，没有改成品牌图标。
 
 动图仍逐帧调色并解码回读验证，完整母帧与 WPS 画面等比放入，不整体压暗。四个移动 GIF 仍分别为 7、9、4、3 帧，停留时长为 24.9、33.3、14.1、10.8 秒。原始采集、XCTest 执行记录、最终时间线和导出/颜色校验放在忽略目录 `.local/readme-companion-refresh-20261129/`。

@@ -1,4 +1,4 @@
-<h1 align="center"><img src="assets/app-icons/egg/readme-icon.png" width="40" height="40" align="absmiddle" alt="Kami App icon">&nbsp;&nbsp;Kami&nbsp;&nbsp;<img src="assets/brand/readme-spacer.svg" width="40" height="40" align="absmiddle" alt=""></h1>
+<h1 align="center"><img src="assets/app-icons/readme-icon.png" width="40" height="40" align="absmiddle" alt="Kami App icon">&nbsp;&nbsp;Kami&nbsp;&nbsp;<img src="assets/brand/readme-spacer.svg" width="40" height="40" align="absmiddle" alt=""></h1>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
