@@ -162,14 +162,13 @@ func TestShellUsesTheSessionsHome(t *testing.T) {
 		t.Fatal(err, result.Stderr)
 	}
 	seen := map[permission.Mode][]string{permission.FullAccess: strings.Split(result.Stdout, "\n")}
-	// The environment is checked without running it, because the sandbox needs a
-	// newer kernel than some Docker machines have.
 	for _, mode := range []permission.Mode{permission.WorkspaceWrite, permission.ReadOnly} {
-		cmd, err := shell.command(permission.WithScope(t.Context(), permission.Scope{Mode: mode, Root: "/tmp"}), "", "env")
-		if err != nil {
-			t.Fatal(err)
+		folder := t.TempDir()
+		result, err := shell.Run(permission.WithScope(t.Context(), permission.Scope{Mode: mode, Root: folder}), "env", folder, 65536)
+		if err != nil || result.ExitCode != 0 {
+			t.Fatal(mode, err, result.Stderr)
 		}
-		seen[mode] = cmd.Environ()
+		seen[mode] = strings.Split(result.Stdout, "\n")
 	}
 	for mode, environment := range seen {
 		for _, want := range []string{"HOME=/shared/home", "NPM_CONFIG_PREFIX=/shared/home/.local", "PATH=/shared/home/.local/bin:/usr/bin:/bin"} {

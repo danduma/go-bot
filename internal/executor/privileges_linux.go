@@ -48,11 +48,11 @@ func dropPrivileges(owner bool) error {
 // cannot do that anywhere.
 func filterCalls(owner bool) error {
 	architecture := uint32(unix.AUDIT_ARCH_AARCH64)
-	refused := []uint32{unix.SYS_INOTIFY_INIT1, unix.SYS_FANOTIFY_INIT}
+	// Creating a watcher stays allowed: OpenCode's library waits for ever when that
+	// fails, but copes when a folder cannot be added to one.
+	refused := []uint32{unix.SYS_INOTIFY_ADD_WATCH, unix.SYS_FANOTIFY_INIT}
 	if runtime.GOARCH == "amd64" {
-		const olderInotifyInit = 253 // arm64 has no such call, so the name is missing there
 		architecture = unix.AUDIT_ARCH_X86_64
-		refused = append(refused, olderInotifyInit)
 	}
 	if owner {
 		refused = nil

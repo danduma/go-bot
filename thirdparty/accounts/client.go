@@ -212,7 +212,11 @@ func (c *Client) raw(ctx context.Context, in Request) (Response, error) {
 			out.Status = 429 // Callers tell a limit from an item they may not read.
 		}
 		busy := err == nil && (out.Status == 429 || out.Status >= 500)
-		pause := time.Duration(1<<min(attempt, 4)) * time.Second
+		pause := time.Duration(1<<attempt) * time.Second
+		attempts := 4
+		if err == nil && out.Status == 429 {
+			attempts = 6 // 63 seconds in all, because many limits are per minute.
+		}
 		if busy {
 			if seconds, e := strconv.Atoi(out.Header.Get("Retry-After")); e == nil && seconds > 0 {
 				pause = time.Duration(min(seconds, 120)) * time.Second
@@ -222,7 +226,7 @@ func (c *Client) raw(ctx context.Context, in Request) (Response, error) {
 				busy = pause <= 2*time.Minute
 			}
 		}
-		if attempt < 4 && busy {
+		if attempt < attempts && busy {
 			if err := c.wait(ctx, pause); err != nil {
 				return out, err
 			}

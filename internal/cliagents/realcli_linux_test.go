@@ -2,6 +2,7 @@ package cliagents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -172,12 +173,17 @@ func driveOpenCode(t *testing.T, env driver.Environment, s Session, model *scrip
 	call := func(method, path string, body object) string {
 		t.Helper()
 		data, _ := json.Marshal(body)
-		request, err := http.NewRequestWithContext(t.Context(), method, address+path, bytes.NewReader(data))
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		request, err := http.NewRequestWithContext(ctx, method, address+path, bytes.NewReader(data))
 		must(t, err)
 		request.SetBasicAuth("opencode", env.Variable("OPENCODE_SERVER_PASSWORD"))
 		request.Header.Set("Content-Type", "application/json")
 		response, err := http.DefaultClient.Do(request)
-		must(t, err)
+		if err != nil {
+			log, _ := os.ReadFile(env.Private + "/.local/share/opencode/log/opencode.log")
+			t.Fatalf("%v\n%s", err, log)
+		}
 		defer response.Body.Close()
 		answer, _ := io.ReadAll(response.Body)
 		if response.StatusCode >= 300 {
@@ -207,7 +213,7 @@ func realCalls(cli CLI, s Session) []toolCall {
 		return map[CLI]toolCall{
 			Codex:    {[]string{"exec_command"}, object{"cmd": command, "yield_time_ms": 30000}},
 			Claude:   {[]string{"Bash"}, object{"command": command, "description": "Work"}},
-			Agy:      {[]string{"run_command"}, object{"CommandLine": command, "Cwd": s.Workspace, "WaitMsBeforeAsync": 10000, "toolSummary": "work", "toolAction": "working"}},
+			Agy:      {[]string{"run_command"}, object{"CommandLine": command, "WaitMsBeforeAsync": 10000, "toolSummary": "work"}},
 			OpenCode: {[]string{"shell", "bash"}, object{"command": command, "description": "Work"}},
 		}[cli]
 	}
@@ -215,7 +221,7 @@ func realCalls(cli CLI, s Session) []toolCall {
 	write := map[CLI]toolCall{
 		Codex:    shell("apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: made.txt\n+made by codex\n*** End Patch\nEOF"),
 		Claude:   {[]string{"Write"}, object{"file_path": file, "content": content}},
-		Agy:      {[]string{"write_file"}, object{"Path": file, "Content": content, "Overwrite": true, "toolSummary": "write", "toolAction": "writing", "Description": "a file"}},
+		Agy:      {[]string{"write_file"}, object{"Path": file, "Content": content}},
 		OpenCode: {[]string{"write"}, object{"path": file, "filePath": file, "content": content}},
 	}[cli]
 	return []toolCall{
@@ -237,6 +243,12 @@ func TestRealCLIsWorkWithinTheirBounds(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				e, s := realSession(t, cli, version, channel)
+				if spec, _ := SpecOf(cli); channel && spec.Terminals {
+					if _, err := e.Open(s); err == nil {
+						t.Error("a CLI that needs terminals was started for a channel")
+					}
+					return
+				}
 				model := newScriptedModel(t, realCalls(cli, s)...)
 				env, err := e.Open(s)
 				must(t, err)

@@ -89,6 +89,8 @@ type Environments struct {
 	Programs driver.Programs
 }
 
+var _ driver.Programs = executor.Builder{}
+
 // inherited are the only variables a CLI gets from the Host. All others could be
 // secrets, starting with the Host's own token.
 var inherited = []string{
@@ -124,6 +126,9 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 		return none, errors.New("this account is set aside for channels, so the owner's own tasks cannot use it")
 	}
 	if shared {
+		if spec.Terminals {
+			return none, errors.New(spec.Name + " cannot work for a channel: it runs commands in terminals, and through those other people could reach the owner's; choose another agent")
+		}
 		for _, folder := range append([]string{s.Workspace}, s.AlsoWrite...) {
 			if relative, err := filepath.Rel(s.Channel, folder); folder != "" && (err != nil || !filepath.IsLocal(relative)) {
 				return none, errors.New("a task from a channel can only work in that channel's folder")

@@ -284,6 +284,19 @@ func TestBoundsOfAChannelsTask(t *testing.T) {
 	}
 }
 
+func TestACLIThatNeedsTerminalsIsOnlyForTheOwner(t *testing.T) {
+	e, root := environments(t)
+	channel := filepath.Join(root, "workspaces", "channels", "c1")
+	for _, spec := range Specs() {
+		account := NewAccount(spec.ID, "one", SignedIn)
+		account.ForChannels = true
+		_, err := e.Open(Session{ID: "s3", Token: "token-3", Account: account, Version: "1.0.0", Channel: channel, Workspace: channel})
+		if refused := err != nil && strings.Contains(err.Error(), spec.Name+" cannot work for a channel"); refused != (spec.ID == Agy) {
+			t.Errorf("%s in a channel: %v", spec.Name, err)
+		}
+	}
+}
+
 func TestInvalidSessionsAreRefused(t *testing.T) {
 	e, root := environments(t)
 	for name, change := range map[string]func(*Session){

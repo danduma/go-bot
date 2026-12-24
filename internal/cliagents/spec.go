@@ -44,6 +44,11 @@ type Spec struct {
 	// Skills is where the CLI looks for skills, in its private folder or home.
 	Skills string
 
+	// Terminals says that the CLI runs its commands in terminals (PTYs) and has no
+	// setting against it. The kernel can only open /dev/pts as a whole, with the
+	// terminals of all other sessions in it, so such a CLI works only for the owner.
+	Terminals bool
+
 	Variables []string // always set
 	Arguments []string // before all others
 	// SignIn is the command that prints a link and waits. OpenCode has none; its
@@ -61,8 +66,10 @@ var specs = []Spec{
 		Private: "CODEX_HOME",
 		// Codex writes its own skills into skills/.system, so only a folder beside
 		// it can be a link.
-		Skills:    "skills/kami",
-		Arguments: []string{"-c", `cli_auth_credentials_store="file"`},
+		Skills: "skills/kami",
+		// Its commands run in login shells otherwise, and Debian's profile sets PATH
+		// back to the system's, so nothing installed in the lasting home is found.
+		Arguments: []string{"-c", `cli_auth_credentials_store="file"`, "-c", "allow_login_shell=false"},
 		SignIn:    []string{"login", "--device-auth"},
 	},
 	{
@@ -83,6 +90,7 @@ var specs = []Spec{
 		program:  map[string]string{"amd64": "antigravity", "arm64": "antigravity"},
 		Folders:  []string{".gemini"}, OwnHome: true,
 		Skills:    ".agents/skills",
+		Terminals: true,
 		Variables: []string{"AGY_CLI_DISABLE_AUTO_UPDATE=1"},
 		SignIn:    []string{"login", "--no-browser"},
 	},
