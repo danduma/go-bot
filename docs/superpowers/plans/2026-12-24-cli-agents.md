@@ -51,6 +51,7 @@ Also confirmed:
 - Claude's `control_request {"subtype":"interrupt"}` stops the turn and the process stays usable.
 - A Claude turn can end while a background command still runs. The process reports `background_tasks_changed`, and when the command ends it starts another turn by itself, whose `result` has `origin.kind: "task-notification"`. Closing the process earlier would lose both.
 - OpenCode takes per-process settings from `OPENCODE_CONFIG_CONTENT`.
+- Codex keeps our `clientUserMessageId` for both `turn/start` and `turn/steer`; `thread/read` returns it as `clientId`. `agy`'s `session/load` replays the text of user messages, but no ids.
 - The team worker already follows a late message into the run it started (`resolveIngress`) and publishes one reply per `FinalOutput.ID`.
 - Claude's `control_request {"subtype":"initialize"}` returns `models` with effort levels, without a model call.
 - Quota reads worked live for Codex, Claude and `agy` (commands in Task 6).
@@ -118,7 +119,7 @@ Kami never reads or copies login tokens. Each CLI keeps its own files in its own
 
 For every CLI, remove `OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` from the inherited environment, because they silently replace the subscription login. Remove `HOST_API_TOKEN` too.
 
-The private homes of `agy` and OpenCode are filled with links to the entries of the shared home (`.gitconfig`, `.ssh`, `.config/gh` and the rest), except the CLI's own folders. Otherwise those two could not push to Git while Codex and Claude can.
+The private homes of `agy` and OpenCode are filled with links to the entries of the shared home (`.gitconfig`, `.ssh`, `.config/gh` and the rest), except the CLI's own folders. Otherwise those two could not push to Git while Codex and Claude can. The view is built per session kind and refreshed whenever a process starts: `sessions/<id>/home/` links to the shared home, or to `home-restricted` for restricted sessions, and to the CLI's own folders in the account.
 
 ## Core contracts
 
@@ -140,21 +141,24 @@ type Options struct {
 	Context     string      // standing instructions, used when the session is created
 	Tools       ToolServer  // the `kami mcp` command and variables
 }
-// One goroutine per session calls Conn and reads Events, so an early reply cannot
-// be recorded before the message that caused it.
+// Send and Steer return once the message is written; proof and refusals arrive as
+// events. Each driver reads its process in its own goroutine into an unbounded
+// queue, so a slow session never blocks the CLI. One goroutine per session calls
+// Conn, reads Events and writes the journal.
 type Conn interface {
 	SessionID() string
 	Send(ctx context.Context, m Message) error  // starts a turn
-	Steer(ctx context.Context, m Message) error // joins the running turn; ErrNoTurn if there is none
+	Steer(ctx context.Context, m Message) error // joins the running turn
 	Interrupt(ctx context.Context) error
 	History(ctx context.Context) ([]Turn, error) // what the CLI itself recorded; used by recovery
 	Events() <-chan Event
 	Close() error
 }
 type Message struct{ ID, Text string; Images, Files []string } // ID is a UUID; drivers map it to the CLI's own format
-type Turn struct{ ID string; MessageIDs []string; Final string; Outcome string }
+type Turn struct{ ID string; Messages []HistoryMessage; Final string; Outcome string }
+type HistoryMessage struct{ ID, Text string } // agy has no ID; match its text, which contains Kami's message reference
 type Event struct {
-	Kind      string // session, applied, text, message, reasoning, tool.started, tool.ended, background, usage, quota, turn.started, turn.ended, exited
+	Kind      string // session, applied, refused, text, message, reasoning, tool.started, tool.ended, background, usage, quota, turn.started, turn.ended, exited
 	TurnID    string // on every turn event; an event for an older turn never ends the current one
 	MessageID string // applied: this message is now in the conversation
 	Text, Label string
@@ -187,14 +191,15 @@ One engine is registered, with id `cli`. `AgentChoice` names the CLI, so "Kami c
 
 | CLI | First message of a turn | Mid-turn message | Turn ends |
 | --- | --- | --- | --- |
-| Codex | `turn/start` reply | `turn/steer` reply | `turn/completed` with that turn id |
+| Codex | `turn/start` reply | `turn/steer` reply (error: refused) | `turn/completed` with that turn id |
 | Claude | replay with our `uuid` | replay with our `uuid` | `result` |
-| `agy` | first `session/update` or reply after our request | first `session/update` after the older request returned | no request is outstanding |
+| `agy` | first model or tool update after our request | the older request returns `end_turn`; only one unproven message is sent at a time | no request is outstanding |
 | OpenCode | `session.inbox.delivered` | `session.inbox.delivered` | `session.execution.*` |
 
 **Messages**
 
-- A message is `written` (in the journal), `sent`, `applied`, `refused` or `unconfirmed`. Only `written` and `refused` messages may be sent. An `unconfirmed` one (sent, no proof, process gone) is settled from the CLI's own history before anything is sent again.
+- A message is `written` (in the journal), then `applied` or `refused`. While the process lives, each message is sent once, and only a `refused` one is sent again, as a new turn.
+- After a crash or lost process, every message that is not `applied` is looked up in the CLI's own `History` before anything is sent. Found means applied. Not found means it never arrived, so it is sent.
 - If the CLI itself starts a turn with a late message, as Claude and OpenCode do, that turn is linked to the message already sent. Kami does not send it again. Only a refused steer (Codex, or no running turn) is sent as a new turn.
 - `Submit` and `Deliver` write the message to the journal, sync it and return. An error before that has `Rejected: true`. Everything after it, such as a CLI that will not start or no usable account, ends the run as `failed` with a reason, never as `unknown`.
 
@@ -202,16 +207,19 @@ One engine is registered, with id `cli`. `AgentChoice` names the CLI, so "Kami c
 
 - `journal.jsonl` is the truth about a run; the process is only a source of events. An in-memory projection serves the 200 ms `Inspect` polls. The journal holds whole messages, tool starts and ends, and state changes, not text deltas. Only messages, `applied` and `turn.ended` are synced to disk at once.
 - `FinalOutput.ID` is the turn id, so runs that share a turn publish one reply.
-- A run is `waiting`, not finished, when its turn ended with an unanswered `ask_orchestrator` question, or with background commands still running. The next turn continues it. After 10 quiet minutes with only background work left, it completes and says what is still running. A waiting run does not use a slot.
+- A run is `waiting`, not finished, when its turn ended with an unanswered `ask_orchestrator` question, or with background commands still running. The next turn continues it. It uses no slot. `enginebridge` callers see it as running; the task service and the UI see `waiting`.
+- A question can wait for days. It is in the journal and does not keep the Host awake.
+- With only background work left, the run completes after 10 quiet minutes and says what is still running. The process stays open while that work lives and is the last to be closed when room is needed. A turn the CLI starts later opens a new run of the same task, with its own notice or reply.
 - Standing context is given when the session is created. When it changes, the new text goes at the front of the next message as "Updated instructions from Kami". This is the same for all CLIs, and it matters for Claude, whose system prompt is recorded once per conversation.
 
 **Results to the parent**
 
-- Completion and its notice are written together. The notice has the id `task:<runId>:<kind>`, is retried until the parent accepted it, and the parent ignores an id it already has.
+- Completion and its notice are written together. The notice id is `task:<runId>:result`, or `task:<runId>:question:<questionId>`. It is retried until the parent accepted it, and the parent ignores an id it already has.
+- A task started by a workflow reports to the workflow only. The parent chat gets the workflow's result, not one message per item.
 
 **Clients**
 
-- Snapshots carry a `revision` that starts from the Host's boot time in milliseconds and only rises, so it stays higher after a restart. The client drops an older one. After a reconnect the client reloads the snapshot.
+- Snapshots carry the Host's random `bootId` and a `revision` that rises within that boot. The client drops an older revision of the same boot and always accepts a snapshot from a new boot. After a reconnect the client reloads the snapshot.
 
 ## Named events
 
@@ -231,9 +239,9 @@ First, because it changes `HOME` and `PATH` for everything after it.
 - [ ] Set `HOME=/root/harness/home` for shells, plugins and CLIs. Restricted sessions, which can belong to other people in a channel, get `/root/harness/home-restricted`, so they do not see the owner's keys.
 - [ ] `PATH` starts with `$HOME/.local/bin` and the agents' `bin`. `NPM_CONFIG_PREFIX=$HOME/.local`.
 - [ ] Python: create `$HOME/.local/venv-<python version>`, first on `PATH`, with a `.pth` file naming the `site-packages` folder of `/opt/agent-venv`. `pip install` then lands on the volume and the image's packages still import. On a new Python version, create a new one and reinstall from the old one's package list.
-- [ ] Debian packages: save the image's own `apt-mark showmanual` list at build time. An apt hook writes the difference to `$HOME/.packages/apt.txt`. A new container installs what is missing in the background, with `DPkg::Lock::Timeout=300` so a worker's own `apt` waits. The orchestrator is told while this runs.
+- [ ] Debian packages: save the image's own `apt-mark showmanual` list at build time. An apt hook adds newly installed packages to `$HOME/.packages/apt.txt` and removes only those the user removed by command, so a half-finished restore cannot shorten the list. A new container installs what is missing in the background. `DPkg::Lock::Timeout "300"` is in the image's apt configuration, so every `apt` waits its turn. The orchestrator is told while this runs.
 - [ ] Start the Host under `tini`, so processes left behind by CLIs are cleaned up.
-- [ ] Docker test: install one npm, one pip and one apt package, replace the container with the same volume, and run all three.
+- [ ] Docker test: install one npm, one pip and one apt package, replace the container with a newer image and the same volume, let the first restore fail once, and run all three.
 - [ ] Commit `feat(host): keep installed tools across image updates`.
 
 ### Task 2: Definitions, store, environments and driver contract
@@ -244,7 +252,7 @@ First, because it changes `HOME` and `PATH` for everything after it.
 - [ ] Implement `Spec`, `Store` and `Environment(cli, account)`. An account has `id`, `cli`, `name`, `note` ("when to use it"), `enabled`, `source` (`signed-in` or `kami-settings`), `createdAt`. Ids are short random strings, never an email.
 - [ ] Link `skills` (Claude) or `.agents/skills` (others) in each account folder to `/root/harness/.agents/skills`, so skills installed in Kami appear in every CLI. Test each path against the installed CLI and record it in `spec.go`.
 - [ ] `process.go`: start through the executor `Builder` with the parent session's permission mode. For restricted modes the account folder and session folder are writable, `installs` is readable, and Kami's socket and the network are reachable. Own process group; drain stderr into a ring buffer; read lines without a length limit (events can be many megabytes).
-- [ ] Stopping: interrupt the turn, wait up to 5 seconds, then SIGTERM, then SIGKILL. Then stop any process that still has this session's marker in its environment, because tools can leave the process group.
+- [ ] Stopping: interrupt the turn, wait up to 5 seconds, then SIGTERM, then SIGKILL. Then stop any process that still has this session's `KAMI_SESSION` value in its environment, because tools can leave the process group.
 - [ ] Build `clifixture`: a program that reads a recorded conversation, checks what it receives and replays the answers with their timing.
 - [ ] Commit `feat(agents): store CLI accounts and define the driver contract`.
 
@@ -258,8 +266,8 @@ First, because it changes `HOME` and `PATH` for everything after it.
 - [ ] `Driver.Check` works signed out, since the first install comes before the first sign-in: Codex `initialize`; Claude `control_request initialize`; `agy` ACP `initialize`; OpenCode `/api/info` and the presence of the operations Task 6 uses in `/openapi.json`.
 - [ ] Install a CLI when its first account is added or the orchestrator asks. Nothing is downloaded for a CLI nobody uses.
 - [ ] Update loop: one minute after Host start, then every 6 hours, for each installed CLI; after a network failure retry in 15 minutes. After a switch, reload the models of every account of that CLI and emit `agent.models.changed` with what was added and removed.
-- [ ] Start processes from their versioned path, not through `current`. A process on an older version is closed and reopened on the new one before its next turn, so a busy session does not stay on an old version. Keep the current version, the previous one and any in use; prune the rest.
-- [ ] If a run fails with a protocol error on the current version (not quota, sign-in or network), hold that version, switch back, and continue the run on the previous version through the recovery path in Task 8.
+- [ ] Start processes from their versioned path, not through `current`. A process on an older version is closed and reopened on the new one before its next turn, unless a background command is running in it. Keep the current version, the previous one and any in use; prune the rest.
+- [ ] If a run fails with a protocol error on the current version (not quota, sign-in or network), hold that version, switch back, and continue the run on the previous version through the recovery path in Task 8. A crash that cuts a line short is not a protocol error. Do this once per run: if the previous version fails the same way, release the hold and fail the run. On a first install there is no previous version, so fail with the CLI's error and keep looking for a newer one.
 - [ ] Commit `feat(agents): install CLIs and keep them up to date`.
 
 ### Task 4: Claude driver
@@ -313,7 +321,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - [ ] One sign-in attempt has `id`, `cli`, `accountId`, `state` (`installing`, `waiting`, `checking`, `done`, `failed`, `expired`), `url`, `userCode`, `needsCode`, `error`. It ends after 15 minutes. A new attempt for the same account cancels the old one.
 - [ ] Commands: Codex `account/login/start {"type":"chatgptDeviceCode"}`; Claude `claude auth login --claudeai`, paste the code to stdin; `agy login --no-browser`, paste the code or full callback URL; OpenCode `/api/integration/{id}/connect/oauth` and `/complete`, or `/connect/key`.
 - [ ] After success, read who it is: Codex `account/read`, `claude auth status`, `agy login --status`, OpenCode `/api/credential`. If that login already exists under another account of the same CLI, say so and keep the older one.
-- [ ] Signing in again uses the same account folder, because it also holds the conversations. First check for each CLI that a cancelled sign-in leaves the old login working; where it does not, save the login file and put it back. Idle processes of the account are reopened after success. Test: sign in again, then resume an old conversation.
+- [ ] Signing in again uses the same account folder, because it also holds the conversations. First check for each CLI that a cancelled sign-in leaves the old login working; where it does not, save the login file and put it back. Sign-in, sign-out and key changes for one account run one at a time, and the previous sign-in process must have exited first. After success, idle processes are reopened at once and busy ones after their turn. Test: sign in again, then resume an old conversation.
 - [ ] OpenCode account "From your model settings": when Kami has an API key saved in model settings, create it at Host start and whenever those settings change. Known services use `/connect/key`; custom addresses are written as a provider in the account's config. An API-key user therefore has a working agent without doing anything.
 - [ ] Quota reads, 15-second limit each, ported from longevidence-challenge `worker.py`:
   - Codex: `account/rateLimits/read`; keep stdin open until it answers; accept a single window (one plan returned only `weekly`).
@@ -332,24 +340,24 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - [ ] Render inputs as text in the same form as `nativehost.encodeInput`. Attachments are copied into `sessions/<id>/files/` and named by path; images also go through the protocol where the CLI takes them.
 - [ ] Final output is the last assistant message of the run. If a completed turn has no text, use a short list of what the tools did. Never report an empty success.
 - [ ] Map failures to the existing codes: `authentication_required`, `quota_exceeded` (with the reset time), `rate_limited`, `model_unavailable`, `context_limit`, `network_error`, `engine_unavailable`, `execution_failed`.
-- [ ] One resolver for tasks, workflows and Teams. Explicit choices first: an account implies its CLI, and a model limits the choice to accounts that offer it. Then take the first usable account in the user's order, skipping signed-out, disabled and used-up ones (95% or more of any window). New subscriptions are placed before API-key accounts.
-- [ ] Moving accounts: if quota runs out mid-task and the account was Kami's choice, mark it used up until its reset time, then start a session on the next account in the same folder. Its first message has the original task, all later messages, the assistant's messages and tool names so far, and a note that earlier file changes are already in the folder. The run keeps its id and the parent sees only progress, not a result. An account that failed this way is not tried again for this run. If the user named the account or none is left, fail with the reset time and the other agents available.
-- [ ] At most 6 turns run at once in one Host (8 GiB shared with Chromium). Others wait as `queued`, first in first out. A steer or stop never waits. Idle processes are closed first when a new one needs room, and the process of a one-off task closes when the task ends.
-- [ ] Recovery at Host start, for each run that was running: open the CLI session, read `History`, and settle unconfirmed messages. If the CLI had already finished the turn, take its result and send nothing. Otherwise send "Kami restarted. Check what is already done, then continue.", followed by any message that never arrived. If the CLI session cannot be found, use the handover text from moving accounts. Fail the run after two recoveries in a row without any progress in between.
+- [ ] One resolver for tasks, workflows and Teams. Explicit choices first: an account implies its CLI, and a model limits the choice to accounts that offer it. Then take the first usable account in the user's order, skipping signed-out, disabled and used-up ones. Used up means blocked, or 95% or more of a window that applies to the chosen model: a full weekly Opus window does not rule out Sonnet. New subscriptions are placed before API-key accounts.
+- [ ] Moving accounts: if quota runs out mid-task and the account was Kami's choice, mark it used up until its reset time, then start a session on the next account in the same folder. Its first message has the original task, all later messages, the assistant's messages and tool names so far, and a note that earlier file changes are already in the folder. The run keeps its id, a team binding is updated to the new account, and the parent sees only progress, not a result. An account that failed this way is not tried again for this run. If the user named the account or none is left, fail with the reset time and the other agents available.
+- [ ] At most 6 turns run at once in one Host (8 GiB shared with Chromium). Others wait as `queued`, first in first out. A steer or stop never waits. At most 10 CLI processes stay open; idle ones are closed first when a new one needs room, and the process of a one-off task closes when the task ends.
+- [ ] Recovery at Host start: queued runs go back in the queue in order, open questions and unsent notices are sent again, and turns interrupted by a shutdown are marked as such, so they are not taken for a user's stop. For each run that was running or waiting on background work: open the CLI session, read `History`, and settle messages by the rules above. Background commands died with the container, and the message to the CLI says so. If the CLI had already finished the turn, take its result and send nothing. Otherwise send "Kami restarted. Check what is already done, then continue.", followed by any message that never arrived. If the CLI session cannot be found, use the handover text from moving accounts. Fail the run after two recoveries in a row without any progress in between.
 - [ ] Crash tests: stop the Host right after the message is written, after it is sent, after the turn ends, and after the parent is told. Each gives exactly one execution and one result.
-- [ ] Report running, queued and waiting runs and open sign-ins through `ExtraActivity`. Without this the Controller sees an idle Host and stops it while workers are busy. On shutdown stop taking new work, interrupt the turns and leave the runs for recovery.
+- [ ] Report running and queued runs, live background work and open sign-ins through `ExtraActivity`. Without this the Controller sees an idle Host and stops it while workers are busy. On shutdown stop taking new work, interrupt the turns and leave the runs for recovery.
 - [ ] Commit `feat(agents): run CLI sessions through the engine bridge`.
 
 ### Task 9: Kami's tools inside the CLIs
 
 **Files:** `internal/kamitools/*`, `internal/cli/mcp.go`, `internal/host/cli_agents.go`, tests, skill `internal/cli/skills/kami/SKILL.md`.
 
-- [ ] `kami mcp --session <token>` is a stdio MCP server that forwards to the Host over `/root/harness/.dsh/agents.sock`. The random token is an argument because Codex does not pass its environment on to MCP servers.
+- [ ] `kami mcp --session <token>` is a stdio MCP server that forwards to the Host over `/root/harness/.dsh/agents.sock`. The random value is an argument because Codex does not pass its environment on to MCP servers. The engine also sets it as `KAMI_SESSION` in the CLI's environment, and every `kami` command in a worker's shell uses it with the socket. The name must not contain TOKEN, KEY or SECRET, because Codex removes such variables from the commands it runs.
 - [ ] Offer the existing Go tools through their own `Spec` and `Execute`, with no second implementation: `connected_search`, `connected_read`, `connected_api`, `memory`, `session_search`, `web_search`, `web_fetch`, `present`, `space`, `showspace`, `schedule_*`, and tools from active plugins. A tool turned off in Kami is not listed.
 - [ ] Raise each CLI's MCP tool time limit to 10 minutes (Codex stops at 60 seconds by default). Results over 100 KB are saved in the session's `files/` folder and the tool returns the path and the beginning, because the CLIs cut long results themselves.
-- [ ] Add `ask_orchestrator(question)`. It saves the question with an id, wakes the parent at once and returns "The answer will arrive as a message". The run becomes `waiting` if its turn ends first. The parent answers with `send_message`, which joins the running turn or continues the waiting run. Stopping the task closes the question. Team members use the existing `kami team` actions instead.
+- [ ] Add `ask_orchestrator(question)`. It saves the question with an id, wakes the parent at once and returns "The answer will arrive as a message". The run becomes `waiting` if its turn ends first. Workflow workers do not get this tool; they put what they need to know in their result, because their parent is busy waiting. The parent answers with `send_message` and the `question_id`, which joins the running turn or continues the waiting run. Stopping the task closes the question. Team members use the existing `kami team` actions instead.
 - [ ] The same operations work from any shell as `kami tools list` and `kami tools call <name> --json '…'`. The skill explains both, and `kami skills get kami` prints it.
-- [ ] Tests: list and call through a real MCP client and once from each real CLI; the caller's scope is respected (a channel worker cannot read the owner's private connectors); a large result arrives as a file; the socket restarts and the next call works; an answer arrives before, during and after the end of the turn.
+- [ ] Tests: list and call through a real MCP client and once from each real CLI; the caller's scope is respected (a channel worker cannot read the owner's private connectors); a large result arrives as a file; the socket restarts and the next call works; an answer arrives before, during and after the end of the turn; two questions in one run both reach the parent.
 - [ ] Commit `feat(agents): offer Kami's tools to CLI workers`.
 
 ### Task 10: Orchestrator tools
@@ -362,7 +370,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 | --- | --- |
 | `agents_status` | CLIs and versions, accounts, notes, models with efforts, quota left and reset times, running tasks. |
 | `subagent` | Starts a task: `description`, `prompt`, optional `agent`, `account`, `model`, `effort`, `cwd`, `worktree`, `include_conversation`. Returns the id and what was chosen. |
-| `send_message` | To a working agent: joins the running turn. To an idle or waiting one: continues the same session. |
+| `send_message` | To a working agent: joins the running turn. To an idle or waiting one: continues the same session. Optional `question_id`. |
 | `interrupt_agent`, `list_agents` | As now, with agent, account, model, current step and time running. |
 | `read_agent` | Progress, last messages, changed files, final result. |
 | `agent_account` | `add`, `submit_code`, `cancel`, `rename`, `note`, `reorder`, `enable`, `disable`, `remove`. `add` shows the sign-in card in chat. |
@@ -411,7 +419,7 @@ Only now, when nothing uses them.
 
 **Files:** `internal/httpapi/agents_http.go`, `internal/cli/agents.go`, `api/openapi.yaml`, `docs/api.md`, tests.
 
-- [ ] Endpoints under `/v1/agents`: `GET /` (snapshot with `revision`), `POST /accounts`, `PATCH` and `DELETE /accounts/{id}`, `PUT /order`, `POST /accounts/{id}/sign-in`, `POST /sign-ins/{id}/code`, `DELETE /sign-ins/{id}`, `POST /accounts/{id}/refresh`, `POST /clis/{cli}/install`, `/update` and `/previous-version`, `GET` and `POST /tasks`, `GET /tasks/{id}`, `POST /tasks/{id}/messages`, `POST /tasks/{id}/stop`.
+- [ ] Endpoints under `/v1/agents`: `GET /` (snapshot with `bootId` and `revision`), `POST /accounts`, `PATCH` and `DELETE /accounts/{id}`, `PUT /order`, `POST /accounts/{id}/sign-in`, `POST /sign-ins/{id}/code`, `DELETE /sign-ins/{id}`, `POST /accounts/{id}/refresh`, `POST /clis/{cli}/install`, `/update` and `/previous-version`, `GET` and `POST /tasks`, `GET /tasks/{id}`, `POST /tasks/{id}/messages`, `POST /tasks/{id}/stop`.
 - [ ] Changes go out on the existing Host event stream. No second stream.
 - [ ] `kami agents status|add|code|run|send|stop|read|update --json` covers the same operations. `run` returns the task id at once and never blocks, so a worker that uses it cannot hold a slot while waiting. `kami agents shell <account> -- <command>` runs a CLI by hand on a chosen account; `--default <cli>` takes the first account in the user's order.
 - [ ] Removing an account with running tasks asks for confirmation in the UI, then stops them.
