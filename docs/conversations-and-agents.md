@@ -13,10 +13,11 @@ answering one question:
 | Idea | Question | What it is |
 | --- | --- | --- |
 | Kami | Who am I talking to? | One assistant with one identity and one memory, everywhere |
-| Place | What is this about? | The main chat, a topic, or an app. Each has exactly one lasting conversation |
+| Place | What is this about? | The main chat, a topic, or an app. Each has one lasting conversation, and can have short side chats |
 | Task | What is being done? | One job run by a CLI worker. A small animated bot stands for it while it exists |
 
-Nothing else has a conversation of its own.
+A topic can also have **duties**: work Kami does there without being asked each
+time. That is what "a marketing team" or "someone in charge of support" becomes.
 
 ## Places
 
@@ -35,23 +36,80 @@ Nothing else has a conversation of its own.
   apps, goals and tasks together.
 - **App conversations stay out of the way.** They open from the app, and sit in
   one folded "Apps" group in the chat list. An app is not a topic.
-- **"New chat" goes away.** A passing question goes to the main chat. This is
-  what prevents one conversation per thing.
+- **Side chats stay.** "New chat" makes one: an empty conversation with the same
+  Kami and the same memory. Use it for a long tangent or a clean start. One started
+  in a topic belongs to that topic and starts with its notes.
+- **Side chats fade.** After a quiet week one leaves the list and stays searchable.
+  What it taught Kami is in memory by then. One that keeps going can become a topic.
+  This is what prevents a pile of one conversation per thing.
 - **What is said in the wrong place still lands right.** A flight mentioned in
   Work is saved under Travel.
 
 Telegram, Slack and Discord chats stay as they are and are managed in Settings.
 They involve other people, so they keep their separate access rules.
 
-## Agents
+## Functions: marketing, support, finance
 
-Your guess is right: they are drawings of CLI workers doing a job, and nothing more.
+A business owner does not want a topic called Marketing for its own sake. They want
+marketing handled. Three different needs hide in that:
+
+| Need | Example | In Kami |
+| --- | --- | --- |
+| Somewhere to think about it | "What should we post for the launch?" | The Marketing topic |
+| Someone responsible for it | Draft three posts every Monday, watch two competitors, warn me if sign-ups drop | Duties on the Marketing topic |
+| Someone other people talk to | Customers asking about an order | Kami on a channel, with its own instructions and access |
+
+**Duties.** A duty says when to act, what to do, and what needs the owner's approval
+first. It is set by telling Kami, and listed in the topic's header with its last
+result and a pause switch. Schedules, mail wake-ups and skills already do the work;
+a duty is the one place where they are seen together.
+
+**A face, not a person.** A topic with duties may have a bot as its picture, and a
+nickname if the owner likes. It is still Kami, with the same memory and character.
+
+**Tagging.** Typing `@Marketing` in any chat brings that topic's notes and rules into
+the conversation. `@` works for apps too. This gives the feel of calling in the right
+person, without separate people to keep informed.
+
+**When separate really means separate.** Only when other people talk to it. Then it
+needs its own access, its own voice, and no view of the owner's private life.
+[Channels](channels.md) already works this way: each has its own instructions, and
+memory, files and accounts are off until switched on. A Support channel can belong to
+the Support topic, where Kami brings questions that need the owner.
+
+### What others do
+
+| Pattern | Who | What separates the agents |
+| --- | --- | --- |
+| One assistant, main chat and side chats | Muse; OpenAI's dots, which are also the same dot in every channel | Nothing; one memory |
+| One agent, set up per channel | Claude Tag in Slack | Memory, tools and access per channel |
+| One agent per recurring job | Notion Custom Agents | Triggers, instructions and access |
+| A cast of named employees | Sintra, Marblism | Role and prompt; Sintra's helpers share one business profile |
+| Several isolated agents, each bound to a channel | OpenClaw, as an option; one agent is the default | Everything |
+
+- For a person's own assistant, the pattern is one agent. For companies it is
+  agents with a defined job and their own access. OpenAI separates the two the same
+  way: "your dot works on your behalf; specialist dots take on dedicated
+  responsibilities within your organization". It also expects people to have several
+  dots later, so this may move.
+- In one small study, a single interface that picked the right agent scored 86 for
+  usability, against 56 when people chose the agent themselves, and finished more
+  tasks (71% against 57%). It dates from 2024 and did not test named AI employees.
+- Named employees clearly sell. No evidence was found that they work better than one
+  assistant with the same knowledge.
+
+If owners turn out to want named employees, a topic with duties, a face and a nickname
+is already most of one. Separate access could be added to a topic later without
+changing the model.
+
+## Agents doing the work
+
+Below that, the bots you see working are drawings of CLI workers doing a job.
 
 - **A bot is a running task.** Its look says what kind of work it does and its
   state shows progress. Tapping it opens the task: current step, Stop, and the result.
-- **You do not talk to bots.** They have no name to manage, no memory, no settings
-  and no chat. To redirect one, tell Kami in the same conversation; Kami passes it
-  on mid-task.
+- **You do not talk to task bots.** They have no memory, settings or chat. To redirect
+  one, tell Kami in the same conversation; Kami passes it on mid-task.
 - **It reports to Kami**, and Kami answers you in the place where you asked.
 - **Which CLI, account and model** is Kami's choice, or yours when you say so.
   The task shows it in small print.
@@ -59,19 +117,22 @@ Your guess is right: they are drawings of CLI workers doing a job, and nothing m
   of instructions Kami gives a worker, not a person who has to exist.
 - **Several workers at once** is the CLI plan's `workflow` and parallel tasks.
 
-### What this removes
+### What happens to Teams
 
-**Teams**: group chats with a coordinator, permanent Bots with identities, and
-private chats with each Bot. It is a second way to delegate the same work, with
-a second set of conversations, and it is where the confusion comes from. It is
-about 9,000 lines of code and 5,600 of tests across the Host and clients, and
-the CLI plan would otherwise spend a task moving it to CLIs.
+Today's Teams are group chats with a coordinator, permanent Bots with identities, and
+private chats with each Bot. They mix all of the above: a topic (the room), duties
+(the instructions) and tasks (the work), with a second set of conversations.
 
-Kept from it: the built-in role descriptions, as skills, and the bot drawings
-and animation, as the faces of tasks.
+The proposal is to replace the feature and keep its ideas:
 
-The loss is real but narrow: workers cannot talk to each other in a room you
-watch. They ask Kami, who passes it on.
+- **Built-in teams become topic starters.** "Marketing", "SEO", "Inbox follow-up" and
+  "Competitor watch" each create a topic with suggested duties and the right skills.
+- **Bot roles become skills**, and the drawings become the faces of topics and tasks.
+- **The room and its coordinator go.** It is about 9,000 lines of code and 5,600 of
+  tests, and the CLI plan would otherwise spend a task moving it to CLIs.
+
+What is lost: workers talking to each other in a room you watch. They ask Kami, who
+passes it on.
 
 ## Screens
 
@@ -81,7 +142,8 @@ nothing has to be merged.
 - **Chat** opens on the main chat. Pinned apps sit in one row at its top, as
   icons with a short live line such as "€420 left" or "3 due". The row folds away
   while scrolling. A topic shows its own pinned apps the same way.
-- **Chat list:** Kami, then Topics, then the folded Apps group. Unread marks on each.
+- **Chat list:** Kami, then Topics, then recent side chats, then the folded Apps group.
+  Unread marks on each. A topic's own side chats are listed inside it.
 - **Running work:** a bot in the chat that asked, and one "2 working" button in the
   header that lists everything running, from any place.
 - **Apps:** grid, search, filter by topic, "Ask Kami for an app", market.
@@ -130,11 +192,11 @@ Neither plan is edited yet; both are still under review.
 
 | Where | Change |
 | --- | --- |
-| Goal, milestone | Teams are removed instead of moved to CLIs |
+| Goal, milestone | If confirmed, Teams are replaced by topics with duties instead of moved to CLIs |
 | Task 9 | Offer `app` and `show_app` instead of `space` and `showspace`. Drop `kami team` |
 | Task 10 | A task records the place that asked and, for app work, the app |
-| Task 12 | Replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
-| Task 13 | Preserving old child sessions depends on the same question |
+| Task 12 | If confirmed, replace "Teams on CLI agents" with "Remove Teams". Do it first, not twelfth |
+| Tasks 12, 13 | No saved teams or old child sessions to migrate |
 | Tasks 14 to 16 | Drop the Bot editor. The task card gets a bot and loses its message field, since redirecting goes through Kami. The header button lists all running tasks |
 
 **Memory and topics**
@@ -144,13 +206,14 @@ Neither plan is edited yet; both are still under review.
 | Decisions | "Helper Bots are outside this plan" becomes "Bots are tasks; see this document" |
 | Memory folder | No folder per app; its rules are in its source. An app's topic decides which notes its chat starts with |
 | Recall | `Turn` also carries the app, so its chat gets the topic's rules |
-| Tasks 8, 9 | `topic` on apps as well as goals and schedules |
-| Tasks 13, 15 | Sidebar is Kami, Topics, Apps. No "New chat" and no "Make this a topic" |
-| Tasks 4, 21, 22 | No change unless the owner has no chats or memory worth keeping; see "To confirm" |
+| Tasks 8, 9 | `topic` on apps, side chats and channels as well as goals and schedules. Duties and topic starters. `@` brings in a topic |
+| Tasks 13, 15 | Sidebar is Kami, Topics, Chats, Apps. "New chat" and "Make this a topic" stay; quiet side chats leave the list after a week |
+| Tasks 4, 22 | No migration: the owner has never used Kami |
+| Task 21 | There are no real Kami chats to test on. Gmail still works; chats need another source |
 
 ## Order across the three plans
 
-1. **Clear the ground.** Remove Teams, rename Spaces to Apps, remove "New chat".
+1. **Clear the ground.** Remove Teams if confirmed, and rename Spaces to Apps.
    This goes first because every later step edits the same files.
 2. **Side by side.** The app view, builds and records; the CLI drivers and tasks;
    the memory baseline and folder. They barely overlap.
@@ -161,10 +224,19 @@ Neither plan is edited yet; both are still under review.
 Apps can be built by Kami itself, as Spaces are today, until step 3. So no plan
 waits for another before then.
 
-## To confirm
+## Decided and open
 
-1. Remove Teams entirely.
-2. Remove "New chat", leaving the main chat, topics and apps. The memory plan
-   currently keeps ordinary chats and "Make this a topic".
-3. Whether the owner's own Host holds anything to keep. The Apps plan assumes no
-   data; the memory plan tests on, and migrates, the owner's chats and memory.
+Decided: no data to carry over, because the owner has never used Kami. Side chats stay.
+
+Open: whether Teams is replaced by topics with duties, as proposed above.
+
+## Sources
+
+- Muse: [how it was designed](https://muse.ai/blog/how-we-designed-muse)
+- OpenAI: [introducing dots](https://openai.com/index/introducing-dots/),
+  [dots guide](https://learn.chatgpt.com/docs/dots)
+- [Claude Tag](https://claude.com/tag),
+  [Notion Custom Agents](https://www.notion.com/help/custom-agent),
+  [OpenClaw multi-agent](https://docs.openclaw.ai/concepts/multi-agent)
+- Sintra: [review quoting its documentation](https://www.positioniseverything.net/sintra-ai-review-features-pricing-credits-and-limitations/)
+- Study: [One Agent Too Many](https://arxiv.org/abs/2401.07123)

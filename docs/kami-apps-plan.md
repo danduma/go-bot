@@ -37,9 +37,7 @@ People see **Apps** and **App market**. The Agent gets `app` and `show_app`
 tools and an `app-builder` skill. Code, routes and folders follow: `/v1/apps`,
 `internal/apps`, `workspaces/apps`, `window.kami`, `@kami/apps`.
 
-There are no users, and no data as far as the owner has said (one point to confirm
-in the [shared model](conversations-and-agents.md#to-confirm): the owner's own
-Host). So there are no aliases, no data move and no support
+There are no users and no data to carry over. So there are no aliases, no data move and no support
 for older clients. About 180 files mention Spaces, so the rename is its own step
 with no behaviour change. The apps in the public `kami-spaces` catalog are rebuilt
 with the new SDK, and that repository is renamed.
