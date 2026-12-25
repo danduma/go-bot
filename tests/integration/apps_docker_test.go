@@ -145,6 +145,7 @@ func TestDockerAppsPublishAndRecovery(t *testing.T) {
 	var app struct {
 		ID        string
 		Type      string
+		Build     string
 		Published bool
 	}
 	json.Unmarshal(call("POST", "/v1/apps", `{"title":"Travel","type":"travel"}`, 200), &app)
@@ -170,7 +171,10 @@ command -v tsc`, "app-dependencies", "/root/harness/workspaces/apps/"+app.ID)
 	if !bytes.Contains(release, []byte("Travel")) {
 		t.Fatalf("missing bundle %s", release)
 	}
-	assetRequest, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/apps/"+app.ID+"/app/"+manager.account+"/app.js", nil)
+	if err := json.Unmarshal(call("GET", "/v1/apps/"+app.ID, "", 200), &app); err != nil || app.Build == "" {
+		t.Fatalf("published App has no build: %+v %v", app, err)
+	}
+	assetRequest, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/apps/"+app.ID+"/app/"+manager.account+"/builds/"+app.Build+"/files/app.js", nil)
 	assetRequest.Header.Set("Origin", "null")
 	assetRequest.Header.Set("Sec-Fetch-Site", "cross-site")
 	assetResponse, err := server.Client().Do(assetRequest)

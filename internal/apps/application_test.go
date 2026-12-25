@@ -35,7 +35,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 	os.RemoveAll(project)
 	for name, text := range files {
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/v1/apps/"+v.ID+"/app/test/"+strings.ReplaceAll(name, " ", "%20"), nil)
+		req := httptest.NewRequest("GET", "/v1/apps/"+v.ID+"/app/test/builds/"+v.Build+"/files/"+strings.ReplaceAll(name, " ", "%20"), nil)
 		s.Handler().ServeHTTP(w, req)
 		if w.Code != 200 || w.Body.String() != text {
 			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
@@ -65,7 +65,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 		t.Fatal("retired application metadata tables", count, err)
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/v1/apps/"+v.ID+"/app/test/media/movie.mp4", nil)
+	r := httptest.NewRequest("GET", "/v1/apps/"+v.ID+"/app/test/builds/"+v.Build+"/files/media/movie.mp4", nil)
 	r.Header.Set("Range", "bytes=2-4")
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 206 || w.Body.String() != "234" || w.Header().Get("Content-Range") != "bytes 2-4/10" {
@@ -78,10 +78,6 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 	os.WriteFile(filepath.Join(next, "index.html"), []byte("<h1>New app</h1>"), 0600)
 	if _, err = s.PublishFiles(ctx, v.ID, next, "."); err != nil {
 		t.Fatal(err)
-	}
-	dirs, err := os.ReadDir(filepath.Join(s.appRoot, v.ID))
-	if err != nil || len(dirs) != 2 {
-		t.Fatal("retained application history", dirs, err)
 	}
 	data, err := s.ReadData(ctx, v.ID)
 	if err != nil || !bytes.Contains(data.Value, []byte(upload.ID)) {

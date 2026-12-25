@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AppCache, type AppView, type AppStorage, type StoredApp } from '../src/apps/cache.ts'
 import type { AppRequest } from '../src/apps/bridge.ts'
-const view = (title = 'My trip'): AppView => ({ app: { id: 'one', title, type: 'travel', projectPath: '/workspaces/apps/one', published: true, pinned: true, updatedAt: 'now' }, html: '<h1>' + title + '</h1>', data: { value: { note: title }, updatedAt: title }, state: {} })
+const view = (title = 'My trip'): AppView => ({ app: { id: 'one', title, type: 'travel', projectPath: '/workspaces/apps/one', published: true, pinned: true, updatedAt: 'now' }, html: '<h1>' + title + '</h1>', data: { value: { note: title }, updatedAt: title } })
 function memory(): AppStorage {
   const data = new Map<string, StoredApp>()
   return { async remove(id) { data.delete(id) }, async read(id) { return structuredClone(data.get(id)) }, async write(id, value) { data.set(id, structuredClone(value)) } }
@@ -187,4 +187,191 @@ test('a replaced app is read again once, also when the update ends after the mar
   version = 'three'
   await restarted.installed(installations()); assert.equal(pages, 3)
   assert.equal(restarted.get('one').view?.app.title, 'three')
+})
+
+/** A small Host: numbered builds, saved data and the list, with every request recorded. */
+function host() {
+  const calls: string[] = [], it = {
+    calls, title: 'My trip', build: 'build-1' as string | undefined, position: 1, missing: false, offline: false,
+    gate: undefined as Promise<void> | undefined,
+    row: () => ({ ...view().app, title: it.title, build: it.build, position: it.position, published: !!it.build }),
+    saved: () => ({ revision: it.position, value: { position: it.position }, updatedAt: 'at-' + it.position }),
+    event: () => ({ app: 'one', build: it.build, position: it.position }),
+    network: (async <T>(path: string, options?: RequestInit) => {
+      calls.push((options?.method ?? 'GET') + ' ' + path)
+      // The answer is made when the request arrives, however late it is read.
+      const answer = () => {
+        if (it.offline) throw Error('offline')
+        if (path === '/v1/apps') return it.missing ? [] : [it.row()]
+        if (it.missing) throw Object.assign(Error('missing'), { status: 404 })
+        if (path.endsWith('/view')) return { app: it.row(), html: '<h1>' + it.build + '</h1>', data: it.saved() }
+        if (path.endsWith('/data')) { if (options?.method === 'PUT') it.position++; return it.saved() }
+        return Object.assign(it.row(), JSON.parse(String(options?.body ?? '{}')))
+      }
+      const value = answer()
+      await it.gate
+      return value as T
+    }) as AppRequest,
+    /** Requests since the last look. */
+    asked: () => calls.splice(0),
+  }
+  return it
+}
+const settle = async () => { for (let i = 0; i < 8; i++) await tick() }
+async function connected(storage = memory()) {
+  const server = host(), cache = new AppCache(server.network, storage)
+  await cache.ensure('one'); cache.connection(true); await settle()
+  server.asked()
+  return { server, cache }
+}
+
+test('an open app is asked about nothing until the Host reports a change', async () => {
+  const { server, cache } = await connected()
+  await cache.ensure('one'); await cache.visit('one'); await settle()
+  assert.deepEqual(server.asked(), [], 'a stored build that is still current makes no request')
+  const page = cache.pageRequest('one')
+  assert.deepEqual(await page('/v1/apps/one/state'), { sequence: 'build-1:1', dataUpdatedAt: 'at-1' })
+  await page('/v1/apps/one/state')
+  assert.deepEqual(server.asked(), [], 'a page that asks for its state costs no request')
+})
+
+test('saved data moves without downloading the page or the list again', async () => {
+  const { server, cache } = await connected()
+  const generation = cache.get('one').generation
+  server.position = 2; cache.changed(server.event()); await settle()
+  assert.deepEqual(server.asked(), ['GET /v1/apps/one/data'])
+  assert.equal(cache.get('one').view?.data.value.position, 2)
+  assert.equal(cache.get('one').generation, generation, 'the page stays open')
+  cache.changed(server.event()); await settle()
+  assert.ok(!server.asked().includes('GET /v1/apps/one/data'), 'the same position is not read twice')
+})
+
+test('changes that arrive while data is read end with the last one', async () => {
+  const { server, cache } = await connected()
+  let release!: () => void
+  server.gate = new Promise(resolve => { release = resolve })
+  server.position = 2; cache.changed(server.event()); await settle()
+  server.position = 3; cache.changed(server.event())
+  server.position = 4; cache.changed(server.event()); await settle()
+  release(); await settle()
+  assert.deepEqual(server.asked(), ['GET /v1/apps/one/data', 'GET /v1/apps/one/data'])
+  assert.equal(cache.get('one').view?.data.revision, 4)
+})
+
+test('an open page hears of data saved elsewhere, but not of its own save', async () => {
+  const { server, cache } = await connected(), heard: unknown[] = []
+  const stop = cache.watchState('one', state => heard.push(state))
+  const page = cache.pageRequest('one')
+  await page('/v1/apps/one/data', { method: 'PUT', body: '{}' })
+  cache.changed(server.event()); await settle()
+  assert.deepEqual(server.asked(), ['PUT /v1/apps/one/data'], 'the event of an own save asks for nothing')
+  assert.deepEqual(heard, [])
+  server.position = 3; cache.changed(server.event()); await settle()
+  assert.deepEqual(heard, [{ sequence: 'build-1:3', dataUpdatedAt: 'at-3' }])
+  stop()
+})
+
+test('a new build replaces a closed app at once and leaves an open one alone', async () => {
+  const { server, cache } = await connected()
+  server.build = 'build-2'; cache.changed(server.event()); await settle()
+  assert.deepEqual(server.asked().sort(), ['GET /v1/apps', 'GET /v1/apps/one/view'])
+  assert.equal(cache.get('one').view?.app.build, 'build-2')
+
+  const close = cache.hold('one'), generation = cache.get('one').generation
+  for (const build of ['build-3', 'build-4']) { server.build = build; cache.changed(server.event()); await settle() }
+  server.title = 'Renamed'; server.position = 2; cache.changed(server.event()); await settle()
+  assert.ok(!server.asked().includes('GET /v1/apps/one/view'))
+  assert.equal(cache.get('one').view?.app.build, 'build-2', 'its files still come from its own build')
+  assert.equal(cache.get('one').view?.html, '<h1>build-2</h1>')
+  assert.equal(cache.get('one').view?.data.revision, 2, 'its data still moves')
+  assert.equal(cache.get('one').generation, generation)
+
+  close(); await settle()
+  assert.equal(cache.get('one').view?.app.build, 'build-4')
+  assert.equal(cache.get('one').view?.app.title, 'Renamed')
+})
+
+test('a title or pin changes the list and the open header without a download', async () => {
+  const { server, cache } = await connected(), generation = cache.get('one').generation
+  server.title = 'Renamed'; cache.changed(server.event()); await settle()
+  assert.deepEqual(server.asked(), ['GET /v1/apps'])
+  assert.equal(cache.list.rows?.[0].title, 'Renamed'); assert.equal(cache.get('one').view?.app.title, 'Renamed')
+  await cache.request('/v1/apps/one', { method: 'PUT', body: '{"title":"Mine"}' })
+  assert.deepEqual(server.asked(), ['PUT /v1/apps/one'])
+  assert.equal(cache.list.rows?.[0].title, 'Mine'); assert.equal(cache.get('one').view?.app.title, 'Mine')
+  assert.equal(cache.get('one').generation, generation)
+})
+
+test('a reconnect catches up on everything missed, also for apps only stored on the device', async () => {
+  const storage = memory(), { server, cache } = await connected(storage)
+  cache.connection(false)
+  server.build = 'build-2'; server.position = 5
+  await settle(); assert.deepEqual(server.asked(), [], 'nothing is asked while there is no connection')
+  cache.connection(true); await settle()
+  assert.deepEqual(server.asked(), ['GET /v1/apps', 'GET /v1/apps/one/view'])
+  assert.equal(cache.get('one').view?.data.revision, 5)
+
+  server.build = 'build-3'
+  const restarted = new AppCache(server.network, storage)
+  restarted.connection(true); await settle(); server.asked()
+  await restarted.visit('one')
+  assert.deepEqual(server.asked(), ['GET /v1/apps/one/view'])
+  assert.equal(restarted.get('one').view?.app.build, 'build-3')
+})
+
+test('without a connection the stored app still opens', async () => {
+  const storage = memory(), { server } = await connected(storage)
+  server.offline = true
+  const cache = new AppCache(server.network, storage)
+  await cache.visit('one')
+  assert.equal(cache.get('one').view?.app.build, 'build-1')
+  assert.equal(cache.list.error, true)
+})
+
+test('an app deleted elsewhere disappears, by event or after a reconnect', async () => {
+  for (const missed of [false, true]) {
+    const storage = memory(), { server, cache } = await connected(storage)
+    server.missing = true
+    if (missed) { cache.connection(false); cache.connection(true) }
+    else cache.changed({ app: 'one', deleted: true })
+    await settle()
+    assert.equal(cache.isDeleted('one'), true)
+    assert.deepEqual(cache.list.rows, [])
+    assert.equal(await storage.read('one'), undefined)
+    assert.ok(!server.asked().some(call => call.startsWith('DELETE')))
+  }
+})
+
+test('a list that could not be read is read again while the stream is open', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const server = host(), cache = new AppCache(server.network, memory())
+  server.offline = true; cache.connection(true); await settle()
+  assert.equal(cache.list.error, true); assert.equal(server.asked().length, 1)
+  server.offline = false; context.mock.timers.tick(1000); await settle()
+  assert.equal(cache.list.error, false); assert.equal(cache.list.rows?.length, 1)
+  context.mock.timers.tick(3_600_000); await settle()
+  assert.equal(server.asked().length, 1, 'then nothing is asked again')
+})
+
+test('an app made while the list is read is in the list', async () => {
+  const server = host(), cache = new AppCache(server.network, memory())
+  let release!: () => void
+  server.missing = true; server.gate = new Promise(resolve => { release = resolve })
+  cache.connection(true); await tick()
+  server.missing = false; cache.changed(server.event())
+  release(); await settle()
+  assert.equal(cache.list.rows?.length, 1); assert.equal(cache.isDeleted('one'), false)
+})
+
+test('data saved while a reconnect reads the list reaches an app only stored on the device', async () => {
+  const storage = memory(), { server } = await connected(storage)
+  const cache = new AppCache(server.network, storage)
+  cache.connection(true); await settle(); cache.connection(false)
+  let release!: () => void
+  server.gate = new Promise(resolve => { release = resolve })
+  cache.connection(true); await tick()
+  server.position = 5; cache.changed(server.event())
+  release(); await settle()
+  await cache.visit('one')
+  assert.equal(cache.get('one').view?.data.revision, 5)
 })

@@ -11,6 +11,9 @@ export type HostStreamReader = (
 const silence = 45_000
 const suspicious = 20_000
 
+/** Follows what the stream says about apps, and when it could have missed something. */
+export type AppEvents = { connection(live: boolean): void; changed(data: unknown): void }
+
 // One owner per signed-in workspace. Session switches never start a reader.
 export class HostConnection {
   private controller?: AbortController
@@ -22,8 +25,9 @@ export class HostConnection {
   private cache: TranscriptCache
   private read: HostStreamReader
   private pluginEvent?: (data: unknown) => void
-  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void) {
-    this.pluginEvent = pluginEvent
+  private apps?: AppEvents
+  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void, apps?: AppEvents) {
+    this.pluginEvent = pluginEvent; this.apps = apps
     this.cache = cache; this.read = read
   }
   start() {
@@ -50,23 +54,28 @@ export class HostConnection {
     this.stopped = true
     clearTimeout(this.timer); clearTimeout(this.idle)
     this.controller?.abort()
-    this.cache.connection(true)
+    this.connection(true)
+  }
+  private connection(connecting: boolean) {
+    this.cache.connection(connecting)
+    this.apps?.connection(!connecting)
   }
   private async follow() {
     if (this.stopped) return
     const controller = new AbortController()
     this.controller = controller
-    this.cache.connection(true)
+    this.connection(true)
     this.traffic()
     try {
       await this.read(this.cache.cursors(), controller.signal, () => {
         if (controller.signal.aborted) return
         this.wait = 500
-        this.cache.connection(false)
+        this.connection(false)
         this.cache.receive({ type: 'sessions.changed', data: {} })
       }, (kind, data) => {
         if (!controller.signal.aborted && kind === 'host') {
           if ((data as HostEvent).type === 'plugin.event') this.pluginEvent?.((data as HostEvent).data)
+          else if ((data as HostEvent).type === 'apps.changed') this.apps?.changed((data as HostEvent).data)
           else this.cache.receive(data as HostEvent)
         }
       }, () => { if (!controller.signal.aborted) this.traffic() })
@@ -76,7 +85,7 @@ export class HostConnection {
     } finally {
       if (!controller.signal.aborted && !this.stopped) {
         clearTimeout(this.idle)
-        this.cache.connection(true)
+        this.connection(true)
         this.timer = setTimeout(() => void this.follow(), this.wait)
         this.wait = Math.min(this.wait * 2, 5000)
       }

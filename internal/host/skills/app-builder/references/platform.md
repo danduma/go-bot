@@ -19,7 +19,7 @@ The Host injects the App runtime before application scripts. With a bundler, imp
 - list: list all Apps.
 - create: title, optional type. Returns independent projectPath; no conversation is bound. Types: dashboard, travel, shopping, reading, work, finance, health, game, other. Type affects the directory icon only.
 - inspect: id. Returns metadata, business data and applicationAvailable.
-- publish: id, sourcePath pointing to a complete output directory inside projectPath. Requires index.html. Copies all ordinary files, preserving relative paths; applications are limited to 512 MiB and 4096 files. Publication replaces the current app and leaves business data/uploads alone. No candidate, release history or rollback is created.
+- publish: id, sourcePath pointing to a complete output directory inside projectPath. Requires index.html. Copies all ordinary files, preserving relative paths; applications are limited to 512 MiB and 4096 files. Publication makes a numbered build live and leaves business data/uploads alone. The same files give the same build. The Host keeps the last 10 builds, each with the project source (without node_modules and .git) and a copy of the data, so pages that are still open keep loading their own files. There is no rollback operation.
 - export_app: id, sourcePath naming a new directory inside projectPath. Copies the deployed output without overwriting existing files. This is built output, not original source recovery.
 - update: id and optional title/type/pinned. Directly saves metadata.
 - read_data: id, optional dataPath. Returns {value,updatedAt}, or exports raw business JSON to a new file inside projectPath.
@@ -35,7 +35,7 @@ Business data is a flexible JSON object, at most 2 MiB before internal compressi
 - `await app.data.read()` → {value,updatedAt,revision}.
 - `await app.data.write(value)` → committed snapshot. The SDK carries the last read revision. If data changed, preserve unsaved drafts, read current data and merge before retrying.
 - `app.newId()` → portable UUID, including HTTP and WebView environments.
-- `app.subscribe(listener,intervalMs?)` → unsubscribe. Refreshes runtime state without model inference. Keep editor drafts separate from refreshed data.
+- `app.subscribe(listener)` → unsubscribe. Calls the listener once at the start and again whenever the data was saved elsewhere, by another device or the Agent. It passes {sequence,dataUpdatedAt}; call `app.data.read()` for the data. There is no polling and no interval. Keep editor drafts separate from refreshed data.
 
 SDK uploads follow a fixed platform flow. The generated page owns its buttons and business meaning; SDK owns file selection, upload, storage and returned references. Uploads never change the application directory and never invoke an Agent by themselves.
 

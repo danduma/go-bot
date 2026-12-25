@@ -18,7 +18,7 @@ export function AppCard({ app, onOpen }: { app: AppPresentation; onOpen: (id: st
     style={({ pressed }) => [styles.card, { opacity: pressed ? .94 : 1, transform: [{ scale: pressed && !reduced ? .985 : 1 }] }]}>
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={styles.preview} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {view?.html && visibility.near ? <View style={[styles.document, { transform: [{ scale: width / 390 }] }]}>
-        <AppDocument key={entry.generation + ":" + view.data.updatedAt} id={app.id} html={view.html} request={cache.previewRequest} readOnly />
+        <AppDocument key={entry.generation + ":" + view.data.updatedAt} id={app.id} build={view.app.build} html={view.html} request={cache.previewRequest} readOnly />
       </View> : <View style={styles.placeholder}><Icon size={32} color="#8a9391" strokeWidth={1.35} />{entry.error && <Text style={styles.note}>{t('Preview unavailable')}</Text>}</View>}
     </View>
     <View style={styles.info}><Icon size={29} color="#626e6b" strokeWidth={1.65} /><View style={styles.label}><Text numberOfLines={1} style={styles.title}>{title}</Text><Text style={styles.subtitle}>{t('App')}</Text></View></View>

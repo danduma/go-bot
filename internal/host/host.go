@@ -189,6 +189,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	pluginStreams := plugin.NewStreamHub()
 	native := &hostruntime.NativeHost{PluginStreams: pluginStreams, UserID: c.Host.AccountID, Mode: "host", StartedAt: time.Now().UTC(), ReserveScheduleModel: models.reserve}
+	announceApps(appStore, native)
 	var backgroundRef atomic.Pointer[backgroundService]
 	noteBackgroundChange := func() {
 		if background := backgroundRef.Load(); background != nil {

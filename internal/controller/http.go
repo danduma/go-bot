@@ -325,6 +325,11 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 			// Controller supplies CORS once, including for Host static files.
 			response.Header.Del("Access-Control-Allow-Origin")
 			response.Header.Del("Set-Cookie")
+			// A build's files never change, so the Host's policy replaces the
+			// Controller's no-store. Sent together, no-store would win.
+			if isBuildFile(r.URL.Path) && response.Header.Get("Cache-Control") != "" {
+				w.Header().Del("Cache-Control")
+			}
 			if identity != nil && response.StatusCode == http.StatusOK && strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 				stopPresence = m.trackClient(r.Context(), id, *identity)
 			}
@@ -363,6 +368,19 @@ func isInlineAppFile(r *http.Request) bool {
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	return len(parts) == 6 && parts[0] == "v1" && parts[1] == "apps" && uuid.Validate(parts[2]) == nil && uuid.Validate(parts[4]) == nil && (parts[3] == "assets" && parts[5] == "content")
+}
+
+// Files of a numbered build, asked for by a client or by the app's own page.
+func isBuildFile(path string) bool {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "apps" {
+		return false
+	}
+	rest := parts[3:]
+	if rest[0] == "app" && len(rest) > 2 {
+		rest = rest[2:]
+	}
+	return len(rest) >= 4 && rest[0] == "builds" && rest[2] == "files"
 }
 
 // Published applications carry the app key as a path segment, so their ordinary

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,6 @@ var ErrNotFound = errors.New("app_not_found")
 const MaxData = 2 << 20
 
 type App struct {
-	Version     int64  `json:"-"`
 	ID          string `json:"id"`
 	Title       string `json:"title"`
 	Type        string `json:"type"`
@@ -33,6 +33,10 @@ type App struct {
 	Published   bool   `json:"published"`
 	Pinned      bool   `json:"pinned"`
 	UpdatedAt   string `json:"updatedAt"`
+	// Build is the live build, or empty for a draft. Position is the revision of
+	// the data. Clients send both back with an update, which ignores them.
+	Build    string `json:"build,omitempty"`
+	Position int64  `json:"position"`
 }
 type Data struct {
 	Revision  int64           `json:"revision"`
@@ -40,8 +44,15 @@ type Data struct {
 	UpdatedAt string          `json:"updatedAt"`
 }
 type Store struct {
-	filesMu      sync.RWMutex // Serializes deletion with publication and upload commits.
-	appMu        sync.RWMutex
+	// Taken in this order, and before a database transaction.
+	filesMu   sync.RWMutex // Serializes deletion with publication and upload commits.
+	publishMu sync.Mutex   // Serializes storing and sweeping build files.
+	changeMu  sync.Mutex   // Held from saving a change until it is announced.
+	appMu     sync.RWMutex // Protects each App's builds.json and the files it needs.
+
+	tell         func(Change)
+	listsMu      sync.Mutex
+	lists        map[string]map[string]Build // By App and build. A build's list never changes.
 	appRoot      string
 	projectsRoot string
 	db           *sql.DB
@@ -62,7 +73,7 @@ func Open(path, projects string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	// A rollback journal supports mounted storage without depending on WAL shared memory.
 	_, err = db.Exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;
- CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', version INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', pinned INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS data(app_id TEXT PRIMARY KEY REFERENCES apps(id), revision INTEGER NOT NULL, value BLOB NOT NULL, updated_at TEXT NOT NULL);`)
 	if err != nil {
 		db.Close()
@@ -84,7 +95,7 @@ func Open(path, projects string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	store := &Store{db: db, assetRoot: filepath.Join(filepath.Dir(path), "assets"), appRoot: filepath.Join(filepath.Dir(path), "apps"), projectsRoot: projects, mediaWake: make(chan struct{}, 1)}
+	store := &Store{db: db, lists: map[string]map[string]Build{}, assetRoot: filepath.Join(filepath.Dir(path), "assets"), appRoot: filepath.Join(filepath.Dir(path), "apps"), projectsRoot: projects, mediaWake: make(chan struct{}, 1)}
 	if err := store.initialize(); err != nil {
 		db.Close()
 		return nil, err
@@ -101,14 +112,14 @@ func now() string            { return clock.Now().UTC().Format(timestampLayout) 
 func validID(id string) bool { return uuid.Validate(id) == nil }
 func scan(row interface{ Scan(...any) error }) (App, error) {
 	var v App
-	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Version, &v.Pinned, &v.UpdatedAt)
+	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Pinned, &v.UpdatedAt, &v.Position)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return v, err
 }
 
-const columns = "id,title,type,version,pinned,updated_at"
+const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,d.revision FROM apps a JOIN data d ON d.app_id=a.id "
 
 func normalizeType(value string) string {
 	switch value {
@@ -123,14 +134,14 @@ func (s *Store) Get(ctx context.Context, id string) (App, error) {
 	if !validID(id) {
 		return App{}, ErrNotFound
 	}
-	v, e := scan(s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM apps WHERE id=?", id))
+	v, e := scan(s.db.QueryRowContext(ctx, selectApps+"WHERE a.id=?", id))
 	if e == nil {
-		s.applicationMetadata(&v)
+		e = s.applicationMetadata(&v)
 	}
 	return v, e
 }
 func (s *Store) List(ctx context.Context) ([]App, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+columns+" FROM apps ORDER BY pinned DESC,updated_at DESC,id")
+	rows, err := s.db.QueryContext(ctx, selectApps+"ORDER BY a.pinned DESC,a.updated_at DESC,a.id")
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +160,9 @@ func (s *Store) List(ctx context.Context) ([]App, error) {
 		return nil, err
 	}
 	for i := range result {
-		s.applicationMetadata(&result[i])
+		if err := s.applicationMetadata(&result[i]); err != nil {
+			slog.Error("read an App's builds", "app", result[i].ID, "error", err) // The other Apps still work.
+		}
 	}
 	return result, nil
 }
@@ -163,6 +176,11 @@ func (s *Store) Create(ctx context.Context, title, appType string) (App, error) 
 }
 
 func (s *Store) create(ctx context.Context, v App) (App, error) {
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
+	if err := s.applicationMetadata(&v); err != nil {
+		return v, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return v, err
@@ -182,8 +200,11 @@ func (s *Store) create(ctx context.Context, v App) (App, error) {
 	if err = durablefs.EnsureDirectory(filepath.Join(s.projectsRoot, v.ID)); err != nil {
 		return v, err
 	}
-	v.ProjectPath = filepath.Join(s.projectsRoot, v.ID)
-	return v, tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return v, err
+	}
+	s.announce(v.ID, 0)
+	return v, nil
 }
 func (s *Store) Update(ctx context.Context, v App) (App, error) {
 	v.Title = strings.TrimSpace(v.Title)
@@ -191,7 +212,9 @@ func (s *Store) Update(ctx context.Context, v App) (App, error) {
 	if !validID(v.ID) || v.Title == "" || len(v.Title) > 200 {
 		return v, ErrInvalid
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE apps SET title=?,type=?,pinned=?,updated_at=?,version=version+1 WHERE id=?", v.Title, v.Type, v.Pinned, now(), v.ID)
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
+	res, err := s.db.ExecContext(ctx, "UPDATE apps SET title=?,type=?,pinned=?,updated_at=? WHERE id=?", v.Title, v.Type, v.Pinned, now(), v.ID)
 	if err != nil {
 		return v, err
 	}
@@ -199,7 +222,13 @@ func (s *Store) Update(ctx context.Context, v App) (App, error) {
 	if n == 0 {
 		return v, ErrNotFound
 	}
-	return s.Get(ctx, v.ID)
+	v, err = s.Get(ctx, v.ID)
+	if err != nil {
+		s.emit(Change{}) // It is saved, but where the App stands is unknown.
+		return v, err
+	}
+	s.announce(v.ID, v.Position)
+	return v, nil
 }
 func (s *Store) ReadData(ctx context.Context, id string) (Data, error) {
 	var d Data
@@ -222,10 +251,15 @@ func (s *Store) WriteData(ctx context.Context, id string, d Data) (Data, error) 
 	if err != nil {
 		return Data{}, err
 	}
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
 	d.UpdatedAt = now()
 	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE app_id=? RETURNING revision,updated_at", packed, d.UpdatedAt, id).Scan(&d.Revision, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Data{}, ErrNotFound
+	}
+	if err == nil {
+		s.announce(id, d.Revision)
 	}
 	return d, err
 }
@@ -241,6 +275,8 @@ func (s *Store) WriteDataAtRevision(ctx context.Context, id string, d Data) (Dat
 	if err != nil {
 		return Data{}, err
 	}
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
 	expected := d.Revision
 	d.UpdatedAt = now()
 	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE app_id=? AND revision=? RETURNING revision,updated_at", packed, d.UpdatedAt, id, expected).Scan(&d.Revision, &d.UpdatedAt)
@@ -252,6 +288,9 @@ func (s *Store) WriteDataAtRevision(ctx context.Context, id string, d Data) (Dat
 			return Data{}, e
 		}
 		return Data{}, ErrDataConflict
+	}
+	if err == nil {
+		s.announce(id, d.Revision)
 	}
 	return d, err
 }

@@ -306,28 +306,60 @@ paths:
                 properties:
                   html: {type: string}
         '404': {description: Unknown, archived or unpublished App}
-  /v1/apps/{appId}/app/{account}/{file}:
+  /v1/apps/{appId}/builds/current:
     parameters:
-    - name: appId
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
-    - name: account
-      in: path
-      required: true
-      schema: {type: string}
-      description: Account routing for read-only file loads, including relative module and model URLs
-    - name: file
-      in: path
-      required: true
-      schema: {type: string}
-      description: Relative path within the deployed output directory, including nested directories
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      summary: Read an application file; supports HEAD, Range and conditional requests
+      summary: List the files of the live build
+      responses:
+        '200':
+          description: The live build
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppBuild'}
+        '404': {description: Unknown App or a draft without a build}
+  /v1/apps/{appId}/builds/{build}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: build, in: path, required: true, schema: {$ref: '#/components/schemas/AppBuildID'}}
+    get:
+      summary: List the files of a kept build
+      description: The Host keeps the live build and the nine published before it. Publishing the same files again gives the same build.
+      responses:
+        '200':
+          description: The build
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppBuild'}
+        '404': {description: Unknown App or a build that is no longer kept}
+  /v1/apps/{appId}/builds/{build}/files/{file}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: build, in: path, required: true, schema: {$ref: '#/components/schemas/AppBuildID'}}
+    - $ref: '#/components/parameters/AppBuildFile'
+    get: &appBuildFile
+      summary: Read a file of a kept build; supports HEAD, Range and conditional requests
+      description: A page left open keeps loading files of its own build after later publications. The file of a build never changes, so it is cached for a year as immutable. Its ETag is the quoted SHA-256.
       responses:
         '200': {description: Original file bytes}
         '206': {description: Requested byte range}
-        '404': {description: Missing file or unavailable App}
+        '304': {description: Not modified}
+        '404': {description: 'Unknown App or file, or a build that is no longer kept'}
+        '416': {description: Unsatisfiable byte range}
+  /v1/apps/{appId}/app/{access}/builds/{build}/files/{file}:
+    parameters:
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - name: access
+      in: path
+      required: true
+      schema: {type: string}
+      description: The appAccess key from sign-in. It replaces the session for an App frame and stays in relative module, model and CSS URLs.
+    - {name: build, in: path, required: true, schema: {$ref: '#/components/schemas/AppBuildID'}}
+    - $ref: '#/components/parameters/AppBuildFile'
+    get: *appBuildFile
   /v1/apps/{appId}/visibility:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -358,28 +390,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AppVisibility'
-  /v1/apps/{appId}/state:
-    parameters:
-    - $ref: '#/components/parameters/AccountName'
-    - name: appId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    get:
-      summary: Read local changes and latest activity without model inference
-      responses:
-        '200':
-          description: Successful operation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AppState'
-        '400':
-          description: Invalid arguments or incompatible schema
-        '404':
-          description: Unknown or archived resource
   /v1/apps:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -469,7 +479,7 @@ paths:
         format: uuid
     get:
       summary: Read the client App view for shared local caching
-      description: Includes metadata, the application entry with its SDK runtime, business JSON and state. Other application files load from the current application directory. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived apps return metadata with an empty interface.
+      description: Includes metadata, the application entry with its SDK runtime, and business JSON. Other application files load from the build named in app.build. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived apps return metadata with an empty interface.
       responses:
         '200':
           description: Published client view, or metadata for a draft or archived App
@@ -477,7 +487,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [app, html, data, state]
+                required: [app, html, data]
                 properties:
                   app:
                     $ref: '#/components/schemas/App'
@@ -485,8 +495,6 @@ paths:
                     type: string
                   data:
                     $ref: '#/components/schemas/AppData'
-                  state:
-                    $ref: '#/components/schemas/AppState'
         '404':
           description: App not found
   /v1/apps/{appId}/data:
@@ -1694,7 +1702,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again."
           content:
             text/event-stream:
               schema: {type: string}
@@ -3216,6 +3224,12 @@ components:
       schema:
         type: string
         pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+    AppBuildFile:
+      in: path
+      name: file
+      required: true
+      description: Path within the build, including nested directories
+      schema: {type: string}
   schemas:
     BoardSettings:
       type: object
@@ -3387,12 +3401,35 @@ components:
       - weekdays
       - startHour
       - endHour
-    AppState:
+    AppBuildID:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: SHA-256 of the build's file list
+    AppBuild:
       type: object
+      description: A fixed set of files
+      required: [id, bytes, files]
       properties:
-        sequence: {type: string}
-        dataUpdatedAt: {type: string}
-      required: [sequence, dataUpdatedAt]
+        id: {$ref: '#/components/schemas/AppBuildID'}
+        bytes: {type: integer, format: int64, description: Total size of the files}
+        files:
+          type: array
+          description: Sorted by path
+          items:
+            type: object
+            required: [path, size, sha256]
+            properties:
+              path: {type: string}
+              size: {type: integer, format: int64}
+              sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+    AppChange:
+      type: object
+      description: Data of apps.changed on /v1/host/stream. An empty object asks clients to read the whole App list again.
+      properties:
+        app: {type: string, format: uuid}
+        build: {type: string, pattern: '^[0-9a-f]{64}$', description: The live build. Left out for a draft or a deleted App.}
+        position: {type: integer, format: int64, description: Revision of the App's data. Left out for a deleted App.}
+        deleted: {type: boolean, description: True when the App was deleted. Otherwise left out.}
     AppType:
       type: string
       enum: [dashboard, travel, shopping, reading, work, finance, health, game, other]
@@ -3406,6 +3443,7 @@ components:
       - type
       - projectPath
       - published
+      - position
       - pinned
       - hidden
       - archived
@@ -3427,7 +3465,17 @@ components:
         published:
           type: boolean
           readOnly: true
-          description: Whether a current application directory is installed
+          description: Whether the App has a live build
+        build:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          readOnly: true
+          description: ID of the live build. Left out for a draft.
+        position:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Revision of the App's data
         pinned:
           type: boolean
         hidden:

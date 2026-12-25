@@ -95,10 +95,10 @@ project=root/'workspaces/apps'/sid
 assert (project/'app.js').is_file()
 assert not (project/'dist').exists()
 assert not (project/'project').exists()
-assert (root/'.dsh/apps/apps'/sid/'current/files/index.html').is_file()
+assert json.loads((root/'.dsh/apps/apps'/sid/'builds.json').read_text())['builds'][0]['id']==sys.argv[2]
 record=json.loads((root/'.dsh/storages/account.json').read_text())['apps']['travel-planner']
 assert record['appId']==sid and record['packageId'] and record['installedAt']
-`, id)
+`, id, app.Build)
 	call("PUT", "/v1/apps/"+id+"/data", `{"value":{"private":"keep this itinerary"}}`, 200)
 	call("POST", appmarket.Path+"/"+public+"/install", `{}`, 202)
 	if err := m.Stop(ctx); err != nil {
@@ -115,7 +115,7 @@ assert record['appId']==sid and record['packageId'] and record['installedAt']
 	if b := call("GET", "/v1/apps/"+id+"/data", "", 200); !strings.Contains(string(b), "keep this itinerary") {
 		t.Fatal(string(b))
 	}
-	if b := call("GET", "/v1/apps/"+id+"/app/"+m.account+"/styles.css", "", 200); !strings.Contains(string(b), ".workspace") {
+	if b := call("GET", "/v1/apps/"+id+"/app/"+m.account+"/builds/"+app.Build+"/files/styles.css", "", 200); !strings.Contains(string(b), ".workspace") {
 		t.Fatal("published CSS missing")
 	}
 	var rows []apps.App

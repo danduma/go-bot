@@ -4,7 +4,7 @@ export type Upload = {id:string;name:string;mime:string;bytes:number;status:'pro
 export interface AppSDK {
  data: {read():Promise<{value:Record<string,any>;updatedAt:string;revision:number}>;write(value:Record<string,any>):Promise<{value:Record<string,any>;updatedAt:string;revision:number}>}
  newId():string
- subscribe(listener:()=>void,intervalMs?:number):()=>void
+ subscribe(listener:(state:{sequence:string;dataUpdatedAt:string})=>void):()=>void
  assets:{pick(options?:{kind?:'image'|'video'|'file'}):Promise<AssetReference|null>;url(ref:AssetReference|string,variant?:'original'|'thumbnail'|'playback'):string;get(ref:AssetReference|string):Promise<Upload>;retry(ref:AssetReference|string):Promise<Upload>;open(ref:AssetReference|string):Promise<void>;download(ref:AssetReference|string):Promise<void>}
 }
 export const app:AppSDK

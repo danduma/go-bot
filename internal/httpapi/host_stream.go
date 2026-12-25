@@ -290,7 +290,10 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 			if send(hostStreamEvent{Type: "schedule/changed", Data: struct{}{}}) != nil {
 				return
 			}
-		case event := <-hostEvents:
+		case event, ok := <-hostEvents:
+			if !ok {
+				return // It missed an event. The client reads its state again on reconnect.
+			}
 			if send(hostStreamEvent{Type: event.Type, Data: event.Data}) != nil {
 				return
 			}

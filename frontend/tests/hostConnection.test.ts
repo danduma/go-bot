@@ -166,3 +166,18 @@ test('only new replies and questions ask for attention', () => {
   cache.receive({ sessionId: 'a', type: 'questions.state', data: { questions: [approval] } })
   assert.equal(asked.at(-1), 'a:approval'); assert.equal(asked.length, 3)
 })
+
+test('app changes on the Host stream reach the app cache, with every connect and loss', async () => {
+  const seen: unknown[] = []
+  let receive!: (kind: string, data: unknown) => void
+  const connection = new HostConnection(new TranscriptCache(), (_cursors, signal, opened, event) => {
+    receive = event; opened()
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+  }, undefined, { connection: live => seen.push(live), changed: data => seen.push(data) })
+  connection.start()
+  const change = { app: 'one', build: 'b', position: 3 }
+  receive('host', { type: 'apps.changed', data: change })
+  connection.stop()
+  receive('host', { type: 'apps.changed', data: change })
+  assert.deepEqual(seen, [false, true, change, false])
+})

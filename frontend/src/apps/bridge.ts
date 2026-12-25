@@ -10,6 +10,10 @@ export type AppRow = {
   published: boolean
   pinned: boolean
   updatedAt: string
+  /** The published build, which its files are loaded from. A draft has none. */
+  build?: string
+  /** Rises with every save of the app's data. */
+  position?: number
 }
 export const appPath = (id: string) => '/v1/apps/' + encodeURIComponent(id)
 const write = (method: string, body: unknown): RequestInit => {

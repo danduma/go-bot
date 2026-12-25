@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,6 +28,7 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 			return
 		}
 		if created {
+			s.changeMu.Lock()
 			tx, e := s.db.BeginTx(context.WithoutCancel(ctx), nil)
 			if e == nil {
 				_, e = tx.Exec("DELETE FROM data WHERE app_id=?", v.ID)
@@ -39,6 +41,10 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 					_ = tx.Rollback()
 				}
 			}
+			if e == nil {
+				s.emit(Change{App: v.ID, Deleted: true})
+			}
+			s.changeMu.Unlock()
 			err = errors.Join(err, e)
 		}
 		err = errors.Join(err, os.RemoveAll(filepath.Join(s.projectsRoot, v.ID)), os.RemoveAll(filepath.Join(s.appRoot, v.ID)))
@@ -51,7 +57,12 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 	if err = copyApplication(ctx, source, filepath.Join(s.projectsRoot, v.ID)); err != nil {
 		return result, err
 	}
-	if _, err = s.publishFiles(ctx, v, filepath.Dir(app), filepath.Base(app)); err != nil {
+	// The build comes before the App itself, so nobody sees it as a draft.
+	build, origin, err := s.stage(ctx, v.ID, filepath.Dir(app), filepath.Base(app))
+	if err != nil {
+		return result, err
+	}
+	if _, err = s.goLive(ctx, v.ID, build, origin, Data{Value: json.RawMessage(`{}`), UpdatedAt: v.UpdatedAt}); err != nil {
 		return result, err
 	}
 	result, err = s.create(ctx, v)
@@ -59,7 +70,6 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 		return result, err
 	}
 	created = true
-	s.applicationMetadata(&result)
 	if record != nil {
 		err = record(result)
 	}

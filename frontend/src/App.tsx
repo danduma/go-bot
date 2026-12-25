@@ -118,7 +118,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const openingApp = useRef(appId)
   useEffect(() => {
     if (hostReady && openingApp.current) {
-      void appCache.refresh(openingApp.current).catch(() => {})
+      void appCache.visit(openingApp.current).catch(() => {})
       openingApp.current = undefined
     }
   }, [hostReady, appCache])
@@ -214,7 +214,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event))
+      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache)
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
@@ -228,7 +228,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', visible)
     return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
-  }, [hostReady, userId, transcriptCache, refresh])
+  }, [hostReady, userId, transcriptCache, appCache, refresh])
 
   useEffect(() => {
     if (hostReady) return
@@ -377,13 +377,13 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     choose(mainSessionId)
   }
 
-  function showApps(id?: string, refresh = true) {
+  function showApps(id?: string) {
     const complete = () => {
       const path = routePath({ section: 'apps', id })
       if (window.location.pathname !== path) window.history.pushState({ returnTo: window.location.pathname }, '', path)
       setRoute({ section: 'apps', id })
       setDrawerOpen(false)
-      if (id && refresh) void appCache.refresh(id).catch(() => {})
+      if (id) void appCache.visit(id).catch(() => {})
     }
     if (settingsNavigationAllowed(complete)) complete()
   }
@@ -558,7 +558,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
       {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={id => showApps(id, false)} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
+      {hostReady && <Chat onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
         onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></AppCacheContext.Provider>

@@ -1,4 +1,4 @@
-import { useAppCache, useCachedApp } from '../../frontend/src/apps/cacheContext'
+import { useAppCache, useApps, useCachedApp, useOpenApp } from '../../frontend/src/apps/cacheContext'
 import { AppActionsSheet } from './AppActionsSheet'
 import { AppDocument } from './AppDocument'
 import { appIcon } from './appIcons'
@@ -29,7 +29,7 @@ export function Apps({ active, bottomInset, selectedId, onExit, onOpen, onMarket
   const { width, height } = useWindowDimensions()
   const compact = width > height
   const { t } = useLocale()
-  const [rows, setRows] = useState<AppRow[]>(), [error, setError] = useState(''), [version, setVersion] = useState(0)
+  const list = useApps(), rows = list.rows, error = list.error ? 'Could not load apps.' : ''
   const [menu, setMenu] = useState<AppRow>()
   const selected = selectedId && !cache.isDeleted(selectedId) ? cache.get(selectedId).view?.app ?? rows?.find(row => row.id === selectedId) : undefined
   useEffect(() => setMenu(undefined), [selectedId])
@@ -42,28 +42,8 @@ export function Apps({ active, bottomInset, selectedId, onExit, onOpen, onMarket
     })
     return () => listener.remove()
   }, [active, onExit])
-  useEffect(() => cache.subscribe('@apps', () => {
-    setRows(items => items?.filter(row => !cache.isDeleted(row.id)))
-    setVersion(v => v + 1)
-  }), [cache])
-  const request = cache.request
-  useEffect(() => {
-    if (!active) return
-    let live = true
-    async function load() {
-      try {
-        const result = await request<AppRow[]>('/v1/apps')
-        if (live) { setRows(result); setError('') }
-      } catch {
-        if (live) setError('Could not load apps.')
-      }
-    }
-    void load()
-    const timer = setInterval(load, 10000)
-    return () => { live = false; clearInterval(timer) }
-  }, [active, request, version])
   const visible = rows?.filter(row => !cache.isDeleted(row.id))
-  const actions = menu && <AppActionsSheet app={menu} onClose={() => setMenu(undefined)} onUpdated={() => setVersion(v => v + 1)} />
+  const actions = menu && <AppActionsSheet app={menu} onClose={() => setMenu(undefined)} />
 
   if (!selectedId) return <View style={styles.page}>
     <ScrollView testID="apps-scroll" contentContainerStyle={{ paddingTop: inset.top + 64, paddingHorizontal: 20, paddingBottom: bottomInset + 20 }}>
@@ -127,6 +107,7 @@ const styles = StyleSheet.create({
 function CachedDocument({ id }: { id: string }) {
   const cache = useAppCache()
   const entry = useCachedApp(id), { t } = useLocale()
+  useOpenApp(id)
   const request = useMemo(() => cache.pageRequest(id), [cache, id, entry.generation])
-  return entry.view?.html ? <AppDocument key={id + ':' + entry.generation} id={id} html={entry.view.html} request={request} /> : <View><Hint error={entry.error}>{t(entry.error ? 'Could not open app.' : 'Loading…')}</Hint>{entry.error && <Button label={t('Retry')} onPress={() => void cache.refresh(id).catch(() => {})} />}</View>
+  return entry.view?.html ? <AppDocument key={id + ':' + entry.generation} id={id} build={entry.view.app.build} html={entry.view.html} request={request} /> : <View><Hint error={entry.error}>{t(entry.error ? 'Could not open app.' : 'Loading…')}</Hint>{entry.error && <Button label={t('Retry')} onPress={() => void cache.refresh(id).catch(() => {})} />}</View>
 }

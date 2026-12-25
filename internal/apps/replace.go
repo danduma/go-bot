@@ -21,8 +21,8 @@ func (s *Store) replacedSource(id string) string {
 }
 
 // Replace gives an existing App another source and build, then calls record.
-// Its title, JSON and uploads stay. After any failure the old source is back in
-// place, so a repeated Replace still keeps it as the previous source.
+// Its title, JSON and uploads stay. After any failure the old source and build are
+// back in place, so a repeated Replace still keeps it as the previous source.
 func (s *Store) Replace(ctx context.Context, id, project, app string, record func(App) error) (App, error) {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
@@ -51,6 +51,11 @@ func (s *Store) Replace(ctx context.Context, id, project, app string, record fun
 	if err := copyApplication(ctx, source, next); err != nil {
 		return v, err
 	}
+	before, err := s.index(id)
+	if err != nil {
+		return v, err
+	}
+	defer s.sweep(id)
 	// The old source always exists under one of its two names.
 	current, replaced := filepath.Join(s.projectsRoot, id), s.replacedSource(id)
 	if err := durablefs.EnsureDirectory(current); err != nil {
@@ -63,13 +68,18 @@ func (s *Store) Replace(ctx context.Context, id, project, app string, record fun
 	if err == nil {
 		err = errors.Join(durablefs.SyncDirectory(parent), durablefs.SyncDirectory(s.projectsRoot))
 	}
+	published := false
 	if err == nil {
 		v, err = s.publishFiles(ctx, v, filepath.Dir(app), filepath.Base(app))
+		published = err == nil
 	}
 	if err == nil && record != nil {
 		err = record(v)
 	}
 	if err != nil {
+		if published {
+			err = errors.Join(err, s.restoreBuilds(id, before))
+		}
 		return v, errors.Join(err, s.settleSource(id))
 	}
 	// This rename marks the replacement as finished.
@@ -100,7 +110,8 @@ func (s *Store) settleSource(id string) error {
 	return errors.Join(os.Rename(replaced, current), durablefs.SyncDirectory(filepath.Dir(replaced)), durablefs.SyncDirectory(s.projectsRoot))
 }
 
-// settleSources runs before anything can edit a source again.
+// settleSources runs before anything can edit a source or publish again. It also
+// removes files that a publication stored before the Host stopped.
 func (s *Store) settleSources() {
 	folders, _ := os.ReadDir(s.appRoot)
 	for _, folder := range folders {
@@ -114,5 +125,6 @@ func (s *Store) settleSources() {
 		for _, copied := range copies {
 			_ = os.RemoveAll(copied)
 		}
+		s.sweep(folder.Name())
 	}
 }

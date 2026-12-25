@@ -8,14 +8,16 @@ import type { MediaProgress } from '../../frontend/src/apps/media'
 import { Button, s } from './ui'
 import { useLocale } from './locale'
 
-export function AppDocument({ id, html, request, readOnly = false }: { id: string; html: string; request: AppRequest; readOnly?: boolean }) {
+export function AppDocument({ id, build = '', html, request, readOnly = false }: { id: string; build?: string; html: string; request: AppRequest; readOnly?: boolean }) {
   const web = useRef<WebView<{}>>(null), inflight = useRef(0), transfers = useRef(new Set<AbortController>())
-  const media = useAppCache().media, { t } = useLocale()
+  const cache = useAppCache(), media = cache.media, { t } = useLocale()
   const [upload, setUpload] = useState<MediaProgress>()
   const labels = JSON.stringify(Object.fromEntries(mediaLabelKeys.map(key => [key, t(key)])))
   const source = useMemo(() => {
-    return { html: mediaDocument(html, media ? { baseURL: media.baseURL(id), query: media.query, preview: readOnly, labels: JSON.parse(labels) } : undefined) }
-  }, [html, readOnly, media, id, labels])
+    return { html: mediaDocument(html, media ? { baseURL: media.baseURL(id), query: media.query, build, preview: readOnly, labels: JSON.parse(labels) } : undefined) }
+  }, [html, readOnly, media, id, build, labels])
+  const tell = (message: unknown) => web.current?.injectJavaScript('window.kamiReceive(' + JSON.stringify(message).replace(/</g, '\\u003c') + ');true;')
+  useEffect(() => cache.watchState(id, value => tell({ channel: 'kami-app-changed', value })), [cache, id])
   useEffect(() => {
     const listener = AppState.addEventListener('change', value => {
       if (value !== 'active') web.current?.injectJavaScript("document.querySelectorAll('video,audio').forEach(v=>v.pause());true;")
@@ -34,7 +36,7 @@ export function AppDocument({ id, html, request, readOnly = false }: { id: strin
         if (picking && !readOnly) setUpload({ loaded: 0, total: 0 })
         const timeout = picking ? setTimeout(() => controller.abort(), 900000) : undefined
         void handleAppMessage(message, id, request, readOnly, media ? { transport: media, signal: controller.signal, progress: setUpload } : undefined).then(reply => {
-          if (reply) web.current?.injectJavaScript('window.kamiReceive(' + JSON.stringify(reply).replace(/</g, '\\u003c') + ');true;')
+          if (reply) tell(reply)
         }).finally(() => { clearTimeout(timeout); inflight.current--; transfers.current.delete(controller); if (picking) setUpload(undefined) })
       }}
       onShouldStartLoadWithRequest={r => r.url === 'about:blank' || r.url === 'about:srcdoc'}

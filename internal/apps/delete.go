@@ -15,6 +15,8 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	}
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
 	s.appMu.Lock()
 	defer s.appMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -27,12 +29,19 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM apps WHERE id=?", id); err != nil {
+	res, err := tx.ExecContext(ctx, "DELETE FROM apps WHERE id=?", id)
+	if err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	if n, _ := res.RowsAffected(); n != 0 {
+		s.emit(Change{App: id, Deleted: true})
+	}
+	s.listsMu.Lock()
+	delete(s.lists, id)
+	s.listsMu.Unlock()
 	// Media processing only writes inside existing asset directories; it cannot
 	// recreate these paths after they are removed. In-flight uploads recheck the DB.
 	return errors.Join(os.RemoveAll(filepath.Join(s.appRoot, id)), os.RemoveAll(filepath.Join(s.projectsRoot, id)), os.RemoveAll(filepath.Join(s.assetRoot, id)))

@@ -1,8 +1,8 @@
-export type AppMediaConfig = { baseURL: string; query: string; preview: boolean; labels?: Record<string, string> }
+export type AppMediaConfig = { baseURL: string; query: string; build: string; preview: boolean; labels?: Record<string, string> }
 export function mediaDocument(html: string, config?: AppMediaConfig) {
   if (!config) return html
   const access = new URLSearchParams(config.query).get('access') ?? '-'
-  const appBase = config.baseURL.replace(/\/assets\/$/, '/app/' + encodeURIComponent(access) + '/')
+  const appBase = config.baseURL.replace(/\/assets\/$/, '/app/' + encodeURIComponent(access) + '/builds/' + encodeURIComponent(config.build) + '/files/')
   const setup = '<script>window.__kamiMedia=' + JSON.stringify(config).replace(/</g, '\\u003c') + ';</script>'
   // Contain the application at the frame/SDK boundary. Local buffers and normal
   // JS/WASM execution are application capabilities, not additional Host access.
@@ -21,7 +21,7 @@ export function mediaDocument(html: string, config?: AppMediaConfig) {
   ].join('; ')
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   // Native modules, CSS, models and their sidecars resolve against the ordinary
-  // published directory. Application source and resource layout stay untouched.
+  // directory of this build, which never changes. Application source and resource layout stay untouched.
   // The platform's head comes before every author byte, so the policy applies
   // whatever the document contains. The parser merges the author's own doctype,
   // html and head tags into this one.

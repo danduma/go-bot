@@ -15,3 +15,16 @@ export function useCachedApp(id: string) {
   useEffect(() => { void cache.ensure(id).catch(() => {}) }, [cache, id])
   return entry
 }
+/** The account's apps, kept current by the Host stream. */
+export function useApps() {
+  const cache = useAppCache()
+  const subscribe = useCallback((fn: () => void) => cache.subscribe('@apps', fn), [cache])
+  const list = useSyncExternalStore(subscribe, () => cache.list)
+  useEffect(() => { if (!cache.list.rows) void cache.apps().catch(() => {}) }, [cache])
+  return list
+}
+/** For an open page: its newest build waits until the page is closed. */
+export function useOpenApp(id: string) {
+  const cache = useAppCache()
+  useEffect(() => cache.hold(id), [cache, id])
+}

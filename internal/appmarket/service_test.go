@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,8 +122,9 @@ func TestInstallCreatesOrdinaryAppAndPersistsOrigin(t *testing.T) {
 			t.Fatal("transport/build folder leaked", p, e)
 		}
 	}
-	if _, e := os.Stat(filepath.Join(root, ".dsh", "apps", "apps", app.ID, "current", "files", "assets", "app.js")); e != nil {
-		t.Fatal(e)
+	build, err := store.Build(t.Context(), app.ID, "")
+	if err != nil || !slices.ContainsFunc(build.Files, func(file apps.File) bool { return file.Path == "assets/app.js" }) {
+		t.Fatal(build, err)
 	}
 	d, err := store.ReadData(t.Context(), app.ID)
 	if err != nil || string(d.Value) != "{}" {

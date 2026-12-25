@@ -84,7 +84,7 @@ func (s *Store) Handler() http.Handler {
 		v, e := s.View(r.Context(), r.PathValue("id"))
 		respond(w, v, e)
 	})
-	s.routes(mux)
+	s.buildRoutes(mux)
 	s.mediaRoutes(mux)
 	s.applicationRoutes(mux)
 	return mux

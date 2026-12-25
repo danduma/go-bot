@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
-	"github.com/google/uuid"
 	"golang.org/x/net/html"
 	"kami/internal/durablefs"
 )
@@ -26,19 +26,18 @@ type Application struct {
 	HTML string `json:"html"`
 }
 
-func (s *Store) currentPath(id string) string { return filepath.Join(s.appRoot, id, "current") }
-func (s *Store) applicationMetadata(v *App) {
+// describe adds what the kept builds say about an App.
+func (s *Store) describe(v *App, index buildIndex) {
 	v.ProjectPath = filepath.Join(s.projectsRoot, v.ID)
-	s.appMu.RLock()
-	defer s.appMu.RUnlock()
-	info, err := os.Stat(filepath.Join(s.currentPath(v.ID), "files", "index.html"))
-	v.Published = err == nil && info.Mode().IsRegular()
-	if v.Published {
-		updated := info.ModTime().UTC().Format(timestampLayout)
-		if updated > v.UpdatedAt {
-			v.UpdatedAt = updated
-		}
+	v.Build, v.Published = index.live(), index.live() != ""
+	if v.Published && index.Builds[0].PublishedAt > v.UpdatedAt {
+		v.UpdatedAt = index.Builds[0].PublishedAt
 	}
+}
+func (s *Store) applicationMetadata(v *App) error {
+	index, err := s.index(v.ID)
+	s.describe(v, index)
+	return err
 }
 
 // PublishFiles accepts an already-built static application. It neither compiles
@@ -46,104 +45,73 @@ func (s *Store) applicationMetadata(v *App) {
 func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) (App, error) {
 	s.filesMu.RLock()
 	defer s.filesMu.RUnlock()
+	// One at a time: the sweep would remove files that another one just stored.
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
 	v, err := s.Get(ctx, id)
 	if err != nil {
 		return v, err
 	}
+	defer s.sweep(id)
 	return s.publishFiles(ctx, v, workspace, output)
 }
 
+// publishFiles leaves sweeping to the caller, who may have to take it back.
 func (s *Store) publishFiles(ctx context.Context, v App, workspace, output string) (App, error) {
-	id := v.ID
-	var err error
+	build, source, err := s.stage(ctx, v.ID, workspace, output)
+	if err != nil {
+		return v, err
+	}
+	s.changeMu.Lock()
+	defer s.changeMu.Unlock()
+	data, err := s.ReadData(ctx, v.ID)
+	if err != nil {
+		return v, err
+	}
+	index, err := s.goLive(ctx, v.ID, build, source, data)
+	if err != nil {
+		return v, err
+	}
+	s.announce(v.ID, data.Revision)
+	v.Position = data.Revision
+	s.describe(&v, index)
+	return v, nil
+}
+
+// stage stores a built directory and the App's source without publishing them.
+func (s *Store) stage(ctx context.Context, id, workspace, output string) (build, source string, err error) {
 	if filepath.IsAbs(output) {
 		output, err = filepath.Rel(workspace, output)
 		if err != nil {
-			return v, err
+			return "", "", err
 		}
 	}
 	root, err := os.OpenRoot(workspace)
 	if err != nil {
-		return v, err
+		return "", "", err
 	}
 	defer root.Close()
 	app, err := root.OpenRoot(output)
 	if err != nil {
-		return v, fmt.Errorf("publish needs a built application directory: %w", err)
+		return "", "", fmt.Errorf("publish needs a built application directory: %w", err)
 	}
 	defer app.Close()
-	entry, err := app.OpenFile("index.html", os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	entry, info, err := openRegular(app, "index.html")
 	if err != nil {
-		return v, fmt.Errorf("application needs index.html: %w", err)
+		return "", "", fmt.Errorf("application needs index.html: %w", err)
 	}
-	info, err := entry.Stat()
 	entry.Close()
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > MaxEntryBytes {
-		return v, ErrInvalid
+	if info.Size() == 0 || info.Size() > MaxEntryBytes {
+		return "", "", ErrInvalid
 	}
-	parent := filepath.Join(s.appRoot, id)
-	if err = durablefs.EnsureDirectory(parent); err != nil {
-		return v, err
+	if err = durablefs.EnsureDirectory(s.blobRoot(id)); err != nil {
+		return "", "", err
 	}
-	dir, err := os.MkdirTemp(parent, "app-")
-	if err != nil {
-		return v, err
+	if build, err = s.keepApplication(ctx, id, app); err != nil {
+		return "", "", err
 	}
-	installed := false
-	defer func() {
-		if !installed {
-			os.RemoveAll(dir)
-		}
-	}()
-	if err = copyApplication(ctx, app, filepath.Join(dir, "files")); err != nil {
-		return v, err
-	}
-	if err = durablefs.SyncDirectory(dir); err != nil {
-		return v, err
-	}
-	if err = ctx.Err(); err != nil {
-		return v, err
-	}
-	s.appMu.Lock()
-	old, _ := os.Readlink(s.currentPath(id))
-	link := filepath.Join(parent, ".publish-"+uuid.NewString())
-	err = os.Symlink(filepath.Base(dir), link)
-	if err == nil {
-		err = os.Rename(link, s.currentPath(id))
-	}
-	os.Remove(link)
-	if err == nil {
-		installed = true
-		err = durablefs.SyncDirectory(parent)
-	}
-	if installed && err != nil {
-		var restoreErr error
-		if old == "" {
-			restoreErr = os.Remove(s.currentPath(id))
-		} else {
-			restore := filepath.Join(parent, ".restore-"+uuid.NewString())
-			restoreErr = os.Symlink(old, restore)
-			if restoreErr == nil {
-				restoreErr = os.Rename(restore, s.currentPath(id))
-			}
-			_ = os.Remove(restore)
-		}
-		if restoreErr == nil {
-			installed = false
-			restoreErr = durablefs.SyncDirectory(parent)
-		}
-		err = errors.Join(err, restoreErr)
-	}
-	if installed && err == nil && old != "" && filepath.Base(old) == old && strings.HasPrefix(old, "app-") {
-		_ = os.RemoveAll(filepath.Join(parent, old))
-	}
-
-	s.appMu.Unlock()
-	if err != nil {
-		return v, err
-	}
-	s.applicationMetadata(&v)
-	return v, nil
+	source, err = s.keepSource(ctx, id)
+	return build, source, err
 }
 func copyApplication(ctx context.Context, source *os.Root, target string) error {
 	var bytes, copied int64
@@ -205,21 +173,45 @@ func copyApplication(ctx context.Context, source *os.Root, target string) error 
 	})
 }
 func (s *Store) Application(ctx context.Context, id string) (Application, error) {
-	_, err := s.Get(ctx, id)
+	v, err := s.Get(ctx, id)
 	if err != nil {
 		return Application{}, err
 	}
-	s.appMu.RLock()
-	defer s.appMu.RUnlock()
-	raw, err := os.ReadFile(filepath.Join(s.currentPath(id), "files", "index.html"))
-	if errors.Is(err, os.ErrNotExist) {
-		return Application{}, ErrNotFound
+	page, err := s.livePage(&v)
+	if err == nil && !v.Published {
+		err = ErrNotFound
 	}
-	if err != nil {
-		return Application{}, err
+	return Application{HTML: page}, err
+}
+
+// livePage returns the live build's entry and describes the App by that same
+// build. A draft has no page.
+func (s *Store) livePage(v *App) (string, error) {
+	raw, err := func() ([]byte, error) {
+		s.appMu.RLock()
+		defer s.appMu.RUnlock()
+		index, err := s.readIndex(v.ID)
+		if err != nil {
+			return nil, err
+		}
+		s.describe(v, index)
+		if !v.Published {
+			return nil, nil
+		}
+		build, err := s.readBuild(v.ID, v.Build)
+		if err != nil {
+			return nil, err
+		}
+		entry := slices.IndexFunc(build.Files, func(file File) bool { return file.Path == "index.html" })
+		if entry < 0 {
+			return nil, ErrNotFound
+		}
+		return os.ReadFile(s.blobPath(v.ID, build.Files[entry].SHA256))
+	}()
+	if err != nil || raw == nil {
+		return "", err
 	}
-	doc, err := applicationDocument(string(raw))
-	return Application{HTML: doc}, err
+	return applicationDocument(string(raw))
 }
 
 // Inject only the platform runtime. All application JS/CSS/assets remain ordinary
@@ -255,60 +247,6 @@ func (s *Store) applicationRoutes(mux *http.ServeMux) {
 		v, e := s.Application(r.Context(), r.PathValue("id"))
 		respond(w, v, e)
 	})
-	// Account routing in the URL path survives relative module/model/CSS loads.
-	mux.HandleFunc("GET /v1/apps/{id}/app/{account}/{file...}", s.serveApplicationFile)
-}
-
-// isolateDocument keeps author files that a browser can open as a page from
-// running in the Controller's origin.
-func isolateDocument(w http.ResponseWriter, kind string) {
-	switch strings.TrimSpace(strings.SplitN(kind, ";", 2)[0]) {
-	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml":
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	}
-}
-
-func (s *Store) serveApplicationFile(w http.ResponseWriter, r *http.Request) {
-	id, name := r.PathValue("id"), r.PathValue("file")
-	_, err := s.Get(r.Context(), id)
-	if err != nil || !fs.ValidPath(name) || strings.Contains(name, "\\") {
-		http.NotFound(w, r)
-		return
-	}
-	s.appMu.RLock()
-	root, err := os.OpenRoot(filepath.Join(s.currentPath(id), "files"))
-	if err != nil {
-		s.appMu.RUnlock()
-		http.NotFound(w, r)
-		return
-	}
-	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	root.Close()
-	s.appMu.RUnlock()
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		http.NotFound(w, r)
-		return
-	}
-	kind := mime.TypeByExtension(filepath.Ext(name))
-	if kind == "" {
-		kind = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
-	// Keep directly opened documents from gaining the Controller's origin.
-	// A document policy on JS responses also becomes a Worker's execution policy
-	// and blocks its imports/WASM. Non-document resources use the app's policy.
-	isolateDocument(w, kind)
-	http.ServeContent(w, r, name, info.ModTime(), f)
 }
 
 func (s *Store) ExportApplication(ctx context.Context, id, workspace, target string) error {
@@ -343,10 +281,35 @@ func (s *Store) ExportApplication(ctx context.Context, id, workspace, target str
 	defer destination.Close()
 	s.appMu.RLock()
 	defer s.appMu.RUnlock()
-	source, err := os.OpenRoot(filepath.Join(s.currentPath(id), "files"))
+	index, err := s.readIndex(id)
 	if err != nil {
 		return err
 	}
-	defer source.Close()
-	return copyApplication(ctx, source, destination.Name())
+	build, err := s.readBuild(id, index.live())
+	if err != nil {
+		return err
+	}
+	for _, file := range build.Files {
+		if err = errors.Join(ctx.Err(), s.exportFile(id, file, destination)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) exportFile(id string, file File, destination *os.Root) error {
+	if err := destination.MkdirAll(path.Dir(file.Path), 0700); err != nil {
+		return err
+	}
+	in, err := os.Open(s.blobPath(id, file.SHA256))
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := destination.OpenFile(file.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Sync(), out.Close())
 }

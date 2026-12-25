@@ -250,7 +250,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const showPane = useCallback((pane: Pane = {}) => {
     setAppsOpen(!!pane.apps); setAppId(pane.app); setAppMarketOpen(!!pane.market); setBoard(pane.board)
   }, [])
-  const openApp = useCallback((id: string) => { setAppId(id); void appCache.refresh(id).catch(() => {}) }, [appCache])
+  const openApp = useCallback((id: string) => { setAppId(id); void appCache.visit(id).catch(() => {}) }, [appCache])
   const closeApp = useCallback(() => setAppId(undefined), [])
   const closeApps = useCallback(() => setAppsOpen(false), [])
   const compactApp = !!appId && tab === 'chat' && width > height
@@ -303,7 +303,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
 
   useEffect(() => {
     const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event))
+      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache)
     const work: BackgroundWork = new BackgroundWork({
       notifier: turnNotifier, chats: transcriptCache, connection,
       text: { working: t('Generating…'), ready: t('Reply ready'), waiting: t('助手需要你的确认') },
@@ -332,7 +332,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
       else if (state === 'active') { work.enter(); caughtUp(); openFromNotification() }
     })
     return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
-  }, [api, boardCalls, transcriptCache, browserEvents, t, showPane])
+  }, [api, boardCalls, transcriptCache, browserEvents, appCache, t, showPane])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {
@@ -396,7 +396,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: page === 'chat' ? 'flex' : 'none' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={setAppId} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: page === 'chat' ? 'flex' : 'none' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={openApp} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} /></View>
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}

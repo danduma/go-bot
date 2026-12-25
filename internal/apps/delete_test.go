@@ -17,10 +17,13 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 	ctx := t.Context()
 	v, _ := s.Create(ctx, "Same title", "game")
 	other, _ := s.Create(ctx, "Same title", "game")
+	var build string
 	for _, row := range []App{v, other} {
-		if _, err := publishTestHTML(t, s, ctx, row.ID, "<h1>Application</h1>"); err != nil {
+		published, err := publishTestHTML(t, s, ctx, row.ID, "<h1>Application</h1>")
+		if err != nil {
 			t.Fatal(err)
 		}
+		build = published.Build
 		if err := os.WriteFile(filepath.Join(row.ProjectPath, "source.js"), []byte("source"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +62,7 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 	if data, err := s.ReadData(ctx, other.ID); err != nil || string(data.Value) != `{"keep":true}` {
 		t.Fatal(data, err)
 	}
-	for _, suffix := range []string{"", "/view", "/data", "/state", "/assets", "/app/test/index.html"} {
+	for _, suffix := range []string{"", "/view", "/data", "/assets", "/builds/current", "/app/test/builds/" + build + "/files/index.html"} {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/v1/apps/"+v.ID+suffix, nil))
 		if w.Code != 404 {

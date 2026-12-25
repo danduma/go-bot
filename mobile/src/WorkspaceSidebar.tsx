@@ -7,7 +7,7 @@ import type { AppRow } from '../../frontend/src/apps/bridge'
 import { appIcon } from './appIcons'
 import { Button, Field, Hint, Sheet, SheetScroll, useReducedMotion } from './ui'
 import { AppActionsSheet } from './AppActionsSheet'
-import { useAppCache } from '../../frontend/src/apps/cacheContext'
+import { useAppCache, useApps } from '../../frontend/src/apps/cacheContext'
 import { useChief } from './Bit'
 import { useLocale } from './locale'
 
@@ -19,13 +19,13 @@ type Props = {
   onChat: (id: string) => void; onApp: (id: string) => void; onModelSettings: () => void; onMarket: () => void
 }
 export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp, selectedMarket, topInset, bottomInset, close, onChat, onApp, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
-  const appCache = useAppCache()
+  const appCache = useAppCache(), list = useApps(), apps = list.rows ?? []
   const [appActions, setAppActions] = useState<AppRow>()
   const { t } = useLocale(), { height } = useWindowDimensions()
   const { called } = useChief()
-  const [rows, setRows] = useState<SessionRow[]>([]), [apps, setApps] = useState<AppRow[]>([])
+  const [rows, setRows] = useState<SessionRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
-  const [error, setError] = useState(''), [appsError, setAppsError] = useState(false), [appsLoading, setAppsLoading] = useState(true)
+  const [error, setError] = useState('')
   const [rename, setRename] = useState<SessionRow>(), [title, setTitle] = useState(''), [renaming, setRenaming] = useState(false)
   const [choice, setChoice] = useState<string>()
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -60,23 +60,13 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
     } catch (error) { if (current === epoch.current) setError(problem(error, '无法读取会话。')) }
     finally { if (current === epoch.current) setLoading(false) }
   }
-  async function loadApps() {
-    const current = epoch.current
-    try {
-      const result = await api.request<AppRow[]>('/v1/apps')
-      if (current === epoch.current) { setApps(result.filter(row => !appCache.isDeleted(row.id))); setAppsError(false) }
-    } catch { if (current === epoch.current) setAppsError(true) }
-    finally { if (current === epoch.current) setAppsLoading(false) }
-  }
   useEffect(() => {
     if (!active) return
-    void loadChats(); void loadApps()
+    void loadChats()
     const unsubscribe = cache.subscribe('@sessions', () => void loadChats())
     const summaries = cache.subscribe('@summaries', () => invalidate(v => v + 1))
-    const timer = setInterval(() => void loadApps(), 10000)
-    return () => { epoch.current++; unsubscribe(); summaries(); clearInterval(timer) }
+    return () => { epoch.current++; unsubscribe(); summaries() }
   }, [active, api, cache])
-  useEffect(() => appCache.subscribe('@apps', () => { setApps(rows => rows.filter(row => !appCache.isDeleted(row.id))); void loadApps() }), [appCache, api])
   async function createChat() {
     if (busy.current) return
     busy.current = true; setCreating(true)
@@ -151,15 +141,15 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
       <View style={styles.divider} />
       <Text style={[styles.caption, styles.appsCaption]}>{t('Apps')}</Text>
       <ScrollView testID="workspace-apps-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
-      {apps.filter(row => !appCache.isDeleted(row.id)).map(row => {
+      {apps.map(row => {
         const Icon = appIcon(row.type)
         return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedApp }}
           onLongPress={() => setAppActions(row)} onPress={() => { setChoice('app:' + row.id); close(() => onApp(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedApp && styles.appSelected, pressed && styles.pressed]}>
           <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>
         </Pressable>
       })}
-      {!apps.length && !appsError && <Text style={styles.empty}>{t(appsLoading ? 'Loading…' : 'No apps yet.')}</Text>}
-      {appsError && <Pressable accessibilityRole="button" onPress={() => void loadApps()} style={styles.more}><Text style={styles.note}>{t('无法读取应用，点击重试')}</Text></Pressable>}
+      {!apps.length && !list.error && <Text style={styles.empty}>{t(!list.rows ? 'Loading…' : 'No apps yet.')}</Text>}
+      {list.error && <Pressable accessibilityRole="button" onPress={() => void appCache.apps(true).catch(() => {})} style={styles.more}><Text style={styles.note}>{t('无法读取应用，点击重试')}</Text></Pressable>}
       </ScrollView>
     </View>
     <View style={[styles.marketSection, { paddingBottom: bottomInset + 18 }]}>
@@ -170,7 +160,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
         <ChevronRight size={17} color="#919191" strokeWidth={1.7} />
       </Pressable>
     </View>
-    {appActions && <AppActionsSheet app={appActions} onClose={() => setAppActions(undefined)} onUpdated={() => void loadApps()} />}
+    {appActions && <AppActionsSheet app={appActions} onClose={() => setAppActions(undefined)} />}
     {rename && <Sheet title={t('重命名会话')} onClose={() => setRename(undefined)} beforeDismiss={dismiss => { if (!renaming) dismiss() }}>{() => <SheetScroll>
       <Field label={t('会话标题')} value={title} onChangeText={setTitle} maxLength={160} autoFocus editable={!renaming} onSubmitEditing={() => void saveTitle()} />
       <Hint error>{t(error)}</Hint><Button label={t('保存')} primary busy={renaming} disabled={!title.trim()} onPress={() => void saveTitle()} />

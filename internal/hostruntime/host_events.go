@@ -14,19 +14,15 @@ func (h *NativeHost) PublishHostEvent(kind string, data any) {
 		select {
 		case reader <- HostEvent{Type: kind, Data: data}:
 		default:
-			// Reconnect reloads state; a slow client must not delay an updater.
-			select {
-			case <-reader:
-			default:
-			}
-			select {
-			case reader <- HostEvent{Type: kind, Data: data}:
-			default:
-			}
+			// A slow client must not delay an updater. Its stream ends after the events
+			// it still holds, because clients read their state again when they reconnect.
+			delete(h.hostEvents, reader)
+			close(reader)
 		}
 	}
 }
 
+// SubscribeHostEvents closes the channel of a reader that falls too far behind.
 func (h *NativeHost) SubscribeHostEvents() (<-chan HostEvent, func()) {
 	reader := make(chan HostEvent, 64)
 	h.mu.Lock()

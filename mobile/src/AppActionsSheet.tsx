@@ -6,7 +6,7 @@ import { appPath, type AppRow } from '../../frontend/src/apps/bridge'
 import { Sheet, SheetScroll, Hint } from './ui'
 import { useLocale } from './locale'
 
-export function AppActionsSheet({ app, onClose, onUpdated }: { app: AppRow; onClose: () => void; onUpdated: () => void }) {
+export function AppActionsSheet({ app, onClose }: { app: AppRow; onClose: () => void }) {
   const cache = useAppCache(), { t } = useLocale()
   const [confirming, setConfirming] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   async function update(changes: Partial<AppRow>) {
@@ -14,8 +14,7 @@ export function AppActionsSheet({ app, onClose, onUpdated }: { app: AppRow; onCl
     setBusy(true); setError('')
     try {
       await cache.request(appPath(app.id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...app, ...changes }) })
-      void cache.refresh(app.id).catch(() => {})
-      onUpdated(); onClose()
+      onClose()
     } catch { setError('Could not update. Please retry.') }
     finally { setBusy(false) }
   }
