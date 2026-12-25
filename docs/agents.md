@@ -35,7 +35,7 @@ last of them:
 5. Rename the folder to its version, then put that version into `agents.json`.
 
 If the power fails at any of these steps, the version in `agents.json` still works,
-and the next start clears up the rest.
+and the next look for updates clears up the rest.
 
 A task keeps the version it was started with. Kami keeps the version in use, the one
 before it, and any other that a process still runs from. It deletes the rest.
