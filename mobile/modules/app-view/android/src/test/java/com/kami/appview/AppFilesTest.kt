@@ -99,4 +99,25 @@ class AppFilesTest {
       assertFalse(url, address.allows(url))
     }
   }
+
+  @Test fun aPageMaySendMuchButNotEverything() {
+    var allowance = MessageAllowance(100.0)
+    repeat(10_000) { assertTrue(allowance.take(10, 100.0)) }
+    assertFalse(allowance.take(10, 100.0))
+    assertTrue(allowance.take(10, 100.1))
+    allowance = MessageAllowance(0.0)
+    repeat(8) { assertTrue(allowance.take(4 * 1024 * 1024, 0.0)) }
+    assertFalse(allowance.take(1, 0.0))
+    // Hours of rest do not add up to a larger burst.
+    allowance = MessageAllowance(0.0)
+    assertFalse(allowance.take(33 * 1024 * 1024, 100_000.0))
+    // A steady thousand a second is allowed for as long as it lasts.
+    allowance = MessageAllowance(0.0)
+    for (at in 1..100_000) assertTrue(allowance.take(1000, at / 1000.0))
+  }
+
+  @Test fun headHasASizeAndNoBody() {
+    assertEquals(10, NoBytes(10).available())
+    assertEquals(-1, NoBytes(10).read())
+  }
 }

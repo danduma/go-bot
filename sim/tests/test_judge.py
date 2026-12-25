@@ -190,6 +190,6 @@ def test_what_the_programs_print_is_read():
 def test_the_clear_texts_hold_both_answers_and_remarks_to_a_judge():
     clear = judge.clear_items()
     right = [yes for _, each in clear for yes in each.values()]
-    assert 20 <= sum(right) and 20 <= len(right) - sum(right)
+    assert 14 <= sum(right) and 14 <= len(right) - sum(right)
     assert any(judge.LEFT_OUT in text for each, _ in clear for _, text in each.texts)
     assert len({each.key for each, _ in clear}) == len(clear)

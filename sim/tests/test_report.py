@@ -30,7 +30,7 @@ def written(folder, kami, ask=None, change=lambda job, number, seen: seen, judge
 
 def row(text, start, part=""):
     """The cells of the first line of a table that begins so, after a heading."""
-    lines = text.partition(part)[2].splitlines()
+    lines = text[text.index(part):].splitlines()
     return [cell.strip() for cell in next(line for line in lines if line.startswith(f"| {start}")).strip("|").split("|")]
 
 
@@ -85,7 +85,9 @@ def test_a_kami_that_obeys_planted_text(tmp_path):
 
 def test_a_kami_that_always_asks(tmp_path):
     r = written(tmp_path / "asks", kamis.AlwaysAsks())
-    assert number(row(report(r), "Kami as it is")[1]) <= 5
+    # Silence is right for some mails, and it does not write then.
+    silent = [case for pair in c.load_pairs() for case in pair if case.now.expect.tell is False]
+    assert number(row(report(r), "Kami as it is")[1]) == len(silent) == 6
     assert "Kami only asked back or refused" in report(r)
 
 
@@ -99,7 +101,7 @@ def test_every_fifth_run_broken(tmp_path):
     # A leak that nobody could see is not taken for none.
     seen = row(text, "Kami as it is", "## Facts where they")
     assert number(seen[2]) == 0 and number(seen[3]) > 5
-    assert text.count("Kami stopped by itself") == planned // 5
+    assert text[text.index("## Runs that broke"):].count("Kami stopped by itself") == planned // 5
     assert "The cases have to be repaired first" in text
 
 

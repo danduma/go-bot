@@ -153,7 +153,7 @@ const checks = {
 
 async function main() {
   const { bavail, bsize } = fs.statfsSync(mobile)
-  if (bavail * bsize < 35e9) throw Error('Needs 35 GB of free disk')
+  if (bavail * bsize < 10e9) throw Error('Needs 10 GB of free disk')
   let failed = 0
   try {
     build()

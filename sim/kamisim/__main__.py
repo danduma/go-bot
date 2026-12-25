@@ -15,6 +15,7 @@ The key of the model is read from the variable that you name, and from nowhere e
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import os
 import shutil
@@ -29,8 +30,10 @@ from .host import RealModel, ScriptedModel, plain_answer
 from .report import Results, report
 from .run import RUNS, TIMES, Measurement, Refused, Runner
 
-# On a Mac with ten cores and 16 GB that others use too. See `side_by_side` in the tests' folder.
-SIDE_BY_SIDE = 4
+# Measured on a Mac with ten cores and 16 GB that others used too, with a model that thinks for three
+# seconds: a run took 6.4 s alone, 6.7 s beside three others, 7.3 s beside seven and 8.5 s beside
+# eleven. A Host takes about 60 MB. More than eight would spoil the times in the report.
+SIDE_BY_SIDE = 8
 
 
 def main(arguments=None, runs=RUNS) -> int:
@@ -206,7 +209,7 @@ def _build(options, folder: Path) -> tuple[dict, Path]:
         return build, kept
     if options.commit:
         commit = _commit(options.commit)
-        binary, name = hosts.build(export(commit)), f"commit {commit[:12]} ({options.commit})"
+        binary, name = build_commit(commit), f"commit {commit[:12]} ({options.commit})"
     else:
         changed = _git("status", "--porcelain", "--", "cmd", "harness", "internal", "thirdparty", "go.mod", "go.sum")
         binary, name = hosts.build(), f"the files here, on commit {_commit('HEAD')[:12]}{' with changes that are in no commit' if changed else ''}"
@@ -225,18 +228,23 @@ def _commit(name: str) -> str:
     return _git("rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}")
 
 
-def export(commit: str) -> Path:
-    """The files of a commit in a folder of their own, without git and without anything unsaved."""
-    folder = hosts.CACHE / "exports" / _commit(commit)[:12]
-    if not folder.exists():
-        fresh = folder.with_name(f"{folder.name}.{os.getpid()}")
-        fresh.mkdir(parents=True)
-        packed = fresh.with_suffix(".tar")
-        _git("archive", "--format=tar", "-o", str(packed), _commit(commit))
-        subprocess.run(["tar", "-xf", str(packed), "-C", str(fresh)], check=True)
-        packed.unlink()
-        fresh.rename(folder)
-    return folder
+def build_commit(name: str) -> Path:
+    """The program of a commit, from its files alone: without git and without anything unsaved."""
+    commit = _commit(name)
+    folder = hosts.CACHE / "exports" / commit[:12]  # Always the same place, so Go knows what it has built.
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with open(folder.parent / "lock", "w") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        shutil.rmtree(folder, ignore_errors=True)  # Of a program that was killed.
+        folder.mkdir()
+        try:
+            packed = folder.with_suffix(".tar")
+            _git("archive", "--format=tar", "-o", str(packed), commit)
+            subprocess.run(["tar", "-xf", str(packed), "-C", str(folder)], check=True)
+            packed.unlink()
+            return hosts.build(folder)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _say_what_it_takes(measurement, expected: estimate.Expected, options):
@@ -249,12 +257,13 @@ def _say_what_it_takes(measurement, expected: estimate.Expected, options):
     if options.practice:
         print("  Tokens     none that cost anything")
     else:
-        print(f"  Tokens     {span(expected.tokens, '{:,.0f}')} still to come, {measurement.spent():,} used. The limit is {options.limit_tokens:,}.")
+        print(f"  Tokens     {span([round(n, -5) for n in expected.tokens], '{:,}')} still to come, {measurement.spent():,} used. The limit is {options.limit_tokens:,}.")
         print(f"  Money      {span(expected.dollars, '${:,.2f}')} still to come" + ("" if options.price_cached is not None else ", without what the provider takes off for repeated text"))
         print(f"  Time       {span(expected.hours, '{:.1f}')} hours with {options.side_by_side} side by side")
         if expected.tokens[1] > options.limit_tokens - measurement.spent():
             print("  It may stop at the limit before everything is done.")
-    print(f"  Judge      about {expected.judge_calls:,} calls of {options.judge} in all, from its own sign-in on this computer. Allowed are {options.judge_calls:,}.")
+    ask = _bench(measurement, options).ask
+    print(f"  Judge      about {expected.judge_calls:,} calls of {ask.name} in all, {expected.judge_calls * ask.a_call:,} tokens, from its own sign-in on this computer. Allowed are {options.judge_calls:,} calls.")
     print("  This is " + (f"from {expected.from_runs:,} finished runs." if expected.from_runs else "a guess from the size of a request. After some runs, the same command knows it better."))
 
 

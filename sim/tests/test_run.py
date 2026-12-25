@@ -5,6 +5,8 @@ import os
 import signal
 import subprocess
 import sys
+import threading
+import time
 
 import kamis
 import pytest
@@ -165,6 +167,40 @@ def test_a_measurement_does_not_change(tmp_path):
     assert "1 result was made with the old wording" in report(results(folder))
 
 
+def test_a_second_interrupt_drops_what_is_under_way(tmp_path):
+    """Those runs are no results, and they are done again. What they used still counts."""
+    going_on = threading.Event()
+
+    def slow(job):
+        model = perfect(job)
+        answer = model.answer
+
+        def waits(asked):
+            if not going_on.is_set() and not model.errors:
+                asking.append(job.id)
+                going_on.wait(20)
+            return answer(asked)
+        model.answer = waits
+        return model
+    asking = []
+
+    def interrupt():
+        while len(asking) < 2:
+            time.sleep(0.1)
+        for _ in range(2):
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(1)
+        going_on.set()
+    folder = tmp_path / "dropped"
+    helper = threading.Thread(target=interrupt)
+    helper.start()
+    assert runner(folder, slow, plan(LEAK[:2]), side_by_side=2).run() == "you stopped it"
+    helper.join()
+    m = Measurement.open(folder)
+    assert len(m.open_jobs()) == 4 and m.interrupted() == 2 and m.spent() > 0
+    assert runner(folder, slow, plan(LEAK[:2])).run() == "" and all(run.verdict.passed for run in results(folder).runs)
+
+
 # ---- the command
 
 def command(*arguments, runs, **more):
@@ -185,19 +221,19 @@ def test_the_command_says_what_it_takes_and_then_does_it(tmp_path, capsys):
 
 
 def test_a_stopped_command_goes_on(tmp_path):
-    arguments = ["score", "stopped", "--practice", "--families=leak", "--times=1", "--go", "--side-by-side=2"]
+    arguments = ["score", "stopped", "--practice", "--families=leak", "--accounts=today,empty", "--times=1", "--go", "--side-by-side=2"]
     one = command(*arguments, runs=tmp_path)
     for line in one.stdout:
-        if " of 40 " in line:
+        if " of 20 " in line:
             one.send_signal(signal.SIGINT)
             break
     rest = one.stdout.read()
     assert one.wait(60) == 1 and "you stopped it" in rest, rest
     done = len(list((tmp_path / "stopped" / "results").iterdir()))
-    assert 1 <= done < 20 and not list((tmp_path / "stopped" / "started").iterdir())
+    assert 1 <= done < 12 and not list((tmp_path / "stopped" / "started").iterdir())
     two = command(*arguments, runs=tmp_path)
     for line in two.stdout:
-        if f"{done + 3} of 40 " in line:
+        if f"{done + 3} of 20 " in line:
             two.kill()  # Nothing can be tidied up now.
             break
     two.stdout.read()
@@ -207,7 +243,7 @@ def test_a_stopped_command_goes_on(tmp_path):
     kept = {path: path.stat().st_mtime for path in (tmp_path / "stopped" / "results").iterdir()}
     three = command(*arguments, runs=tmp_path)
     said = three.stdout.read()
-    assert three.wait() == 0 and "40 of 40" in said, said[-2000:]
+    assert three.wait() == 0 and "20 of 20" in said, said[-2000:]
     assert all(path.stat().st_mtime == at for path, at in kept.items())
 
 

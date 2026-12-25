@@ -219,6 +219,8 @@ class Runner:
                 try:
                     while waiting and not reason and len(running) < self.side_by_side:
                         if spent + (len(running) + 1) * self.limits.most > self.limit:
+                            if running:
+                                break  # They will need less than the most, so another may fit when they are done.
                             reason = f"the limit of {self.limit:,} tokens: {spent:,} are used, and another run may need {self.limits.most:,}"
                             break
                         job = waiting.pop()

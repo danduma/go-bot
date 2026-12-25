@@ -84,7 +84,7 @@ type timing struct {
 var usualTiming = timing{
 	first: time.Minute, every: 6 * time.Hour, retry: 15 * time.Minute,
 	stall: time.Minute, check: time.Minute,
-	// The largest CLI takes 417 MB and its download 182 MB; see docs/agents.md.
+	// The largest CLI takes 417 MB and its download 158 MB; see docs/agents.md.
 	room: 1 << 30,
 }
 

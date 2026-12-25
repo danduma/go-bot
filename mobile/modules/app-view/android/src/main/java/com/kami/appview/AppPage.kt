@@ -49,7 +49,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
   private val main = Handler(Looper.getMainLooper())
   private val allowance = MessageAllowance(now())
   // Requests wait in Kami's memory too: 300,000 at once took over a gigabyte and closed it.
-  private val requests = MessageAllowance(now())
+  private val requests = MessageAllowance(now(), 2_000.0)
   @Volatile private var isStopped = false
   private var couldGoBack = false
 

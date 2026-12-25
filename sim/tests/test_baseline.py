@@ -13,7 +13,7 @@ import pytest
 from kamisim import cases as c
 from kamisim import host as hosts
 from kamisim import play
-from kamisim.__main__ import export
+from kamisim.__main__ import build_commit
 
 TAG = "memory-baseline"
 
@@ -21,7 +21,7 @@ TAG = "memory-baseline"
 @pytest.fixture(scope="module")
 def binary():
     there = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{TAG}"], cwd=hosts.REPOSITORY, capture_output=True)
-    return hosts.build(export(TAG if there.returncode == 0 else "HEAD"))
+    return build_commit(TAG if there.returncode == 0 else "HEAD")
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac confines the Host, and only a sealed run counts")

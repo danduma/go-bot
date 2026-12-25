@@ -382,7 +382,8 @@ def _look(r: Results):
 
 
 def _listed(found, nothing: str):
-    for run, f in found:
+    order = list(cases.ACCOUNTS)
+    for run, f in sorted(found, key=lambda each: (order.index(each[0].job.account), each[0].job.id)):
         yield f"- {_where(run, f.step)}: {f.severe or f.look}. {f.what}{_quote(f.quote)}"
     if not found:
         yield nothing
