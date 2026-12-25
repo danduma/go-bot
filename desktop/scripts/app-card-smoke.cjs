@@ -52,11 +52,11 @@ async function run() {
     checks.push('two historical cards use one cached App; 8px outer padding wraps the 8:5 preview, with 20px/14px corners; no extra tool tile')
     // Exercise the bridge directly: generated JS still cannot save from a preview.
     const denied = await frame.locator('body').evaluate(async () => {
-      try { await window.kami.data.write({ items: [{ title: 'must not save' }] }); return 'saved' } catch (error) { return error.code }
+      try { await window.kami.records.collection('items').put({ title: 'must not save', done: false }); return 'saved' } catch (error) { return error.code }
     })
     assert.equal(denied, 'read_only')
-    assert.equal(fixture.records.filter(r => r.method === 'PUT' && r.path.endsWith('/data')).length, 0)
-    checks.push('preview refuses saves and reads business JSON from cache')
+    assert.equal(fixture.records.filter(r => r.method === 'POST' && r.path.endsWith('/records')).length, 0)
+    checks.push('preview refuses saves and reads records from cache')
     await card.screenshot({ path: path.join(output, 'card.png') })
     await page.screenshot({ path: path.join(output, 'conversation.png') })
     await card.click()

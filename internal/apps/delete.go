@@ -24,7 +24,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"assets", "data"} {
+	for _, table := range []string{"assets"} {
 		if _, err = tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE app_id=?", id); err != nil {
 			return err
 		}

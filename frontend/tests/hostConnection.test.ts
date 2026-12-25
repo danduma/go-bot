@@ -181,3 +181,22 @@ test('app changes on the Host stream reach the app cache, with every connect and
   receive('host', { type: 'apps.changed', data: change })
   assert.deepEqual(seen, [false, true, change, false])
 })
+
+
+test('waiting events reach both record sync and the approval list', async () => {
+  const cache = new TranscriptCache()
+  let receive!: (kind: string, data: unknown) => void
+  let synced = 0, waiting = 0
+  cache.subscribe('@waiting', () => waiting++)
+  const connection = new HostConnection(cache, (_cursors, signal, opened, event) => {
+    receive = event; opened()
+    return new Promise(resolve => signal.addEventListener('abort', () => resolve()))
+  }, undefined, { connection() {}, changed() {}, approvalsChanged() { synced++ } })
+  connection.start()
+  try {
+    const before = waiting
+    receive('host', { type: 'waiting.changed', data: {} })
+    assert.equal(synced, 1)
+    assert.equal(waiting, before + 1)
+  } finally { connection.stop() }
+})

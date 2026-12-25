@@ -34,7 +34,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
   const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
   const sessions = [{ sessionId: id, title: 'Desktop design', isMain: true, createdAt: '2026-11-25T12:00:00Z' }, { sessionId: ordinaryId, title: 'Project notes', createdAt: '2026-11-25T11:00:00Z' }]
   const streams = new Set(), records = [], uploads = [], answers = []
-  let appDataFailures = 0
+  let appRecordFailures = 0
   let appViewFailures = 0, failedAppViewCount = 0
   let streamCount = 0, permission = { mode: 'danger-full-access' }, sequence = events.at(-1).seq
   const model = { defaultEndpointId: 'fixture', endpoints: { fixture: { name: 'Local test', protocol: 'responses', baseUrl: 'http://localhost:1/v1', hasApiKey: true, models: ['desktop-fixture'] } } }
@@ -49,7 +49,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     if (appBackend && url.pathname.startsWith('/v1/apps')) {
       records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
       if (url.pathname.endsWith('/view') && appViewFailures > 0) { appViewFailures--; failedAppViewCount++; res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'simulated refresh failure' })); return }
-      if (req.method === 'PUT' && url.pathname.endsWith('/data') && appDataFailures-- > 0) { req.resume(); res.writeHead(503, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:'simulated save failure'})); return }
+      if (req.method === 'POST' && url.pathname.endsWith('/records') && appRecordFailures-- > 0) { req.resume(); res.writeHead(503, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:'simulated save failure'})); return }
       const upstream=http.request(appBackend+req.url,{method:req.method,headers:req.headers},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res)})
       upstream.on('error',()=>{res.writeHead(502);res.end()});req.pipe(upstream);return
     }
@@ -168,6 +168,6 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppData() { appDataFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppRecords() { appRecordFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

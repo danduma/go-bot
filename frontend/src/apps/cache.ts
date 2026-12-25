@@ -1,11 +1,11 @@
+import { AppRecords, type RecordStorage, type RecordMutation, type RecordOptions } from './records.ts'
 import type { AppMediaTransport } from './media.ts'
 import { marketPath, type MarketView } from './market.ts'
 import { appPath, type AppRequest, type AppRow } from './bridge.ts'
 
-export type AppData = { revision?: number; value: Record<string, unknown>; updatedAt: string }
-export type AppView = { app: AppRow; html: string; data: AppData }
+export type AppView = { app: AppRow; html: string }
 export type StoredApp = { view: AppView; shows: Record<string, number>; fetchedAt?: number; packageId?: string }
-export type AppStorage = { read(id: string): Promise<StoredApp | undefined>; write(id: string, value: StoredApp): Promise<void>; remove(id: string): Promise<void> }
+export type AppStorage = { read(id: string): Promise<StoredApp | undefined>; write(id: string, value: StoredApp): Promise<void>; remove(id: string): Promise<void>; records?: RecordStorage }
 export type CachedApp = { view?: AppView; loading: boolean; error: boolean; generation: number }
 /** What a page learns about itself: a new sequence means that its saved data changed. */
 export type AppState = { sequence: string; dataUpdatedAt: string }
@@ -13,8 +13,8 @@ export type AppList = { rows?: AppRow[]; error: boolean }
 /** `apps.changed` on the Host stream. Without an app it asks for the whole list to be read again. */
 export type AppsChanged = { app?: string; build?: string; position?: number; deleted?: boolean }
 
-const position = (view: AppView) => view.data.revision ?? 0
-const appState = (view: AppView): AppState => ({ sequence: (view.app.build ?? '') + ':' + position(view), dataUpdatedAt: view.data.updatedAt })
+const position = (view: AppView) => view.app.position ?? 0
+const appState = (view: AppView): AppState => ({ sequence: (view.app.build ?? '') + ':' + position(view), dataUpdatedAt: view.app.updatedAt })
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // One cache per account. The Host stream announces the build and data position
@@ -36,10 +36,7 @@ export class AppCache {
   // The build and data position that the Host reported last.
   private announced = new Map<string, { build?: string; position: number }>()
   private recheck = new Set<string>()
-  private reads = new Map<string, Promise<void>>()
-  private readAgain = new Set<string>()
-  // Data positions saved from this device.
-  private wrote = new Map<string, number>()
+  private recordStores = new Map<string, AppRecords>()
   private open = new Map<string, number>()
   private live = false
   // The list was read during this connection, so `announced` is complete.
@@ -61,7 +58,7 @@ export class AppCache {
     if (this.deleted.has(id)) return
     this.deleted.add(id)
     this.dirty.delete(id); this.shows.delete(id); this.fetchedAt.delete(id); this.startedAt.delete(id)
-    this.announced.delete(id); this.wrote.delete(id)
+    this.announced.delete(id)
     this.set(id, { view: undefined, loading: false, error: true, generation: this.get(id).generation + 1 })
     this.setList({ ...this.list, rows: this.list.rows?.filter(row => row.id !== id) })
     // Serialize removal after pending saves; in-flight hydration/loads check the
@@ -69,6 +66,9 @@ export class AppCache {
     await (this.saves.get(id) ?? Promise.resolve())
     void this.media?.remove?.(id).catch(() => {})
     await this.storage.remove(id).catch(() => {})
+    if (this.recordStores.has(id)) await this.recordStores.get(id)!.remove()
+    else await this.storage.records?.remove(id)
+    this.recordStores.delete(id)
   }
   private checkAlive(id: string) { if (this.deleted.has(id)) throw Error('App unavailable.') }
   get(id: string): CachedApp {
@@ -117,7 +117,7 @@ export class AppCache {
   private describe(row: AppRow) {
     const view = this.get(row.id).view
     if (!view) return
-    const app = { ...row, build: view.app.build, published: view.app.published }
+    const app = { ...row, build: view.app.build, published: view.app.published, position: view.app.position }
     if (!same(view.app, app)) { this.set(row.id, { view: { ...view, app } }); this.persist(row.id) }
   }
   // Nothing else asks for the list, so a failed read is repeated until it succeeds.
@@ -132,7 +132,7 @@ export class AppCache {
   connection(live: boolean) {
     this.live = live; this.synced = false
     clearTimeout(this.retry)
-    if (live) this.readList()
+    if (live) { this.readList(); for (const records of this.recordStores.values()) void records.sync().catch(() => {}) }
   }
   /** Follows `apps.changed` from the Host stream. */
   changed(data: unknown) {
@@ -156,39 +156,19 @@ export class AppCache {
     if (!host) { if (this.list.rows) await this.refresh(id); return }
     // An open page is not interrupted, and keeps loading files of its own build.
     if (host.build !== view.app.build && (opening || !this.open.has(id))) await this.refresh(id)
-    else if (host.position !== position(view)) await this.readData(id)
+    else if (host.position !== position(view)) {
+      await this.records(id).sync()
+    }
   }
   private matches(id: string, view: AppView) {
     const host = this.announced.get(id)
     return !host || host.build === view.app.build && host.position === position(view)
   }
-  private readData(id: string) {
-    const running = this.reads.get(id)
-    if (running) { this.readAgain.add(id); return running }
-    const read = (async () => {
-      try {
-        do {
-          this.readAgain.delete(id)
-          this.keepData(id, await this.network<AppData>(appPath(id) + '/data'))
-        } while (this.readAgain.has(id) && this.announced.get(id)?.position !== (this.get(id).view?.data.revision ?? 0))
-      } catch (error) {
-        if ((error as { status?: number })?.status === 404) await this.forget(id)
-        throw error
-      } finally { this.reads.delete(id); this.readAgain.delete(id) }
-    })()
-    this.reads.set(id, read)
-    return read
-  }
-  private keepData(id: string, data: AppData) {
-    const view = this.get(id).view, revision = data.revision ?? 0
-    // An answer that was overtaken by a save must not bring the older data back.
-    if (!view || this.deleted.has(id) || revision < position(view) && revision !== this.announced.get(id)?.position) return
-    this.set(id, { view: { ...view, data } }); this.persist(id)
-  }
   /** Opens an app by choice: with its newest build, and without a request if that is stored. */
   async visit(id: string) {
     await this.hydrate(id)
     this.checkAlive(id)
+    void this.syncRecords(id).catch(() => {})
     if (!this.get(id).view) { await this.refresh(id); return }
     if (!this.synced) await this.apps().catch(() => {})
     await this.sync(id, true)
@@ -203,7 +183,7 @@ export class AppCache {
       void this.sync(id).catch(() => {})
     }
   }
-  /** Tells an open page about data saved elsewhere. Its own saves are no news to it. */
+  /** Tells an open page when its build or replayed records position changes. */
   watchState(id: string, tell: (state: AppState) => void) {
     const current = () => { const view = this.get(id).view; return view && appState(view) }
     let last = current()?.sequence
@@ -211,7 +191,7 @@ export class AppCache {
       const state = current()
       if (!state || state.sequence === last) return
       last = state.sequence
-      if (this.wrote.get(id) !== this.get(id).view?.data.revision) tell(state)
+      tell(state)
     })
   }
   private hydrate(id: string) {
@@ -262,7 +242,7 @@ export class AppCache {
           this.checkAlive(id)
           if (view.app.id !== id) throw Error('Unexpected App')
           const previous = this.get(id)
-          const page = (view?: AppView) => view && [view.app.build, view.html, view.data]
+          const page = (view?: AppView) => view && [view.app.build, view.html]
           const changed = !same(page(previous.view), page(view))
           this.fetchedAt.set(id, Date.now())
           this.set(id, { view, error: false, generation: previous.generation + (changed ? 1 : 0) })
@@ -322,46 +302,79 @@ export class AppCache {
       } catch { failures++ }
     }
   }
-  // Bridge reads use the same data as the interface, and successful writes feed
-  // it back into the cache without remounting the active editor on every save.
-  request: AppRequest = async <T>(path: string, options?: RequestInit): Promise<T> => {
-    const match = /^\/v1\/apps\/([^/]+)(\/data)?$/.exec(path)
-    const method = options?.method ?? 'GET'
-    const result = await this.network<T>(path, options)
-    if (match) {
-      const id = decodeURIComponent(match[1])
-      if (match[2] && (method === 'PUT' || method === 'GET')) {
-        const data = result as AppData
-        if (method === 'PUT') {
-          this.wrote.set(id, data.revision ?? 0)
-          if (this.flights.has(id)) this.dirty.add(id)
+  /** One durable records store per bound app, shared by full pages and previews. */
+  records(id: string) {
+    this.checkAlive(id)
+    let records = this.recordStores.get(id)
+    if (!records) {
+      if (!this.storage.records) throw Error('Record storage unavailable')
+      records = new AppRecords(id, this.network, this.storage.records)
+      this.recordStores.set(id, records)
+      records.watch(() => {
+        const view = this.get(id).view
+        if (view && view.app.position !== records!.position) {
+          this.set(id, { view: { ...view, app: { ...view.app, position: records!.position } } })
+          this.persist(id)
         }
-        this.keepData(id, data)
-      } else if (!match[2] && method === 'PUT') {
-        const row = result as AppRow
-        if (this.listing) this.listStale = true
-        this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === id ? row : item) })
-        this.describe(row)
-      }
+      })
+    }
+    return records
+  }
+  /** An owner decision may refuse a batch without advancing its records feed. */
+  approvalsChanged() {
+    for (const records of this.recordStores.values()) {
+      void records.status().then(status => { if (status.approval) return records.sync() }).catch(() => {})
+    }
+  }
+  async syncRecords(id: string) {
+    const records = this.records(id), status = await records.status(), host = this.announced.get(id)
+    if (!host || host.position !== records.position || status.pending) await records.sync()
+  }
+  request: AppRequest = async <T>(path: string, options?: RequestInit): Promise<T> => {
+    const result = await this.network<T>(path, options)
+    const match = /^\/v1\/apps\/([^/]+)$/.exec(path)
+    if (match && options?.method === 'PUT') {
+      const row = result as AppRow
+      if (this.listing) this.listStale = true
+      this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === row.id ? row : item) })
+      this.describe(row)
     }
     return result
   }
-  pageRequest(id: string): AppRequest {
-    let initialDataRead = true
+  pageRequest(id: string, readOnly = false): AppRequest {
     return async <T>(path: string, options?: RequestInit): Promise<T> => {
-      const read = (options?.method ?? 'GET') === 'GET'
-      if (read && path === appPath(id) + '/state') return appState(await this.ensure(id)) as T
-      if (read && path === appPath(id) + '/data' && initialDataRead) {
-        initialDataRead = false
-        return (await this.ensure(id)).data as T
+      this.checkAlive(id)
+      const url = new URL(path, 'https://kami.invalid'), base = appPath(id)
+      if (url.pathname === base + '/state') return appState(await this.ensure(id)) as T
+      const prefix = base + '/records', method = options?.method ?? 'GET'
+      if (url.pathname === prefix && method === 'POST') {
+        if (readOnly) throw Error('read_only')
+        const body = JSON.parse(String(options?.body)) as { changes: RecordMutation[] }
+        const records = this.records(id)
+        const result = await records.mutate(body.changes)
+        void records.sync().catch(() => {})
+        return result as T
       }
-      return this.request<T>(path, options)
+      if ((url.pathname === prefix || url.pathname.startsWith(prefix + '/')) && method === 'GET') {
+        const records = this.records(id), rest = url.pathname.slice(prefix.length + 1)
+        switch (url.pathname === prefix ? '' : rest) {
+          case 'status': return await records.status() as T
+          case 'collections': return { collections: await records.collections() } as T
+          default: {
+            const parts = url.pathname === prefix ? [url.searchParams.get('collection') ?? ''] : rest.split('/').map(decodeURIComponent)
+            if (parts.length === 2) return await records.get(parts[0], parts[1]) as T
+            const query = url.searchParams
+            const opts: RecordOptions = { where: query.has('where') ? JSON.parse(query.get('where')!) : undefined, orderBy: query.get('orderBy') ?? undefined, limit: query.has('limit') ? Number(query.get('limit')) : undefined, offset: Number(query.get('offset') ?? 0) }
+            return { records: await records.list(parts[0], opts) } as T
+          }
+        }
+      }
+      throw Error('Unsupported operation')
     }
   }
-  previewRequest: AppRequest = async <T>(path: string): Promise<T> => {
-    const match = /^\/v1\/apps\/([^/]+)\/(data|state)$/.exec(path)
+  previewRequest: AppRequest = async <T>(path: string, options?: RequestInit): Promise<T> => {
+    const match = /^\/v1\/apps\/([^/]+)\//.exec(path)
     if (!match) throw Error('Read-only preview')
-    const view = await this.ensure(decodeURIComponent(match[1]))
-    return (match[2] === 'data' ? view.data : appState(view)) as T
+    return this.pageRequest(decodeURIComponent(match[1]), true)<T>(path, options)
   }
 }

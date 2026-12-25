@@ -453,7 +453,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					return models.route(sid)
 				}, ResolveSelectedModel: models.selected,
 				PresetToolProviders: map[string]assembly.NativePresetToolProvider{
-					"app": newAppToolProvider(appStore),
+					"app": newAppToolProvider(appStore, func() approvals.Origin { return scope().Origin }),
 				},
 				ToolSource: extensions.Tools, PromptSource: extensions.AssemblePrompt, ToolInvocationSource: extensions.ToolInvocations,
 				ExtensionScope: func() assembly.NativeExtensionScope {
@@ -755,6 +755,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := channelService.Start(); err != nil {
 		return fmt.Errorf("start channels: %w", err)
 	}
+	appStore.UseRecordApprovals(desk.Service, mainOrigin)
 	if err := desk.Start(); err != nil {
 		return fmt.Errorf("start approvals: %w", err)
 	}

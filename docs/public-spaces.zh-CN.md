@@ -1,5 +1,7 @@
 # 公共 Space 市场
 
+本文沿用旧 Space 命名；当前 App 的业务存储是集合记录，接口见 [平台参考](../internal/host/skills/app-builder/references/platform.md)。安装和更新不覆盖私人记录，导出为包含源码、记录和上传文件的 ZIP。
+
 公共应用在独立仓库 [kami-spaces](https://github.com/danduma/kami-spaces)
 维护源码、发布配置和 Release。Host 负责目录、展示资源、下载、安装和持久化安装来源；
 Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状态。
@@ -20,7 +22,7 @@ Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状
 
 ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整静态构建产物）两个
 运输目录。应用自身的图片、视频、模型和依赖都可随构建产物发布；源码排除 node_modules、
-构建输出、缓存和私人环境配置。用户 JSON、SDK 上传文件、账号和会话均不随包分发。
+构建输出、缓存和私人环境配置。用户记录、SDK 上传文件、账号和会话均不随包分发。
 
 ## Host 安装
 
@@ -31,7 +33,7 @@ ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整�
 2. 在 Host 后台下载，离开页面不会取消；解包只接收 project/、app/ 和常规文件。
 3. 源码进入 `workspaces/spaces/<本地 ID>/`，预构建 app 复用现有发布逻辑进入
    `.dsh/spaces/apps/<本地 ID>/current/files/`。
-4. 在正常 Space 存储中创建实例，JSON 初值为 `{}`，上传资源独立保存。
+4. 在正常 Space 存储中创建实例，集合记录初始为空，上传资源独立保存。
 5. 在 `.dsh/storages/account.json` 的 `spaces` 映射中，以公共 ID 记录 spaceId、catalogUrl、
    packageId、packageUrl、installedAt。这里只记录来源，不存包体或重复保存市场展示信息。
 6. 清理下载包及临时解包目录。失败清理本次实例并提供重试，不展示半成品。
@@ -74,13 +76,13 @@ Web/桌面在 Spaces 内提供“我的空间 / 空间市场”。手机从会�
 未安装项显示“安装”；下载中显示进度；失败允许重试；已安装项只显示不可交互的
 “已安装”，没有打开按钮。进入应用统一使用普通 Space 列表。删除空间时同步清理安装记录，市场恢复为“安装”。
 目录中的 packageId 与安装记录不同时显示“更新”。更新替换源码和已发布的应用，保留空间 ID、标题、
-JSON 和上传文件；失败时源码与应用保持原状。被替换的源码（包括本地修改）保存在 Host 的
+记录和上传文件；失败时源码与应用保持原状。被替换的源码（包括本地修改）保存在 Host 的
 `.dsh/spaces/apps/<本地 ID>/previous-source/`，下次更新时覆盖。
 
 ## 删除空间
 
 `DELETE /v1/spaces/{本地 UUID}` 同时适用于自行创建和市场安装的空间。Host 删除该实例的
-SQLite 记录、保存的 JSON、源码目录、发布目录和 SDK 上传文件，再从账号的 `spaces`
+目录 SQLite 条目、每个 App 的 records.sqlite、源码目录、发布目录和 SDK 上传文件，再从账号的 `spaces`
 映射中移除所有指向该 UUID 的安装记录；不按标题匹配，不影响同名空间或其他安装项。
 重复删除同一 UUID 会继续清理残留，便于失败后重试。市场视图还会核实安装记录对应的
 本地实例存在，失效来源记录不会阻止重新安装。重新安装创建新的 UUID 和空的私人数据。

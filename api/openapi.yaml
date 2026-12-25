@@ -479,7 +479,7 @@ paths:
         format: uuid
     get:
       summary: Read the client App view for shared local caching
-      description: Includes metadata, the application entry with its SDK runtime, and business JSON. Other application files load from the build named in app.build. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived apps return metadata with an empty interface.
+      description: Includes metadata and the application entry with its SDK runtime. Record changes sync separately through /records/changes. Other application files load from the build named in app.build. Clients render in an isolated iframe or WebView; chat previews are read-only. Archived apps return metadata with an empty interface.
       responses:
         '200':
           description: Published client view, or metadata for a draft or archived App
@@ -487,38 +487,41 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [app, html, data]
+                required: [app, html]
                 properties:
                   app:
                     $ref: '#/components/schemas/App'
                   html:
                     type: string
-                  data:
-                    $ref: '#/components/schemas/AppData'
         '404':
           description: App not found
-  /v1/apps/{appId}/data:
+  /v1/apps/{appId}/records:
     parameters:
     - $ref: '#/components/parameters/AccountName'
-    - name: appId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      summary: Read durable app business data
+      summary: List records using any collection name, including changes and collections
+      parameters:
+      - {name: collection, in: query, required: true, schema: {type: string}}
+      - {name: where, in: query, schema: {type: string}, description: JSON field filters}
+      - {name: orderBy, in: query, schema: {type: string}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 0, maximum: 1000, default: 1000}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0}}
       responses:
         '200':
-          description: Saved JSON snapshot
+          description: Live records
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AppData'
-        '404':
-          description: Unknown or archived app
-    put:
-      summary: Replace a JSON object atomically
+                type: object
+                required: [records]
+                properties:
+                  records: {type: array, items: {$ref: '#/components/schemas/AppRecord'}}
+        '400': {description: Invalid filter or pagination}
+        '404': {description: App not found}
+    post:
+      summary: Apply an atomic batch of record changes
+      description: Stable changeId values make retries idempotent. Supplied top-level fields merge by arrival order; tombstones beat edits. More than 20 distinct deletions waits for the owner's approval through the existing approvals API. The Host routes page requests to the owner's main chat; pages cannot select a chat or approve changes. Retrying the identical batch returns its existing approval or saved outcome; a completed batch returns replay receipts.
       requestBody:
         required: true
         content:
@@ -526,22 +529,130 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required:
-              - value
+              required: [changes]
               properties:
-                value:
-                  type: object
-                  additionalProperties: true
-                  description: At most 2 MiB of JSON
+                changes: {type: array, items: {$ref: '#/components/schemas/AppRecordMutation'}}
       responses:
         '200':
-          description: Committed snapshot
+          description: Batch committed, including durable retry receipts
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AppData'
-        '400':
-          description: Invalid or oversized object
+                type: object
+                required: [results, position]
+                properties:
+                  results: {type: array, items: {$ref: '#/components/schemas/AppRecordResult'}}
+                  position: {type: integer, format: int64}
+        '202':
+          description: Saved approval request; no changes made yet. Refusal and completion are reported through approvals and the originating chat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending, approval, position]
+                properties:
+                  pending: {type: boolean, enum: [true]}
+                  position: {type: integer, format: int64}
+                  approval: {$ref: '#/components/schemas/ApprovalRequest'}
+        '400': {description: Invalid batch; nothing changed}
+        '404': {description: Missing app or patch target; nothing changed}
+        '403': {description: The owner refused this exact batch; the refusal persists across retries}
+        '409': {description: A changeId was reused with different contents, or the approved batch failed or has an unclear outcome}
+        '413': {description: A record exceeds 256 KiB; nothing changed}
+        '507': {description: The app records database exceeds 100 MiB; nothing changed}
+  /v1/apps/{appId}/records/collections:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List record collections belonging to this app
+      responses:
+        '200':
+          description: Collection names in lexical order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [collections]
+                properties:
+                  collections: {type: array, items: {type: string}}
+        '404': {description: App not found}
+  /v1/apps/{appId}/records/changes:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Replay all record changes after a saved position
+      description: Use the returned position as the next feed cursor, including on empty pages. Continue while more is true. apps.changed wakes watchers; replay this feed after reconnect.
+      parameters:
+      - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 0, maximum: 1000, default: 1000}}
+      responses:
+        '200':
+          description: Ordered durable changes including tombstones
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes, position, more]
+                properties:
+                  changes: {type: array, items: {$ref: '#/components/schemas/AppRecordResult'}}
+                  position: {type: integer, format: int64}
+                  more: {type: boolean}
+        '400': {description: Invalid cursor or limit}
+        '404': {description: App not found}
+  /v1/apps/{appId}/records/{collection}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: collection, in: path, required: true, schema: {type: string}}
+    get:
+      summary: List live records in one collection
+      parameters:
+      - {name: where, in: query, schema: {type: string}, description: 'JSON object mapping literal top-level field names to values or comparisons: eq, ne, gt, gte, lt, lte.'}
+      - {name: orderBy, in: query, schema: {type: string}, description: Literal field name; prefix with - for descending}
+      - {name: limit, in: query, schema: {type: integer, minimum: 0, maximum: 1000, default: 1000}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Live records, with stable ID ordering for ties
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [records]
+                properties:
+                  records: {type: array, items: {$ref: '#/components/schemas/AppRecord'}}
+        '400': {description: Invalid filter or pagination}
+        '404': {description: App not found}
+  /v1/apps/{appId}/records/{collection}/{record}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: collection, in: path, required: true, schema: {type: string}}
+    - {name: record, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Read a live record from this app
+      responses:
+        '200':
+          description: Current record and its version (position)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppRecord'}
+        '404': {description: App or record missing, or record deleted}
+  /v1/apps/{appId}/export:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Export source, records and uploads in one ZIP
+      responses:
+        '200':
+          description: source/, records.sqlite, uploads/ and uploads.json
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '404': {description: App not found}
   /assets/plugins/{pluginId}/{file}:
     parameters:
       - {name: pluginId, in: path, required: true, schema: {type: string}}
@@ -3785,7 +3896,7 @@ components:
       properties:
         app: {type: string, format: uuid}
         build: {type: string, pattern: '^[0-9a-f]{64}$', description: The live build. Left out for a draft or a deleted App.}
-        position: {type: integer, format: int64, description: Revision of the App's data. Left out for a deleted App.}
+        position: {type: integer, format: int64, description: Host record change sequence for this App. Left out for a deleted App.}
         deleted: {type: boolean, description: True when the App was deleted. Otherwise left out.}
     AppType:
       type: string
@@ -3832,7 +3943,7 @@ components:
           type: integer
           format: int64
           readOnly: true
-          description: Revision of the App's data
+          description: Host record change sequence for this App
         pinned:
           type: boolean
         hidden:
@@ -3846,19 +3957,35 @@ components:
         updatedAt:
           type: string
           format: date-time
-    AppData:
-      description: One flexible JSON document. Writes atomically replace the entire value, up to 2 MiB before internal storage compression; omitted fields are removed.
+    AppRecord:
       type: object
-      required:
-      - value
-      - updatedAt
+      required: [collection, id, value, deleted, position, updatedAt]
       properties:
-        value:
-          type: object
-          additionalProperties: true
-        updatedAt:
-          type: string
-          format: date-time
+        collection: {type: string}
+        id: {type: string}
+        value: {type: object, additionalProperties: true, description: At most 256 KiB of JSON; tombstones have an empty object}
+        deleted: {type: boolean}
+        position: {type: integer, format: int64, description: Host sequence and record version}
+        updatedAt: {type: string, format: date-time}
+    AppRecordMutation:
+      type: object
+      additionalProperties: false
+      required: [changeId, operation, collection]
+      properties:
+        changeId: {type: string, minLength: 1, description: Persist on the device before queueing; identical retries reuse this ID}
+        operation: {type: string, enum: [put, patch, delete]}
+        collection: {type: string, minLength: 1}
+        id: {type: string, description: Required for patch/delete; put may omit for a generated UUID. Deleted IDs cannot be reused.}
+        value: {type: object, additionalProperties: true, description: Required for put/patch. Merge supplied top-level fields, including null.}
+    AppRecordResult:
+      type: object
+      required: [changeId, operation, record, position]
+      properties:
+        changeId: {type: string}
+        operation: {type: string, enum: [put, patch, delete]}
+        record: {$ref: '#/components/schemas/AppRecord'}
+        position: {type: integer, format: int64}
+        replayed: {type: boolean, description: True when returning the original receipt without applying it again}
     ProactiveStatus:
       type: object
       required: [enabled, phase]

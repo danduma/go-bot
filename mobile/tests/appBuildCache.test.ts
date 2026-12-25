@@ -37,11 +37,10 @@ async function fixture(pinned: boolean) {
         res.end(JSON.stringify({ messageId: 'accepted' }))
       })
     } else if (path === '/v1/apps') res.end(JSON.stringify([row()]))
-    else if (path === '/v1/apps/app/view') res.end(JSON.stringify({ app: row(), html: '<html>fixture</html>', data: { value: {}, revision: 0, updatedAt: '' } }))
+    else if (path === '/v1/apps/app/view') res.end(JSON.stringify({ app: row(), html: '<html>fixture</html>' }))
     else if (path.includes('/files/')) res.end(content)
     else if (path.includes('/builds/')) res.end(JSON.stringify({ id: version, bytes: content.length, files: [{ path: 'index.html', size: content.length, sha256: hash(content) }] }))
-    else if (path.startsWith('/v1/apps/app/records?')) res.end(JSON.stringify({ changes: [], position: 0, more: false }))
-    else if (path === '/v1/apps/app/data') res.end(JSON.stringify({ value: {}, revision: 0, updatedAt: '' }))
+    else if (path.startsWith('/v1/apps/app/records/changes?')) res.end(JSON.stringify({ changes: [], position: 0, more: false }))
     else { res.statusCode = 404; res.end('{}') }
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

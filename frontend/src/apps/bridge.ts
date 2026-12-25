@@ -1,3 +1,4 @@
+import { recordErrorCode } from './records.ts'
 import { mediaDocument, type AppMediaConfig } from './documentMedia.ts'
 import { mediaError, type AppMediaTransport, type MediaProgress } from './media.ts'
 export type AppRequest = <T>(path: string, options?: RequestInit) => Promise<T>
@@ -30,7 +31,7 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
   try {
     const a = m.args ?? {},
       base = appPath(id)
-    if (readOnly && !['data.read', 'state.read', 'assets.get', 'assets.thumbnail'].includes(m.method ?? ''))
+    if (readOnly && !['records.collections', 'records.get', 'records.list', 'records.status', 'state.read', 'assets.get', 'assets.thumbnail'].includes(m.method ?? ''))
       throw Error('Read-only preview')
     switch (m.method) {
       case 'assets.get':
@@ -51,12 +52,26 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
         }
         break
       }
-      case 'data.read':
-        reply.value = await request(base + '/data')
+      case 'records.collections':
+        reply.value = (await request<{ collections: string[] }>(base + '/records/collections')).collections
         break
-      case 'data.write':
-        if (!a.value || typeof a.value !== 'object' || Array.isArray(a.value)) throw Error('Invalid data')
-        reply.value = await request(base + '/data', write('PUT', { value: a.value, revision: a.revision ?? 0 }))
+      case 'records.get':
+        reply.value = await request(base + '/records/' + encodeURIComponent(String(a.collection)) + '/' + encodeURIComponent(String(a.id)))
+        break
+      case 'records.list': {
+        const query = new URLSearchParams({ collection: String(a.collection) })
+        for (const [key, value] of Object.entries((a.options ?? {}) as Record<string, unknown>)) {
+          if (key !== 'collection' && value !== undefined) query.set(key, key === 'where' ? JSON.stringify(value) : String(value))
+        }
+        reply.value = (await request<{ records: unknown[] }>(base + '/records?' + query)).records
+        break
+      }
+      case 'records.mutate':
+        if (!Array.isArray(a.changes)) throw Error('invalid_mutation')
+        reply.value = await request(base + '/records', write('POST', { changes: a.changes }))
+        break
+      case 'records.status':
+        reply.value = await request(base + '/records/status')
         break
       case 'state.read':
         reply.value = await request(base + '/state')
@@ -65,15 +80,14 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
         throw Error('Unsupported operation')
     }
   } catch (error) {
-    if (m.method?.startsWith('assets.') && (!readOnly || ['assets.get', 'assets.thumbnail'].includes(m.method))) {
+    if (typeof m.method === 'string' && m.method.startsWith('assets.') && (!readOnly || ['assets.get', 'assets.thumbnail'].includes(m.method))) {
       if ((error as Error)?.name === 'AbortError') { reply.value = null; return reply }
       reply.code = (error as {code?: string})?.code || (error as Error)?.message || 'request_failed'
       reply.error = media?.transport.translate?.(mediaError(error)) ?? mediaError(error)
       return reply
     }
-    const conflict = !readOnly && m.method === 'data.write' && (error as { status?: number })?.status === 409
-    reply.code = readOnly ? 'read_only' : conflict ? 'data_changed' : 'request_failed'
-    reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : conflict ? 'App data changed. Read the latest data and merge your changes before saving again.' : 'App request failed. Please retry.'
+    reply.code = readOnly ? 'read_only' : recordErrorCode(error)
+    reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : reply.code
   }
   return reply
 }

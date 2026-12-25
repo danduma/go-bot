@@ -1,33 +1,32 @@
 import React, { useEffect, useState } from 'react'
-import { app } from '@kami/apps'
+import { app, type AppRecord } from '@kami/apps'
 
-type Item = { id: string; title: string; done: boolean }
-type Snapshot = { value: { items?: Item[] }; updatedAt: string }
+type Item = { title: string; done: boolean }
+const checklist = app.records.collection<Item>('items')
 export default function App() {
-  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [items, setItems] = useState<AppRecord<Item>[]>()
   const [text, setText] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   async function load() {
     try {
-      setSnapshot(await app.data.read())
+      setItems(await checklist.list())
       setError('')
     } catch {
       setError('Could not load. Please retry.')
     }
   }
   useEffect(() => {
-    void load()
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
+    return checklist.watch({}, rows => { setItems(rows); setError('') }, () => setError('Could not load. Please retry.'))
   }, [])
-  const items = snapshot?.value.items ?? []
-  async function save(next: Item[]) {
-    if (!snapshot || busy) return
+  const savedAt = items?.map(item => item.updatedAt).sort().at(-1)
+  async function save(change: () => Promise<unknown>, clearText = false) {
+    if (!items || busy) return
     setBusy(true)
     try {
-      setSnapshot(await app.data.write({ ...snapshot.value, items: next }))
-      setText('')
+      await change()
+      setItems(await checklist.list())
+      if (clearText) setText('')
       setError('')
     } catch {
       setError('Could not save. Please retry; your text is still here.')
@@ -51,14 +50,14 @@ export default function App() {
         Reload
       </button>
       {error && <p role="alert">{error}</p>}
-      {!snapshot ? (
+      {!items ? (
         <p>Loading…</p>
       ) : (
         <>
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (text.trim()) void save([...items, { id: app.newId(), title: text.trim(), done: false }])
+              if (text.trim()) void save(() => checklist.put({ title: text.trim(), done: false }), true)
             }}
           >
             <label>
@@ -73,16 +72,16 @@ export default function App() {
                 <label>
                   <input
                     type="checkbox"
-                    checked={item.done}
+                    checked={item.value.done}
                     disabled={busy}
-                    onChange={() => save(items.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
+                    onChange={() => void save(() => checklist.patch(item.id, { done: !item.value.done }))}
                   />
-                  {item.title}
+                  {item.value.title}
                 </label>
               </li>
             ))}
           </ul>
-          <small>Saved: {new Date(snapshot.updatedAt).toLocaleString()}</small>
+          {savedAt && <small>Saved: {new Date(savedAt).toLocaleString()}</small>}
         </>
       )}
     </main>

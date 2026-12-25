@@ -28,7 +28,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.WriteData(ctx, v.ID, Data{Value: json.RawMessage(`{"photo":{"assetId":"` + upload.ID + `"}}`)})
+	writeTestRecord(s, ctx, v.ID, recordSnapshot{Value: json.RawMessage(`{"photo":{"assetId":"` + upload.ID + `"}}`)})
 	if v, err = s.PublishFiles(ctx, v.ID, project, "."); err != nil || !v.Published {
 		t.Fatal(v, err)
 	}
@@ -79,7 +79,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 	if _, err = s.PublishFiles(ctx, v.ID, next, "."); err != nil {
 		t.Fatal(err)
 	}
-	data, err := s.ReadData(ctx, v.ID)
+	data, err := readTestRecord(s, ctx, v.ID)
 	if err != nil || !bytes.Contains(data.Value, []byte(upload.ID)) {
 		t.Fatal("publication changed user data", err)
 	}

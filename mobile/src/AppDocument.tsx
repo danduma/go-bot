@@ -8,6 +8,7 @@ import type { MediaProgress } from '../../frontend/src/apps/media'
 import { Button, s } from './ui'
 import { useLocale } from './locale'
 import { NativeDocument } from './apps/NativeDocument'
+import { useAppRecords } from './apps/useAppRecords'
 
 export function AppDocument({ folder, paused = false, ...props }: { id: string; build?: string; html: string; request: AppRequest; readOnly?: boolean; folder?: string; paused?: boolean }) {
   return folder && !props.readOnly ? <NativeDocument {...props} folder={folder} paused={paused} /> : <PreviewDocument {...props} />
@@ -22,6 +23,7 @@ function PreviewDocument({ id, build = '', html, request, readOnly = false }: { 
     return { html: mediaDocument(html, media ? { baseURL: media.baseURL(id), query: media.query, build, preview: readOnly, labels: JSON.parse(labels) } : undefined) }
   }, [html, readOnly, media, id, build, labels])
   const tell = (message: unknown) => web.current?.injectJavaScript('window.kamiReceive(' + JSON.stringify(message).replace(/</g, '\\u003c') + ');true;')
+  const recordStatus = useAppRecords(id, () => tell({ channel: 'kami-app-records-changed' }), readOnly)
   useEffect(() => cache.watchState(id, value => tell({ channel: 'kami-app-changed', value })), [cache, id])
   useEffect(() => {
     const listener = AppState.addEventListener('change', value => {
@@ -40,7 +42,8 @@ function PreviewDocument({ id, build = '', html, request, readOnly = false }: { 
         const picking = (message as { method?: string })?.method === 'assets.pick'
         if (picking && !readOnly) setUpload({ loaded: 0, total: 0 })
         const timeout = picking ? setTimeout(() => controller.abort(), 900000) : undefined
-        void handleAppMessage(message, id, request, readOnly, media ? { transport: media, signal: controller.signal, progress: setUpload } : undefined).then(reply => {
+        const records = typeof (message as { method?: unknown })?.method === 'string' && (message as { method: string }).method.startsWith('records.')
+        void handleAppMessage(message, id, records ? cache.pageRequest(id, readOnly) : request, readOnly, media ? { transport: media, signal: controller.signal, progress: setUpload } : undefined).then(reply => {
           if (reply) tell(reply)
         }).finally(() => { clearTimeout(timeout); inflight.current--; transfers.current.delete(controller); if (picking) setUpload(undefined) })
       }}
@@ -52,6 +55,7 @@ function PreviewDocument({ id, build = '', html, request, readOnly = false }: { 
       accessible={!readOnly} importantForAccessibility={readOnly ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={readOnly}
       scrollEnabled={!readOnly} bounces={!readOnly} showsVerticalScrollIndicator={!readOnly}
       style={{ flex: 1, backgroundColor: '#fff' }} />
+    {recordStatus}
     {upload && !readOnly && <View style={[s.panel, { position: 'absolute', bottom: 16, left: 16, right: 16 }]}>
       <Text>{t('Uploading…')}{upload.total ? ' ' + Math.min(100, Math.round(upload.loaded * 100 / upload.total)) + '%' : ''}</Text>
       <Button label={t('取消')} onPress={() => transfers.current.forEach(controller => controller.abort())} />

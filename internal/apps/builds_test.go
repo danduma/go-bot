@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -222,7 +223,7 @@ func TestEleventhBuildRemovesTheFirstButNeverTheLiveOne(t *testing.T) {
 func TestBuildKeepsItsSourceAndData(t *testing.T) {
 	s, _ := testStore(t)
 	v := newTestApp(t, s)
-	if _, err := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{"day":1}`)}); err != nil {
+	if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"day":1}`)}); err != nil {
 		t.Fatal(err)
 	}
 	writeTree(t, v.ProjectPath, map[string]string{"src/main.ts": "first", "dist/index.html": "<h1>One</h1>", "node_modules/big/index.js": "installed", ".git/HEAD": "history"})
@@ -251,7 +252,7 @@ func TestBuildKeepsItsSourceAndData(t *testing.T) {
 	if _, err := s.PublishFiles(t.Context(), v.ID, v.ProjectPath, "dist"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{"day":2}`)}); err != nil {
+	if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"day":2}`)}); err != nil {
 		t.Fatal(err)
 	}
 	build, source := kept()
@@ -261,8 +262,14 @@ func TestBuildKeepsItsSourceAndData(t *testing.T) {
 	if text := readText(s.blobPath(v.ID, source["src/main.ts"].SHA256)); text != "first" {
 		t.Fatalf("source %q", text)
 	}
-	if text := readText(s.blobPath(v.ID, build.Data.SHA256)); text != `{"day":1}` || build.Data.Revision != 1 {
-		t.Fatalf("data %q, %+v", text, build)
+	db, err := sql.Open("sqlite", "file:"+s.blobPath(v.ID, build.Data.SHA256)+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var saved string
+	if err := db.QueryRow("SELECT value FROM records WHERE collection='notes' AND id='main'").Scan(&saved); err != nil || saved != `{"day":1}` || build.Data.Revision != 1 {
+		t.Fatal(saved, build, err)
 	}
 	// The same output from a changed source is the same build, with the newer source and data.
 	writeTree(t, v.ProjectPath, map[string]string{"src/main.ts": "second"})
@@ -294,13 +301,13 @@ func TestAppJSONCarriesBuildAndPosition(t *testing.T) {
 	if w := request(s, "GET", "/v1/apps/"+v.ID+"/builds/current"); w.Code != 404 {
 		t.Fatal(w.Code, w.Body)
 	}
-	if _, err := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{"n":1}`)}); err != nil {
+	if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"n":1}`)}); err != nil {
 		t.Fatal(err)
 	}
 	build := publishTree(t, s, v.ID, map[string]string{"index.html": "<h1>One</h1>"}).Build
 	view := read("/v1/apps/" + v.ID + "/view")
 	app := view["app"].(map[string]any)
-	if app["build"] != build || app["position"] != float64(1) || view["data"].(map[string]any)["revision"] != float64(1) || !strings.Contains(view["html"].(string), "One") {
+	if app["build"] != build || app["position"] != float64(1) || !strings.Contains(view["html"].(string), "One") {
 		t.Fatal(view)
 	}
 	if _, ok := view["state"]; ok {

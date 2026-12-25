@@ -439,7 +439,7 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	}
 }
 
-func TestBackgroundMaintainsAppAndCanRecoverFromConcurrentUserEdit(t *testing.T) {
+func TestBackgroundMaintainsAppAndMergesConcurrentUserEdit(t *testing.T) {
 	root := t.TempDir()
 	store, err := apps.Open(filepath.Join(root, "apps.sqlite"), filepath.Join(root, "projects"))
 	if err != nil {
@@ -450,7 +450,10 @@ func TestBackgroundMaintainsAppAndCanRecoverFromConcurrentUserEdit(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.WriteData(t.Context(), row.ID, apps.Data{Value: json.RawMessage(`{"phase":"research","note":"initial"}`)}); err != nil {
+	if _, err := store.WriteRecords(t.Context(), row.ID, []apps.RecordMutation{{
+		ChangeID: "initial", Operation: "put", Collection: "board", ID: "1",
+		Value: json.RawMessage(`{"phase":"research","note":"initial"}`),
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int64
@@ -461,19 +464,25 @@ func TestBackgroundMaintainsAppAndCanRecoverFromConcurrentUserEdit(t *testing.T)
 			if !strings.Contains(string(body), "Apps are continuing work products too") {
 				t.Error("App maintenance responsibility missing")
 			}
-			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "read_data", "id": row.ID}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{
+				"operation": "query", "id": row.ID,
+				"query": "SELECT value FROM records WHERE collection=? AND id=? AND deleted=0",
+				"args":  []any{"board", "1"},
+			}))
 		case 2:
-			if _, err := store.WriteData(t.Context(), row.ID, apps.Data{Value: json.RawMessage(`{"phase":"research","note":"user edited this while background worked"}`)}); err != nil {
+			if _, err := store.WriteRecords(t.Context(), row.ID, []apps.RecordMutation{{
+				ChangeID: "user", Operation: "patch", Collection: "board", ID: "1",
+				Value: json.RawMessage(`{"note":"user edited this while background worked"}`),
+			}}); err != nil {
 				t.Error(err)
 			}
-			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "initial"}}))
-		case 3:
-			if !strings.Contains(string(body), "app_data_changed") {
-				t.Error("Agent did not receive conflict")
-			}
-			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "read_data", "id": row.ID}))
-		case 4:
-			backgroundResponse(w, backgroundCall("app", map[string]any{"operation": "write_data", "id": row.ID, "value": map[string]string{"phase": "ready", "note": "user edited this while background worked"}}))
+			backgroundResponse(w, backgroundCall("app", map[string]any{
+				"operation": "write", "id": row.ID,
+				"changes": []apps.RecordMutation{{
+					ChangeID: "background", Operation: "patch", Collection: "board", ID: "1",
+					Value: json.RawMessage(`{"phase":"ready"}`),
+				}},
+			}))
 		default:
 			backgroundResponse(w, backgroundText("Updated the board, preserving the user's latest note."))
 		}
@@ -496,13 +505,15 @@ func TestBackgroundMaintainsAppAndCanRecoverFromConcurrentUserEdit(t *testing.T)
 	if state := f.b.service.Snapshot(); state.LastError != "" {
 		t.Fatalf("background failed: %+v", state)
 	}
-	data, err := store.ReadData(t.Context(), row.ID)
+	data, err := store.GetRecord(t.Context(), row.ID, "board", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var value map[string]string
-	_ = json.Unmarshal(data.Value, &value)
-	if value["phase"] != "ready" || value["note"] != "user edited this while background worked" || calls.Load() != 5 {
+	if err := json.Unmarshal(data.Value, &value); err != nil {
+		t.Fatal(err)
+	}
+	if data.Position != 3 || value["phase"] != "ready" || value["note"] != "user edited this while background worked" || calls.Load() != 3 {
 		t.Fatalf("lost user edit: %s calls=%d", data.Value, calls.Load())
 	}
 }

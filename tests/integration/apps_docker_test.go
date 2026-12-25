@@ -217,8 +217,9 @@ command -v tsc`, "app-dependencies", "/root/harness/workspaces/apps/"+app.ID)
 	if bytes.Contains(transcript, []byte("previewId")) {
 		t.Fatal("show_app metadata must contain only the App ID")
 	}
-	call("PUT", "/v1/apps/"+app.ID+"/data", `{"value":{"note":"survives replacement"}}`, 200)
-	call("PUT", "/v1/apps/"+app.ID+"/data", `{"value":{"note":"stale overwrite"},"revision":0}`, 409)
+	call("POST", "/v1/apps/"+app.ID+"/records", `{"changes":[{"changeId":"seed-note","operation":"put","collection":"notes","id":"one","value":{"note":"survives replacement"}}]}`, 200)
+	// Reusing a change ID for different content must not overwrite a committed record.
+	call("POST", "/v1/apps/"+app.ID+"/records", `{"changes":[{"changeId":"seed-note","operation":"put","collection":"notes","id":"one","value":{"note":"stale overwrite"}}]}`, 409)
 	manager.Exec(t, ctx, "sh", "-ec", `test -s /root/harness/.dsh/skills/app-builder/SKILL.md
 test -s /root/harness/.dsh/skills/app-builder/references/platform.md
 test ! -e /root/harness/.dsh/skills/app-builder/assets`)
@@ -231,7 +232,7 @@ test ! -e /root/harness/.dsh/skills/app-builder/assets`)
 	if !bytes.Contains(call("GET", "/v1/sessions/"+created.SessionID+"/transcript", "", 200), []byte(`"app":{"id":"`+app.ID+`"}`)) {
 		t.Fatal("chat card reference lost after replacement")
 	}
-	data := call("GET", "/v1/apps/"+app.ID+"/data", "", 200)
+	data := call("GET", "/v1/apps/"+app.ID+"/records/notes/one", "", 200)
 	if !bytes.Contains(data, []byte("survives replacement")) {
 		t.Fatal(string(data))
 	}

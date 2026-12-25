@@ -1,10 +1,10 @@
 package host
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"kami/harness/attachments"
 	"kami/harness/skills"
 	"kami/harness/tools"
@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -128,7 +127,7 @@ func TestAppToolCreateAndWorkspaceBoundary(t *testing.T) {
 	os.WriteFile(secret, []byte("private"), 0600)
 	os.Symlink(secret, filepath.Join(workspace, "escape.tsx"))
 	for _, name := range []string{"../private.tsx", "escape.tsx", secret} {
-		if _, e = tool.projectFile(name, apps.MaxData, "JSON data"); e == nil {
+		if _, e = tool.projectFile(name, apps.MaxRecordBytes, "JSON data"); e == nil {
 			t.Fatalf("source escaped workspace: %s", name)
 		}
 	}
@@ -155,7 +154,7 @@ func TestAppDataExportDoesNotOverwriteOrEscape(t *testing.T) {
 			t.Fatalf("export escaped workspace: %s", name)
 		}
 	}
-	content, e := tool.projectFile("source.tsx", apps.MaxData, "JSON data")
+	content, e := tool.projectFile("source.tsx", apps.MaxRecordBytes, "JSON data")
 	if e != nil || content != "original" {
 		t.Fatalf("%q %v", content, e)
 	}
@@ -180,16 +179,24 @@ func TestPublishAndExportOrdinaryApplication(t *testing.T) {
 	for _, operation := range []string{"publish", "export_app"} {
 		sourcePath := "dist"
 		if operation == "export_app" {
-			sourcePath = "exported"
+			sourcePath = "exported.zip"
 		}
 		args, _ := json.Marshal(map[string]any{"operation": operation, "id": v.ID, "sourcePath": sourcePath})
 		if _, err = tool.Execute(t.Context(), args); err != nil {
 			t.Fatal(err)
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(v.ProjectPath, "exported", "my-images", "cover.png"))
-	if err != nil || string(raw) != "image bytes" {
-		t.Fatal(string(raw), err)
+	archive, err := zip.OpenReader(filepath.Join(v.ProjectPath, "exported.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	seen := map[string]bool{}
+	for _, file := range archive.File {
+		seen[file.Name] = true
+	}
+	if seen["source/exported.zip"] || !seen["records.sqlite"] || !seen["source/dist/my-images/cover.png"] {
+		t.Fatal(seen)
 	}
 	for _, op := range []string{"prepare", "preview", "publish_build", "rollback", "releases", "backup", "restore", "builds"} {
 		args, _ := json.Marshal(map[string]any{"operation": op, "id": v.ID})
@@ -199,49 +206,25 @@ func TestPublishAndExportOrdinaryApplication(t *testing.T) {
 	}
 }
 
-func TestAppJSONFileRoundTripAndReceipt(t *testing.T) {
-	root := t.TempDir()
-	store, err := apps.Open(filepath.Join(root, "apps.sqlite"), filepath.Join(filepath.Dir(filepath.Join(root, "apps.sqlite")), "projects"))
+func TestAppRecordToolRoundTripAndQuery(t *testing.T) {
+	store, err := apps.Open(filepath.Join(t.TempDir(), "apps.sqlite"), filepath.Join(t.TempDir(), "projects"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	v, err := store.Create(t.Context(), "JSON app", "")
-	if err != nil {
+	app, _ := store.Create(t.Context(), "Notes", "")
+	tool := appTool{store: store}
+	write := json.RawMessage(`{"operation":"write","id":"` + app.ID + `","changes":[{"changeId":"one","operation":"put","collection":"notes","id":"1","value":{"text":"saved"}}]}`)
+	if _, err := tool.Execute(t.Context(), write); err != nil {
 		t.Fatal(err)
 	}
-	tool := appTool{store: store, fileRoot: root}
-	execute := func(op string, fields map[string]any) string {
-		t.Helper()
-		fields["operation"], fields["id"] = op, v.ID
-		b, _ := json.Marshal(fields)
-		out, e := tool.Execute(t.Context(), b)
-		if e != nil {
-			t.Fatal(e)
-		}
-		return out
+	raw, err := tool.Execute(t.Context(), json.RawMessage(`{"operation":"query","id":"`+app.ID+`","query":"SELECT json_extract(value,'$.text') FROM records WHERE collection=?","args":["notes"]}`))
+	if err != nil || !strings.Contains(raw, `"saved"`) {
+		t.Fatal(raw, err)
 	}
-	raw := `{"自由字段":"` + strings.Repeat("a", 60<<10) + `","nested":[true,null,{"x":2}]}`
-	if err = os.WriteFile(filepath.Join(v.ProjectPath, "input.json"), []byte(raw), 0600); err != nil {
-		t.Fatal(err)
-	}
-	receipt := execute("write_data", map[string]any{"dataPath": "input.json"})
-	if !strings.Contains(receipt, `"saved":true`) || strings.Contains(receipt, strings.Repeat("a", 100)) {
-		t.Fatal("write returned full data rather than receipt", receipt)
-	}
-	direct := execute("read_data", map[string]any{})
-	if len(direct) <= 24<<10 || !strings.Contains(direct, strings.Repeat("a", 100)) {
-		t.Fatal("private App cap still active")
-	}
-	execute("read_data", map[string]any{"dataPath": "output.json"})
-	out, err := os.ReadFile(filepath.Join(v.ProjectPath, "output.json"))
-	if err != nil || string(out) != raw {
-		t.Fatal("JSON file truncated", err)
-	}
-	for _, args := range []map[string]any{{"operation": "records", "id": v.ID}, {"operation": "write_data", "id": v.ID, "dataPath": "input.json", "value": map[string]any{}}, {"operation": "write_data", "id": v.ID, "dataPath": "../outside.json"}} {
-		b, _ := json.Marshal(args)
-		if _, err = tool.Execute(t.Context(), b); err == nil {
-			t.Fatal("invalid old/ambiguous/path operation accepted", args)
+	for _, op := range []string{"read_data", "write_data"} {
+		if tool.Validate(json.RawMessage(`{"operation":"`+op+`","id":"`+app.ID+`"}`)) == nil {
+			t.Fatal("retired blob API", op)
 		}
 	}
 }
@@ -288,66 +271,22 @@ func TestAppProjectIsIndependentOfConversationWorkspaces(t *testing.T) {
 	}
 }
 
-func TestIndependentAppAgentsCannotOverwriteEachOthersObservedData(t *testing.T) {
-	root := t.TempDir()
-	store, err := apps.Open(filepath.Join(root, "apps.sqlite"), filepath.Join(root, "projects"))
+func TestIndependentAppAgentsMergeDifferentFields(t *testing.T) {
+	store, err := apps.Open(filepath.Join(t.TempDir(), "apps.sqlite"), filepath.Join(t.TempDir(), "projects"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	row, err := store.Create(t.Context(), "Shared App", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := appTool{store: store, observed: &sync.Map{}}
-	second := appTool{store: store, observed: &sync.Map{}}
-	read := json.RawMessage(`{"operation":"read_data","id":"` + row.ID + `"}`)
-	for _, tool := range []appTool{first, second} {
-		if _, err := tool.Execute(t.Context(), read); err != nil {
+	app, _ := store.Create(t.Context(), "Shared", "")
+	tools := []appTool{{store: store}, {store: store}}
+	for i, field := range []string{`"userNote":"keep"`, `"status":"new"`} {
+		raw := json.RawMessage(`{"operation":"write","id":"` + app.ID + `","changes":[{"changeId":"` + string(rune('a'+i)) + `","operation":"put","collection":"notes","id":"1","value":{` + field + `}}]}`)
+		if _, err := tools[i].Execute(t.Context(), raw); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write := func(tool appTool, value string) error {
-		_, err := tool.Execute(t.Context(), json.RawMessage(`{"operation":"write_data","id":"`+row.ID+`","value":`+value+`}`))
-		return err
-	}
-	if err := write(first, `{"userNote":"keep"}`); err != nil {
-		t.Fatal(err)
-	}
-	if err := write(second, `{"status":"new"}`); !errors.Is(err, apps.ErrDataConflict) {
-		t.Fatalf("stale Agent overwrote data: %v", err)
-	}
-	if _, err := second.Execute(t.Context(), read); err != nil {
-		t.Fatal(err)
-	}
-	if err := write(second, `{"userNote":"keep","status":"new"}`); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestFailedAppExportDoesNotAdvanceObservedRevision(t *testing.T) {
-	root := t.TempDir()
-	store, err := apps.Open(filepath.Join(root, "apps.sqlite"), filepath.Join(root, "projects"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	row, err := store.Create(t.Context(), "App", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tool := appTool{store: store, observed: &sync.Map{}}
-	read := json.RawMessage(`{"operation":"read_data","id":"` + row.ID + `","dataPath":"snapshot.json"}`)
-	if _, err := tool.Execute(t.Context(), read); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.WriteData(t.Context(), row.ID, apps.Data{Value: json.RawMessage(`{"userEdit":true}`)}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tool.Execute(t.Context(), read); err == nil {
-		t.Fatal("export should refuse to overwrite the snapshot")
-	}
-	if _, err := tool.Execute(t.Context(), json.RawMessage(`{"operation":"write_data","id":"`+row.ID+`","value":{}}`)); !errors.Is(err, apps.ErrDataConflict) {
-		t.Fatalf("failed read allowed overwriting unseen data: %v", err)
+	record, err := store.GetRecord(t.Context(), app.ID, "notes", "1")
+	if err != nil || string(record.Value) != `{"status":"new","userNote":"keep"}` {
+		t.Fatal(record, err)
 	}
 }

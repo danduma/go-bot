@@ -90,8 +90,8 @@ async function main() {
     }
     await tap('Save count')
     const deadline=Date.now()+10000
-    while(Date.now()<deadline&&(await get('/data')).value.count!==1)await wait(200)
-    assert.equal((await get('/data')).value.count,1)
+    while(Date.now()<deadline&&(await get('/records/settings/main')).value?.count!==1)await wait(200)
+    assert.equal((await get('/records/settings/main')).value.count,1)
     const output=path.join(root,'test-results/app/android');fs.mkdirSync(output,{recursive:true})
     fs.writeFileSync(path.join(output,'application.png'),execFileSync(adbPath,['-s',serial,'exec-out','screencap','-p']))
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({checks:['native application directory opens','Three r187 / dynamic module / GLTF model / texture loaded','SDK data save persisted','management page absent']},null,2))

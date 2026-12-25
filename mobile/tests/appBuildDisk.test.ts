@@ -24,3 +24,22 @@ test('the build disk waits for installed Expo async writes and moves', async () 
   visit(adapter)
   assert.equal(operations, 2)
 })
+
+test('the records disk waits for Expo writes, backup copies and moves, outside page and build storage', async () => {
+  const text = await readFile(new URL('../src/appStorage.ts', import.meta.url), 'utf8')
+  const source = ts.createSourceFile('appStorage.ts', text, ts.ScriptTarget.Latest, true)
+  const adapter = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'mobileRecordDisk')!
+  assert.ok(adapter)
+  assert.match(adapter.getText(source), /'app-records', sha256\(account\)/)
+  let operations = 0
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && ['write', 'copy', 'move'].includes(node.expression.name.text)) {
+      operations++
+      assert.ok(ts.isAwaitExpression(node.parent), node.expression.getText(source) + ' must finish before the page is acknowledged')
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(adapter)
+  assert.equal(operations, 3)
+})

@@ -2,7 +2,6 @@ package apps
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,10 +30,7 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 			s.changeMu.Lock()
 			tx, e := s.db.BeginTx(context.WithoutCancel(ctx), nil)
 			if e == nil {
-				_, e = tx.Exec("DELETE FROM data WHERE app_id=?", v.ID)
-				if e == nil {
-					_, e = tx.Exec("DELETE FROM apps WHERE id=?", v.ID)
-				}
+				_, e = tx.Exec("DELETE FROM apps WHERE id=?", v.ID)
 				if e == nil {
 					e = tx.Commit()
 				} else {
@@ -62,7 +58,7 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 	if err != nil {
 		return result, err
 	}
-	if _, err = s.goLive(ctx, v.ID, build, origin, Data{Value: json.RawMessage(`{}`), UpdatedAt: v.UpdatedAt}); err != nil {
+	if _, err = s.goLive(ctx, v.ID, build, origin, recordSnapshot{Value: nil, UpdatedAt: v.UpdatedAt}); err != nil {
 		return result, err
 	}
 	result, err = s.create(ctx, v)

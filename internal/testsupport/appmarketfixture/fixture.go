@@ -18,13 +18,13 @@ import (
 func Serve(t testing.TB, docker bool) string {
 	t.Helper()
 	const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./styles.css"></head><body><main class="workspace"><h1>Your own little app</h1><label>Destination<input id="destination"></label><label>Place to visit<input id="place"></label><button id="add">Add a place</button><ul id="places"></ul><p id="status"></p></main><script type="module" src="./app.js"></script></body></html>`
-	const script = `const sdk=window.kami, root=(await sdk.data.read()).value||{};
-const trip=root.trip||{destination:'',places:[]};
+	const script = `const trips=window.kami.records.collection('trips'), saved=await trips.list();
+const trip=saved.find(record=>record.id==='current')?.value||{destination:'',places:[]};
 const destination=document.querySelector('#destination'),place=document.querySelector('#place'),list=document.querySelector('#places'),status=document.querySelector('#status');
 destination.value=trip.destination;
 function render(){list.replaceChildren(...trip.places.map(text=>{const li=document.createElement('li');li.textContent=text;return li}));}
 render();
-document.querySelector('#add').onclick=async()=>{trip.destination=destination.value;trip.places.push(place.value);await sdk.data.write({...root,trip});render();status.textContent='Saved to your app';};`
+document.querySelector('#add').onclick=async()=>{trip.destination=destination.value;trip.places.push(place.value);await trips.put(trip,'current');render();status.textContent='Saved to your app';};`
 	const css = `.workspace{max-width:600px;margin:24px auto;padding:24px;font-family:system-ui}label{display:block;margin:16px 0}input{display:block;max-width:100%;padding:10px}button{padding:12px}`
 	var archive bytes.Buffer
 	z := zip.NewWriter(&archive)

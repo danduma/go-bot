@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,7 +63,7 @@ func (s *Store) publishFiles(ctx context.Context, v App, workspace, output strin
 	}
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()
-	data, err := s.ReadData(ctx, v.ID)
+	data, err := s.snapshotRecords(ctx, v.ID)
 	if err != nil {
 		return v, err
 	}
@@ -249,10 +248,8 @@ func (s *Store) applicationRoutes(mux *http.ServeMux) {
 	})
 }
 
+// ExportApplication saves the same complete ZIP offered by the HTTP export.
 func (s *Store) ExportApplication(ctx context.Context, id, workspace, target string) error {
-	if _, err := s.Application(ctx, id); err != nil {
-		return err
-	}
 	if filepath.IsAbs(target) {
 		var err error
 		target, err = filepath.Rel(workspace, target)
@@ -265,51 +262,24 @@ func (s *Store) ExportApplication(ctx context.Context, id, workspace, target str
 		return err
 	}
 	defer root.Close()
-	if !fs.ValidPath(filepath.ToSlash(target)) || target == "." {
-		return ErrInvalid
-	}
-	if _, err = root.Stat(target); !errors.Is(err, os.ErrNotExist) {
-		return ErrConflict
-	}
-	if err = root.MkdirAll(target, 0700); err != nil {
-		return err
-	}
-	destination, err := root.OpenRoot(target)
+	// The destination may be inside source/. Stage outside it so the archive
+	// cannot read itself as it grows.
+	staged, err := os.CreateTemp("", "kami-app-export-*.zip")
 	if err != nil {
 		return err
 	}
-	defer destination.Close()
-	s.appMu.RLock()
-	defer s.appMu.RUnlock()
-	index, err := s.readIndex(id)
+	defer os.Remove(staged.Name())
+	defer staged.Close()
+	if err := s.ExportRecords(ctx, id, staged); err != nil {
+		return err
+	}
+	if _, err := staged.Seek(0, 0); err != nil {
+		return err
+	}
+	out, err := root.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	build, err := s.readBuild(id, index.live())
-	if err != nil {
-		return err
-	}
-	for _, file := range build.Files {
-		if err = errors.Join(ctx.Err(), s.exportFile(id, file, destination)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Store) exportFile(id string, file File, destination *os.Root) error {
-	if err := destination.MkdirAll(path.Dir(file.Path), 0700); err != nil {
-		return err
-	}
-	in, err := os.Open(s.blobPath(id, file.SHA256))
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := destination.OpenFile(file.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
+	_, err = io.Copy(out, staged)
 	return errors.Join(err, out.Sync(), out.Close())
 }

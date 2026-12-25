@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AppCache, type AppView, type AppStorage, type StoredApp } from '../src/apps/cache.ts'
+import type { RecordSnapshot } from '../src/apps/records.ts'
 import type { AppRequest } from '../src/apps/bridge.ts'
-const view = (title = 'My trip'): AppView => ({ app: { id: 'one', title, type: 'travel', projectPath: '/workspaces/apps/one', published: true, pinned: true, updatedAt: 'now' }, html: '<h1>' + title + '</h1>', data: { value: { note: title }, updatedAt: title } })
+const view = (title = 'My trip'): AppView => ({ app: { id: 'one', title, type: 'travel', projectPath: '/workspaces/apps/one', published: true, pinned: true, updatedAt: 'now' }, html: '<h1>' + title + '</h1>' })
 function memory(): AppStorage {
-  const data = new Map<string, StoredApp>()
-  return { async remove(id) { data.delete(id) }, async read(id) { return structuredClone(data.get(id)) }, async write(id, value) { data.set(id, structuredClone(value)) } }
+  const data = new Map<string, StoredApp>(), records = new Map<string, RecordSnapshot>()
+  return { records: { async read(id) { return structuredClone(records.get(id)) }, async write(id, state) { records.set(id, structuredClone(state)) }, async remove(id) { records.delete(id) } }, async remove(id) { data.delete(id) }, async read(id) { return structuredClone(data.get(id)) }, async write(id, value) { data.set(id, structuredClone(value)) } }
 }
 const tick = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -63,29 +64,21 @@ test('sidebar refresh retains cached view on failure and updates after retry', a
   assert.equal(cache.get('one').view?.app.title, '3')
 })
 
-test('cached preview reads make no network calls; successful user saves update preview data without resetting editor', async () => {
-  let calls = 0
-  const cache = new AppCache(async <T>(path: string) => { calls++; return (path.endsWith('/view') ? view() : { value: { note: 'saved' }, updatedAt: 'later' }) as T }, memory())
+test('cached record reads and previews make no network calls and cannot write', async () => {
+  const cache = new AppCache(async <T>() => view() as T, memory())
   await cache.ensure('one'); const generation = cache.get('one').generation
-  await cache.previewRequest('/v1/apps/one/data'); await cache.previewRequest('/v1/apps/one/state')
-  await assert.rejects(cache.previewRequest('/v1/apps/one/actions/refresh/invoke'))
-  assert.equal(calls, 1)
-  await cache.request('/v1/apps/one/data', { method: 'PUT', body: '{"value":{"note":"saved"}}' })
-  assert.equal(cache.get('one').view?.data.value.note, 'saved')
+  const page = cache.pageRequest('one')
+  await page('/v1/apps/one/records', { method: 'POST', body: JSON.stringify({ changes: [{ changeId: 'one', operation: 'put', collection: 'notes', id: 'n', value: { note: 'saved' } }] }) })
+  const rows = await cache.previewRequest<{records:{value:unknown}[]}>('/v1/apps/one/records/notes')
+  assert.deepEqual(rows.records[0].value, { note: 'saved' })
+  await assert.rejects(cache.previewRequest('/v1/apps/one/records', { method: 'POST', body: '{}' }))
   assert.equal(cache.get('one').generation, generation)
-  assert.equal(calls, 2)
 })
 
-test('a full App starts from cached JSON but an explicit later reload still reads Host data', async () => {
-  let calls = 0
-  const cache = new AppCache(async <T>(path: string) => { calls++; return (path.endsWith('/view') ? view() : { value: { note: 'fresh' }, updatedAt: 'later' }) as T }, memory())
-  await cache.ensure('one')
-  const page = cache.pageRequest('one')
-  await page('/v1/apps/one/data')
-  assert.equal(calls, 1)
-  await page('/v1/apps/one/data')
-  assert.equal(calls, 2)
-  assert.equal(cache.get('one').view?.data.value.note, 'fresh')
+test('page requests cannot reach another app or the removed data API', async () => {
+  const cache = new AppCache(async <T>() => view() as T, memory())
+  await assert.rejects(cache.pageRequest('one')('/v1/apps/two/records/notes'))
+  await assert.rejects(cache.pageRequest('one')('/v1/apps/one/data'))
 })
 
 test('initial stream replay does not refetch history already covered by the cached view', async () => {
@@ -194,8 +187,8 @@ function host() {
   const calls: string[] = [], it = {
     calls, title: 'My trip', build: 'build-1' as string | undefined, position: 1, missing: false, offline: false,
     gate: undefined as Promise<void> | undefined,
-    row: () => ({ ...view().app, title: it.title, build: it.build, position: it.position, published: !!it.build }),
-    saved: () => ({ revision: it.position, value: { position: it.position }, updatedAt: 'at-' + it.position }),
+    row: () => ({ ...view().app, title: it.title, build: it.build, position: it.position, published: !!it.build, updatedAt: 'at-' + it.position }),
+    saved: () => ({ collection: 'notes', id: 'n', deleted: false, position: it.position, value: { position: it.position }, updatedAt: 'at-' + it.position }),
     event: () => ({ app: 'one', build: it.build, position: it.position }),
     network: (async <T>(path: string, options?: RequestInit) => {
       calls.push((options?.method ?? 'GET') + ' ' + path)
@@ -204,8 +197,11 @@ function host() {
         if (it.offline) throw Error('offline')
         if (path === '/v1/apps') return it.missing ? [] : [it.row()]
         if (it.missing) throw Object.assign(Error('missing'), { status: 404 })
-        if (path.endsWith('/view')) return { app: it.row(), html: '<h1>' + it.build + '</h1>', data: it.saved() }
-        if (path.endsWith('/data')) { if (options?.method === 'PUT') it.position++; return it.saved() }
+        if (path.endsWith('/view')) return { app: it.row(), html: '<h1>' + it.build + '</h1>' }
+        if (path.includes('/records/changes?')) {
+          const after = Number(new URL(path, 'https://kami.invalid').searchParams.get('after'))
+          return { changes: after < it.position ? [{ position: it.position, record: it.saved() }] : [], position: it.position, more: false }
+        }
         return Object.assign(it.row(), JSON.parse(String(options?.body ?? '{}')))
       }
       const value = answer()
@@ -220,7 +216,7 @@ function host() {
 const settle = async () => { for (let i = 0; i < 8; i++) await tick() }
 async function connected(storage = memory()) {
   const server = host(), cache = new AppCache(server.network, storage)
-  await cache.ensure('one'); cache.connection(true); await settle()
+  await cache.ensure('one'); cache.records('one'); cache.connection(true); await settle()
   server.asked()
   return { server, cache }
 }
@@ -239,11 +235,11 @@ test('saved data moves without downloading the page or the list again', async ()
   const { server, cache } = await connected()
   const generation = cache.get('one').generation
   server.position = 2; cache.changed(server.event()); await settle()
-  assert.deepEqual(server.asked(), ['GET /v1/apps/one/data'])
-  assert.equal(cache.get('one').view?.data.value.position, 2)
+  assert.deepEqual(server.asked(), ['GET /v1/apps/one/records/changes?after=1&limit=1000'])
+  assert.equal((await cache.records('one').get('notes', 'n')).value.position, 2)
   assert.equal(cache.get('one').generation, generation, 'the page stays open')
   cache.changed(server.event()); await settle()
-  assert.ok(!server.asked().includes('GET /v1/apps/one/data'), 'the same position is not read twice')
+  assert.ok(!server.asked().some(call => call.includes('/records/changes')), 'the same position is not read twice')
 })
 
 test('changes that arrive while data is read end with the last one', async () => {
@@ -254,20 +250,17 @@ test('changes that arrive while data is read end with the last one', async () =>
   server.position = 3; cache.changed(server.event())
   server.position = 4; cache.changed(server.event()); await settle()
   release(); await settle()
-  assert.deepEqual(server.asked(), ['GET /v1/apps/one/data', 'GET /v1/apps/one/data'])
-  assert.equal(cache.get('one').view?.data.revision, 4)
+  assert.deepEqual(server.asked(), ['GET /v1/apps/one/records/changes?after=1&limit=1000', 'GET /v1/apps/one/records/changes?after=2&limit=1000'])
+  assert.equal(cache.get('one').view?.app.position, 4)
 })
 
-test('an open page hears of data saved elsewhere, but not of its own save', async () => {
-  const { server, cache } = await connected(), heard: unknown[] = []
-  const stop = cache.watchState('one', state => heard.push(state))
-  const page = cache.pageRequest('one')
-  await page('/v1/apps/one/data', { method: 'PUT', body: '{}' })
-  cache.changed(server.event()); await settle()
-  assert.deepEqual(server.asked(), ['PUT /v1/apps/one/data'], 'the event of an own save asks for nothing')
-  assert.deepEqual(heard, [])
+test('an open page hears record changes without resetting its build', async () => {
+  const { server, cache } = await connected(), heard: number[] = []
+  const generation = cache.get('one').generation
+  const stop = cache.records('one').watch(() => heard.push(cache.records('one').position))
   server.position = 3; cache.changed(server.event()); await settle()
-  assert.deepEqual(heard, [{ sequence: 'build-1:3', dataUpdatedAt: 'at-3' }])
+  assert.deepEqual(heard, [3])
+  assert.equal(cache.get('one').generation, generation)
   stop()
 })
 
@@ -283,7 +276,7 @@ test('a new build replaces a closed app at once and leaves an open one alone', a
   assert.ok(!server.asked().includes('GET /v1/apps/one/view'))
   assert.equal(cache.get('one').view?.app.build, 'build-2', 'its files still come from its own build')
   assert.equal(cache.get('one').view?.html, '<h1>build-2</h1>')
-  assert.equal(cache.get('one').view?.data.revision, 2, 'its data still moves')
+  assert.equal(cache.get('one').view?.app.position, 2, 'its data still moves')
   assert.equal(cache.get('one').generation, generation)
 
   close(); await settle()
@@ -308,8 +301,8 @@ test('a reconnect catches up on everything missed, also for apps only stored on 
   server.build = 'build-2'; server.position = 5
   await settle(); assert.deepEqual(server.asked(), [], 'nothing is asked while there is no connection')
   cache.connection(true); await settle()
-  assert.deepEqual(server.asked(), ['GET /v1/apps', 'GET /v1/apps/one/view'])
-  assert.equal(cache.get('one').view?.data.revision, 5)
+  assert.deepEqual(server.asked(), ['GET /v1/apps', 'GET /v1/apps/one/records/changes?after=1&limit=1000', 'GET /v1/apps/one/view'])
+  assert.equal(cache.get('one').view?.app.position, 5)
 
   server.build = 'build-3'
   const restarted = new AppCache(server.network, storage)
@@ -373,5 +366,74 @@ test('data saved while a reconnect reads the list reaches an app only stored on 
   server.position = 5; cache.changed(server.event())
   release(); await settle()
   await cache.visit('one')
-  assert.equal(cache.get('one').view?.data.revision, 5)
+  assert.equal(cache.get('one').view?.app.position, 5)
+})
+
+test('a records replay finishing after a publish cannot restore the older build or title', async () => {
+  const { server, cache } = await connected()
+  let release!: () => void
+  server.gate = new Promise(resolve => { release = resolve })
+  server.position = 2; cache.changed(server.event()); await settle()
+  server.gate = undefined; server.build = 'build-2'; server.title = 'New title'
+  await cache.refresh('one')
+  release(); await settle()
+  assert.equal(cache.get('one').view?.app.build, 'build-2')
+  assert.equal(cache.get('one').view?.app.title, 'New title')
+  assert.equal(cache.get('one').view?.html, '<h1>build-2</h1>')
+})
+
+
+test('SDK lists reserved collection names through the durable cache', async () => {
+  const { handleAppMessage } = await import('../src/apps/bridge.ts')
+  const cache = new AppCache(async () => { throw Error('offline') }, memory())
+  for (const collection of ['collections', 'status', 'changes']) {
+    await cache.records('one').mutate([{ changeId: collection, operation: 'put', collection, id: 'n', value: { saved: true } }])
+    const reply = await handleAppMessage({ channel: 'kami-app', id: collection, method: 'records.list', args: { collection, options: { limit: 1 } } }, 'one', cache.pageRequest('one'))
+    assert.equal(reply?.error, undefined)
+    assert.deepEqual((reply?.value as { value: unknown }[]).map(r => r.value), [{ saved: true }])
+  }
+})
+
+test('SDK delete batch needs no page-selected chat and stays pending until Host receipts arrive', async () => {
+  const { handleAppMessage } = await import('../src/apps/bridge.ts')
+  const store = memory(), posts: unknown[] = []
+  let allowed = false
+  const changes = Array.from({ length: 21 }, (_, n) => ({ changeId: 'delete-' + n, operation: 'delete' as const, collection: 'items', id: String(n) }))
+  const results = changes.map((c, n) => ({ changeId: c.changeId, operation: c.operation, position: n + 1, record: { collection: c.collection, id: c.id, value: {}, deleted: true, position: n + 1, updatedAt: 'now' } }))
+  const network: AppRequest = async <T>(_path: string, options?: RequestInit): Promise<T> => {
+    if (!options) return { changes: allowed ? results : [], position: allowed ? 21 : 0, more: false } as T
+    posts.push(JSON.parse(String(options.body)))
+    return (allowed ? { results } : { pending: true, approval: { id: 'approval', state: 'waiting' } }) as T
+  }
+  const cache = new AppCache(network, store)
+  const reply = await handleAppMessage({ channel: 'kami-app', id: 'delete', method: 'records.mutate', args: { changes, chat: 'model-selected' } }, 'one', cache.pageRequest('one'))
+  assert.equal(reply?.error, undefined)
+  await cache.records('one').sync()
+  assert.deepEqual(posts[0], { changes })
+  assert.equal((await cache.records('one').status()).pending, 21)
+  assert.deepEqual((await cache.records('one').status()).approval, { id: 'approval', state: 'waiting' })
+  allowed = true
+  cache.approvalsChanged()
+  await tick(); await tick()
+  assert.equal((await cache.records('one').status()).pending, 0)
+  assert.equal((await cache.records('one').status()).approval, undefined)
+  assert.equal((await store.records!.read('one'))!.position, 21)
+})
+
+
+test('an owner refusal syncs without a records position change', async () => {
+  const store = memory()
+  let refused = false
+  const cache = new AppCache(async <T>(_path: string, options?: RequestInit): Promise<T> => {
+    if (!options) return { changes: [], position: 0, more: false } as T
+    if (refused) throw Object.assign(Error('refused'), { details: { error: 'app_record_approval_refused' } })
+    return { pending: true, approval: { id: 'approval', state: 'waiting' } } as T
+  }, store)
+  await cache.records('one').mutate(Array.from({ length: 21 }, (_, n) => ({ changeId: String(n), operation: 'delete', collection: 'items', id: String(n) })))
+  await cache.records('one').sync()
+  refused = true
+  cache.approvalsChanged()
+  await tick(); await tick()
+  assert.equal((await cache.records('one').status()).error, 'app_record_approval_refused')
+  assert.equal((await store.records!.read('one'))!.queue.length, 1)
 })

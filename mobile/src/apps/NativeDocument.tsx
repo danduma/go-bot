@@ -7,6 +7,7 @@ import { Button, Hint } from '../ui'
 import { useLocale } from '../locale'
 import { nativeStartScript } from './nativeBridge'
 import { appBuildText } from './strings'
+import { useAppRecords } from './useAppRecords'
 
 export function NativeDocument({ id, folder, html, request, paused }: { id: string; folder: string; html: string; request: AppRequest; paused: boolean }) {
   const view = useRef<AppViewHandle>(null), current = useRef<AppStart>({ appId: id, start: 0 })
@@ -22,6 +23,9 @@ export function NativeDocument({ id, folder, html, request, paused }: { id: stri
     const sent = await view.current?.postMessage(page.appId, page.start, text)
     if (!sent && matches(page)) replies.current.push({ page, text })
   }
+  const recordStatus = useAppRecords(id, () => {
+    void tell({ ...current.current }, JSON.stringify({ channel: 'kami-app-records-changed' }))
+  })
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => setBackground(state !== 'active'))
     return () => listener.remove()
@@ -47,11 +51,13 @@ export function NativeDocument({ id, folder, html, request, paused }: { id: stri
         let message: unknown
         try { message = JSON.parse(nativeEvent.data) } catch { return }
         const page = { appId: nativeEvent.appId, start: nativeEvent.start }
-        void handleAppMessage(message, id, request).then(reply => {
+        const records = typeof (message as { method?: unknown })?.method === 'string' && (message as { method: string }).method.startsWith('records.')
+        void handleAppMessage(message, id, records ? cache.pageRequest(id) : request).then(reply => {
           if (reply) void tell(page, JSON.stringify(reply))
         })
       }}
       onStopped={({ nativeEvent }) => { if (nativeEvent.appId === id) setStopped(nativeEvent.reason) }} />
+    {recordStatus}
     {!!stopped && <View style={{ padding: 16 }}>
       <Hint error>{stopped === 'closedKami' ? appBuildText(language, 'closed') : t('Could not open app.')}</Hint>
       <Button label={t('Retry')} onPress={() => { setStopped(''); void view.current?.reload() }} />

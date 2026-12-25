@@ -13,7 +13,7 @@ func TestClientViewContainsRenderedUIAndJSONWithoutSource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{"note":"Passport"}`)}); e != nil {
+	if _, e = writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"note":"Passport"}`)}); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = publishTestHTML(t, s, t.Context(), v.ID, "<h1>My trip</h1>"); e != nil {
@@ -32,7 +32,19 @@ func TestClientViewContainsRenderedUIAndJSONWithoutSource(t *testing.T) {
 		return view
 	}
 	view := get()
-	if view.App.Title != "My trip" || view.HTML == "" || string(view.Data.Value) != `{"note":"Passport"}` {
+	if bytes.Contains(mustJSON(t, view), []byte(`"data":`)) {
+		t.Fatal("view embeds obsolete JSON data")
+	}
+	if view.App.Title != "My trip" || view.HTML == "" || view.App.Position != 1 {
 		t.Fatal("client payload incomplete")
 	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

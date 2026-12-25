@@ -11,12 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 
 	"kami/harness/agent"
 	"kami/harness/assembly"
 	sessionformat "kami/harness/session"
+	"kami/internal/approvals"
 	"kami/internal/apps"
 )
 
@@ -24,30 +24,35 @@ import (
 type appTool struct {
 	store    *apps.Store
 	fileRoot string
-	observed *sync.Map
+	origin   func() approvals.Origin
 }
 
-func newAppToolProvider(store *apps.Store) assembly.NativePresetToolProvider {
-	return func(_ context.Context, _ assembly.NativeRuntimeIdentity, _ *sessionformat.LiveSession, _ assembly.Resources) ([]agent.Tool, error) {
-		return []agent.Tool{appTool{store: store, observed: &sync.Map{}}, showAppTool{store: store}}, nil
+func newAppToolProvider(store *apps.Store, origins ...func() approvals.Origin) assembly.NativePresetToolProvider {
+	return func(_ context.Context, identity assembly.NativeRuntimeIdentity, _ *sessionformat.LiveSession, _ assembly.Resources) ([]agent.Tool, error) {
+		origin := func() approvals.Origin { return approvals.Origin{Chat: identity.SessionID} }
+		if len(origins) > 0 {
+			origin = origins[0]
+		}
+		return []agent.Tool{appTool{store: store, origin: origin}, showAppTool{store: store}}, nil
 	}
 }
 
 type appArgs struct {
-	DataPath   string          `json:"dataPath"`
-	AssetID    string          `json:"assetId"`
-	Offset     int             `json:"offset"`
-	Operation  string          `json:"operation"`
-	ID         string          `json:"id"`
-	Title      string          `json:"title"`
-	Type       string          `json:"type"`
-	SourcePath string          `json:"sourcePath"`
-	Value      json.RawMessage `json:"value"`
-	Pinned     *bool           `json:"pinned"`
+	Query      string                `json:"query"`
+	Args       []any                 `json:"args"`
+	Changes    []apps.RecordMutation `json:"changes"`
+	AssetID    string                `json:"assetId"`
+	Offset     int                   `json:"offset"`
+	Operation  string                `json:"operation"`
+	ID         string                `json:"id"`
+	Title      string                `json:"title"`
+	Type       string                `json:"type"`
+	SourcePath string                `json:"sourcePath"`
+	Pinned     *bool                 `json:"pinned"`
 }
 
 func (t appTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Load app-builder for SDK and environment details. Business data is one JSON object: read_data reads it; write_data replaces it, with optional dataPath for workspace JSON files. Read current data before writing. Writes protect the last observed revision; if data changed, read again and merge your changes before retrying.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","read_data","write_data","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"dataPath":{"type":"string"},"value":{"type":"object"},"pinned":{"type":"boolean"}}}`)}
+	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Load app-builder for SDK and environment details. Use query for one read-only SQL statement over records(collection,id,value,deleted,position,updated_at), with args for bound parameters; 5 seconds, 1000 rows. Use write with changes for atomic put/patch/delete batches; stable changeId per mutation, fields merge and deletion wins. More than 20 deletions waits for the owner through approvals. export_app writes one ZIP with source, records and uploads.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","query","write","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"query":{"type":"string"},"args":{"type":"array"},"changes":{"type":"array","items":{"type":"object","required":["changeId","operation","collection"],"properties":{"changeId":{"type":"string"},"operation":{"type":"string","enum":["put","patch","delete"]},"collection":{"type":"string"},"id":{"type":"string"},"value":{"type":"object"}}}},"pinned":{"type":"boolean"}}}`)}
 }
 func (t appTool) Validate(raw json.RawMessage) error {
 	var a appArgs
@@ -64,7 +69,7 @@ func (t appTool) Validate(raw json.RawMessage) error {
 			return apps.ErrInvalid
 		}
 		return nil
-	case "import_asset", "export_asset", "export_app", "assets", "inspect", "read_data", "write_data", "publish", "update":
+	case "import_asset", "export_asset", "export_app", "assets", "inspect", "query", "write", "publish", "update":
 		if uuid.Validate(a.ID) != nil {
 			return apps.ErrInvalid
 		}
@@ -74,7 +79,10 @@ func (t appTool) Validate(raw json.RawMessage) error {
 		if a.Operation == "export_asset" && uuid.Validate(a.AssetID) != nil {
 			return apps.ErrInvalid
 		}
-		if a.Operation == "write_data" && ((len(a.Value) == 0) == (a.DataPath == "")) {
+		if a.Operation == "query" && strings.TrimSpace(a.Query) == "" {
+			return apps.ErrInvalid
+		}
+		if a.Operation == "write" && a.Changes == nil {
 			return apps.ErrInvalid
 		}
 		return nil
@@ -102,15 +110,12 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	case "create":
 		v, err = t.store.Create(ctx, a.Title, a.Type)
 	case "inspect":
-		var metadata apps.App
-		metadata, err = t.store.Get(ctx, a.ID)
+		metadata, e := t.store.Get(ctx, a.ID)
+		err = e
 		if err == nil {
-			var data apps.Data
-			data, err = t.store.ReadData(ctx, a.ID)
-			if err == nil && t.observed != nil {
-				t.observed.Store(a.ID, data.Revision)
-			}
-			v = map[string]any{"app": metadata, "data": data, "applicationAvailable": metadata.Published}
+			collections, e := t.store.RecordCollections(ctx, a.ID)
+			err = e
+			v = map[string]any{"app": metadata, "collections": collections, "applicationAvailable": metadata.Published}
 		}
 	case "publish":
 		var metadata apps.App
@@ -128,39 +133,14 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 		v = map[string]any{"sourcePath": a.SourcePath}
 	case "assets":
 		v, err = t.store.Assets(ctx, a.ID, a.Offset)
-	case "read_data":
-		var data apps.Data
-		data, err = t.store.ReadData(ctx, a.ID)
-		if err == nil && a.DataPath != "" {
-			err = t.exportDataFile(a.DataPath, string(data.Value))
-			v = map[string]any{"dataPath": a.DataPath, "bytes": len(data.Value), "updatedAt": data.UpdatedAt}
-		} else {
-			v = data
+	case "query":
+		v, err = t.store.QueryRecords(ctx, a.ID, a.Query, a.Args...)
+	case "write":
+		origin := approvals.Origin{}
+		if t.origin != nil {
+			origin = t.origin()
 		}
-		if err == nil && t.observed != nil {
-			t.observed.Store(a.ID, data.Revision)
-		}
-	case "write_data":
-		value := a.Value
-		if a.DataPath != "" {
-			var raw string
-			raw, err = t.projectFile(a.DataPath, apps.MaxData, "JSON data")
-			value = json.RawMessage(raw)
-		}
-		if err == nil {
-			var saved apps.Data
-			var revision int64
-			if t.observed != nil {
-				if prior, ok := t.observed.Load(a.ID); ok {
-					revision = prior.(int64)
-				}
-			}
-			saved, err = t.store.WriteDataAtRevision(ctx, a.ID, apps.Data{Value: value, Revision: revision})
-			if err == nil && t.observed != nil {
-				t.observed.Store(a.ID, saved.Revision)
-			}
-			v = map[string]any{"saved": err == nil, "bytes": len(saved.Value), "updatedAt": saved.UpdatedAt}
-		}
+		v, err = t.store.SubmitRecordBatch(ctx, a.ID, origin, a.Changes)
 	case "update":
 		var m apps.App
 		m, err = t.store.Get(ctx, a.ID)

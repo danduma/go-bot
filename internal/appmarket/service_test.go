@@ -126,15 +126,18 @@ func TestInstallCreatesOrdinaryAppAndPersistsOrigin(t *testing.T) {
 	if err != nil || !slices.ContainsFunc(build.Files, func(file apps.File) bool { return file.Path == "assets/app.js" }) {
 		t.Fatal(build, err)
 	}
-	d, err := store.ReadData(t.Context(), app.ID)
-	if err != nil || string(d.Value) != "{}" {
-		t.Fatal(d, err)
+	collections, err := store.RecordCollections(t.Context(), app.ID)
+	if err != nil || len(collections) != 0 {
+		t.Fatal(collections, err)
 	}
 	assets, err := store.Assets(t.Context(), app.ID, 0)
 	if err != nil || len(assets.Assets) != 0 {
 		t.Fatal("package files became uploads", assets, err)
 	}
-	if _, err := store.WriteData(t.Context(), app.ID, apps.Data{Value: json.RawMessage(`{"private":true}`)}); err != nil {
+	if _, err := store.WriteRecords(t.Context(), app.ID, []apps.RecordMutation{{
+		ChangeID: "private-record", Operation: "put", Collection: "settings", ID: "private",
+		Value: json.RawMessage(`{"private":true}`),
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Install("trip", "en"); err != nil {
@@ -143,9 +146,9 @@ func TestInstallCreatesOrdinaryAppAndPersistsOrigin(t *testing.T) {
 	if downloads.Load() != 1 || catalogCalls.Load() != 1 {
 		t.Fatal(downloads.Load(), catalogCalls.Load())
 	}
-	d, _ = store.ReadData(t.Context(), app.ID)
-	if string(d.Value) != `{"private":true}` {
-		t.Fatal("repeat install replaced user data")
+	record, err := store.GetRecord(t.Context(), app.ID, "settings", "private")
+	if err != nil || string(record.Value) != `{"private":true}` {
+		t.Fatal("repeat install replaced user records", record, err)
 	}
 	reopened, err := accountsettings.Open(filepath.Join(root, ".dsh", "account.json"), "alice", nil)
 	if err != nil || reopened.Snapshot().Apps["trip"] != installed {
@@ -159,7 +162,7 @@ func TestInstallCreatesOrdinaryAppAndPersistsOrigin(t *testing.T) {
 	if response.Code != 200 || response.Body.String() != "cover" {
 		t.Fatal(response.Code, response.Body)
 	}
-	// A second account receives an independent local instance and empty data.
+	// A second account receives an independent local instance and empty records.
 	otherStore, otherAccount := stores(t, t.TempDir())
 	other := New(t.Context(), otherStore, otherAccount, s.Remote.URL)
 	defer other.Close()
@@ -174,9 +177,9 @@ func TestInstallCreatesOrdinaryAppAndPersistsOrigin(t *testing.T) {
 	if otherID == app.ID || otherID == "" {
 		t.Fatal(otherView)
 	}
-	otherData, err := otherStore.ReadData(t.Context(), otherID)
-	if err != nil || string(otherData.Value) != "{}" {
-		t.Fatal(otherData, err)
+	otherCollections, err := otherStore.RecordCollections(t.Context(), otherID)
+	if err != nil || len(otherCollections) != 0 {
+		t.Fatal(otherCollections, err)
 	}
 }
 
@@ -335,8 +338,8 @@ func TestDeleteClearsOriginByLocalUUIDAndAllowsFreshInstall(t *testing.T) {
 	if fresh.AppID == original.AppID || fresh.AppID == "" {
 		t.Fatal(fresh)
 	}
-	if data, err := store.ReadData(t.Context(), fresh.AppID); err != nil || string(data.Value) != "{}" {
-		t.Fatal(data, err)
+	if collections, err := store.RecordCollections(t.Context(), fresh.AppID); err != nil || len(collections) != 0 {
+		t.Fatal(collections, err)
 	}
 	// Ordinary, agent-created Apps go through the same public endpoint.
 	if err := s.Delete(t.Context(), other.ID); err != nil {
@@ -416,7 +419,7 @@ func TestDeleteRetriesWhenOriginPersistenceFails(t *testing.T) {
 	}
 }
 
-func TestUpdateReplacesTheApplicationAndKeepsUserData(t *testing.T) {
+func TestUpdateReplacesTheApplicationAndKeepsUserRecords(t *testing.T) {
 	store, account := stores(t, t.TempDir())
 	pack := func(version string) []byte {
 		return zipBytes(t, map[string]string{"project/main.js": version, "app/index.html": "<h1>" + version + "</h1>"})
@@ -464,7 +467,10 @@ func TestUpdateReplacesTheApplicationAndKeepsUserData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.WriteData(t.Context(), app.ID, apps.Data{Value: json.RawMessage(`{"private":true}`)}); err != nil {
+	if _, err := store.WriteRecords(t.Context(), app.ID, []apps.RecordMutation{{
+		ChangeID: "private-record", Operation: "put", Collection: "settings", ID: "private",
+		Value: json.RawMessage(`{"private":true}`),
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	source := filepath.Join(app.ProjectPath, "main.js")
@@ -475,9 +481,9 @@ func TestUpdateReplacesTheApplicationAndKeepsUserData(t *testing.T) {
 		t.Helper()
 		raw, _ := os.ReadFile(source)
 		page, err := store.Application(t.Context(), app.ID)
-		data, dataErr := store.ReadData(t.Context(), app.ID)
-		if string(raw) != wantSource || err != nil || !strings.Contains(page.HTML, wantPage) || dataErr != nil || string(data.Value) != `{"private":true}` {
-			t.Fatalf("source=%q page=%q data=%s %v %v", raw, page.HTML, data.Value, err, dataErr)
+		record, recordErr := store.GetRecord(t.Context(), app.ID, "settings", "private")
+		if string(raw) != wantSource || err != nil || !strings.Contains(page.HTML, wantPage) || recordErr != nil || string(record.Value) != `{"private":true}` {
+			t.Fatalf("source=%q page=%q record=%s %v %v", raw, page.HTML, record.Value, err, recordErr)
 		}
 	}
 	release("broken", zipBytes(t, map[string]string{"project/main.js": "x", "app/index.html": ""}))

@@ -48,8 +48,9 @@ async function run() {
     await frame.getByRole('button', { name: 'Add', exact: true }).click()
     await frame.getByRole('checkbox', { name: 'Passport' }).click()
     await frame.locator('input[type=checkbox]:checked').waitFor()
-    const saved = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/data').then((r) => r.json())
-    assert.equal(saved.value.items[0].done, true)
+    await page.waitForFunction(async id => { const response = await fetch('/v1/apps/' + id + '/records/items'); return (await response.json()).records?.[0]?.value.done === true }, process.env.APPS_ID)
+    const saved = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/records/items').then((r) => r.json())
+    assert.equal(saved.records[0].value.done, true)
     await page.getByRole('button', { name: 'Apps', exact: true }).click()
     await page.locator('.app-entry').filter({ hasText: 'Travel checklist' }).click()
     assert.equal(await frame.getByRole('checkbox', { name: 'Passport' }).isChecked(), true)
@@ -64,7 +65,7 @@ async function run() {
       false,
       'frame cannot access main DOM'
     )
-    const before = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/data').then((r) => r.json())
+    const before = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/records/items').then((r) => r.json())
     await frame
       .locator('body')
       .evaluate(() => parent.postMessage({ channel: 'kami-app', id: 'forged', method: 'shell', args: { command: 'whoami' } }, '*'))
@@ -76,7 +77,7 @@ async function run() {
     const output = path.join(root, 'test-results/apps')
     await fsp.mkdir(output, { recursive: true })
     await page.screenshot({ path: path.join(output, native ? 'desktop.png' : 'web.png'), fullPage: true })
-    const after = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/data').then((r) => r.json())
+    const after = await fetch(process.env.APPS_BACKEND + '/v1/apps/' + process.env.APPS_ID + '/records/items').then((r) => r.json())
     assert.deepEqual(after, before)
     assert.deepEqual(errors, [])
     console.log(

@@ -36,17 +36,17 @@ func TestEverySavedChangeIsAnnouncedOnce(t *testing.T) {
 	v := newTestApp(t, s)
 	id := `{"app":"` + v.ID + `"`
 	expect("creating", id+`,"position":0}`)
-	if _, err := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{"n":1}`)}); err != nil {
+	if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"n":1}`)}); err != nil {
 		t.Fatal(err)
 	}
 	expect("saving in a draft", id+`,"position":1}`)
 	first := publishTree(t, s, v.ID, map[string]string{"index.html": "one"})
 	expect("the first build", id+`,"build":"`+first.Build+`","position":1}`)
-	if _, err := s.WriteDataAtRevision(t.Context(), v.ID, Data{Value: json.RawMessage(`{"n":2}`), Revision: 1}); err != nil {
+	if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{"n":2}`), Revision: 1}); err != nil {
 		t.Fatal(err)
 	}
 	expect("saving", id+`,"build":"`+first.Build+`","position":2}`)
-	if _, err := s.WriteDataAtRevision(t.Context(), v.ID, Data{Value: json.RawMessage(`{"n":3}`), Revision: 1}); !errors.Is(err, ErrDataConflict) {
+	if _, err := s.WriteRecords(t.Context(), v.ID, []RecordMutation{recordEdit("bad", "patch", "notes", "missing", `{}`)}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	expect("a refused save")
@@ -138,7 +138,7 @@ func TestChangesAreAnnouncedInTheOrderTheyWereSaved(t *testing.T) {
 	for range 4 {
 		work.Go(func() {
 			for range 10 {
-				if _, err := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(`{}`)}); err != nil {
+				if _, err := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(`{}`)}); err != nil {
 					t.Error(err)
 				}
 			}

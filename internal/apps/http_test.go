@@ -22,12 +22,7 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 		{"PUT", "/v1/apps/" + v.ID, `{"title":"Trip","hidden":true}`, 400},
 		{"PUT", "/v1/apps/" + v.ID, `{"title":"Trip","archived":true}`, 400},
 		{"PUT", "/v1/apps/" + v.ID + "/visibility", `{}`, 404},
-		{"PUT", "/v1/apps/" + v.ID + "/data", `{"value":{"saved":true}}`, 200},
-		{"PUT", "/v1/apps/" + v.ID + "/data", `{"value":{"saved":false},"revision":1}`, 200},
-		{"PUT", "/v1/apps/" + v.ID + "/data", `{"value":[]}`, 400},
-		{"PUT", "/v1/apps/" + v.ID + "/data", `{"value":{},"revision":2}`, 200},
 		{"PUT", "/v1/apps/" + v.ID, `{"title":"Direct update"}`, 200},
-		{"PUT", "/v1/apps/" + v.ID + "/data", `{"value":{}} {}`, 400},
 		{"POST", "/v1/apps/" + v.ID + "/publish", `{}`, 404},
 		{"PUT", "/v1/apps/" + v.ID + "/collections/notes", `{"fields":{"title":{"type":"string","required":true},"note":{"type":"string"}}}`, 404},
 		{"PATCH", "/v1/apps/" + v.ID + "/collections/notes/records/one", `{"value":{"title":"Before","note":"Keep me"}}`, 404},
@@ -41,7 +36,7 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
 	}
-	for _, path := range []string{"/v1/apps/" + v.ID, "/v1/apps/" + v.ID + "/data"} {
+	for _, path := range []string{"/v1/apps/" + v.ID} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		var result map[string]any
@@ -50,11 +45,6 @@ func TestHTTPDataScopeAndValidation(t *testing.T) {
 		}
 		if _, ok := result["version"]; ok {
 			t.Fatalf("metadata exposes a write version: %s", w.Body.String())
-		}
-		if strings.HasSuffix(path, "/data") {
-			if revision, ok := result["revision"]; !ok || revision != float64(3) {
-				t.Fatalf("data missing current write revision: %s", w.Body.String())
-			}
 		}
 
 	}

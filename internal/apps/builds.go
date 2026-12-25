@@ -302,7 +302,14 @@ func (s *Store) sourceFiles(id, source string) ([]sourceFile, error) {
 // goLive publishes stored files with a copy of the current data. Unless the App
 // is still being installed, it needs changeMu, so that the data cannot change
 // before the build is announced.
-func (s *Store) goLive(ctx context.Context, id, build, source string, data Data) (buildIndex, error) {
+func (s *Store) goLive(ctx context.Context, id, build, source string, data recordSnapshot) (buildIndex, error) {
+	if data.Value == nil {
+		var err error
+		data, err = emptyRecordSnapshot(ctx)
+		if err != nil {
+			return buildIndex{}, err
+		}
+	}
 	sum, _, err := s.keepBlob(id, bytes.NewReader(data.Value))
 	if err == nil {
 		err = durablefs.SyncDirectory(s.blobRoot(id))
@@ -331,7 +338,7 @@ func (s *Store) restoreBuilds(id string, before buildIndex) error {
 	err := s.writeIndex(id, before)
 	s.appMu.Unlock()
 	// The request may be over by now, and clients must still hear about it.
-	data, dataErr := s.ReadData(context.Background(), id)
+	data, dataErr := s.snapshotRecords(context.Background(), id)
 	if dataErr != nil {
 		s.emit(Change{})
 		return errors.Join(err, dataErr)

@@ -39,7 +39,7 @@ func TestAppChangesByTheAgentReachTheHostStream(t *testing.T) {
 	if got, want := next(), `{"type":"apps.changed","data":{"app":"`+app.ID+`","position":0}}`; got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
-	if _, err := (appTool{store: store}).Execute(t.Context(), json.RawMessage(`{"operation":"write_data","id":"`+app.ID+`","value":{"n":1}}`)); err != nil {
+	if _, err := (appTool{store: store}).Execute(t.Context(), json.RawMessage(`{"operation":"write","id":"`+app.ID+`","changes":[{"changeId":"one","operation":"put","collection":"notes","id":"1","value":{"n":1}}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := next(), `{"type":"apps.changed","data":{"app":"`+app.ID+`","position":1}}`; got != want {

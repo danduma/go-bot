@@ -57,7 +57,7 @@ func TestBuildFilesKeepTheHostsCachePolicyThroughTheProxy(t *testing.T) {
 		}
 	}
 	// Other answers keep the Controller's private default, whatever the Host says.
-	r := httptest.NewRequest("GET", "http://127.0.0.1:8080"+app+"/data", nil)
+	r := httptest.NewRequest("GET", "http://127.0.0.1:8080"+app+"/records/trips", nil)
 	r.Header.Set(UserHeader, "alice")
 	out := httptest.NewRecorder()
 	signedIn(manager).ServeHTTP(out, r)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,7 +23,7 @@ func testStore(t *testing.T) (*Store, string) {
 	return s, path
 }
 
-const source = `import React from 'react'; import {app} from '@kami/apps'; export default function App(){return <button onClick={()=>app.data.read()}>Hello</button>}`
+const source = `import React from 'react'; import {app} from '@kami/apps'; export default function App(){return <button onClick={()=>app.db.collection("notes").list()}>Hello</button>}`
 
 func TestPublishDataAndRecovery(t *testing.T) {
 	ctx := context.Background()
@@ -31,7 +32,7 @@ func TestPublishDataAndRecovery(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	d, e := s.WriteData(ctx, v.ID, Data{Value: json.RawMessage(`{"notes":"keep me"}`)})
+	d, e := writeTestRecord(s, ctx, v.ID, recordSnapshot{Value: json.RawMessage(`{"notes":"keep me"}`)})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -46,7 +47,7 @@ func TestPublishDataAndRecovery(t *testing.T) {
 	if !current.Published {
 		t.Fatal(current)
 	}
-	after, _ := s.ReadData(ctx, v.ID)
+	after, _ := readTestRecord(s, ctx, v.ID)
 	if string(after.Value) != string(d.Value) || after.Revision != 1 {
 		t.Fatalf("data overwritten: %+v", after)
 	}
@@ -62,7 +63,7 @@ func TestPublishDataAndRecovery(t *testing.T) {
 	if e != nil || len(list) != 1 || !list[0].Published {
 		t.Fatalf("recovery %+v %v", list, e)
 	}
-	after, e = reopened.ReadData(ctx, v.ID)
+	after, e = readTestRecord(reopened, ctx, v.ID)
 	if e != nil || string(after.Value) != string(d.Value) {
 		t.Fatalf("data recovery %+v %v", after, e)
 	}
@@ -78,7 +79,7 @@ func TestDataSavesAndMetadataDoNotRequireVersions(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			raw, _ := json.Marshal(map[string]int{"writer": i})
-			saved, e := s.WriteData(ctx, v.ID, Data{Value: raw})
+			saved, e := writeTestRecord(s, ctx, v.ID, recordSnapshot{Value: raw})
 			if e == nil && string(saved.Value) != string(raw) {
 				t.Error("write returned another save's snapshot")
 			}
@@ -106,20 +107,34 @@ func TestDataSavesAndMetadataDoNotRequireVersions(t *testing.T) {
 func TestJSONDataLimitPreservesPreviousSave(t *testing.T) {
 	s, _ := testStore(t)
 	v, _ := s.Create(t.Context(), "JSON", "")
-	raw := `{"text":"` + strings.Repeat("x", MaxData-len(`{"text":""}`)) + `"}`
-	if len(raw) != 2<<20 {
+	raw := `{"text":"` + strings.Repeat("x", MaxRecordBytes-len(`{"text":""}`)) + `"}`
+	if len(raw) != 256<<10 {
 		t.Fatal("wrong boundary fixture")
 	}
-	if _, e := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(raw)}); e != nil {
+	if _, e := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(raw)}); e != nil {
 		t.Fatal(e)
 	}
-	for _, bad := range []string{raw + " ", `null`, `[]`, `{broken}`} {
-		if _, e := s.WriteData(t.Context(), v.ID, Data{Value: json.RawMessage(bad)}); !errors.Is(e, ErrInvalid) {
+	for _, bad := range []string{`{"text":"` + strings.Repeat("x", MaxRecordBytes) + `"}`, `null`, `[]`, `{broken}`} {
+		if _, e := writeTestRecord(s, t.Context(), v.ID, recordSnapshot{Value: json.RawMessage(bad)}); !(errors.Is(e, ErrInvalid) || errors.Is(e, ErrRecordTooLarge)) {
 			t.Fatal("invalid/oversized data accepted", e)
 		}
 	}
-	saved, e := s.ReadData(t.Context(), v.ID)
+	saved, e := readTestRecord(s, t.Context(), v.ID)
 	if e != nil || string(saved.Value) != raw {
 		t.Fatal("failed write altered saved JSON", e)
 	}
+}
+
+// Fixture helpers write/read a real record, shared by publication and metadata tests.
+func writeTestRecord(s *Store, ctx context.Context, id string, data recordSnapshot) (recordSnapshot, error) {
+	result, err := s.WriteRecords(ctx, id, []RecordMutation{{ChangeID: uuid.NewString(), Operation: "put", Collection: "notes", ID: "main", Value: data.Value}})
+	if err != nil {
+		return recordSnapshot{}, err
+	}
+	record := result[0].Record
+	return recordSnapshot{Value: record.Value, Revision: record.Position, UpdatedAt: record.UpdatedAt}, nil
+}
+func readTestRecord(s *Store, ctx context.Context, id string) (recordSnapshot, error) {
+	record, err := s.GetRecord(ctx, id, "notes", "main")
+	return recordSnapshot{Value: record.Value, Revision: record.Position, UpdatedAt: record.UpdatedAt}, err
 }

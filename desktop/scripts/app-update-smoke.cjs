@@ -18,7 +18,8 @@ async function run() {
     let installed = 'one', operation
     const app = { id: 'app-one', title: 'Trip planner', type: 'travel', projectPath: '/workspaces/apps/app-one', published: true, pinned: false, updatedAt: '2026-12-01T00:00:00Z', build: 'one', position: 1 }
     // Stands in for the App's own code: it shows what the platform tells it.
-    const html = () => '<p>Version ' + installed + '</p><output></output><script src="part.js"></script><script>addEventListener("message",e=>{if(e.data.channel==="kami-app-changed")document.querySelector("output").textContent="Heard "+e.data.value.sequence})</script>'
+    const runtime = (await fs.readFile(path.join(root, 'internal/apps/runtime.go'), 'utf8')).split('const bridgeJS = `')[1].split('`')[0]
+    const html = () => '<script>' + runtime + '</script><p>Version ' + installed + '</p><output></output><script src="part.js"></script><script>kami.records.collection("updates").watch({},rows=>{document.querySelector("output").textContent="Heard "+(rows[0]?.value.position??0)})</script>'
     const changed = () => fixture.emit('apps.changed', { app: app.id, build: app.build, position: app.position }, null)
     const market = () => ({
       catalog: [{ id: 'trip', name: { en: 'Trip planner' }, summary: { en: 'Your itinerary' }, description: { en: 'Plan a trip.' }, maintainer: 'Kami', license: 'MIT', sourceUrl: 'https://example.com', packageId: 'two', packageUrl: '', size: 2048, screenshots: [] }],
@@ -33,8 +34,12 @@ async function run() {
         updates.push(route.request().postDataJSON()); operation = { state: 'downloading', received: 1024, total: 2048 }
         return route.fulfill({ status: 202, json: market() })
       }
-      if (pathname.endsWith('/view')) return route.fulfill({ json: { app, html: html(), data: { revision: app.position, value: {}, updatedAt: '' } } })
-      if (pathname.endsWith('/data')) return route.fulfill({ json: { revision: app.position, value: {}, updatedAt: '' } })
+      if (pathname.endsWith('/view')) return route.fulfill({ json: { app, html: html() } })
+      if (pathname.endsWith('/records/changes')) {
+        const after = Number(new URL(route.request().url()).searchParams.get('after'))
+        const record = { collection: 'updates', id: 'current', value: { position: app.position }, deleted: false, position: app.position, updatedAt: app.updatedAt }
+        return route.fulfill({ json: { changes: after < app.position ? [{ changeId: 'update-' + app.position, operation: 'put', record, position: app.position }] : [], position: app.position, more: false } })
+      }
       if (pathname === '/v1/apps') return route.fulfill({ json: [app] })
       return route.fulfill({ json: {} })
     })
@@ -52,8 +57,8 @@ async function run() {
     await page.waitForTimeout(500); asked.length = 0
     await page.clock.runFor(20000); await page.waitForTimeout(200); assert.deepEqual(asked, [])
     app.position = 2; changed()
-    await frame.getByText('Heard one:2', { exact: true }).waitFor()
-    assert.deepEqual(asked, ['/v1/apps/app-one/data'])
+    await frame.getByText('Heard 2', { exact: true }).waitFor()
+    assert.deepEqual(asked, ['/v1/apps/app-one/records/changes'])
     // A build published while the page is open waits until it is opened again.
     installed = app.build = 'next'; changed()
     await page.waitForTimeout(500)

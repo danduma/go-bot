@@ -22,7 +22,7 @@ func TestAppDatesFollowTheSimulatedClock(t *testing.T) {
 	if err := clock.Advance(t.Context(), later, nil); err != nil {
 		t.Fatal(err)
 	}
-	data, err := s.WriteData(t.Context(), app.ID, Data{Value: json.RawMessage(`{"notes":"pack"}`)})
+	data, err := writeTestRecord(s, t.Context(), app.ID, recordSnapshot{Value: json.RawMessage(`{"notes":"pack"}`)})
 	if err != nil || data.UpdatedAt != later.Format(timestampLayout) {
 		t.Fatalf("%+v %v", data, err)
 	}

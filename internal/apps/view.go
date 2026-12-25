@@ -2,7 +2,6 @@ package apps
 
 import (
 	"context"
-	"encoding/json"
 )
 
 // View is the published client view, without TSX source or build history.
@@ -10,11 +9,10 @@ import (
 type View struct {
 	App  App    `json:"app"`
 	HTML string `json:"html"`
-	Data Data   `json:"data"`
 }
 
 func (s *Store) View(ctx context.Context, id string) (View, error) {
-	v := View{Data: Data{Value: json.RawMessage(`{}`)}}
+	v := View{}
 	var err error
 	if v.App, err = s.Get(ctx, id); err != nil {
 		return v, err
@@ -22,7 +20,6 @@ func (s *Store) View(ctx context.Context, id string) (View, error) {
 	if v.HTML, err = s.livePage(&v.App); err != nil {
 		return v, err
 	}
-	v.Data, err = s.ReadData(ctx, id)
-	v.App.Position = v.Data.Revision
+	v.App.Position, err = s.RecordPosition(ctx, id)
 	return v, err
 }

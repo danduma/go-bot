@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +38,16 @@ func TestAppReadsUseCommonThresholdAndRetainCompleteJSON(t *testing.T) {
 	}
 	largeJSON, _ := json.Marshal(map[string]any{"notes": notes, "preferences": map[string]any{"theme": "paper"}})
 	for id, raw := range map[string]json.RawMessage{small.ID: smallJSON, large.ID: largeJSON} {
-		if _, err = store.WriteData(t.Context(), id, apps.Data{Value: raw}); err != nil {
+		var batch []apps.RecordMutation
+		if id == small.ID {
+			batch = []apps.RecordMutation{{ChangeID: "small", Operation: "put", Collection: "notes", ID: "small", Value: raw}}
+		} else {
+			for i, note := range notes {
+				value, _ := json.Marshal(note)
+				batch = append(batch, apps.RecordMutation{ChangeID: fmt.Sprint(i), Operation: "put", Collection: "notes", ID: fmt.Sprint(i), Value: value})
+			}
+		}
+		if _, err = store.WriteRecords(t.Context(), id, batch); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,8 +64,8 @@ func TestAppReadsUseCommonThresholdAndRetainCompleteJSON(t *testing.T) {
 				t.Fatalf("missing successful data read: %+v", toolMessage)
 			}
 			if step == 1 {
-				var data apps.Data
-				if err = json.Unmarshal([]byte(toolMessage.Content), &data); err != nil || string(data.Value) != string(smallJSON) {
+				var data apps.RecordQueryResult
+				if err = json.Unmarshal([]byte(toolMessage.Content), &data); err != nil || len(data.Rows) != 1 || data.Rows[0][0] != string(smallJSON) {
 					t.Fatal("small JSON not inline", toolMessage.Content, err)
 				}
 				files, _ := filepath.Glob(filepath.Join(cwd, ".agent/tool-spill/*"))
@@ -74,8 +84,8 @@ func TestAppReadsUseCommonThresholdAndRetainCompleteJSON(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				var data apps.Data
-				if e = json.Unmarshal(full, &data); e != nil || string(data.Value) != string(largeJSON) {
+				var data apps.RecordQueryResult
+				if e = json.Unmarshal(full, &data); e != nil || len(data.Rows) != 900 || !strings.Contains(data.Rows[899][0].(string), "A complete note.") {
 					t.Fatal("generic file lost the complete JSON result", e)
 				}
 
@@ -86,7 +96,7 @@ func TestAppReadsUseCommonThresholdAndRetainCompleteJSON(t *testing.T) {
 		if step == 1 {
 			id = large.ID
 		}
-		args, _ := json.Marshal(map[string]string{"operation": "read_data", "id": id})
+		args, _ := json.Marshal(map[string]string{"operation": "query", "id": id, "query": "SELECT value FROM records WHERE deleted=0 ORDER BY position"})
 		callID := "read-" + string(rune('0'+step))
 		step++
 		return modeldata.AssistantMessage{ToolCalls: []modeldata.ToolRequest{{ID: callID, Name: "app", Arguments: string(args)}}}, nil

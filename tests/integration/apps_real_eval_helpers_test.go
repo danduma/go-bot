@@ -13,7 +13,7 @@ type realAppEvalSpec struct {
 	Kind     string          `json:"kind"`
 	Title    string          `json:"title"`
 	Prompt   string          `json:"prompt"`
-	Data     json.RawMessage `json:"data"`
+	Records  json.RawMessage `json:"records"`
 	Natural  bool            `json:"natural"`
 	Fresh    bool            `json:"fresh"`
 	Language string          `json:"language"`
@@ -60,8 +60,8 @@ func (s realAppEvalSpec) validate() error {
 	default:
 		return fmt.Errorf("unsupported App evaluation kind %q", s.Kind)
 	}
-	if s.Title == "" || s.Prompt == "" || !json.Valid(s.Data) {
-		return errors.New("App evaluation needs a title, prompt and valid seed data")
+	if s.Title == "" || s.Prompt == "" || !json.Valid(s.Records) {
+		return errors.New("App evaluation needs a title, prompt and valid seed records")
 	}
 	return nil
 }

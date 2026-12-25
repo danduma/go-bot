@@ -99,7 +99,7 @@ assert json.loads((root/'.dsh/apps/apps'/sid/'builds.json').read_text())['builds
 record=json.loads((root/'.dsh/storages/account.json').read_text())['apps']['travel-planner']
 assert record['appId']==sid and record['packageId'] and record['installedAt']
 `, id, app.Build)
-	call("PUT", "/v1/apps/"+id+"/data", `{"value":{"private":"keep this itinerary"}}`, 200)
+	call("POST", "/v1/apps/"+id+"/records", `{"changes":[{"changeId":"seed-itinerary","operation":"put","collection":"itineraries","id":"private","value":{"private":"keep this itinerary"}}]}`, 200)
 	call("POST", appmarket.Path+"/"+public+"/install", `{}`, 202)
 	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ assert record['appId']==sid and record['packageId'] and record['installedAt']
 		t.Fatal("installation identity changed after restart", view)
 	}
 	call("POST", appmarket.Path+"/"+public+"/install", `{}`, 202)
-	if b := call("GET", "/v1/apps/"+id+"/data", "", 200); !strings.Contains(string(b), "keep this itinerary") {
+	if b := call("GET", "/v1/apps/"+id+"/records/itineraries/private", "", 200); !strings.Contains(string(b), "keep this itinerary") {
 		t.Fatal(string(b))
 	}
 	if b := call("GET", "/v1/apps/"+id+"/app/"+m.account+"/builds/"+app.Build+"/files/styles.css", "", 200); !strings.Contains(string(b), ".workspace") {

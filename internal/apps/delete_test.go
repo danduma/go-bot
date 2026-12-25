@@ -30,7 +30,7 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 		if _, err := s.ImportAsset(ctx, row.ID, "notes.txt", strings.NewReader("private upload")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.WriteData(ctx, row.ID, Data{Value: json.RawMessage(`{"keep":true}`)}); err != nil {
+		if _, err := writeTestRecord(s, ctx, row.ID, recordSnapshot{Value: json.RawMessage(`{"keep":true}`)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,7 +41,7 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 			t.Fatal(w.Code, w.Body)
 		}
 	}
-	for _, table := range []string{"apps", "assets", "data"} {
+	for _, table := range []string{"apps", "assets"} {
 		col := "app_id"
 		if table == "apps" {
 			col = "id"
@@ -59,7 +59,7 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 			t.Fatal("unrelated files removed", root, err)
 		}
 	}
-	if data, err := s.ReadData(ctx, other.ID); err != nil || string(data.Value) != `{"keep":true}` {
+	if data, err := readTestRecord(s, ctx, other.ID); err != nil || string(data.Value) != `{"keep":true}` {
 		t.Fatal(data, err)
 	}
 	for _, suffix := range []string{"", "/view", "/data", "/assets", "/builds/current", "/app/test/builds/" + build + "/files/index.html"} {

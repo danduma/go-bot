@@ -177,7 +177,7 @@ func TestDockerAppStandardRealModel(t *testing.T) {
 	}
 	if !spec.Fresh {
 		json.Unmarshal(call("POST", "/v1/apps", map[string]any{"title": spec.Title}, 200), &app)
-		call("PUT", "/v1/apps/"+app.ID+"/data", map[string]any{"value": spec.Data}, 200)
+		call("POST", "/v1/apps/"+app.ID+"/records", map[string]any{"changes": spec.Records}, 200)
 	}
 	if resumeFrom != "" {
 		app.ID = resume.AppID
@@ -210,7 +210,7 @@ func TestDockerAppStandardRealModel(t *testing.T) {
 		cleanup, done := context.WithTimeout(context.Background(), 25*time.Second)
 		defer done()
 		if app.ID != "" {
-			for name, suffix := range map[string]string{"application.json": "/application", "data-final.json": "/data"} {
+			for name, suffix := range map[string]string{"application.json": "/application", "app-export.zip": "/export"} {
 				request, _ := http.NewRequestWithContext(cleanup, "GET", server.URL+"/v1/apps/"+app.ID+suffix, nil)
 				if response, err := server.Client().Do(request); err == nil {
 					body, _ := io.ReadAll(response.Body)
@@ -425,9 +425,9 @@ finally:os.unlink(p)
 	var published struct{ HTML string }
 	json.Unmarshal(release, &published)
 	os.WriteFile(filepath.Join(output, "application-entry.html"), []byte(published.HTML), 0600)
-	os.WriteFile(filepath.Join(output, "data-final.json"), call("GET", "/v1/apps/"+app.ID+"/data", nil, 200), 0600)
+	os.WriteFile(filepath.Join(output, "app-export.zip"), call("GET", "/v1/apps/"+app.ID+"/export", nil, 200), 0600)
 	if spec.Natural {
-		// Retain the actual Host database, including compressed business JSON, for independent client checks. Application files
+		// Retain the actual Host database, with its per-app records in host-apps, for independent client checks. Application files
 		// are retained separately, for independent client checks after the disposable Host ends.
 		database := manager.Exec(t, ctx, "python3", "-c", `import sqlite3,tempfile,os,sys
 fd,p=tempfile.mkstemp(suffix='.sqlite');os.close(fd)

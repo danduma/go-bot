@@ -12,7 +12,7 @@ const silence = 45_000
 const suspicious = 20_000
 
 /** Follows what the stream says about apps, and when it could have missed something. */
-export type AppEvents = { connection(live: boolean): void; changed(data: unknown): void }
+export type AppEvents = { connection(live: boolean): void; changed(data: unknown): void; approvalsChanged?(): void }
 
 // One owner per signed-in workspace. Session switches never start a reader.
 export class HostConnection {
@@ -76,7 +76,10 @@ export class HostConnection {
         if (!controller.signal.aborted && kind === 'host') {
           if ((data as HostEvent).type === 'plugin.event') this.pluginEvent?.((data as HostEvent).data)
           else if ((data as HostEvent).type === 'apps.changed') this.apps?.changed((data as HostEvent).data)
-          else this.cache.receive(data as HostEvent)
+          else {
+            if ((data as HostEvent).type === 'waiting.changed') this.apps?.approvalsChanged?.()
+            this.cache.receive(data as HostEvent)
+          }
         }
       }, () => { if (!controller.signal.aborted) this.traffic() })
     } catch {

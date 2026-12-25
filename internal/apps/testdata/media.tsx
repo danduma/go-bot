@@ -1,16 +1,18 @@
 import React, {useEffect,useState} from 'react'
-import {app,AppImage,AppFile,AppVideo} from '@kami/apps'
+import {app,AppImage,AppFile,AppVideo,type AssetReference} from '@kami/apps'
 import cover from './assets/cover.png'
 import clip from './assets/clip.mp4'
 import notice from './assets/notice.txt'
+type Media = {image?:AssetReference;file?:AssetReference;video?:AssetReference}
+const gallery=app.records.collection<Media>('gallery')
 export default function App(){
- const [data,setData]=useState<any>({}),[draft,setDraft]=useState<any>(),[error,setError]=useState('')
- useEffect(()=>{app.data.read().then(v=>setData(v.value))},[])
- async function save(next:any){
+ const [data,setData]=useState<Media>({}),[draft,setDraft]=useState<Media>(),[error,setError]=useState('')
+ useEffect(()=>gallery.watch({},rows=>setData(rows.find(row=>row.id==='media')?.value??{}),()=>setError('Could not load data')),[])
+ async function save(next:Media){
   setDraft(next)
-  try{await app.data.write(next);setData(next);setDraft(undefined);setError('')}catch{setError('Save failed')}
+  try{const saved=await gallery.put(next,'media');setData(saved.value);setDraft(undefined);setError('')}catch{setError('Save failed')}
  }
- async function upload(kind:string){try{const file=await app.assets.pick({kind});if(file)await save({...data,[kind]:file})}catch(e){setError(String(e)+" code="+(e as any).code)}}
+ async function upload(kind:'image'|'file'|'video'){try{const file=await app.assets.pick({kind});if(file)await save({[kind]:file})}catch(e){setError(String(e)+" code="+(e as any).code)}}
  return <main style={{padding:20}}>
   <h1>Family gallery</h1>
   <div className="media-background" aria-label="CSS cover"/>

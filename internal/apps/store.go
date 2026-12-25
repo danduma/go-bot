@@ -4,7 +4,6 @@ package apps
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -14,16 +13,14 @@ import (
 
 	"github.com/google/uuid"
 	"kami/harness/clock"
+	"kami/internal/approvals"
 	"kami/internal/durablefs"
 	_ "modernc.org/sqlite"
 )
 
 var ErrConflict = errors.New("app_operation_unavailable")
-var ErrDataConflict = errors.New("app_data_changed; read the latest data and merge your changes before saving again")
 var ErrInvalid = errors.New("invalid_app_request")
 var ErrNotFound = errors.New("app_not_found")
-
-const MaxData = 2 << 20
 
 type App struct {
 	ID          string `json:"id"`
@@ -33,17 +30,20 @@ type App struct {
 	Published   bool   `json:"published"`
 	Pinned      bool   `json:"pinned"`
 	UpdatedAt   string `json:"updatedAt"`
-	// Build is the live build, or empty for a draft. Position is the revision of
-	// the data. Clients send both back with an update, which ignores them.
+	// Build is the live build; Position is the record change sequence.
+	// Metadata updates ignore these server-owned values.
 	Build    string `json:"build,omitempty"`
 	Position int64  `json:"position"`
 }
-type Data struct {
-	Revision  int64           `json:"revision"`
-	Value     json.RawMessage `json:"value"`
-	UpdatedAt string          `json:"updatedAt"`
+type recordSnapshot struct {
+	Revision  int64
+	Value     []byte
+	UpdatedAt string
 }
 type Store struct {
+	recordApprovals  *approvals.Service
+	recordOrigin     func() approvals.Origin
+	recordApprovalMu sync.Mutex
 	// Taken in this order, and before a database transaction.
 	filesMu   sync.RWMutex // Serializes deletion with publication and upload commits.
 	publishMu sync.Mutex   // Serializes storing and sweeping build files.
@@ -73,8 +73,7 @@ func Open(path, projects string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	// A rollback journal supports mounted storage without depending on WAL shared memory.
 	_, err = db.Exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;
- CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', pinned INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS data(app_id TEXT PRIMARY KEY REFERENCES apps(id), revision INTEGER NOT NULL, value BLOB NOT NULL, updated_at TEXT NOT NULL);`)
+ CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'other', pinned INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -119,7 +118,7 @@ func scan(row interface{ Scan(...any) error }) (App, error) {
 	return v, err
 }
 
-const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,d.revision FROM apps a JOIN data d ON d.app_id=a.id "
+const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,0 FROM apps a "
 
 func normalizeType(value string) string {
 	switch value {
@@ -137,6 +136,9 @@ func (s *Store) Get(ctx context.Context, id string) (App, error) {
 	v, e := scan(s.db.QueryRowContext(ctx, selectApps+"WHERE a.id=?", id))
 	if e == nil {
 		e = s.applicationMetadata(&v)
+		if e == nil {
+			e = s.describeRecordPosition(ctx, &v)
+		}
 	}
 	return v, e
 }
@@ -160,6 +162,9 @@ func (s *Store) List(ctx context.Context) ([]App, error) {
 		return nil, err
 	}
 	for i := range result {
+		if err := s.describeRecordPosition(ctx, &result[i]); err != nil {
+			slog.Error("read an App's record position", "app", result[i].ID, "error", err)
+		}
 		if err := s.applicationMetadata(&result[i]); err != nil {
 			slog.Error("read an App's builds", "app", result[i].ID, "error", err) // The other Apps still work.
 		}
@@ -187,13 +192,6 @@ func (s *Store) create(ctx context.Context, v App) (App, error) {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, "INSERT INTO apps(id,title,type,updated_at) VALUES(?,?,?,?)", v.ID, v.Title, v.Type, v.UpdatedAt)
-	if err == nil {
-		var empty []byte
-		empty, err = compressJSON([]byte(`{}`))
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "INSERT INTO data VALUES(?,0,?,?)", v.ID, empty, v.UpdatedAt)
-		}
-	}
 	if err != nil {
 		return v, err
 	}
@@ -229,68 +227,4 @@ func (s *Store) Update(ctx context.Context, v App) (App, error) {
 	}
 	s.announce(v.ID, v.Position)
 	return v, nil
-}
-func (s *Store) ReadData(ctx context.Context, id string) (Data, error) {
-	var d Data
-	var raw []byte
-	err := s.db.QueryRowContext(ctx, "SELECT revision,value,updated_at FROM data WHERE app_id=?", id).Scan(&d.Revision, &raw, &d.UpdatedAt)
-	if err == nil {
-		d.Value, err = decompressJSON(raw, MaxData)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrNotFound
-	}
-	return d, err
-}
-func (s *Store) WriteData(ctx context.Context, id string, d Data) (Data, error) {
-	var obj map[string]json.RawMessage
-	if len(d.Value) > MaxData || json.Unmarshal(d.Value, &obj) != nil || obj == nil {
-		return Data{}, ErrInvalid
-	}
-	packed, err := compressJSON(d.Value)
-	if err != nil {
-		return Data{}, err
-	}
-	s.changeMu.Lock()
-	defer s.changeMu.Unlock()
-	d.UpdatedAt = now()
-	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE app_id=? RETURNING revision,updated_at", packed, d.UpdatedAt, id).Scan(&d.Revision, &d.UpdatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Data{}, ErrNotFound
-	}
-	if err == nil {
-		s.announce(id, d.Revision)
-	}
-	return d, err
-}
-
-// WriteDataAtRevision is an optimistic lock covering the caller's read/modify/write
-// cycle. The conditional update is atomic across HTTP clients and all Agents.
-func (s *Store) WriteDataAtRevision(ctx context.Context, id string, d Data) (Data, error) {
-	var obj map[string]json.RawMessage
-	if d.Revision < 0 || len(d.Value) > MaxData || json.Unmarshal(d.Value, &obj) != nil || obj == nil {
-		return Data{}, ErrInvalid
-	}
-	packed, err := compressJSON(d.Value)
-	if err != nil {
-		return Data{}, err
-	}
-	s.changeMu.Lock()
-	defer s.changeMu.Unlock()
-	expected := d.Revision
-	d.UpdatedAt = now()
-	err = s.db.QueryRowContext(ctx, "UPDATE data SET revision=revision+1,value=?,updated_at=? WHERE app_id=? AND revision=? RETURNING revision,updated_at", packed, d.UpdatedAt, id, expected).Scan(&d.Revision, &d.UpdatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		var exists int
-		if e := s.db.QueryRowContext(ctx, "SELECT 1 FROM data WHERE app_id=?", id).Scan(&exists); errors.Is(e, sql.ErrNoRows) {
-			return Data{}, ErrNotFound
-		} else if e != nil {
-			return Data{}, e
-		}
-		return Data{}, ErrDataConflict
-	}
-	if err == nil {
-		s.announce(id, d.Revision)
-	}
-	return d, err
 }

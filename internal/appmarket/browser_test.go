@@ -52,8 +52,8 @@ func TestPublicAppMarketBrowser(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(rows[0].ProjectPath, "dist")); !os.IsNotExist(err) {
 		t.Fatal("dist is not required in installed source", err)
 	}
-	d, err := store.ReadData(t.Context(), rows[0].ID)
+	d, err := store.GetRecord(t.Context(), rows[0].ID, "trips", "current")
 	if err != nil || !strings.Contains(string(d.Value), "Osaka") {
-		t.Fatal("SDK JSON did not persist", d, err)
+		t.Fatal("SDK trip record did not persist", d, err)
 	}
 }
