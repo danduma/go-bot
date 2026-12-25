@@ -36,7 +36,7 @@ func (OpenCode) Open(ctx context.Context, o Options) (Conn, error) {
 
 func openOpenCode(ctx context.Context, o Options, rest time.Duration) (Conn, error) {
 	s, err := openRPC(ctx, "OpenCode", o, rest, func(p *rpcProcess) rpcDialect {
-		return &openCode{rpcProcess: p, wake: make(chan struct{}, 1), connected: make(chan struct{}),
+		return &openCode{rpcProcess: p, more: make(chan struct{}, 1), connected: make(chan struct{}),
 			accepted: map[string]bool{}, failures: map[string]error{}, seen: map[string]bool{}, names: map[string]string{}}
 	})
 	if err != nil {
@@ -124,7 +124,7 @@ type openCode struct {
 	life     context.Context // ends with the process
 
 	requests  []openCodeRequest
-	wake      chan struct{}
+	more      chan struct{} // holds something when there are requests
 	connected chan struct{} // closed when the first stream of events has begun
 	halting   int           // requests to stop that have not been answered
 
@@ -248,7 +248,7 @@ func (o *openCode) enterSession(ctx context.Context, resume string) (string, err
 			body["model"] = model
 		}
 		var created struct{ Data struct{ ID string } }
-		if err := o.ask(ctx, http.MethodPost, "/api/session", body, &created); err != nil {
+		if err := o.do(ctx, http.MethodPost, "/api/session", body, &created); err != nil {
 			return "", err
 		}
 		if created.Data.ID == "" {
@@ -262,11 +262,11 @@ func (o *openCode) enterSession(ctx context.Context, resume string) (string, err
 	o.session.mu.Lock()
 	o.id = resume
 	o.session.mu.Unlock()
-	if err := o.ask(ctx, http.MethodGet, o.path(""), nil, nil); err != nil {
+	if err := o.do(ctx, http.MethodGet, o.path(""), nil, nil); err != nil {
 		return "", err
 	}
 	if model != nil {
-		if err := o.ask(ctx, http.MethodPost, o.path("/model"), object{"model": model}, nil); err != nil {
+		if err := o.do(ctx, http.MethodPost, o.path("/model"), object{"model": model}, nil); err != nil {
 			return "", err
 		}
 	}
@@ -301,7 +301,7 @@ func (o *openCode) model(ctx context.Context) (*openCodeModel, error) {
 	}
 	if name == "" {
 		var usual struct{ Data *openCodeModel }
-		if err := o.ask(ctx, http.MethodGet, "/api/model/default?"+o.location(), nil, &usual); err != nil {
+		if err := o.do(ctx, http.MethodGet, "/api/model/default?"+o.location(), nil, &usual); err != nil {
 			return nil, err
 		}
 		if usual.Data == nil {
@@ -328,7 +328,7 @@ func (o *openCode) awaitTools(ctx context.Context) error {
 				Status struct{ Status, Error string }
 			}
 		}
-		err := o.ask(wait, http.MethodGet, "/api/mcp?"+o.location(), nil, &servers)
+		err := o.do(wait, http.MethodGet, "/api/mcp?"+o.location(), nil, &servers)
 		if err != nil && wait.Err() == nil {
 			return openCodeRefusal(err)
 		}
@@ -443,8 +443,8 @@ func (o *openCode) request(ctx context.Context, method, path string, body any) (
 	return nil, answer
 }
 
-// ask makes a request and reads the answer. The caller does not hold the mutex.
-func (o *openCode) ask(ctx context.Context, method, path string, body, into any) error {
+// do makes a request and reads the answer. The caller does not hold the mutex.
+func (o *openCode) do(ctx context.Context, method, path string, body, into any) error {
 	response, err := o.request(ctx, method, path, body)
 	if err != nil {
 		return err
@@ -464,7 +464,7 @@ func (o *openCode) ask(ctx context.Context, method, path string, body, into any)
 func (o *openCode) later(method, path string, body any, reply func(error)) {
 	o.requests = append(o.requests, openCodeRequest{method, path, body, reply})
 	select {
-	case o.wake <- struct{}{}:
+	case o.more <- struct{}{}:
 	default:
 	}
 }
@@ -491,7 +491,7 @@ func (o *openCode) work() {
 			continue
 		}
 		select {
-		case <-o.wake:
+		case <-o.more:
 		case <-o.life.Done():
 			return
 		}
@@ -505,7 +505,7 @@ func (o *openCode) insist(request openCodeRequest) error {
 	ctx, cancel := context.WithTimeout(o.life, rpcStart)
 	defer cancel()
 	for {
-		err := o.ask(ctx, request.method, request.path, request.body, nil)
+		err := o.do(ctx, request.method, request.path, request.body, nil)
 		if err == nil || errors.As(err, new(*openCodeAnswer)) {
 			return err
 		}
