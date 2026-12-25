@@ -229,8 +229,8 @@ def begin(at: datetime, model=None, *, inbox: Inbox | None = None, main=(), zone
     """A new account at the time `at`, connected to the owner's mail and calendar of that time.
 
     Its folder stays with the private data, in `inbox.runs`: a temporary one that goes when the
-    Host stops, or `folder`. Use it in a `with` block: leaving it checks the run. To run the same day several times, `halt` this Host once
-    and `copy` it, so the mail is read in only once.
+    Host stops, or `folder`. Use it in a `with` block: leaving it checks the run. To run the same
+    day several times, `halt` this Host once and `copy` it, so the mail is read in only once.
     """
     inbox = inbox or prepare()
     place = folder or tempfile.mkdtemp(prefix="run-", dir=inbox.runs)
@@ -285,7 +285,7 @@ def compare_search(inbox: Inbox, dates: list[datetime], seed=1) -> dict:
     result = {"searches": 0, "same": 0, "messages at Gmail": 0, "messages at Kami": 0, "messages at both": 0, "mail itself as expected": 0,
               "also in Kami's own copy": 0, "differences": {}}
     with contextlib.closing(sqlite3.connect(uri, uri=True)) as archive:
-        saved = {id: (date, json.loads(labels) if labels else []) for id, date, labels in archive.execute("SELECT id, date, labels FROM mail")}
+        saved = {id: json.loads(labels) if labels else [] for id, labels in archive.execute("SELECT id, labels FROM mail")}
         first, second = (int(d.timestamp() * 1000) for d in dates)
         mails = _ten_mails(archive, first, second, seed)
         with begin(dates[0], model, inbox=inbox) as host:
@@ -306,19 +306,18 @@ def compare_search(inbox: Inbox, dates: list[datetime], seed=1) -> dict:
                     result["messages at Gmail"] += len(real)
                     result["messages at Kami"] += len(kami)
                     result["messages at both"] += len(set(kami) & set(real))
-                    wanted = [id for id, (since, _) in saved.items() if arrived(id) == at]
+                    wanted = [id for id in saved if arrived(id) == at]
                     result["mail itself as expected"] += (at <= now) == any(id in kami for id in wanted)
                     result["also in Kami's own copy"] += (at <= now) == any(id in answers[1] for id in wanted)
                     for id in set(kami) ^ set(real):
-                        since, labels = saved.get(id, (None, []))
                         if id in kami:
                             kind = "only at Kami"
                         elif id not in saved:
                             kind = "only at Gmail: not in the copy"
-                        elif "DRAFT" in labels:
+                        elif "DRAFT" in saved[id]:
                             kind = "only at Gmail: a draft"
                         elif arrived(id) > now:
-                            kind = "only at Gmail: dated earlier than it arrived"
+                            kind = "only at Gmail: arrived later by its id"
                         else:
                             kind = "only at Gmail: for another reason"
                         result["differences"][kind] = result["differences"].get(kind, 0) + 1

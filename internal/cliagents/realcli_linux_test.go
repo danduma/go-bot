@@ -42,13 +42,6 @@ func realVersions(t *testing.T) map[CLI]string {
 
 const hostData = "/root/harness"
 
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // realSession prepares the Host's folders around one task.
 func realSession(t *testing.T, cli CLI, version string, channel bool) (Environments, Session) {
 	t.Helper()

@@ -1,6 +1,7 @@
 package cliagents
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -137,19 +138,11 @@ func (s *Store) Read() (State, error) {
 func (s *Store) Update(change func(*State) error) (State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lock, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR|unix.O_CLOEXEC, 0o600)
+	unlock, err := lockFile(context.Background(), s.path+".lock")
 	if err != nil {
 		return State{}, err
 	}
-	defer lock.Close()
-	for {
-		if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX); !errors.Is(err, unix.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		return State{}, err
-	}
+	defer unlock()
 	state, err := s.Read()
 	if err != nil {
 		return state, err
@@ -162,6 +155,29 @@ func (s *Store) Update(change func(*State) error) (State, error) {
 		return State{}, err
 	}
 	return state, localstate.WritePrivate(s.path, append(data, '\n'))
+}
+
+// lockFile waits until no other process, and nobody else in this one, has the lock.
+// It ends with its holder, so a crash leaves none behind.
+func lockFile(ctx context.Context, path string) (unlock func(), err error) {
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for wait := time.Millisecond; ; wait = min(2*wait, 100*time.Millisecond) {
+		err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return func() { _ = lock.Close() }, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EINTR) {
+			return nil, errors.Join(err, lock.Close())
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(ctx.Err(), lock.Close())
+		case <-time.After(wait):
+		}
+	}
 }
 
 // unknownFields keeps what a newer Kami wrote, so that going back to an older

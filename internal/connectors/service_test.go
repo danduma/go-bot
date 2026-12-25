@@ -106,7 +106,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) open(t *testing.T) {
 	t.Helper()
-	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Items: 50})
+	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Rest: 3 * time.Second, Items: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,9 +282,6 @@ func TestTokenConnectionIsCheckedIndexedAndRemoved(t *testing.T) {
 // Two syncs run at a time. An account that has to wait gives its place away and
 // comes back when a limit per minute has passed.
 func TestBusyAccountsLetOthersThrough(t *testing.T) {
-	previous := limitPause
-	limitPause = 3 * time.Second
-	defer func() { limitPause = previous }()
 	f := newFixture(t)
 	busy := map[string]bool{"Bearer one": true, "Bearer two": true}
 	tasks := []map[string]any{{"id": "1", "content": "Renew passport"}}

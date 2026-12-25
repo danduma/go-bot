@@ -156,6 +156,22 @@ func TestOldInvitationsChangeNothing(t *testing.T) {
 	equal(t, "sent again", f.events(t, today.Add(3*day), "iCalUID=same@google.com"), []string{"same same 2021-03-15T12:00:00Z"})
 }
 
+// One date of a series was moved twice. Its invitation tells where it was first.
+func TestADateThatOnlyAnInvitationKnows(t *testing.T) {
+	was, first := today.Add(-10*day), today.Add(day)
+	next := first.Add(7 * day)
+	mail := message(today.Add(-2*day), 1, 1, "bob@example.com", "Invitation", "x", "INBOX")
+	moved := entry("gym_1", was, today.Add(2*day), next.Add(5*hour), `"recurringEventId":"gym"`, fmt.Sprintf(`"originalStartTime":{"dateTime":%q}`, next.Format(time.RFC3339)))
+	moved = strings.Replace(moved, "gym_1@google.com", "gym@google.com", 1)
+	f := open(t, asoftest.Account{Until: today.Add(4 * day), Mail: []asoftest.Mail{mail},
+		Events:      []string{entry("gym", was, was, first, `"recurrence":["RRULE:FREQ=WEEKLY;COUNT=2"]`), moved},
+		Instances:   []string{moved},
+		Invitations: map[string]string{mail.ID: fmt.Sprintf(invited, "REQUEST", "gym", ":20210318T140000Z", ":20210318T150000Z", "RECURRENCE-ID:20210318T120000Z\r\n")}})
+	equal(t, "before", f.events(t, today.Add(-3*day), "singleEvents=true"), []string{"gym_1 gym 2021-03-18T12:00:00Z"})
+	equal(t, "moved once", f.events(t, today, "singleEvents=true"), []string{"gym_1 Old name, and a long one 2021-03-18T14:00:00Z"})
+	equal(t, "moved twice", f.events(t, today.Add(3*day), "singleEvents=true"), []string{"gym_1 gym_1 2021-03-18T17:00:00Z"})
+}
+
 func TestInvitationsThatCannotBeRead(t *testing.T) {
 	for name, raw := range map[string]string{
 		"an answer":        fmt.Sprintf(invited, "REPLY", "a", ":20210311T120000Z", ":20210311T124500Z", ""),

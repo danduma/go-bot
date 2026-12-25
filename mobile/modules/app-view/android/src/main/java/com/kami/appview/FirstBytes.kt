@@ -18,3 +18,9 @@ class FirstBytes(stream: InputStream, private var left: Long) : FilterInputStrea
   override fun available(): Int = minOf(super.available().toLong(), left).toInt()
   override fun markSupported() = false
 }
+
+/** The answer to HEAD: no bytes, but the size of the file, from which WebView makes the Content-Length. */
+class NoBytes(private val size: Long) : InputStream() {
+  override fun read() = -1
+  override fun available(): Int = minOf(size, Int.MAX_VALUE.toLong()).toInt()
+}

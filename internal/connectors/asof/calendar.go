@@ -27,6 +27,7 @@ type event struct {
 	created   int64
 	versions  []version // oldest first
 	instances []instance
+	single    map[string]*event // those dates of a series that are entries of their own
 }
 
 type version struct {
@@ -136,6 +137,14 @@ func (a *archive) readCalendars() error {
 	}
 	if err := a.readInvitations(); err != nil {
 		return err
+	}
+	for key, e := range events {
+		if series := events[[2]string{key[0], e.master}]; series != nil {
+			if series.single == nil {
+				series.single = map[string]*event{}
+			}
+			series.single[e.id] = e
+		}
 	}
 	return a.rows("SELECT calendar, body FROM instances ORDER BY calendar, id", func(scan func(...any) error) error {
 		var in, raw string
@@ -257,6 +266,12 @@ func (e *event) dates(now int64) (out []version) {
 		if i.updated <= now {
 			out = append(out, version{from: i.updated, body: i.body, deleted: i.deleted})
 			continue
+		}
+		if own := e.single[i.id]; own != nil { // An invitation can tell where it was before.
+			if known, seen := own.at(now); seen == shown || known.deleted {
+				out = append(out, known)
+				continue
+			}
 		}
 		original, ok := i.body["originalStartTime"].(map[string]any)
 		if !usable || !ok {

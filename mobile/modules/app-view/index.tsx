@@ -60,8 +60,9 @@ export type AppViewProps = {
    * The app is not running. `missing`: no such folder or no index.html. `invalid`: a bad ID or address.
    * `crashed`: it used too much memory, for example. `flood`: it sent more than 10,000 messages or 32 MB at
    * once, or for long more than 1,000 messages or 8 MB a second. `unsupported`: Android's WebView needs an update.
+   * `unprotected`: iOS could not set up the limits on what the app may reach, as on a full phone, so it was not opened.
    */
-  onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' }>): void
+  onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' | 'unprotected' }>): void
 }
 
 /** Shows one app from its folder on the phone. Nothing is fetched except from `allowed`. */

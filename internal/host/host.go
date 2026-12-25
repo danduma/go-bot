@@ -204,6 +204,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		homes.restore(runCtx)
 	}()
 	defer func() { cancel(); <-restored }()
+	if sim == nil { // A simulation must not download anything.
+		defer keepAgentsCurrent(runCtx, root, builder)()
+	}
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
 	defer modelOAuth.Close()

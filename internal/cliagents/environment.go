@@ -35,6 +35,13 @@ func (f Folders) Install(cli CLI, version string) string {
 	return f.private("installs", string(cli), version)
 }
 
+// staging holds what is being installed. It is on the disk of Installs, so that a
+// finished version can be renamed to its place, and outside of it, so that no task
+// sees one that is not finished.
+func (f Folders) staging(parts ...string) string {
+	return f.private(append([]string{"staging"}, parts...)...)
+}
+
 // Account is the CLI's own folder: its login, conversations and settings.
 func (f Folders) Account(account Account) string {
 	return f.private("accounts", string(account.CLI), account.ID)

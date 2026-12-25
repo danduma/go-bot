@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "KamiTrial",
+    "slug": "kami-app-view-trial",
+    "version": "1.0.0",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android"],
+    "android": { "package": "com.kami.appviewtrial" },
+    "plugins": [["expo-build-properties", { "android": { "enableMinifyInReleaseBuilds": true, "usesCleartextTraffic": true } }]]
+  }
+}

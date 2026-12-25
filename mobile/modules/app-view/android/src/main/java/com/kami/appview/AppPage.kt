@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
@@ -14,14 +15,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ProfileStore
-import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.UUID
+import org.json.JSONObject
 
 /** One running app: a web view that can load the app's own files and nothing else. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -40,11 +41,14 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     private set
   val webView = WebView(context)
   private val files = AppFiles(folder)
-  // The loaded page and the one before it, whose last words may still be on their way.
-  private var page: JavaScriptReplyProxy? = null
-  private var gone: JavaScriptReplyProxy? = null
+  // Known to our script in the app's own page and to nobody else, not even that page.
+  private val key = UUID.randomUUID().toString()
+  // The names of the loaded page and of the one before it, whose last words may still be on their way.
+  private var page: String? = null
+  private var gone: String? = null
+  private val main = Handler(Looper.getMainLooper())
   private val allowance = MessageAllowance(now())
-  private var isStopped = false
+  @Volatile private var isStopped = false
   private var couldGoBack = false
 
   init {
@@ -65,37 +69,54 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     webView.webViewClient = Client()
     webView.webChromeClient = Chrome()
     webView.setDownloadListener { url, _, _, _, _ -> refuse("download", url) }
-    // Unlike addJavascriptInterface, this tells which frame is speaking and reaches this origin only.
-    WebViewCompat.addWebMessageListener(webView, CHANNEL, setOf(address.origin)) { _, message, _, isMainFrame, reply ->
-      // Asked for its text, a message that is an ArrayBuffer throws, which would close Kami.
-      received(if (message.type == WebMessageCompat.TYPE_STRING) message.data else null, isMainFrame, reply)
-    }
+    webView.addJavascriptInterface(Bridge(), BRIDGE)
     // No web view setting turns WebRTC off, and the page policy does not reach it. A page can
     // still get at it through a frame: see "What the trial found" in docs/kami-apps-plan.md.
     WebViewCompat.addDocumentStartJavaScript(webView, "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection", setOf("*"))
-    // An empty message says the page can now be spoken to; it is not passed on.
-    for (source in listOf("$CHANNEL.postMessage('')", startScript)) {
+    for (source in listOf(channelScript(), startScript)) {
       WebViewCompat.addDocumentStartJavaScript(webView, "if (window === top) (() => {\n$source\n})()", setOf(address.origin))
     }
     open += this
     webView.loadUrl(address.home)
   }
 
-  private fun received(text: String?, isMainFrame: Boolean, from: JavaScriptReplyProxy) {
-    if (!mayHandle(text?.length ?: 0) || text == null || !isMainFrame || from === gone) return
-    if (from !== page && text.isEmpty()) {
+  /** Each loaded page has a name, so that text meant for the page before it is not given to it. */
+  private fun channelScript() = """
+    const bridge = window.$BRIDGE, page = crypto.randomUUID(), send = (kind, text) => bridge.send('$key', page, kind, text)
+    delete window.$BRIDGE
+    const channel = { onmessage: null, postMessage(text) { text = String(text); text.length > $LONGEST_MESSAGE ? send('long', '') : send('text', text) } }
+    Object.defineProperty(channel, 'page', { value: page })
+    Object.defineProperty(window, '$CHANNEL', { value: channel })
+    send('hello', '')
+  """
+
+  /**
+   * What the page calls, on a thread of its own. The page waits until a call returns, so a flood is counted
+   * as it comes. With addWebMessageListener messages pile up in Kami's memory first, and two million close it.
+   * Frames can call this too, but do not have the key.
+   */
+  private inner class Bridge {
+    @JavascriptInterface
+    fun send(key: String?, page: String?, kind: String?, text: String?) {
+      if (mayHandle(text?.length ?: 0) && key == this@AppPage.key && page != null && text != null) main.post { received(page, kind, text) }
+    }
+  }
+
+  private fun received(from: String, kind: String?, text: String) {
+    if (isStopped || from == gone) return
+    if (kind == "hello") {
       gone = page
       page = from
       start = ++starts
       events.ready(this)
       events.canGoBack(this, webView.canGoBack())
+    } else if (from == page) {
+      if (kind == "long") events.refused(this, "message", "") else if (text.isNotEmpty()) events.message(this, text)
     }
-    if (from !== page || text.isEmpty()) return
-    if (text.length > LONGEST_MESSAGE) events.refused(this, "message", "") else events.message(this, text)
   }
 
   /** False if the page has stopped or has just been stopped for sending too much. */
-  private fun mayHandle(length: Int): Boolean {
+  @Synchronized private fun mayHandle(length: Int): Boolean {
     if (isStopped) return false
     if (allowance.take(length, now())) return true
     stop("flood")
@@ -109,34 +130,28 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
   private fun stop(reason: String) {
     if (isStopped) return
     isStopped = true
-    page = null
-    // A web view cannot be destroyed while it is calling us. Ahead of the queue, because that may
-    // hold a million more messages, which go away with the web view.
-    Handler(Looper.getMainLooper()).postAtFrontOfQueue { events.stopped(this, reason) }
+    // A web view cannot be destroyed while it is calling us.
+    main.postAtFrontOfQueue { events.stopped(this, reason) }
   }
 
   /** False if that page is not there to hear it. */
   fun post(text: String, start: Int): Boolean {
-    val page = page
-    // A reply belongs to one page. If that one has gone, nobody gets it.
-    if (page == null || start != this.start || isPaused) return false
-    page.postMessage(text)
+    if (isStopped || page == null || start != this.start || isPaused) return false
+    // The page may be replaced while this is on its way, so its name is checked again on arrival.
+    webView.evaluateJavascript("if (window.$CHANNEL?.page === '$page') $CHANNEL.onmessage?.({ data: ${JSONObject.quote(text)} })", null)
     return true
   }
 
   /**
-   * Stops sound, video and drawing. Timers stop once every open app is paused, because Android can
+   * Silences the page and stops drawing. Timers stop once every open app is paused, because Android can
    * only stop them for all web views together. Until then the page's timers run about once a second.
    */
   var isPaused = false
     set(value) {
       if (field == value) return
       field = value
-      if (value) {
-        webView.evaluateJavascript("document.querySelectorAll('video,audio').forEach(media => media.pause())", null)
-        webView.onPause()
-      } else webView.onResume()
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(webView, value)
+      if (value) webView.onPause() else webView.onResume()
+      WebViewCompat.setAudioMuted(webView, value)
       setTimers(webView)
     }
 
@@ -172,8 +187,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     val charset = type.substringAfter("charset=", "").ifEmpty { null }
     if (isHead) {
       stream.close()
-      headers["Content-Length"] = "$size"
-      return WebResourceResponse(mime, charset, 200, "OK", headers, "".byteInputStream())
+      return WebResourceResponse(mime, charset, 200, "OK", headers, NoBytes(size))
     }
     return when (val range = AppFiles.range(request.requestHeaders.entries.find { it.key.equals("Range", true) }?.value, size)) {
       AppFiles.Range.Whole -> WebResourceResponse(mime, charset, 200, "OK", headers, stream)
@@ -238,6 +252,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     /** The app chooses the address in a refusal, and it goes to Kami's own code. */
     const val LONGEST_ADDRESS = 8 * 1024
     private const val CHANNEL = "kamiNative"
+    private const val BRIDGE = "kamiBridge"
     // One count for all apps, so that no two pages ever have the same number.
     private var starts = 0
     private val open = mutableSetOf<AppPage>()
@@ -248,7 +263,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     }
 
     /** False if Android's WebView is too old. It is updated from the Play Store, apart from Android itself. */
-    fun isSupported() = listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.DOCUMENT_START_SCRIPT, WebViewFeature.MULTI_PROFILE)
+    fun isSupported() = listOf(WebViewFeature.DOCUMENT_START_SCRIPT, WebViewFeature.MULTI_PROFILE, WebViewFeature.MUTE_AUDIO)
       .all { WebViewFeature.isFeatureSupported(it) }
 
     /** Deletes what an app kept in the web view. Fails while the app is still open. */

@@ -1,0 +1,8 @@
+{
+  "name": "kami-app-view-trial",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": { "expo": "*", "expo-build-properties": "*", "expo-file-system": "*", "expo-modules-core": "*", "react": "*", "react-native": "*" },
+  "expo": { "autolinking": { "nativeModulesDir": "./modules" } }
+}

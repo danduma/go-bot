@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from kamisim import checks
 from kamisim import host as hosts
 from kamisim.door import Door
 from kamisim.host import Call, Custom, Host, HostError, Raw, ScriptedModel, Unsupported, comparable, plain_answer, written
@@ -811,7 +812,31 @@ def test_it_cannot_read_the_owners_files(host, model):
     model.lines["Read"] = lambda asked: "\n".join(asked.results) or [Call("readfile", {"path": here}), Call("listfiles", {"path": str(Path.home())})]
     answer = host.say(host.new_chat(), "Read")
     assert "Drives the real Host" not in answer and "Library" not in answer
-    assert answer.count("operation not permitted") == 2
+    assert answer.count(checks.REFUSED) == 2
+    # The system refuses too, whatever the Host itself would do.
+    for command, path in (("cat", here), ("ls", str(Path.home()))):
+        tried = subprocess.run([*hosts._confined(Path("/bin") / command, host.folder, model), path], capture_output=True, text=True)
+        assert tried.returncode != 0 and not tried.stdout and "Operation not permitted" in tried.stderr
+        assert subprocess.run([f"/bin/{command}", path], capture_output=True).stdout
+
+
+def test_the_door_tries_again_when_the_network_drops_out(monkeypatch):
+    """Kami waits 30 seconds for an answer. One attempt that hangs must not take them all."""
+    server, real, limits = socket.create_server(("127.0.0.1", 0)), socket.create_connection, []
+
+    def connect(address, timeout):
+        limits.append(timeout)
+        if len(limits) < 3:
+            raise OSError(65, "No route to host")
+        return real(server.getsockname(), timeout)
+
+    door = Door(["mail.example"])
+    with server, real(("127.0.0.1", door.port), 10) as client:
+        monkeypatch.setattr(socket, "create_connection", connect)
+        client.sendall(b"CONNECT mail.example:443 HTTP/1.1\r\n\r\n")
+        assert b"200" in client.recv(100)
+        assert len(limits) == 3 and max(limits) <= 6
+    door.close()
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host")
@@ -886,7 +911,7 @@ def test_the_ordinary_host_has_nothing_of_this(tmp_path):
     texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved", b"sign-in.json"]
     functions = ["kami/harness/clock.Start", "kami/harness/clock.Advance", "kami/internal/host.recordingTransport.RoundTrip",
                  "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated",
-                 "kami/internal/host.ownTools.RoundTrip", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
+                 "kami/internal/host.ownTools.RoundTrip", "kami/internal/host.guardedTransport.RoundTrip", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
 
     def contents(program):
         raw = program.read_bytes()

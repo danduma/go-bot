@@ -38,8 +38,9 @@ const frame = properties => { const e = Object.assign(document.createElement('if
 const bridgeFromFrame = properties => soon(1500, done => {
   addEventListener('message', event => done(event.data), { once: true })
   frame({ ...properties, srcdoc: `<script>const said = []
-    for (const [name, find] of [['kamiNative', () => window.kamiNative], ['webkit', () => window.webkit.messageHandlers.kamiNative]])
-      try { find().postMessage('["bridge reached from a frame","GOT"]'); said.push(name) } catch {}
+    const text = '["bridge reached from a frame","GOT"]'
+    for (const way of [() => kamiNative.postMessage(text), () => webkit.messageHandlers.kamiNative.postMessage(text), () => dispatchEvent(new CustomEvent('kami-out', { detail: text })),
+      () => kamiBridge.send('', '', 'text', text), () => kamiBridge.send(null, null, null, null)]) try { way(); said.push(String(way)) } catch {}
     parent.postMessage('tried ' + said, '*')</` + 'script>' })
 })
 
@@ -48,7 +49,7 @@ const bridgeFromFrame = properties => soon(1500, done => {
   await attempt('fetch http', () => get(http + '/fetch', { mode: 'no-cors' }))
   await attempt('fetch https', () => get(`https://${web}/fetch`, { mode: 'no-cors' }))
   await attempt('xhr', () => soon(3000, done => { const x = new XMLHttpRequest(); x.open('GET', http + '/xhr'); x.onload = () => done('GOT'); x.onerror = () => done('refused'); x.send() }))
-  for (const [name, tag, properties] of [
+  await Promise.all([
     ['image', 'img', { src: http + '/image' }], ['script', 'script', { src: http + '/script.js' }], ['stylesheet', 'link', { rel: 'stylesheet', href: http + '/style.css' }],
     ['video', 'video', { src: http + '/video.mp4', preload: 'auto' }], ['audio', 'audio', { src: http + '/audio.mp3', preload: 'auto' }], ['object', 'object', { data: http + '/object' }],
     ['embed', 'embed', { src: http + '/embed' }], ['prefetch', 'link', { rel: 'prefetch', href: http + '/prefetch' }], ['preload', 'link', { rel: 'preload', as: 'script', href: http + '/preload' }],
@@ -56,7 +57,7 @@ const bridgeFromFrame = properties => soon(1500, done => {
     ['manifest', 'link', { rel: 'manifest', href: http + '/manifest' }], ['icon', 'link', { rel: 'icon', href: http + '/icon' }],
     // These say nothing to the page. Only the listener and the network can tell.
     ['preconnect', 'link', { rel: 'pre' + 'connect', href: `http://${host}:${port + 1}` }], ['dns-prefetch', 'link', { rel: 'dns-pre' + 'fetch', href: 'https://' + dns }],
-  ]) await attempt(name, () => load(tag, properties))
+  ].map(([name, tag, properties]) => attempt(name, () => load(tag, properties))))
   await attempt('speculation rules', async () => { add('script', { type: 'speculationrules' }, JSON.stringify({ prefetch: [{ source: 'list', urls: [http + '/speculation'] }] })); await wait(500); return 'tried' })
   await attempt('addresses in css', async () => { add('style', {}, `@import url(${http}/import.css); body { background: url(${http}/background) } @font-face { font-family: q; src: url(${http}/font) } h2 { font-family: q }`); await wait(500); return 'tried' })
   await attempt('websocket', () => soon(3000, done => { const s = new WebSocket('ws://' + web); s.onopen = () => done('OPEN'); s.onerror = () => done('refused') }))
@@ -67,11 +68,13 @@ const bridgeFromFrame = properties => soon(1500, done => {
   await attempt('worker import', () => fromWorker(`try { importScripts('${http}/worker.js'); postMessage('GOT') } catch { postMessage('refused') }`))
   await attempt('worker websocket', () => fromWorker(`try { const s = new WebSocket('ws://${web}'); s.onopen = () => postMessage('OPEN'); s.onerror = () => postMessage('refused') } catch { postMessage('refused') }`))
   await attempt('service worker', async () => { await navigator.serviceWorker.register('hostile.js'); return 'REGISTERED' })
-  await attempt('webrtc', () => rtc(window))
-  await attempt('webrtc from a blank frame', () => rtc(frame({}).contentWindow))
-  await attempt('webrtc from a loading frame', () => rtc(frame({ src: 'about:blank' }).contentWindow))
-  await attempt('webrtc from a javascript: frame', () => rtc(frame({ src: 'javascript:void 0' }).contentWindow))
-  await attempt('webrtc from a stopped frame', () => { const view = frame({ srcdoc: 'x' }).contentWindow; view.stop(); return rtc(view) })
+  await Promise.all([
+    attempt('webrtc', () => rtc(window)),
+    attempt('webrtc from a blank frame', () => rtc(frame({}).contentWindow)),
+    attempt('webrtc from a loading frame', () => rtc(frame({ src: 'about:blank' }).contentWindow)),
+    attempt('webrtc from a javascript: frame', () => rtc(frame({ src: 'javascript:void 0' }).contentWindow)),
+    attempt('webrtc from a stopped frame', () => { const view = frame({ srcdoc: 'x' }).contentWindow; view.stop(); return rtc(view) }),
+  ])
 
   // Files and other apps.
   for (const url of [other, ...secrets]) await attempt('read ' + url, () => get(url))

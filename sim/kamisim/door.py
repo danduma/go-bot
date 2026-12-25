@@ -3,6 +3,7 @@
 import select
 import socket
 import threading
+import time
 
 
 class Door:
@@ -49,11 +50,23 @@ class Door:
                     self.refused.append(f"{method} {target}")
                     client.sendall(b"HTTP/1.1 403 Not in this simulation\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     return
-                with socket.create_connection((target.rsplit(":", 1)[0], 443), timeout=30) as server:
+                with self._connect(target.rsplit(":", 1)[0]) as server:
                     client.sendall(b"HTTP/1.1 200 Connected\r\n\r\n")
                     self._join(client, server)
             except (OSError, ValueError):
                 pass  # The Host sees a closed connection, as with any network fault.
+
+    @staticmethod
+    def _connect(host):
+        """Kami gives up after 30 seconds, so an attempt that hangs must not take them all."""
+        limit = time.monotonic() + 25
+        while True:
+            try:
+                return socket.create_connection((host, 443), timeout=5)
+            except OSError:
+                if time.monotonic() > limit - 5:
+                    raise
+                time.sleep(0.5)
 
     @staticmethod
     def _join(client, server):

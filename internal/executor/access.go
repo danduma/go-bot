@@ -18,6 +18,12 @@ import (
 // see build/Dockerfile.host.
 const SharedUser = 60600
 
+// SharedProcesses is how many processes and threads SharedUser may have at once, in
+// all its programs together. The Controller gives the container 1,024, so as many are
+// left for the Host, its browsers and the owner. docs/agents.md has the numbers that
+// this follows from.
+const SharedProcesses = 512
+
 // Access lists the folders that a confined program may use. The kernel can only
 // allow, so whatever is not listed here is refused.
 type Access struct {

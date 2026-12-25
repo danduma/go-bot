@@ -106,6 +106,9 @@ type Options struct {
 	Changed func()
 	// Every is the time between two syncs of one connection.
 	Every time.Duration
+	// Rest is the time until the next sync after a service has asked to slow
+	// down. Many limits are per minute.
+	Rest time.Duration
 	// Items bounds each source. The newest are kept.
 	Items int
 }
@@ -142,6 +145,9 @@ type live struct {
 func Open(ctx context.Context, options Options) (*Service, error) {
 	if options.Every == 0 {
 		options.Every = 30 * time.Minute
+	}
+	if options.Rest == 0 {
+		options.Rest = time.Minute
 	}
 	if options.Items == 0 {
 		options.Items = 5000

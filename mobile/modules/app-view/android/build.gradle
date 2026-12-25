@@ -4,7 +4,10 @@ plugins {
 }
 group = 'com.kami.appview'
 version = '1.0.0'
-android { namespace 'com.kami.appview' }
+android {
+  namespace 'com.kami.appview'
+  defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
+}
 
 dependencies {
   implementation 'androidx.webkit:webkit:1.14.0'

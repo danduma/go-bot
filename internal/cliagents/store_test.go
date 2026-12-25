@@ -15,8 +15,12 @@ import (
 
 const writerVariable = "KAMI_TEST_ACCOUNT_WRITER"
 
-// TestMain lets the test start itself as a second Host that adds accounts.
+// TestMain lets the test start itself as a second Host that adds accounts, or as one
+// that installs a version and is ended in the middle of it.
 func TestMain(m *testing.M) {
+	if root := os.Getenv(updaterVariable); root != "" {
+		beUpdater(root)
+	}
 	if path := os.Getenv(writerVariable); path != "" {
 		store, err := OpenStore(path)
 		for count := 0; err == nil; count++ {

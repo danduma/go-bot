@@ -49,6 +49,17 @@ func dropPrivileges(access Access) error {
 	kept := keptCapabilities
 	if !access.Owner {
 		kept = 0
+		// Without rights nobody can raise a limit again. The kernel counts by user, but
+		// does not count root, so the owner's programs have no such limit.
+		var limit unix.Rlimit
+		if err := unix.Getrlimit(unix.RLIMIT_NPROC, &limit); err != nil {
+			return fmt.Errorf("read the limit on processes: %w", err)
+		}
+		limit.Max = min(limit.Max, SharedProcesses)
+		limit.Cur = limit.Max
+		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &limit); err != nil {
+			return fmt.Errorf("limit processes: %w", err)
+		}
 		for _, number := range []uintptr{unix.SYS_SETRESGID, unix.SYS_SETRESUID} {
 			if _, _, errno := unix.Syscall(number, SharedUser, SharedUser, SharedUser); errno != 0 {
 				return fmt.Errorf("change the user: %w", errno)
@@ -73,6 +84,16 @@ func dropPrivileges(access Access) error {
 		return fmt.Errorf("drop capabilities: %w", err)
 	}
 	return filterCalls(access.Owner, os.Getppid())
+}
+
+// endFirst makes the kernel end this program, and whatever it starts, before the Host
+// when memory runs out. 1000 counts as all the memory there is, so size does not
+// matter. The program cannot take it back, because it cannot write in /proc.
+func endFirst() error {
+	if err := os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0); err != nil {
+		return fmt.Errorf("give up memory first: %w", err)
+	}
+	return nil
 }
 
 // call says what becomes of a system call: always, or if one argument has one of

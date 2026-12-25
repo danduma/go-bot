@@ -1,0 +1,120 @@
+package driver_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"kami/internal/cliagents/driver"
+	"kami/internal/testsupport/clifixture"
+)
+
+// missingVariable makes the test program a server like OpenCode's, without one of
+// its operations.
+const missingVariable = "KAMI_TEST_OPENCODE_WITHOUT"
+
+func TestMain(m *testing.M) {
+	if without, found := os.LookupEnv(missingVariable); found {
+		beOpenCode(without)
+	}
+	os.Exit(m.Run())
+}
+
+func beOpenCode(without string) {
+	paths := map[string]map[string]any{}
+	for _, operation := range []string{"post /api/session", "post /api/session/{sessionID}/prompt", "post /api/session/{sessionID}/interrupt", "post /api/session/{sessionID}/model",
+		"get /api/session/{sessionID}/message", "get /api/event"} {
+		method, path, _ := strings.Cut(operation, " ")
+		if operation == without {
+			method = "patch"
+		}
+		paths[path] = map[string]any{method: map[string]any{}}
+	}
+	mux := http.NewServeMux()
+	answer := func(path string, value any) {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if _, password, _ := r.BasicAuth(); password != os.Getenv("OPENCODE_SERVER_PASSWORD") || path == without {
+				http.Error(w, "no", http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(value)
+		})
+	}
+	answer("/api/info", map[string]string{"version": "2.0.0"})
+	answer("/openapi.json", map[string]any{"paths": paths})
+	server := clifixture.Listen()
+	fmt.Println("a line before it\nserver listening on http://" + server.Addr().String())
+	_ = http.Serve(server, mux)
+	os.Exit(1)
+}
+
+func TestCheckOpenCode(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for without, says := range map[string]string{"": "", "/api/info": "401", "post /api/session/{sessionID}/prompt": "POST /api/session/{sessionID}/prompt", "get /api/event": "GET /api/event"} {
+		env := driver.Environment{Binary: executable, Files: t.TempDir(), Programs: clifixture.Unconfined{},
+			Variables: []string{driver.SessionVariable + "=check-" + filepath.Base(t.TempDir()) + without, "OPENCODE_SERVER_PASSWORD=secret", missingVariable + "=" + without}}
+		err := driver.CheckOpenCode(t.Context(), env)
+		if says == "" && err != nil || says != "" && (err == nil || !strings.Contains(err.Error(), says)) {
+			t.Errorf("without %q: %v", without, err)
+		}
+	}
+}
+
+func TestChecksOfTheOthers(t *testing.T) {
+	codex := `{"start":{"arguments":["app-server"]}}
+{"in":{"id":1,"method":"initialize","params":"$_"}}
+`
+	claude := `{"start":{"arguments":["-p","--input-format","stream-json","--output-format","stream-json","--verbose"]}}
+{"in":{"type":"control_request","request_id":"$id","request":{"subtype":"initialize"}}}
+`
+	acp := `{"start":{"arguments":["acp"]}}
+{"in":{"jsonrpc":"2.0","id":1,"method":"initialize","params":"$_"}}
+`
+	for name, test := range map[string]struct {
+		check           func(context.Context, driver.Environment) error
+		recording, says string
+	}{
+		"codex":                 {driver.CheckCodex, codex + `{"out":{"method":"configWarning","params":{}}}` + "\n" + `{"out":{"id":1,"result":{"userAgent":"kami/0.180.0"}}}`, ""},
+		"codex refuses":         {driver.CheckCodex, codex + `{"out":{"id":1,"error":{"message":"Invalid request"}}}`, "Invalid request"},
+		"codex ends":            {driver.CheckCodex, codex + `{"err":"error: no such command"}` + "\n" + `{"exit":2}`, "code 2: error: no such command"},
+		"claude":                {driver.CheckClaude, claude + `{"out":{"type":"system"}}` + "\n" + `{"out":{"type":"control_response","response":{"subtype":"success","request_id":"$id","response":{"models":[{"value":"default"}]}}}}`, ""},
+		"claude without models": {driver.CheckClaude, claude + `{"out":{"type":"control_response","response":{"subtype":"success","request_id":"$id","response":{}}}}`, "initialize was answered with"},
+		"claude is cut short":   {driver.CheckClaude, claude + `{"raw":"{\"type\":\"contr"}` + "\n" + `{"exit":0}`, "ended with code 0"},
+		"acp":                   {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}`, ""},
+		"acp of a later kind":   {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2}}}`, "initialize was answered with"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recording := filepath.Join(t.TempDir(), "recording.jsonl")
+			if err := os.WriteFile(recording, []byte(test.recording+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := test.check(t.Context(), clifixture.Environment(t, recording))
+			if test.says == "" && err != nil || test.says != "" && (err == nil || !strings.Contains(err.Error(), test.says)) {
+				t.Errorf("%v, want %q", err, test.says)
+			}
+		})
+	}
+}
+
+func TestACheckEndsInTime(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	folder := t.TempDir()
+	env := driver.Environment{Binary: "/bin/sh", Arguments: []string{"-c", "echo thinking >&2; sleep 60"}, Files: folder, Programs: clifixture.Unconfined{},
+		Variables: []string{"PATH=/usr/bin:/bin", driver.SessionVariable + "=slow-" + filepath.Base(folder)}}
+	within(t, 10*time.Second, "a check of a silent CLI", func() {
+		if err := driver.CheckCodex(ctx, env); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "thinking") {
+			t.Error(err)
+		}
+	})
+}

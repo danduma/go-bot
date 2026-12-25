@@ -263,6 +263,11 @@ func init() {
 	if err := unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC); err != nil {
 		fail(err)
 	}
+	if !limits.ReadAll {
+		if err := endFirst(); err != nil {
+			fail(err)
+		}
+	}
 	if err := restrictThread(limits); err != nil {
 		fail(err)
 	}
@@ -282,7 +287,11 @@ func init() {
 		if len(arguments) == 0 {
 			os.Exit(125)
 		}
-		fail(fmt.Errorf("start %s: %w", arguments[0], unix.Exec(arguments[0], arguments, environment)))
+		err := unix.Exec(arguments[0], arguments, environment)
+		if errors.Is(err, unix.EAGAIN) && !limits.Owner {
+			err = fmt.Errorf("too many processes of tasks from channels are running, the limit is %d", SharedProcesses)
+		}
+		fail(fmt.Errorf("start %s: %w", arguments[0], err))
 	case "mutate":
 		var effect agentfs.FileEffect
 		if err := json.NewDecoder(io.LimitReader(os.Stdin, 8<<20)).Decode(&effect); err != nil {

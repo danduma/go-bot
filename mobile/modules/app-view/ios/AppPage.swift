@@ -10,23 +10,35 @@ typealias PlatformView = NSView
 @MainActor
 final class AppPage: NSObject {
   enum Refusal: String { case navigation, download, message }
-  enum Stop: String { case crashed, flood }
+  enum Stop: String { case crashed, flood, unprotected }
 
   /// Longer messages are refused. Kept the same as in AppPage.kt.
   static let longestMessage = 3 * 1024 * 1024
   /// The app chooses the address in a refusal, and it goes to Kami's own code.
   static let longestAddress = 8 * 1024
   private static let channel = "kamiNative"
-  // Each loaded page names itself, so that text meant for the page before it is not given to it.
+  // Kami's half of the channel runs in a script world of its own. The page cannot reach the way to Kami
+  // from there or from a frame, so it cannot get around the look at the length: a message is copied into
+  // Kami's memory whole, and one can be larger than all the memory Kami may use.
+  private static let world = WKContentWorld.world(name: "kami")
+  // Each loaded page has a name, so that text meant for the page before it is not given to it.
   // A page that comes back from WebKit's cache of recent pages runs no scripts again, only `pageshow`.
-  private static let channelScript = """
+  private static let ourHalf = """
     (() => {
-      const native = window.webkit.messageHandlers.\(channel), page = crypto.randomUUID()
-      const channel = { onmessage: null, postMessage(text) { native.postMessage(String(text)) } }
-      Object.defineProperty(channel, 'page', { value: page })
+      const native = window.webkit.messageHandlers.\(channel), hello = () => native.postMessage({ page: window.kamiPage })
+      window.kamiPage = crypto.randomUUID()
+      addEventListener('kami-out', ({ detail }) => {
+        if (typeof detail === 'string') native.postMessage(detail.length > \(longestMessage) ? { tooLong: true } : detail)
+      })
+      addEventListener('pageshow', event => { if (event.persisted) hello() })
+      hello()
+    })()
+    """
+  private static let pagesHalf = """
+    (() => {
+      const channel = { onmessage: null, postMessage(text) { dispatchEvent(new CustomEvent('kami-out', { detail: String(text) })) } }
+      addEventListener('kami-in', event => channel.onmessage?.({ data: event.detail }))
       Object.defineProperty(window, '\(channel)', { value: channel })
-      addEventListener('pageshow', event => { if (event.persisted) native.postMessage({ page }) })
-      native.postMessage({ page })
     })()
     """
 
@@ -57,7 +69,7 @@ final class AppPage: NSObject {
   /// Nil if the folder cannot be opened or has no index.html.
   /// `lockdown` is Apple's Lockdown Mode for this page alone. It takes away WebRTC, and also WebAssembly,
   /// WebGL and more: see docs/kami-apps-plan.md.
-  init?(address: AppAddress, folder: String, startScript: String, lockdown: Bool = false) {
+  init?(address: AppAddress, folder: String, startScript: String, lockdown: Bool = false, rules store: WKContentRuleListStore = .default()) {
     guard let files = AppFiles(folder: folder), files.open("/") != nil else { return nil }
     self.address = address
     let settings = WKWebViewConfiguration()
@@ -77,9 +89,10 @@ final class AppPage: NSObject {
     webView = WKWebView(frame: .zero, configuration: settings)
     super.init()
     let scripts = settings.userContentController
-    scripts.add(Messages(self), name: AppPage.channel)
+    scripts.add(Messages(self), contentWorld: AppPage.world, name: AppPage.channel)
+    scripts.addUserScript(WKUserScript(source: AppPage.ourHalf, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: AppPage.world))
     scripts.addUserScript(WKUserScript(source: AppPage.withoutWebRTC, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-    for source in [AppPage.channelScript, "(() => {\n\(startScript)\n})()"] {
+    for source in [AppPage.pagesHalf, "(() => {\n\(startScript)\n})()"] {
       scripts.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
     webView.navigationDelegate = self
@@ -90,10 +103,11 @@ final class AppPage: NSObject {
     back = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
       MainActor.assumeIsolated { if let self, !self.isClosed { self.onCanGoBack(webView.canGoBack) } }
     }
-    // Nothing loads before the rules are in place.
-    WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kami-app-view", encodedContentRuleList: address.networkRules) { [weak self] rules, error in
+    // Nothing loads before the rules are in place, and nothing at all if they cannot be: WebKit
+    // writes them to a file, which fails on a full phone.
+    store.compileContentRuleList(forIdentifier: "kami-app-view", encodedContentRuleList: address.networkRules) { [weak self] rules, error in
       guard let self, !self.isClosed else { return }
-      guard let rules else { NSLog("Kami app view: %@", String(describing: error)); return self.stop(.crashed) }
+      guard let rules else { NSLog("Kami app view: %@", String(describing: error)); return self.stop(.unprotected) }
       scripts.add(rules)
       self.webView.load(URLRequest(url: address.home))
     }
@@ -103,8 +117,8 @@ final class AppPage: NSObject {
   func post(_ text: String, start: Int) -> Bool {
     guard let listener, start == self.start, !isPaused else { return false }
     // The page may be replaced while this is on its way, so its name is checked again on arrival.
-    webView.callAsyncJavaScript("const channel = window.\(AppPage.channel); if (channel.page === page) channel.onmessage?.({ data })",
-                                arguments: ["data": text, "page": listener], in: nil, in: .page)
+    webView.callAsyncJavaScript("if (window.kamiPage === page) dispatchEvent(new CustomEvent('kami-in', { detail: data }))",
+                                arguments: ["data": text, "page": listener], in: nil, in: AppPage.world)
     return true
   }
 
@@ -167,17 +181,18 @@ final class AppPage: NSObject {
 
   fileprivate func received(_ message: WKScriptMessage) {
     guard mayHandle((message.body as? NSString)?.length ?? 0) else { return }
-    // The handler can be reached from every frame. Only the app's own page may use it.
+    // Our half runs only in the app's own page. Should that ever change, nothing else gets through here.
     guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == AppAddress.scheme,
           message.frameInfo.securityOrigin.host == address.id else { return }
-    if let hello = message.body as? [String: Any], let page = hello["page"] as? String, listener == nil {
+    if let ours = message.body as? [String: Any] {
+      guard let page = ours["page"] as? String else { return onRefused(.message, "") }
       listener = page
       start = AppPage.nextStart()
       onReady()
       onCanGoBack(webView.canGoBack)
+    } else if listener != nil, let text = message.body as? String, !text.isEmpty {
+      onMessage(text)
     }
-    guard listener != nil, let text = message.body as? String, !text.isEmpty else { return }
-    text.utf16.count > AppPage.longestMessage ? onRefused(.message, "") : onMessage(text)
   }
 }
 

@@ -34,6 +34,9 @@ type Spec struct {
 	// program is the executable in an install folder. It is started directly: a
 	// script in front of it would take the signals and the lines meant for it.
 	program map[string]string // by GOARCH
+	// part is the package that npm gets the program from, one for each kind of
+	// computer. npm says nothing when it cannot get it.
+	part map[string]string
 
 	// Private is the variable that names the account's folder. A CLI without one
 	// gets a home of its own, in which Folders lead to the account's folder.
@@ -63,6 +66,7 @@ var specs = []Spec{
 			"amd64": "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
 			"arm64": "node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex",
 		},
+		part:    map[string]string{"amd64": "@openai/codex-linux-x64", "arm64": "@openai/codex-linux-arm64"},
 		Private: "CODEX_HOME",
 		// Codex writes its own skills into skills/.system, so only a folder beside
 		// it can be a link.
@@ -78,6 +82,7 @@ var specs = []Spec{
 			"amd64": "node_modules/@anthropic-ai/claude-code/bin/claude.exe",
 			"arm64": "node_modules/@anthropic-ai/claude-code/bin/claude.exe",
 		},
+		part:    map[string]string{"amd64": "@anthropic-ai/claude-code-linux-x64", "arm64": "@anthropic-ai/claude-code-linux-arm64"},
 		Private: "CLAUDE_CONFIG_DIR",
 		Skills:  "skills",
 		// The Host runs as root, which Claude accepts only inside a sandbox.
@@ -101,6 +106,7 @@ var specs = []Spec{
 			"amd64": "node_modules/@opencode/cli/bin/opencode.exe",
 			"arm64": "node_modules/@opencode/cli/bin/opencode.exe",
 		},
+		part:      map[string]string{"amd64": "@opencode/cli-linux-x64", "arm64": "@opencode/cli-linux-arm64"},
 		Folders:   []string{".config/opencode", ".local/share/opencode", ".local/state/opencode", ".cache/opencode"},
 		Skills:    ".config/opencode/skills/kami",
 		Variables: []string{"OPENCODE_DISABLE_AUTOUPDATE=1"},

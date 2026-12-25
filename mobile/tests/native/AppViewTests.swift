@@ -127,12 +127,11 @@ final class AppViewTests: XCTestCase {
     let app = try Visit("works", startScript: "window.started = 'yes'", lockdown: true)
     defer { app.page.close() }
     try await app.wait("done")
-    let expected: [String: AnyHashable] = [
-      "lazy chunk": "lazy", "module worker": "lazy", "secure context": true, "localStorage": "yes", "whole file": "200 10 0123456789",
-      "range": "206 3 234", "start script": "yes undefined", "done": true,
-    ]
-    for (name, value) in expected { XCTAssertEqual(app.said[name], value, name) }
-    print("Lockdown Mode: \(app.said.filter { expected[$0.key] == nil }.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })")
+    XCTAssertEqual(app.said, [
+      "wasm": "failed: ReferenceError", "webgl": false, "web audio": "undefined", "indexedDB": "failed: ReferenceError", "private files": "failed: TypeError",
+      "lazy chunk": "lazy", "module worker": "lazy", "secure context": true, "localStorage": "yes", "whole file": "200 10 0123456789", "range": "206 3 234",
+      "range past the end": "416 0 ", "range that is nonsense": "416 0 ", "head": "200 10 ", "missing file": 404, "start script": "yes undefined", "done": true,
+    ])
   }
 
   @MainActor func testAReplyReachesOnlyThePageItWasMeantFor() async throws {
@@ -181,13 +180,13 @@ final class AppViewTests: XCTestCase {
     defer { page.close() }
     try await app.wait("loaded")
     app.run("""
-      const { kamiNative: raw } = webkit.messageHandlers
-      for (const strange of [new ArrayBuffer(8), { page: 'x' }, {}, [], 1, null, undefined, new Date(), 'x'.repeat(3 * 1024 * 1024 + 1)]) raw.postMessage(strange)
+      for (const detail of [new ArrayBuffer(8), { page: 'x' }, {}, [], 1, null, undefined, new Date(), '']) dispatchEvent(new CustomEvent('kami-out', { detail }))
+      kamiNative.postMessage('x'.repeat(3 * 1024 * 1024 + 1))
       kamiNative.postMessage(''); kamiNative.postMessage('\\ud800 half a character \\0')
-      fetch('/' + 'a'.repeat(300)).then(r => r.status)
+      fetch('/' + 'a'.repeat(300)).then(r => r.status + ' ' + typeof window.webkit?.messageHandlers?.kamiNative)
       """)
     try await app.wait("first")
-    XCTAssertEqual(app.said["first"], 404)
+    XCTAssertEqual(app.said["first"], "404 undefined")
     XCTAssertEqual(app.other.count, 1)
     XCTAssertTrue(app.other[0].contains("half a character \0"))
     XCTAssertEqual(app.refused, ["message "])
@@ -219,10 +218,22 @@ final class AppViewTests: XCTestCase {
     var highest = before
     try await app.until(seconds: 60) { highest = max(highest, footprint()); return app.stopped == "flood" }
     app.page = nil
-    let end = Date().addingTimeInterval(10)
+    let end = Date().addingTimeInterval(4)
     while Date() < end { highest = max(highest, footprint()); try await Task.sleep(nanoseconds: 20_000_000) }
     XCTAssertLessThan(app.received, 13_000)
-    print("Flood of 2,000,000 messages: \(before) MB before, \(highest) MB at most, \(footprint()) MB ten seconds later")
+    print("Flood of 2,000,000 messages: \(before) MB before, \(highest) MB at most, \(footprint()) MB four seconds later")
+  }
+
+  /// One message can be larger than all the memory Kami may use, so its size is looked at before it leaves the page.
+  @MainActor func testAHugeMessageNeverReachesKami() async throws {
+    let app = try Visit("driven"), before = footprint()
+    defer { app.page.close() }
+    try await app.wait("loaded")
+    app.run("kamiNative.postMessage('x'.repeat(300 * 1024 * 1024)); 'sent'")
+    var highest = before
+    try await app.until { highest = max(highest, footprint()); return app.said["first"] != nil }
+    XCTAssertEqual(app.refused, ["message "])
+    XCTAssertLessThan(highest - before, 100)
   }
 
   @MainActor func testACrashIsReportedOnce() async throws {
@@ -246,20 +257,40 @@ final class AppViewTests: XCTestCase {
     app.run("""
       addEventListener('visibilitychange', () => say('visibility', document.visibilityState))
       new Worker(URL.createObjectURL(new Blob(['let n = 0; setInterval(() => postMessage(++n), 50)']))).onmessage = e => say('worker', e.data)
-      let n = 0; setInterval(() => say('timer', ++n), 50); 1
+      setInterval(() => say('timer', 1), 50)
+      const canvas = document.createElement('canvas'), video = Object.assign(document.createElement('video'), { muted: true, srcObject: canvas.captureStream() })
+      document.body.append(canvas, video)
+      canvas.getContext('2d'); setInterval(() => canvas.getContext('2d').fillRect(0, 0, 9, 9), 50)
+      setInterval(() => say('video', video.paused ? 'paused' : 'plays'), 50); video.play(); 1
       """)
-    try await app.until { app.said["timer"] as? Int ?? 0 > 10 && app.said["worker"] as? Int ?? 0 > 10 }
+    try await app.until { app.count["timer"] ?? 0 > 10 && app.count["worker"] ?? 0 > 10 && app.said["video"] == AnyHashable("plays") }
     page.isPaused = true
     XCTAssertFalse(page.post("1", start: page.start))
-    try await app.until { app.said["visibility"] == AnyHashable("hidden") }
-    // WebKit takes a few seconds to suspend the process.
-    try await Task.sleep(nanoseconds: 10_000_000_000)
-    let still = app.received
-    try await Task.sleep(nanoseconds: 5_000_000_000)
-    XCTAssertEqual(app.received, still)
+    try await app.until { app.said["visibility"] == AnyHashable("hidden") && app.said["video"] == AnyHashable("paused") }
+    // On an iPhone WebKit then suspends the process. A Mac's never does: timers slow down to once a second.
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    app.count = [:]
+    try await Task.sleep(nanoseconds: 4_000_000_000)
+    XCTAssertLessThan(app.count["timer"] ?? 0, 10)
     page.isPaused = false
-    try await app.until { app.said["visibility"] == AnyHashable("visible") && app.received > still + 20 }
+    app.count = [:]
+    try await app.until(seconds: 5) { app.said["visibility"] == AnyHashable("visible") && app.said["video"] == AnyHashable("plays") && app.count["timer"] ?? 0 > 40 }
     XCTAssertNil(app.stopped)
+  }
+
+  /// Happens when the phone is full, or something clears away WebKit's folder.
+  @MainActor func testWithoutItsNetworkRulesAnAppDoesNotOpen() async throws {
+    let place = folder.appendingPathComponent("rules"), store = try XCTUnwrap(WKContentRuleListStore(url: place))
+    try FileManager.default.removeItem(at: place)
+    let app = try Visit("driven", rules: store)
+    defer { app.page.close() }
+    try await app.until { app.stopped != nil }
+    XCTAssertEqual(app.stopped, "unprotected")
+    // Long enough for the page to load, if anything were loading it.
+    try await Task.sleep(nanoseconds: 500_000_000)
+    XCTAssertEqual(app.received, 0)
+    XCTAssertEqual(app.starts, [])
+    XCTAssertNil(app.page.webView.url)
   }
 
   @MainActor func testAFolderWithoutAnAppIsRefused() throws {
@@ -279,7 +310,8 @@ final class AppViewTests: XCTestCase {
     XCTAssertEqual(app.said["done"], "/")
     XCTAssertEqual(app.page.webView.url, app.page.address.home)
     XCTAssertEqual(app.other, [])
-    for scheme in ["https", "http", "kami-app", "file", "content", "tel", "intent", "market", "itms-apps", "data", "blob"] {
+    // WebKit refuses file: by itself, without asking.
+    for scheme in ["https", "http", "kami-app", "content", "tel", "intent", "market", "itms-apps", "data", "blob"] {
       XCTAssertTrue(app.refused.contains { $0.hasPrefix("navigation \(scheme):") }, scheme)
     }
     app.page.close()
@@ -304,12 +336,12 @@ final class AppViewTests: XCTestCase {
 @MainActor final class Visit {
   var page: AppPage!
   var said: [String: AnyHashable] = [:], other: [String] = [], refused: [String] = [], starts: [Int] = []
-  var received = 0, canGoBack: Bool?, stopped: String?
+  var received = 0, count: [String: Int] = [:], canGoBack: Bool?, stopped: String?
   private let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 390, height: 844), styleMask: .borderless, backing: .buffered, defer: false)
 
-  init(_ name: String, startScript: String = "", lockdown: Bool = false) throws {
+  init(_ name: String, startScript: String = "", lockdown: Bool = false, rules: WKContentRuleListStore = .default()) throws {
     let folder = ProcessInfo.processInfo.environment["KAMI_PAGES"]! + "/" + name
-    page = try XCTUnwrap(AppPage(address: XCTUnwrap(AppAddress(id: id, allowed: [])), folder: folder, startScript: startScript, lockdown: lockdown))
+    page = try XCTUnwrap(AppPage(address: XCTUnwrap(AppAddress(id: id, allowed: [])), folder: folder, startScript: startScript, lockdown: lockdown, rules: rules))
     page.onReady = { [unowned self] in starts.append(page.start) }
     page.onRefused = { [unowned self] in refused.append("\($0.rawValue) \($1)") }
     page.onCanGoBack = { [unowned self] in canGoBack = $0 }
@@ -318,6 +350,7 @@ final class AppViewTests: XCTestCase {
       received += 1
       guard let pair = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [AnyHashable], let name = pair.first as? String else { return other.append(text) }
       said[name] = pair[1]
+      count[name, default: 0] += 1
     }
     window.isReleasedWhenClosed = false
     // Otherwise WebKit sees that nobody can see the window, and slows the page down.

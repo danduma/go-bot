@@ -18,10 +18,6 @@ import (
 // errFull stops a listing that reached the limit of its source.
 var errFull = errors.New("source is full")
 
-// limitPause is how long a connection waits after its service has asked to slow
-// down. Many limits are per minute. It then goes on where it stopped.
-var limitPause = time.Minute
-
 // patience is the longest pause that a sync takes in its place. For a longer
 // one it ends, because only two connections sync at a time.
 const patience = 2 * time.Second
@@ -35,7 +31,7 @@ func limited(err error) bool {
 // hold on the clock under which it was started.
 func (s *Service) follow(id string, l *live, release func()) {
 	timer := clock.NewTimer(0)
-	rest := limitPause
+	rest := s.options.Rest
 	defer func() {
 		timer.Stop()
 		release()
@@ -75,11 +71,11 @@ func (s *Service) follow(id string, l *live, release func()) {
 		if limited(err) && rest < s.options.Every {
 			timer.Reset(rest)
 			if rest *= 2; l.stored.Load() > before {
-				rest = limitPause // It gets on, a little with each run.
+				rest = s.options.Rest // It gets on, a little with each run.
 			}
 		} else {
 			timer.Reset(s.pause())
-			rest = limitPause
+			rest = s.options.Rest
 		}
 		release()
 	}
