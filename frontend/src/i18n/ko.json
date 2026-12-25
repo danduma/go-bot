@@ -404,6 +404,7 @@
   "Gemini API key verification failed. Check your Google project and try again.": "Gemini API 키 확인에 실패했습니다. Google 프로젝트를 확인하고 다시 시도하세요.",
   "Generate image": "이미지 생성",
   "Generate images": "이미지 생성",
+  "Generating…": "생성 중…",
   "Generation could not be stopped.": "생성을 멈출 수 없었습니다.",
   "Getting started": "시작하기",
   "Kami Chat": "Kami 채팅",

@@ -306,7 +306,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
       api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event))
     const work: BackgroundWork = new BackgroundWork({
       notifier: turnNotifier, chats: transcriptCache, connection,
-      text: { working: t('生成中') + '…', ready: t('Reply ready'), waiting: t('助手需要你的确认') },
+      text: { working: t('Generating…'), ready: t('Reply ready'), waiting: t('助手需要你的确认') },
       name: () => called.current,
       chatReply: id => {
         const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')

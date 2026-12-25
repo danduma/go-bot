@@ -250,6 +250,7 @@ export const chinese: Readonly<Record<string, string>> = {
   "Conversation": "会话消息",
   "Loading chat…": "正在加载会话…",
   "Load earlier messages": "加载更早的消息",
+  "Generating…": "正在生成…",
   "{name} is writing": "{name} 正在输入",
   "Reconnecting…": "正在重新连接…",
   "Back to latest": "回到最新消息",

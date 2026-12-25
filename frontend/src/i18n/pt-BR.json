@@ -404,6 +404,7 @@
   "Gemini API key verification failed. Check your Google project and try again.": "Falha na verificação da chave Gemini API. Verifique seu projeto Google e tente novamente.",
   "Generate image": "Gerar imagem",
   "Generate images": "Gerar imagens",
+  "Generating…": "Gerando…",
   "Generation could not be stopped.": "A geração não pôde ser interrompida.",
   "Getting started": "Primeiros passos",
   "Kami Chat": "Conversa do Kami",

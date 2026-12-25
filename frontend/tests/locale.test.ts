@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import locale from '../src/i18n/languages.cjs'
 import source from '../src/i18n/en.json' with { type: 'json' }
 import { dictionaries, translate, translateMobile, type Language } from '../src/i18n/translate.ts'
+import { mobileKey } from '../src/i18n/mobile.ts'
 import { loadDictionary } from '../src/i18n/load.ts'
 import { intervalLabel, weekdayLabels } from '../src/i18n/format.ts'
 import { localize, selectTutorial } from '../src/extensions/catalog.ts'
@@ -98,4 +99,27 @@ test('every text the interface asks for is in the catalogue', () => {
     }
   }
   assert.deepEqual([...missing], [])
+})
+
+test('every text the phone asks for by its Chinese label has an English key', () => {
+  const mobile = new URL('../../mobile/', import.meta.url)
+  const files = ['App.tsx', ...(fs.readdirSync(new URL('src/', mobile), { recursive: true }) as string[]).map(name => 'src/' + name)]
+  const missing = new Set<string>()
+  for (const name of files) {
+    if (!/\.tsx?$/.test(name)) continue
+    for (const [, , key] of fs.readFileSync(new URL(name, mobile), 'utf8').matchAll(/\bt\((['"])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+      if (/[\u3400-\u9fff]/.test(key) && !Object.hasOwn(source, mobileKey('en', key))) missing.add(key)
+    }
+  }
+  assert.deepEqual([...missing], [])
+})
+
+test('the Android notification for a running reply is in the chosen language', () => {
+  const app = fs.readFileSync(new URL('../../mobile/App.tsx', import.meta.url), 'utf8')
+  const key = app.match(/text: \{ working: t\('([^']+)'\)/)?.[1]
+  assert.ok(key)
+  assert.deepEqual(Object.fromEntries(locale.languages.map(({ id }) => [id, translateMobile(id, key)])), {
+    en: 'Generating…', 'zh-CN': '正在生成…', 'zh-TW': '正在生成…', es: 'Generando…', ja: '生成中…',
+    'pt-BR': 'Gerando…', fr: 'Génération…', de: 'Generieren…', ko: '생성 중…',
+  })
 })
