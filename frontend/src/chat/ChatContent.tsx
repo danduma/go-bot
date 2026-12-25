@@ -8,19 +8,18 @@ import { splitReplies } from './replies'
 import { ChatVideo } from './ChatVideo'
 export { MarkdownText } from './MarkdownText'
 import { fetchChatFile } from '../api/controller'
-import { HarnessAvatar } from '../HarnessAvatar'
 import { FileIcon } from '../files/FileIcon'
 import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatImage, type FileRef, type Message, type ToolBlock, type Transcript } from './transcript'
 
 type SessionAddress = { userId: string; sessionId?: string; fileBase?: string }
 
 type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenApp: (id: string) => void }
+/** One bot answers in each chat, so messages carry no picture or name. Screen readers still hear who speaks. */
 export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
  const {t}=useLocale();const {called}=useChief();const {message}=props
  if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
  const assistant=message.role==='assistant'
- return <article className={'message '+(assistant?'assistant-message':'user-message')} data-message={message.id} data-turn={message.turn}>
- {assistant&&<div className="assistant-identity"><HarnessAvatar className="reply-mark" size={30}/><span>{called}</span></div>}
+ return <article className={'message '+(assistant?'assistant-message':'user-message')} aria-label={assistant?called:undefined} data-message={message.id} data-turn={message.turn}>
  <MessageContent {...props}/></article>
 })
 export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInline,...address}:MessageProps){

@@ -26,7 +26,7 @@ import { ChatMenu } from './ChatMenu'
 import { HostFilesSheet } from './HostFilesSheet'
 import { ImageViewer } from './ImageViewer'
 import { addAttachments, pickPhotos, readLibrary, type LibraryEntry } from './library'
-import { MessageLayout, MessageView, type Preview } from './Message'
+import { MessageLayout, MessageView, ReplyStatus, type Preview } from './Message'
 import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, SheetScroll, useReducedMotion, userBubble, warning, wash } from './ui'
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
@@ -454,10 +454,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
         {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {!!unseen.text && <Text style={s.body}>{unseen.text}</Text>}
       </MessageLayout>}
-      {signShown && <View style={s.row}>
-        <ChiefBit size={40} state={chiefState} still={!active} />
-        <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{title}</Text>
-      </View>}
+      {signShown && <ReplyStatus>{title}</ReplyStatus>}
       {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text, performance.now())} />}
     </ScrollView></VideoViewport>
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}

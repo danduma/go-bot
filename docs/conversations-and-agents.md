@@ -331,6 +331,7 @@ order, and names who builds each shared part. All four are released together.
 - Changes to an app show in that app's chat; elsewhere Kami gives a link to it (25 December).
 - Bots have a fixed look for their job, with a color that varies, and are named after the job (25 December).
 - Kami takes other shapes only in the main chat. Elsewhere it looks as the owner designed and named it (25 December).
+- Messages show a bot's picture only in chats with several bots: a still picture, with its name at the top (25 December).
 - The introduction keeps "I bring a whole team" for now. How much people care about the team will show in use (25 December).
 - Topics with duties replace Teams entirely. No tokens spent on bots chatting in rooms.
 - Work is done by CLIs, led by an orchestrator that is also a CLI. One per task, not per topic, is the working choice.

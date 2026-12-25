@@ -72,7 +72,7 @@ async function run() {
     assert.equal(fixture.assistant.name, 'Luna'); assert.equal(fixture.assistant.look, 'bit:square.dot.sort.coral'); assert.equal(fixture.assistant.shifts, false)
     await page.evaluate(() => localStorage.setItem('kami.chief', 'damaged')); await page.goto(fixture.origin)
     await page.locator('.rail-brand [data-look="bit:square.dot.sort.coral"]').waitFor()
-    await page.getByText('Message Luna', { exact: true }).waitFor(); await page.locator('.assistant-identity').filter({ hasText: 'Luna' }).first().waitFor(); await page.waitForTimeout(700); await shot('chat-named')
+    await page.getByText('Message Luna', { exact: true }).waitFor(); await page.locator('.assistant-message[aria-label="Luna"]').first().waitFor(); assert.equal(await page.locator('.message .bit-icon').count(), 0, 'messages carry no picture'); await page.waitForTimeout(700); await shot('chat-named')
 
     assert.deepEqual(errors, []); console.log('Bot looks and morphing work.')
   } catch (error) { await shot('failure').catch(() => {}); throw error }

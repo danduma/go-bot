@@ -1,4 +1,3 @@
-import { ChiefBit, useChief } from './Bit'
 import { AppCard } from './AppCard'
 import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
@@ -14,17 +13,17 @@ export type { Preview } from './MessageMedia'
 import { accent, edge, glass, Hint, ink, muted, s, userBubble } from './messageTheme'
 import { chatCardSurface } from './chatAppearance'
 
-export function MessageIdentity({ avatar, children, status }: { avatar: ReactNode; children?: ReactNode; status?: string }) {
+export function ReplyStatus({ children }: { children: string }) {
   return <View style={[s.row, { minHeight: 36 }]}>
-    {avatar}{children}
-    {!!status && <><ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{status}</Text></>}
+    <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{children}</Text>
   </View>
 }
 
-export function MessageLayout({ user, identity, bubble, children }: { user?: boolean; identity?: ReactNode; bubble?: boolean; children: ReactNode }) {
+/** One bot answers in each chat, and the header shows it, so messages carry no picture or name. */
+export function MessageLayout({ user, status, bubble, children }: { user?: boolean; status?: string; bubble?: boolean; children: ReactNode }) {
   return <View style={[styles.message, user && { alignItems: 'flex-end' }]}>
-    {!user && identity}
     <View style={[styles.content, user ? styles.bubble : bubble && styles.assistantBubble]}>{children}</View>
+    {!!status && <ReplyStatus>{status}</ReplyStatus>}
   </View>
 }
 
@@ -32,13 +31,10 @@ type MessageContentProps = { api: Controller; fileBase?: string; id: string; mes
 
 export const MessageView = memo(function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
   const { t } = useLocale()
-  const { called } = useChief()
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
-  return <MessageLayout user={user} identity={<MessageIdentity
-    avatar={<ChiefBit size={40} accessibilityLabel={called} testID="assistant-bit" />}
-    status={generating ? t('生成中') + '…' : undefined} />}>
+  return <MessageLayout user={user} status={!user && generating ? t('生成中') + '…' : undefined}>
     <MessageContent {...props} />
   </MessageLayout>
 })

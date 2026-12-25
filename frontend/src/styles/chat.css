@@ -2,7 +2,6 @@
 .transcript-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .transcript { width: min(var(--content-width),100%); margin: 0 auto; padding: 35px 30px 24px; }
 .message { margin: 0 0 30px; min-width: 0; animation: message-arrive 280ms var(--ease); }
-.assistant-identity { display: flex; align-items: center; gap: 7px; height: 28px; margin: 0 0 12px; color: var(--muted); font-size: 11px; font-weight: 500; }
 .reply-mark { display: block; width: 29px; height: 29px; object-fit: contain; flex: none; }
 .message-blocks { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-size: 15px; line-height: 1.8; }
 .user-message { display: flex; justify-content: flex-end; margin-left: 9%; }

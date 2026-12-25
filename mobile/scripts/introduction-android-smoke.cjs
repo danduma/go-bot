@@ -43,9 +43,10 @@ async function find(label, match = () => true, seconds = 30) {
   }
   throw Error('Not on screen: ' + label)
 }
-// Low in the button, because a debug build's warning bar can cover the rest.
-async function press(node) { const [a, b, c, d] = node.bounds.match(/\d+/g).map(Number); input('tap', String((a + c) >> 1), String(Math.round(b + (d - b) * .85))); await wait(350) }
+async function press(node) { const [a, b, c, d] = node.bounds.match(/\d+/g).map(Number); input('tap', String((a + c) >> 1), String((b + d) >> 1)); await wait(350) }
 const tap = async label => press(await find(label, n => n.clickable === 'true'))
+/** Continues to a screen. A debug build's warning bar can take the first tap, which closes it. */
+const go = async label => { await tap('Continue'); try { await find(label, undefined, 8) } catch { await tap('Continue'); await find(label) } }
 const type = async (label, text) => { await press(await find(label, n => n.class === 'android.widget.EditText')); input('text', text); await wait(200) }
 
 async function hideKeyboard() { if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) { input('keyevent', 'KEYCODE_BACK'); await wait(500) } }
@@ -73,10 +74,10 @@ async function run() {
     await type('Name', 'Luna'); await wait(500); shot('named'); await find('Hi, I’m Luna!')
     const button = await find('Continue', n => n.clickable === 'true')
     assert.ok(button, 'Continue stays above the keyboard'); await press(button)
-    await find('Now make me yours'); await tap('Teal'); await tap('Capsule'); await wait(700); shot('design')
-    await tap('Continue'); await find('How should I talk to you?'); shot('manner')
+    await find('How should I look?'); await tap('Teal'); await tap('Capsule'); await wait(700); shot('design')
+    await go('How should I talk to you?'); shot('manner')
     await tap('Playful'); await find(/do we clone you/); await wait(600); shot('manner-playful')
-    await tap('Continue'); await find('I run your marketing')
+    await go('I run your marketing')
     await tap('Skip'); setMotion('0'); await find('floating-bit-idle'); await find('Luna'); await wait(600); shot('chat')
     await find(/^Hi, I['’]m Luna, your personal/)
     const { name, look, personality, introduced } = await (server.send('assistant'), next())
