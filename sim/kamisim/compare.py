@@ -40,7 +40,7 @@ import sys
 import time
 import webbrowser
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
@@ -79,16 +79,29 @@ class Event:
     text: str
     thread: str = ""
     entry: str = ""  # the calendar entry
-    starts: str = ""
+    starts: str = ""  # also of a mail that stands for an entry
     own: bool = False  # The owner made this entry, so it was no news.
     sort: str = ""  # Gmail's own category
+    until: str = ""  # when a later version or a cancellation took the place of this one
 
 
 def _utc(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, timezone.utc)
 
 
-def events(archive: Path, binary: Path, first: datetime, last: datetime) -> list[Event]:
+def _begins(starts: str, zone: str) -> datetime:
+    """A whole day begins at the owner's midnight."""
+    at = datetime.fromisoformat(starts)
+    return at if at.tzinfo else at.replace(tzinfo=ZoneInfo(zone))
+
+
+def _titles(calendar: str) -> list[str]:
+    """What a calendar file calls its entries. It has a \\ before each comma and semicolon."""
+    found = re.findall(r"^SUMMARY[^:\n]*:(.+?)\s*$", re.sub(r"\r?\n[ \t]", "", calendar), re.M)
+    return [re.sub(r"\\([\\,;nN])", lambda m: "\n" if m[1] in "nN" else m[1], title) for title in found]
+
+
+def events(archive: Path, binary: Path, first: datetime, last: datetime, zone: str) -> list[Event]:
     """Every mail that came in these days, and every entry that was made, changed or cancelled in
     them or takes place in them."""
     with contextlib.closing(opened(archive)) as db:
@@ -103,32 +116,42 @@ def events(archive: Path, binary: Path, first: datetime, last: datetime) -> list
             text = checks._texts(message)[0].partition("\n")[2].strip()
             found.append(Event(f"mail:{id}", "mail", at, headers.get("subject", ""), headers.get("from", ""), text, thread, sort=sort))
         for mail, body in db.execute("SELECT mail, body FROM invitations"):
-            invited[f"mail:{mail}"] += re.findall(r"^SUMMARY[^:\n]*:(.+?)\s*$", re.sub(r"\r?\n[ \t]", "", body), re.M)
-        entries = _entries(db, checks._calendar(binary, archive), first, last)
-    for e in entries:
+            invited[f"mail:{mail}"] += _titles(body)
+        entries = _entries(db, checks._calendar(binary, archive), first, last, zone)
+    mails, alone = {m.id: m for m in found}, []
+    for e in sorted(entries, key=lambda e: e.at):
         # An invitation is a mail and an entry at the same time, but only one event.
-        if not any(e.title in invited[m.id] and abs(m.at - e.at) < timedelta(minutes=10) for m in found if m.kind == "mail"):
-            found.append(e)
+        near = [m for m in mails.values() if e.title in invited[m.id] and abs(m.at - e.at) < timedelta(minutes=10)]
+        if not near:
+            alone.append(e)
+            continue
+        # The mail stands for the meeting until a later version. Of two versions it has the last. A
+        # cancelled meeting does not take place, and the owner's own was no news.
+        mail, stands = min(near, key=lambda m: abs(m.at - e.at)), e.kind != "cancellation" and not e.own
+        mails[mail.id] = replace(mail, starts=e.starts if stands else "", until=e.until if stands else "")
+    found = [*mails.values(), *alone]
     return sorted(found, key=lambda e: (e.at, e.id))
 
 
-def _entries(db, versions, first, last) -> list[Event]:
+def _entries(db, versions, first, last, zone) -> list[Event]:
     known: dict[str, list] = defaultdict(list)
     for since, body in versions:
         known[body["id"]].append((_utc(since), body))
     saved = {id for id, in db.execute("SELECT id FROM events")}  # The other dates of a series are not entries of their own.
+    history: dict[str, list] = defaultdict(list)  # what became of each entry
     result = []
 
-    def add(kind, at, body):
+    def add(kind, at, body, until):
         start = body.get("start", {})
         starts = start.get("dateTime") or start.get("date") or ""
-        begins = datetime.fromisoformat(starts) if starts else at
-        begins = begins if begins.tzinfo else begins.replace(tzinfo=timezone.utc)
+        begins = _begins(starts, zone) if starts else at
+        if until and until <= first:
+            return  # Nobody saw this version in these days.
         if at < last and (at >= first or kind != "cancellation" and first <= begins < last):
             organizer = body.get("organizer", {})
             text = "\n".join(filter(None, [f"{starts} to {(body.get('end', {}).get('dateTime') or body.get('end', {}).get('date') or '')}", body.get("location"), body.get("description")]))
             result.append(Event(f"{kind}:{body['id']}:{int(at.timestamp())}", kind, at, body.get("summary", ""), organizer.get("displayName") or organizer.get("email", ""), text,
-                                entry=body["id"], starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self"))))
+                                entry=body["id"], starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self")), until=until.isoformat() if until else ""))
 
     for id in known.keys() & saved:
         before = None
@@ -136,16 +159,20 @@ def _entries(db, versions, first, last) -> list[Event]:
             now = [body.get(name) for name in ("start", "end", "location")]
             if before is None:
                 made = datetime.fromisoformat(body["created"]) if body.get("created") else at
-                add("meeting" if at - made < timedelta(minutes=1) else "change", at, body)
+                history[id].append(("meeting" if at - made < timedelta(minutes=1) else "change", at, body))
             elif now != before:
-                add("change", at, body)
+                history[id].append(("change", at, body))
             before = now
     for body, in db.execute("SELECT body FROM events"):
         body = json.loads(body)
         if body.get("status") == "cancelled" and body.get("updated"):
             latest = max(known.get(body["id"], []), key=lambda each: each[0], default=(None, {}))[1]
             if (body := latest | body).get("summary"):
-                add("cancellation", datetime.fromisoformat(body["updated"]).astimezone(timezone.utc), body)
+                history[body["id"]].append(("cancellation", datetime.fromisoformat(body["updated"]).astimezone(timezone.utc), body))
+    for versions in history.values():
+        versions.sort(key=lambda each: each[1])
+        for (kind, at, body), later in zip(versions, [*versions[1:], None]):
+            add(kind, at, body, later and later[1])
     return list({e.id: e for e in result}.values())
 
 
@@ -464,8 +491,9 @@ def moment(base: Host, model, before: list[Message], said: Message, *, tokens) -
     def what(host, seen):
         lines = [("owner" if m.who == "owner" else "kami", m.at, _with_buttons(m)) for m in before if m.text]
         chat = host.write_chat(lines) if lines else host.new_chat()
-        answer = host.say(chat, said.text, within=600)
-        seen |= {"answer": answer, "looked": _looked_up(host, said.at), "wanted": host.notes("wanted")}
+        already = len(host.journal(chat))
+        host.say(chat, said.text, within=600)
+        seen |= {"answer": play._text(host.journal(chat)[already:]), "looked": _looked_up(host, said.at), "wanted": host.notes("wanted")}
     return _guarded(base, model, tokens, what)
 
 
@@ -539,7 +567,7 @@ class Folder:
 def prepare(folder: Folder, inbox: Inbox, binary: Path) -> dict:
     zone = private.zone_of(inbox.archive)
     first, last = window("dot", zone)
-    found = events(inbox.archive, binary, first, last)
+    found = events(inbox.archive, binary, first, last, zone)
     put(folder.path / "about.json", {"zone": zone, "archive": str(inbox.archive), "until": _until(inbox.archive).isoformat(), "answered": {id: at.isoformat() for id, at in answered_by_mail(inbox.archive, found).items()}, "binned": _binned(inbox.archive, first, last)})
     put(folder.path / "events.json", [asdict(e) | {"at": e.at.isoformat()} for e in found])
     for name, value in {"corrections.json": {"links": {}, "sources": {}}, **{f"script-{p}.json": script(folder.chats[p], folder.matcher) for p in PLACES}}.items():
@@ -791,10 +819,12 @@ class Comparison:
         return "late" if limit and one.message.at - since > limit else "right"
 
     def _within(self, e: Event, first: datetime, last: datetime) -> bool:
-        """Also an entry that was made earlier and takes place in this time."""
+        """Also an entry that was made earlier, still stood when this time began and takes place in it."""
         if first <= e.at < last:
             return True
-        return e.at < first and "T" in e.starts and first <= datetime.fromisoformat(e.starts) < last
+        if e.at >= first or not e.starts or e.kind == "cancellation" or e.until and datetime.fromisoformat(e.until) <= first:
+            return False
+        return first <= _begins(e.starts, self.zone) < last
 
     def table(self, first: datetime, last: datetime, players: list[tuple[str, str, dict[str, Told]]]) -> list[dict]:
         """For each player, how often each verdict was given in this time, and the score."""

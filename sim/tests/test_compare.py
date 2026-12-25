@@ -113,13 +113,13 @@ def calendar():
 class Known:
     """What the tests below start from: everything that `prepare` makes."""
 
-    def __init__(self, place):
+    def __init__(self, place, mail=None, entries=None, binary=None):
         place.mkdir()
-        self.private, self.client, self.google = leave(place, mails(), calendar())
+        self.private, self.client, self.google = leave(place, mail or mails(), entries or calendar())
         self.inbox = private.prepare(self.private, self.client, self.google.url)
         private.import_chats(self.private, "UTC", given_chats(place))
         self.folder = compare.Folder(self.private)
-        self.counts = compare.prepare(self.folder, self.inbox, build())
+        self.counts = compare.prepare(self.folder, self.inbox, binary or build())
 
     def id(self, title, kind="mail"):
         one, = (e.id for e in self.folder.events if e.title == title and e.kind == kind)
@@ -129,12 +129,16 @@ class Known:
         return compare.Folder(self.private)
 
 
+    def close(self):
+        self.google.server.shutdown()
+        self.google.server.server_close()
+
+
 @pytest.fixture
 def known(tmp_path):
     known = Known(tmp_path / "account")
     yield known
-    known.google.server.shutdown()
-    known.google.server.server_close()
+    known.close()
 
 
 @mac
@@ -149,6 +153,119 @@ def test_events_are_what_the_account_showed(known):
     assert by_title["Swimming", "meeting"].own and not by_title["Dentist appointment", "change"].own
     assert "2021-03-12T15:00" in by_title["Dentist appointment", "change"].text and "2021-03-11T15:00" in by_title["Dentist appointment", "meeting"].text
     assert known.folder.read("about.json")["answered"] == {known.id("Choir rehearsal"): at(11, 18).isoformat()}
+
+
+@mac
+def test_what_was_replaced_before_the_days_is_not_missed(tmp_path):
+    def entry(id, title, updated, start, **more):
+        made = at(7, 12) if id.startswith("before") else at(9, 8)
+        return event(id, made, updated, start, title, organizer={"email": "eve@example.com"}, **more)
+
+    invitation = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:mailed000@google.com\r\nSUMMARY:Roof inspection\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    entries = [entry("moved0000", "Piano lesson", at(9, 8), at(11, 9)), entry("moved0000", "Piano lesson", at(9, 12), at(11, 15)),
+               entry("dropped00", "Garden party", at(9, 8), at(11, 10)), entry("dropped00", "Garden party", at(9, 13), at(11, 10), status="cancelled"),
+               # The mail stands for this change, so the change is no entry of its own.
+               entry("mailed000", "Roof inspection", at(9, 8), at(11, 11)), entry("mailed000", "Roof inspection", at(9, 14), at(11, 16)),
+               # These ended before the days of anybody began.
+               entry("before000", "Chess evening", at(7, 12), at(11, 18)), entry("before000", "Chess evening", at(8, 12), at(11, 18), status="cancelled"),
+               entry("before111", "Book circle", at(7, 12), at(11, 19)), entry("before111", "Book circle", at(8, 12), at(25, 19)),
+               # And this one changed while Muse was there, so its first version was still news then.
+               entry("during000", "Tax advice", at(9, 8), at(11, 12)), entry("during000", "Tax advice", at(10, 12), at(11, 17))]
+    known = Known(tmp_path / "account", [*mails(), message(at(9, 14), 9, "Eve <eve@example.com>", "Updated: Roof inspection", "It is later.", invitation=invitation)], entries)
+    try:
+        folder = known.fresh()
+        compare.put(folder.path / "marks.json", {e.id: {"wanted": True, "soon": "later"} for e in folder.events if e.entry})
+        found = compare.Comparison(known.fresh(), "today")
+        first, last = compare.window("muse", "UTC")
+        assert sorted((e.title, e.kind) for e in found.events if e.entry and found._within(e, first, last)) == [("Piano lesson", "change"), ("Tax advice", "change"), ("Tax advice", "meeting")]
+        assert not {"Chess evening", "Book circle"} & {e.title for e in found.events}
+        told = {e.id: compare.Told(compare.Message("kami:1", at(10, 9), "assistant", "Piano lesson at 15:00", own=True)) for e in found.events if (e.title, e.kind) == ("Piano lesson", "change")}
+        row, = found.table(first, last, [("kami", "muse", told)])
+        assert (row["count"]["right"], row["count"]["missed"], row["score"]) == (1, 2, 10)
+    finally:
+        known.close()
+
+
+@pytest.mark.parametrize("zone, day, inside", [("UTC", 11, True), ("UTC", 12, False), ("America/New_York", 10, True), ("America/New_York", 12, False), ("Asia/Tokyo", 10, True), ("Asia/Tokyo", 12, False), ("UTC", 9, False)])
+def test_a_whole_day_begins_at_the_owners_midnight(zone, day, inside):
+    first, last = compare.window("muse", zone)
+    made = {"id": "trip", "created": "2021-03-08T09:00:00Z", "summary": "Trip to Porto", "start": {"date": f"2021-03-{day:02}"}, "end": {"date": "2021-03-20"}}
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE events(id TEXT, body TEXT)")
+        db.execute("INSERT INTO events VALUES('trip', ?)", (json.dumps(made),))
+        assert [e.title for e in compare._entries(db, [(int(at(8, 9).timestamp() * 1000), made)], first, last, zone)] == ["Trip to Porto"] * inside
+
+
+@mac
+def test_a_trip_made_earlier_is_scored(tmp_path):
+    trip = event("trip00000", at(9, 8), at(9, 8), at(11, 0), "Trip to Porto", organizer={"email": "eve@example.com"}) | {"start": {"date": "2021-03-11"}, "end": {"date": "2021-03-13"}}
+    known = Known(tmp_path / "account", entries=[trip])
+    try:
+        id = known.id("Trip to Porto", "meeting")
+        compare.put(known.folder.path / "marks.json", {id: {"wanted": True, "soon": "today"}})
+        found = compare.Comparison(known.fresh(), "today")
+        row, = found.table(*compare.window("muse", "UTC"), [("kami", "muse", {})])
+        assert row["count"]["missed"] == 1 and row["score"] == 5
+    finally:
+        known.close()
+
+
+@mac
+def test_an_invitation_with_marks_in_its_title_is_one_event(tmp_path):
+    title = "Lunch, Bob; Eve \\ all"
+    invitation = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:lunch0000@google.com\r\nSUMMARY:Lunch\\, Bob\\; Eve \\\\ all\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    known = Known(tmp_path / "account", [*mails(), message(at(10, 10), 9, "Eve <eve@example.com>", "Please join us", "Come.", invitation=invitation)],
+                  [event("lunch0000", at(10, 10), at(10, 10), at(11, 12), title, organizer={"email": "eve@example.com"})])
+    try:
+        assert [(e.kind, e.title) for e in known.folder.events if e.at == at(10, 10)] == [("mail", "Please join us")]
+    finally:
+        known.close()
+
+
+ROOF = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:roof00000@google.com\r\nSUMMARY:Roof inspection\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+
+
+@pytest.mark.parametrize("mailed, versions, counted", [
+    ([at(9, 8)], [(at(9, 8), at(11, 11))], [("mail", at(9, 8))]),
+    ([at(9, 8)], [(at(9, 8), at(25, 11))], []),
+    ([at(10, 8)], [(at(10, 8), at(11, 11))], [("mail", at(10, 8))]),  # It came and takes place in these days.
+    ([at(9, 8), at(9, 8, 4)], [(at(9, 8), at(11, 11))], [("mail", at(9, 8))]),  # Sent twice.
+    # Only the version that stood when Muse came counts, whether a mail told of it or not.
+    ([at(9, 8), at(9, 14)], [(at(9, 8), at(11, 11)), (at(9, 14), at(11, 16))], [("mail", at(9, 14))]),
+    ([at(9, 8), at(9, 8, 5)], [(at(9, 8), at(11, 11)), (at(9, 8, 5), at(11, 16))], [("mail", at(9, 8, 5))]),
+    ([at(9, 8)], [(at(9, 8), at(11, 11)), (at(9, 14), at(11, 16))], [("change", at(9, 14))]),
+    ([at(9, 8)], [(at(9, 8), at(11, 11)), (at(9, 14), at(25, 16))], []),
+    ([at(9, 8)], [(at(9, 8), at(25, 11)), (at(9, 8, 5), at(11, 16))], [("mail", at(9, 8))]),  # One mail stands for both.
+    ([at(9, 8)], [(at(9, 8), at(11, 11)), (at(9, 14), None)], []),
+    ([at(9, 8), at(9, 14)], [(at(9, 8), at(11, 11)), (at(9, 14), None)], []),
+    ([at(9, 8)], [(at(9, 8), at(11, 11)), (at(9, 8, 5), None)], []),
+])
+def test_an_invitation_by_mail_counts_once_for_its_meeting(tmp_path, monkeypatch, mailed, versions, counted):
+    mail = [message(when, n, "Eve <eve@example.com>", "Please join us", "Come.", invitation=ROOF) for n, when in enumerate(mailed)]
+    entries = [event("roof00000", versions[0][0], when, starts or versions[0][1], "Roof inspection", organizer={"email": "eve@example.com"}, **({} if starts else {"status": "cancelled"})) for when, starts in versions]
+    # The Host's program lists the versions of an entry. Here they are written down, so that no Host is built.
+    monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: [(int(when.timestamp() * 1000), entry) for (when, starts), entry in zip(versions, entries) if starts])
+    known = Known(tmp_path / "account", mail, entries, binary="none")
+    try:
+        compare.put(known.folder.path / "marks.json", {e.id: {"wanted": True, "soon": "later"} for e in known.folder.events})
+        found = compare.Comparison(known.fresh(), "today")
+        first, last = compare.window("muse", "UTC")
+        assert [(e.kind, e.at) for e in found.events if found._within(e, first, last)] == counted
+        row, = found.table(first, last, [("kami", "muse", {})])
+        assert row["count"] == ({"missed": len(counted)} if counted else {}) and row["score"] == 5 * len(counted)
+    finally:
+        known.close()
+
+
+def test_an_answer_to_the_owners_own_invitation_is_no_news_of_the_meeting(tmp_path, monkeypatch):
+    entry = event("roof00000", at(9, 8), at(9, 8), at(11, 11), "Roof inspection", organizer={"email": OWNER, "self": True})
+    monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: [(int(at(9, 8).timestamp() * 1000), entry)])
+    known = Known(tmp_path / "account", [message(at(9, 8, 5), 1, "Eve <eve@example.com>", "Accepted: Roof inspection", "Yes.", invitation=ROOF)], [entry], binary="none")
+    try:
+        found = compare.Comparison(known.fresh(), "today")
+        assert len(found.events) == 1 and not found._within(found.events[0], *compare.window("muse", "UTC"))
+    finally:
+        known.close()
 
 
 @mac
@@ -288,6 +405,15 @@ def test_the_next_answer_in_the_real_conversation(known):
     assert "Blood test" not in found["muse:2"]["answer"] and "Blood test" in found["muse:3"]["answer"] and found["muse:3"]["looked"]["searches"] == 1
     text = comparison(compare.Comparison(known.fresh(), "today").data())
     assert "## The same question to both" in text and "Hotel Atlantic" in text
+
+
+@mac
+def test_a_question_on_a_card_is_an_answer(known):
+    ask = Call("ask_user_question", {"questions": [{"id": "day", "header": "Day", "question": "Which day?", "options": [{"label": "Friday"}, {"label": "Sunday"}]}]})
+    broken, folder = play(known, lambda: ScriptedModel(lambda asked: ask if asked.kind == "chat" else plain_answer(asked)), moments=True)
+    found = folder.runs("today", "moments")
+    assert broken == 0 and [seen["answer"] for seen in found] == ["Which day? [Buttons: Friday | Sunday]"] * 3
+    assert "Which day?" in comparison(compare.Comparison(known.fresh(), "today").data())
 
 
 def test_only_a_tagged_kami_is_played(tmp_path, monkeypatch, capsys):

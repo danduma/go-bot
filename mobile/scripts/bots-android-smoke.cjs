@@ -10,9 +10,9 @@ const adb = (...args) => execFileSync(adbPath, ['-s', serial, ...args], { encodi
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const rect = n => n.bounds.match(/\d+/g).map(Number)
 function nodes() {
-  try { adb('shell', 'uiautomator', 'dump', '/sdcard/companion-ui.xml') }
+  try { adb('shell', 'uiautomator', 'dump', '/data/local/tmp/companion-ui.xml') }
   catch (error) { if (!String(error.stdout).includes('UI hierchary dumped to:')) throw error }
-  const xml = adb('shell', 'cat', '/sdcard/companion-ui.xml')
+  const xml = adb('shell', 'cat', '/data/local/tmp/companion-ui.xml')
   fs.writeFileSync(path.join(out, 'android-latest-ui.xml'), xml)
   return [...xml.matchAll(/<node\b[^>]+>/g)].map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"')])))
 }
