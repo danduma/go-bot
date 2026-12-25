@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -91,16 +92,13 @@ type Store struct {
 // Open never initializes a missing file. The caller must distinguish a new
 // account from an old data volume requiring migration or backup recovery.
 func Open(path, userID string, secrets *credentials.Store) (*Store, error) {
-	b, err := os.ReadFile(path)
+	file, err := localstate.OpenPrivate(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open account settings: %w", err)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
+	b, err := io.ReadAll(file)
+	if err = errors.Join(err, file.Close()); err != nil {
 		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("account settings must be a private regular file")
 	}
 	var d Data
 	decoder := json.NewDecoder(bytes.NewReader(b))

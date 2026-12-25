@@ -21,6 +21,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 	"kami/internal/durablefs"
+	"kami/internal/localstate"
 )
 
 const Filename = ".credentials.yaml"
@@ -162,17 +163,17 @@ func emptyDocument() document {
 }
 
 func readDocument(path string) (document, error) {
-	file, err := os.Open(path)
+	file, err := localstate.OpenPrivate(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return emptyDocument(), nil
 	}
 	if err != nil {
-		return document{}, errors.New("cannot read Host credential document")
+		return document{}, fmt.Errorf("cannot read Host credential document: %w", err)
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > documentLimit {
-		return document{}, errors.New("Host credential document must be a private regular file up to 4 MiB")
+	if err != nil || info.Size() > documentLimit {
+		return document{}, errors.New("Host credential document must be a file up to 4 MiB")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, documentLimit+1))
 	if err != nil || len(data) > documentLimit {

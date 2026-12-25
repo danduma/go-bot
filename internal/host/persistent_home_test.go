@@ -314,7 +314,7 @@ func testUnfinishedPythonRestoreOutlivesAnotherVersion(t *testing.T, image strin
 	if got := shell(t, homes.environment(true), "first_tool; second_tool; third_tool"); got != "first_tool 1.0\nsecond_tool 1.0\nthird_tool 1.0" {
 		t.Fatal(got)
 	}
-	if sources, err := pendingSources(homes.owner.python); err != nil || len(sources) != 0 {
+	if sources, err := homes.owner.pendingSources(homes.owner.python); err != nil || len(sources) != 0 {
 		t.Fatal("the finished restore is still pending", sources, err)
 	}
 }
@@ -343,7 +343,13 @@ func testDamagedHomeDoesNotStopTheHost(t *testing.T, image string) {
 		".local is a file":          {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), write) }},
 		".local is a pipe":          {told: ".local", do: func(home, _ string) error { return replace(filepath.Join(home, ".local"), pipe) }},
 		".local/bin is a lost link": {told: ".local/bin", do: func(home, _ string) error { return replace(filepath.Join(home, ".local", "bin"), dangling) }},
-		"Python folder is a file":   {python: true, do: func(_, venv string) error { return replace(venv, write) }},
+		".local links out of the home": {told: ".local", do: func(home, _ string) error {
+			return replace(filepath.Join(home, ".local"), func(path string) error { return os.Symlink(filepath.Dir(image), path) })
+		}},
+		"Python's packages link out of the home": {python: true, do: func(_, venv string) error {
+			return replace(filepath.Join(venv, "lib"), func(path string) error { return os.Symlink(filepath.Join(image, "lib"), path) })
+		}},
+		"Python folder is a file": {python: true, do: func(_, venv string) error { return replace(venv, write) }},
 		"Python folder links itself": {python: true, do: func(_, venv string) error {
 			return replace(venv, func(path string) error { return os.Symlink(path, path) })
 		}},
@@ -357,9 +363,13 @@ func testDamagedHomeDoesNotStopTheHost(t *testing.T, image string) {
 		}},
 	}
 	owners := map[string]damage{
-		".packages is a file":         {told: ".packages", do: func(home, _ string) error { return replace(filepath.Join(home, ".packages"), write) }},
-		"package list is a pipe":      {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), pipe) }},
-		"package list is a folder":    {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), folder) }},
+		".packages is a file":      {told: ".packages", do: func(home, _ string) error { return replace(filepath.Join(home, ".packages"), write) }},
+		"package list is a pipe":   {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), pipe) }},
+		"package list is a folder": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), folder) }},
+		"package list links out of the home": {told: packageList, do: func(home, _ string) error {
+			outside := filepath.Join(filepath.Dir(home), "private.txt")
+			return errors.Join(write(outside), replace(filepath.Join(home, packageList), func(path string) error { return os.Symlink(outside, path) }))
+		}},
 		"package list is a lost link": {told: packageList, do: func(home, _ string) error { return replace(filepath.Join(home, packageList), dangling) }},
 	}
 	restricted := map[string]damage{
@@ -519,6 +529,66 @@ func testHostRunsTheImagesPrograms(t *testing.T, image string) {
 	for _, name := range []string{"ffprobe", "ffmpeg", "pdftotext"} {
 		if path, _ := exec.LookPath(name); strings.HasPrefix(path, root) {
 			t.Errorf("the Host would run %s", path)
+		}
+	}
+}
+
+// The Host reads and writes in a home as root, so no link there may lead it out.
+func TestFilesOfAHomeAreNotReachedThroughLinks(t *testing.T) {
+	root := t.TempDir()
+	h := hostHome{directory: filepath.Join(root, "home")}
+	outside := filepath.Join(root, "outside")
+	for _, folder := range []string{h.directory + "/real", outside} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := func(name string) string { return filepath.Join(h.directory, name) }
+	if err := errors.Join(os.WriteFile(outside+"/secret", []byte("secret"), 0o600), os.Symlink(outside+"/secret", in("file")), os.Symlink(outside, in("folder")),
+		os.Symlink("../outside", in("relative")), os.Symlink("real", in("inside")), syscall.Mkfifo(in("pipe"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"file", "folder/secret", "relative/secret", "../outside/secret", "pipe", "real", "missing"} {
+		if data, err := h.read(in(name)); err == nil {
+			t.Errorf("%s was read: %q", name, data)
+		}
+	}
+	for _, name := range []string{"folder/new", "relative/new", "../outside/new"} {
+		if err := h.write(in(name), "new", 0o600); err == nil {
+			t.Errorf("%s was written", name)
+		}
+		if err := h.remove(in(filepath.Join(filepath.Dir(name), "secret"))); err == nil {
+			t.Errorf("a file beside %s was removed", name)
+		}
+	}
+	// A link in the place of the file is replaced, and one within the home is fine.
+	for _, name := range []string{"file", "pipe", "inside/new"} {
+		if err := h.write(in(name), "new", 0o640); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := h.read(in(name)); err != nil || string(data) != "new" {
+			t.Errorf("%s holds %q, %v", name, data, err)
+		}
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 1 {
+		t.Error("something was left outside", entries, err)
+	}
+	if data, err := os.ReadFile(outside + "/secret"); err != nil || string(data) != "secret" {
+		t.Errorf("the file outside holds %q, %v", data, err)
+	}
+}
+
+// An agent can write the list, and apt gives some names another meaning.
+func TestOnlyPlainNamesGoToApt(t *testing.T) {
+	for _, name := range []string{"jq", "g++", "libstdc++6", "python3.13", "libc6:arm64", "0ad"} {
+		if !debianName.MatchString(name) {
+			t.Errorf("%q is refused", name)
+		}
+	}
+	for _, name := range []string{"", "-y", "--allow-unauthenticated", "-oDPkg::Pre-Invoke::=id", "/tmp/x.deb", "./x.deb", "x/y.deb", "../x.deb", "jq=1.0", "jq/sid", "curl-", "a-:arm64",
+		"lib*", "?name(jq)", "~njq", "^jq", "jq$", "standard^", "jq|curl", "[a-z]", "a b", "jq\n-y", "Jq", ".deb", "+x", ":arm64", "file:/x"} {
+		if debianName.MatchString(name) {
+			t.Errorf("%q is accepted", name)
 		}
 	}
 }

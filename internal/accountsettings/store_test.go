@@ -79,6 +79,10 @@ func TestSecretsStayOutOfJSONAndPublicViewsAcrossRestart(t *testing.T) {
 			t.Fatal("unsafe or missing public credential projection")
 		}
 	}
+	// An agent of the owner can do this, and it must not lock the owner out.
+	if err := os.Chmod(s.path, 0o666); err != nil {
+		t.Fatal(err)
+	}
 	reopened, err := Open(s.path, "alice", secrets)
 	if err != nil {
 		t.Fatal(err)

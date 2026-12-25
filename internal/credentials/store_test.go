@@ -290,3 +290,34 @@ func TestGrantObjectOrderingDoesNotEmitPhantomReloadChanges(t *testing.T) {
 	case <-time.After(250 * time.Millisecond):
 	}
 }
+
+// An agent of the owner can change the mode of the file, which must not lock the
+// owner out of the Host.
+func TestAnOpenModeIsCorrected(t *testing.T) {
+	path := filepath.Join(t.TempDir(), Filename)
+	s, err := Open(path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.Set(t.Context(), "A_KEY", "value"), s.Close(), os.Chmod(path, 0o666)); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, err := s.Resolve("A_KEY"); err != nil || got.Value != "value" {
+		t.Fatal(got, err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatal(info.Mode(), err)
+	}
+	link := filepath.Join(t.TempDir(), Filename)
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(link, Options{}); err == nil {
+		t.Fatal("a link was opened")
+	}
+}

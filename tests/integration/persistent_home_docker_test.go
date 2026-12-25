@@ -424,12 +424,15 @@ want "apt remove" "jq sl zip "
 rm "$list"; mkfifo "$list"
 quiet timeout 60 apt-get install -y tree
 echo "ok unreadable list"
+rm "$list"; echo SECRET > /root/harness/secret; ln -s /root/harness/secret "$list"
+quiet apt-get remove -y tree
+grep -q "leads out of the home" /tmp/out && ! grep -rq SECRET "${list%/*}" --exclude=apt.txt && [ "$(cat /root/harness/secret)" = SECRET ] && echo "ok link to a hidden file"
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("%s", raw)
-	if got := string(raw); strings.Count(got, "ok ") != 8 || strings.Contains(got, "WRONG") || strings.Contains(got, "FAILED") {
+	if got := string(raw); strings.Count(got, "ok ") != 9 || strings.Contains(got, "WRONG") || strings.Contains(got, "FAILED") {
 		t.Fatal("the list lost or kept the wrong packages")
 	}
 }
@@ -531,8 +534,9 @@ rm -f /root/harness/home/.packages/apt.txt; ln -s /root/harness/.dsh/hidden.txt 
 		t.Errorf("the Host followed a planted link: %s", got)
 	}
 	// Python works again in both homes, and in the channels' one for their user.
-	shell(`HOME=/root/harness/home; $HOME/.local/venv-3.*[0-9]/bin/python3 -c 'import numpy'`)
-	if got := shell(`stat -L -c %u /root/harness/home-restricted/.local/venv-3.*[0-9]/lib/python*/site-packages/kami-image.pth`); got != "60600" {
+	const current = `venv() { ls -d /root/harness/$1/.local/venv-* | grep -v set-aside; }; `
+	shell(current + `"$(venv home)/bin/python3" -c 'import numpy'`)
+	if got := shell(current + `stat -L -c %u "$(venv home-restricted)"/lib/python*/site-packages/kami-image.pth`); got != "60600" {
 		t.Errorf("the channels' Python belongs to user %s", got)
 	}
 }

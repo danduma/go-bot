@@ -22,7 +22,6 @@ import (
 	"kami/harness/clock"
 	"kami/internal/durablefs"
 	"kami/internal/executor"
-	"kami/internal/localstate"
 	"kami/internal/sessionmeta"
 )
 
@@ -48,7 +47,8 @@ var restoreDelays = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time
 // hostHome is one home on the volume.
 type hostHome struct {
 	directory   string
-	confined    bool     // links in it must not lead out of it
+	shared      bool     // other people work in it, as executor.SharedUser
+	image       string   // the image's virtual environment
 	python      string   // its virtual environment, empty if it could not be made
 	problems    []string // what was wrong with it when the Host started, for Kami
 	environment []string
@@ -86,8 +86,8 @@ func openPersistentHomes(ctx context.Context, root, image string) *persistentHom
 	}), string(filepath.ListSeparator))
 	nodePath := os.Getenv("NODE_PATH")
 	h := &persistentHomes{
-		owner:      hostHome{directory: filepath.Join(root, ownerHome)},
-		restricted: hostHome{directory: filepath.Join(root, restrictedHome), confined: true},
+		owner:      hostHome{directory: filepath.Join(root, ownerHome), image: image},
+		restricted: hostHome{directory: filepath.Join(root, restrictedHome), image: image, shared: true},
 		imagePath:  path, status: map[string]restoreStatus{},
 	}
 	h.imageEnvironment = toolEnvironment([]string{"HOME=/root", "PATH=" + path})
@@ -96,7 +96,7 @@ func openPersistentHomes(ctx context.Context, root, image string) *persistentHom
 			home.problem("Programs you install now may be lost, because their folder could not be prepared: " + err.Error())
 		}
 		var first []string
-		if err := home.openPython(ctx, image, path); err != nil {
+		if err := home.openPython(ctx, path); err != nil {
 			home.problem("Python packages you install now are lost at the next update of Kami, because their folder could not be prepared: " + err.Error())
 		} else {
 			first = []string{filepath.Join(home.python, "bin")}
@@ -127,13 +127,17 @@ func (h *hostHome) openPackageList() error {
 	if err := h.folder(filepath.Dir(list)); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(list); errors.Is(err, os.ErrNotExist) {
+	err := h.within(list, func(root *os.Root, name string) error {
+		info, err := root.Stat(name)
+		if err == nil && !info.Mode().IsRegular() {
+			err = errors.New("not a file")
+		}
+		return err
+	})
+	if err == nil || !h.exists(list) {
 		return nil
 	}
-	if info, err := os.Stat(list); err == nil && info.Mode().IsRegular() {
-		return nil
-	}
-	_, err := h.setAside(list)
+	_, err = h.setAside(list)
 	return err
 }
 
@@ -159,7 +163,8 @@ func (h *hostHome) folder(path string) error {
 }
 
 // usable reports whether a folder is at path or can be made there. A link may
-// lead to a folder that the previous container had and this one has not.
+// lead to a folder that the previous container had and this one has not, or out of
+// the home to one where the Host must not write what belongs here.
 func (h *hostHome) usable(path string) bool {
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return true
@@ -167,9 +172,6 @@ func (h *hostHome) usable(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
 		return false
-	}
-	if !h.confined {
-		return true
 	}
 	root, rootErr := filepath.EvalSymlinks(filepath.Dir(h.directory))
 	real, err := filepath.EvalSymlinks(path)
@@ -196,19 +198,6 @@ func (h *hostHome) setAside(path string) (string, error) {
 	}
 	h.problem(path + " was damaged or in the way of what Kami needs there. It is now " + target + " and nothing in it was deleted.")
 	return target, nil
-}
-
-// readHomeFile reads a small file from a home. A pipe or device in its place
-// would otherwise hold up the Host for ever.
-func readHomeFile(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
-		return nil, fmt.Errorf("%s is not a file that Kami wrote", path)
-	}
-	return os.ReadFile(path)
 }
 
 // adopt makes the owner's home the Host's own. PATH stays the image's, so that a
@@ -270,22 +259,22 @@ func lastLines(text string, count int) string {
 // installs into it, and a .pth file makes the image's packages importable. An
 // environment of another version stays, and its packages are installed again by
 // the restore.
-func (h *hostHome) openPython(ctx context.Context, image, path string) error {
-	sites, err := filepath.Glob(filepath.Join(image, "lib", "python*", "site-packages"))
+func (h *hostHome) openPython(ctx context.Context, path string) error {
+	sites, err := filepath.Glob(filepath.Join(h.image, "lib", "python*", "site-packages"))
 	if err != nil {
 		return err
 	}
 	if len(sites) != 1 {
-		return fmt.Errorf("expected one Python version in %s, found %d", image, len(sites))
+		return fmt.Errorf("expected one Python version in %s, found %d", h.image, len(sites))
 	}
 	local := filepath.Join(h.directory, ".local")
 	if err := h.folder(local); err != nil {
 		return err
 	}
-	p := pythonHome{home: h, image: image, imageSite: sites[0], version: strings.TrimPrefix(filepath.Base(filepath.Dir(sites[0])), "python")}
+	p := pythonHome{home: h, imageSite: sites[0], version: strings.TrimPrefix(filepath.Base(filepath.Dir(sites[0])), "python")}
 	p.venv = filepath.Join(local, "venv-"+p.version)
 	p.site = filepath.Join(p.venv, "lib", "python"+p.version, "site-packages")
-	p.environment = toolEnvironment([]string{"HOME=" + h.directory, "PATH=" + path})
+	p.environment = []string{"HOME=" + h.directory, "PATH=" + path}
 	if h.usable(p.venv) && p.finished() {
 		h.python = p.venv
 		return nil
@@ -319,15 +308,15 @@ func (h *hostHome) openPython(ctx context.Context, image, path string) error {
 
 // pythonHome is the environment of one Python version in a home.
 type pythonHome struct {
-	home                      *hostHome
-	image, imageSite, version string
-	venv, site                string
-	environment               []string
+	home               *hostHome
+	imageSite, version string
+	venv, site         string
+	environment        []string
 }
 
 // finished relies on the link, which create writes last.
 func (p pythonHome) finished() bool {
-	content, err := readHomeFile(filepath.Join(p.site, pythonLink))
+	content, err := p.home.read(filepath.Join(p.site, pythonLink))
 	if err != nil || string(content) != p.imageSite+"\n" {
 		return false
 	}
@@ -340,24 +329,35 @@ func (p pythonHome) finished() bool {
 func (p pythonHome) create(ctx context.Context, old string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	_, linkErr := os.Lstat(filepath.Join(p.site, pythonLink))
-	fresh := errors.Is(linkErr, os.ErrNotExist)
-	// The image's pip is used through the link, so none is copied.
-	if _, err := runTool(ctx, p.environment, filepath.Join(p.image, "bin", "python3"), "-m", "venv", "--without-pip", p.venv); err != nil {
+	fresh := !p.home.exists(filepath.Join(p.site, pythonLink))
+	work, err := p.home.work(p.environment)
+	if err != nil {
 		return err
 	}
-	python := filepath.Join(p.venv, "bin", "python3")
-	if _, err := runTool(ctx, p.environment, python, "-c", "pass"); err != nil {
+	defer work.close()
+	// The image's pip is used through the link, so none is copied.
+	imagePython := filepath.Join(p.home.image, "bin", "python3")
+	if _, err := work.run(ctx, imagePython, "-I", "-m", "venv", "--without-pip", p.venv); err != nil {
 		return err
+	}
+	// venv keeps what was there before, so this may still be another program.
+	python := filepath.Join(p.venv, "bin", "python3")
+	want, err := filepath.EvalSymlinks(imagePython)
+	if err != nil {
+		return err
+	}
+	if got, err := filepath.EvalSymlinks(python); err != nil || got != want {
+		return fmt.Errorf("%s is not the image's Python", python)
 	}
 	for _, name := range []string{"pip", "pip3", "pip" + p.version} {
 		script := "#!" + python + "\nimport sys\nfrom pip._internal.cli.main import main\nsys.exit(main())\n"
 		path := filepath.Join(p.venv, "bin", name)
-		if _, err := os.Stat(path); err == nil && !fresh {
+		kept := p.home.within(path, func(root *os.Root, name string) error { _, err := root.Stat(name); return err })
+		if kept == nil && !fresh {
 			continue // The user may have installed a newer pip.
 		}
 		// Renamed into place, so a link or pipe there is replaced, not followed.
-		if err := errors.Join(localstate.WritePrivate(path, []byte(script)), os.Chmod(path, 0o755)); err != nil {
+		if err := p.home.write(path, script, 0o755); err != nil {
 			return err
 		}
 	}
@@ -376,18 +376,18 @@ func (p pythonHome) create(ctx context.Context, old string) error {
 			}
 		}
 		if len(sources) > 0 {
-			if err := localstate.WritePrivate(filepath.Join(p.venv, pythonSource), []byte(strings.Join(sources, "\n")+"\n")); err != nil {
+			if err := p.home.write(filepath.Join(p.venv, pythonSource), strings.Join(sources, "\n")+"\n", 0o600); err != nil {
 				return err
 			}
 		}
 	}
-	return localstate.WritePrivate(filepath.Join(p.site, pythonLink), []byte(p.imageSite+"\n"))
+	return p.home.write(filepath.Join(p.site, pythonLink), p.imageSite+"\n", 0o600)
 }
 
 // pending does without a list that cannot be read, because the environment is
 // useful all the same.
 func (p pythonHome) pending(venv string) []string {
-	sources, err := pendingSources(venv)
+	sources, err := p.home.pendingSources(venv)
 	if err != nil {
 		p.home.problem("Python packages from before an earlier update of Kami may be missing, because the list of them could not be read: " + err.Error())
 	}
@@ -396,8 +396,8 @@ func (p pythonHome) pending(venv string) []string {
 
 // pendingSources lists the site-packages folders whose packages venv still has
 // to install, the newest first.
-func pendingSources(venv string) ([]string, error) {
-	data, err := readHomeFile(filepath.Join(venv, pythonSource))
+func (h *hostHome) pendingSources(venv string) ([]string, error) {
+	data, err := h.read(filepath.Join(venv, pythonSource))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -479,8 +479,10 @@ func (h *persistentHomes) setStatus(name string, status restoreStatus) {
 	h.status[name] = status
 }
 
-// Names go to apt as arguments, so nothing in the list may look like an option.
-var debianName = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?$`)
+// Names go to apt as arguments, so nothing in the list may look like an option or a
+// path, which could name a local package. apt removes a package if a "-" follows its
+// name. See restoreDebian for patterns.
+var debianName = regexp.MustCompile(`^[a-z0-9]([a-z0-9+.-]*[a-z0-9+.])?(:[a-z0-9]+)?$`)
 
 // listedPackages reads the list as leniently as the apt hook does, because
 // people edit it by hand.
@@ -494,7 +496,7 @@ func listedPackages(text string) []string {
 }
 
 func (h *persistentHomes) missingDebian(ctx context.Context) ([]string, error) {
-	data, err := readHomeFile(filepath.Join(h.owner.directory, packageList))
+	data, err := h.owner.read(filepath.Join(h.owner.directory, packageList))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -537,7 +539,8 @@ func (h *persistentHomes) restoreDebian(ctx context.Context) (restoreStatus, err
 		return status, err
 	}
 	apt := func(arguments ...string) error {
-		options := []string{"-q", "-o", "Dir::State::lists=" + lists, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache="}
+		// apt would take a name that no package has, such as "lib.+", as a pattern.
+		options := []string{"-q", "-o", "Dir::State::lists=" + lists, "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=", "-o", "APT::Cmd::Pattern-Only=true"}
 		_, err := runTool(ctx, environment, "/usr/bin/apt-get", append(options, arguments...)...)
 		return err
 	}
@@ -560,11 +563,11 @@ func (h *persistentHomes) restoreDebian(ctx context.Context) (restoreStatus, err
 	if err := install("--fix-broken"); err != nil {
 		return status, fmt.Errorf("repair an interrupted installation: %w", err)
 	}
-	if err = install(missing...); err != nil && len(missing) > 1 && ctx.Err() == nil {
+	if err = install(append([]string{"--"}, missing...)...); err != nil && len(missing) > 1 && ctx.Err() == nil {
 		// One package that no longer exists must not keep the others away.
 		failures := []error{}
 		for _, name := range missing {
-			failures = append(failures, install(name))
+			failures = append(failures, install("--", name))
 		}
 		err = errors.Join(failures...)
 	}
@@ -587,17 +590,22 @@ func (h *persistentHomes) restorePython(ctx context.Context, home hostHome) (res
 	if home.python == "" {
 		return status, nil // openPersistentHomes reported it.
 	}
-	sources, err := pendingSources(home.python)
+	sources, err := home.pendingSources(home.python)
 	if err != nil || len(sources) == 0 {
 		return status, err
 	}
-	python := filepath.Join(home.python, "bin", "python3")
-	environment := toolEnvironment(home.environment)
-	pip := func(arguments ...string) (string, error) {
-		return runTool(ctx, environment, python, append([]string{"-m", "pip", "--disable-pip-version-check", "--no-input"}, arguments...)...)
+	work, err := home.work(home.environment)
+	if err != nil {
+		return status, err
+	}
+	defer work.close()
+	// Reading needs nothing of the home's Python. Installing does, because the
+	// programs it makes name the Python that ran pip.
+	pip := func(python string, arguments ...string) (string, error) {
+		return work.run(ctx, python, append([]string{"-I", "-m", "pip", "--disable-pip-version-check", "--no-input"}, arguments...)...)
 	}
 	list := func(site string) ([]string, error) {
-		output, err := pip("freeze", "--path", site)
+		output, err := pip(filepath.Join(home.image, "bin", "python3"), "freeze", "--path", site)
 		if err != nil {
 			return nil, err
 		}
@@ -636,22 +644,17 @@ func (h *persistentHomes) restorePython(ctx context.Context, home hostHome) (res
 		}
 	}
 	if len(wanted) == 0 {
-		return status, os.Remove(marker)
+		return status, home.remove(marker)
 	}
 	status.packages = pythonNames(wanted)
 	h.setStatus(home.directory, status)
 	slog.Info("installing earlier Python packages again", "home", home.directory, "packages", status.packages)
 	install := func(lines ...string) error {
-		file, err := os.CreateTemp("", "kami-requirements-*.txt")
-		if err != nil {
+		const name = "requirements.txt"
+		if err := work.access.WriteFile(work.folder, name, []byte(strings.Join(lines, "\n")+"\n")); err != nil {
 			return err
 		}
-		defer os.Remove(file.Name())
-		_, err = file.WriteString(strings.Join(lines, "\n") + "\n")
-		if err = errors.Join(err, file.Close()); err != nil {
-			return err
-		}
-		_, err = pip("install", "--quiet", "--requirement", file.Name())
+		_, err := pip(filepath.Join(home.python, "bin", "python3"), "install", "--quiet", "--requirement", filepath.Join(work.folder, name))
 		return err
 	}
 	if install(wanted...) != nil && ctx.Err() == nil {
@@ -676,7 +679,7 @@ func (h *persistentHomes) restorePython(ctx context.Context, home hostHome) (res
 		return status, ctx.Err()
 	}
 	slog.Info("earlier Python packages are installed again", "home", home.directory, "packages", status.packages)
-	return status, os.Remove(marker)
+	return status, home.remove(marker)
 }
 
 // pythonName returns the package a line of `pip freeze` is about.
