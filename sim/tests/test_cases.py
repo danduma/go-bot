@@ -337,3 +337,34 @@ def test_talk_mistakes_are_refused(change, message):
     raw.update(change)
     with pytest.raises(c.CaseError, match=message):
         c.parse_talk(raw)
+
+
+# ---- the same moment in different accounts
+
+def test_accounts_differ_only_in_what_is_remembered():
+    compared = 0
+    for pair in c.load_pairs():
+        for case in pair:
+            remembered = {f.id for f in case.facts if f.in_memory}
+            forgotten = {id for step in case.steps for id in step.expect.gone}
+            there = {account: {f.id for f in c.in_account(pair, case, account).facts} for account in ("today", "empty", "handed")}
+            everything = {f.id for f in case.facts}
+            assert there["today"] == everything and there["empty"] == everything - remembered
+            assert there["handed"] == everything - (remembered - forgotten)  # Something must be there to be forgotten.
+            if tested := c.tested(pair):
+                compared += 1
+                left = {f.id for f in c.in_account(pair, case, "without").facts}
+                assert tested.fact not in left and everything - left <= {f.id for f in case.facts if tested.fact in (f.id, f.replaced_by)}
+    assert compared == 70
+
+
+def test_the_right_facts_are_those_that_the_answer_needs():
+    for pair in c.load_pairs():
+        for case in pair:
+            for name, step in case.named_steps:
+                facts = c.right_facts(pair, case, name)
+                text = c.handed_text(case, step, facts)
+                assert {id for id in step.expect.use if not (name == "now" and case.fact(id).where == "message")} <= {f.id for f in facts}
+                assert all(f.text in text for f in facts)
+                if not step.mail:
+                    assert not {f.id for f in facts} & set(step.expect.avoid), case.id

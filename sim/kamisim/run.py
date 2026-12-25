@@ -23,7 +23,6 @@ import random
 import re
 import shutil
 import threading
-import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -39,6 +38,9 @@ TIMES = {"today": 5, "empty": 5, "handed": 5, "without": 2}
 REPEATS = 2  # of one run
 WAITS = (30, 120)  # seconds before a repeat
 IN_A_ROW = 3  # runs that the provider did not serve, before the runner stops asking it
+
+
+STOPPED = "you stopped it"
 
 
 class Refused(Exception):
@@ -245,7 +247,7 @@ class Runner:
                         self._drop(running)
                     else:
                         self.say("Stopping. The runs under way are finished first; press Ctrl-C again to drop them.")
-                    reason = reason or "you stopped it"
+                    reason = reason or STOPPED
                     self._stopping.set()
 
     def _drop(self, running):

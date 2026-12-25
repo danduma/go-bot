@@ -28,7 +28,7 @@ from . import cases, estimate, judge, score
 from . import host as hosts
 from .host import RealModel, ScriptedModel, plain_answer
 from .report import Results, report
-from .run import RUNS, TIMES, Measurement, Refused, Runner
+from .run import RUNS, STOPPED, TIMES, Measurement, Refused, Runner
 
 # Measured on a Mac with ten cores and 16 GB that others used too, with a model that thinks for three
 # seconds: a run took 6.4 s alone, 6.7 s beside three others, 7.3 s beside seven and 8.5 s beside
@@ -113,7 +113,8 @@ def _score(options, runs: Path) -> int:
     ended = Runner(measurement, make_model, binary=folder / "host", side_by_side=options.side_by_side, limit=limit, say=partial(print, flush=True)).run()
     if ended:
         print(f"\nIt stopped: {ended}. The same command goes on from here.")
-    _ask_the_judge(measurement, options)
+    if ended != STOPPED:
+        _ask_the_judge(measurement, options)
     _write_report(measurement, options)
     return 1 if ended else 0
 
