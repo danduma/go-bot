@@ -57,6 +57,28 @@ time. That is what "a marketing team" or "someone in charge of support" becomes.
 Telegram, Slack and Discord chats stay as they are and are managed in Settings.
 They involve other people, so they keep their separate access rules.
 
+## Kami evolves with its owner
+
+The owner's wish of 25 December 2026. It is a note, not a design yet.
+
+**Wanted:** the owner names Kami, designs it and picks a personality in the first setup step.
+From there Kami evolves with them, through some built-in self-improvement.
+
+**What the plans already have:** Kami learns rules and preferences from the conversation (Task 7
+of the [memory plan](superpowers/plans/2026-12-24-memory-and-topics.md)), and an offline loop improves
+its prompts for everyone (Task 20). Neither changes how one owner's Kami is as a character.
+
+**To decide before building:**
+
+- What may evolve: tone, how much it says, when it speaks up, its routines, skills it writes for
+  itself, its look?
+- Does it change by itself and say so, or does it ask first?
+- Where does the owner see what changed, and how do they undo it?
+
+**Suggested limits, not yet agreed:** the personality text the owner chose or wrote stays theirs,
+and what Kami learned is kept beside it. Every change can be seen and undone. Kami never widens
+its own permissions, approvals or connections.
+
 ## Functions: marketing, support, finance
 
 A business owner does not want a topic called Marketing for its own sake. They want

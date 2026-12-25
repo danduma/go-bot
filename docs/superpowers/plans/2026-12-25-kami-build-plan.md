@@ -299,6 +299,12 @@ What the owner sees while Kami thinks: three dots, then a fitting emoji in their
 | What happens in the owner's Telegram, Slack or Discord? | A line says something is waiting in Kami. It cannot be approved there |
 | Vibration and sharing for apps | Not in this release. They wait for Apple's answer on its rule 4.7.2 |
 
+## Noted, not planned yet
+
+**Kami evolves with its owner** (25 December 2026): some self-improvement will be built in. It
+starts from the name, look and personality chosen in the first setup step, and joins MEM 7 and
+MEM 20. [What is wanted and still open](../../conversations-and-agents.md#kami-evolves-with-its-owner).
+
 ## What the owner provides
 
 | What | For | When |

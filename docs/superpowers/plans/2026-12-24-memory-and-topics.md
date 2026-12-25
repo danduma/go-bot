@@ -489,6 +489,7 @@ What the simulator takes from this:
 - [ ] The owner still sees their own chat history in the app. Kami does not.
 - [ ] Test: after "forget my old address", the marker is in no request sent to any model after that turn, from any chat, for the rest of a simulated month. Run it once with the fact in a recent message, once inside a range that was already compacted, once in a tool result, and once in an app's CLI session.
 - [ ] Simulator cases for every row, including a rule from one chat obeyed the next day in another.
+- [ ] Before building this, decide how Kami evolves with the owner. The wish and the open questions are in [Conversations](../../conversations-and-agents.md#kami-evolves-with-its-owner). The personality the owner picked at the start is only the beginning.
 
 ### Task 8: Topics on the Host
 
@@ -572,14 +573,14 @@ What the simulator takes from this:
 - [ ] Memory page: folders and notes, search, a Markdown view, edit and delete. Personality and check-ins stay where they are.
 - [ ] A reply's menu has "Why this?", which shows the notes used, with "Not relevant here" beside each.
 - [ ] `MemoryManager` owns the state. Typing in the editor does not re-render the sidebar.
-- [ ] The owner can give Kami another name, beside its look. The Host keeps it, so all devices, chats and notifications use it, and Kami knows it. Today "Kami" is fixed text in the screens.
+- [x] The owner can give Kami another name, beside its look. The Host keeps it, so all devices, chats and notifications use it, and Kami knows it. Built on 25 December 2026 with the first setup step; see [Bot avatars](../../bot-avatars.md#its-name). New screens take the name from `useChief().called`.
 - [ ] Browser journey: edit a note, change it from a second window, and see both versions. Delete a note, reload, and it is gone.
 
 ### Task 15: Mobile
 
 **Files:** `mobile/App.tsx`, `mobile/src/{topics,memory}/*`, `WorkspaceSidebar.tsx`, `Tasks.tsx`, `api.ts`, `turnNotifier.ts`, translations.
 
-- [ ] Topics with their chats, side chats, unread marks, topic labels, duties and `@` tagging, from the same manager and types as the web. Kami's name, and its other shapes only in the main chat, as there.
+- [ ] Topics with their chats, side chats, unread marks, topic labels, duties and `@` tagging, from the same manager and types as the web. Kami's other shapes only in the main chat, as there.
 - [ ] The memory page and "Why this?".
 - [ ] A notification opens the main-chat line, and its link opens the topic at that message, also from a cold start.
 - [ ] Check on an Android emulator and the iOS simulator: create, switch, background and return, notification, edit a note.

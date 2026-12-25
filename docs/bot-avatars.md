@@ -6,13 +6,24 @@ will use the same drawings; see [the shared model](conversations-and-agents.md).
 
 | Who | Default look | Where the choice is kept |
 | --- | --- | --- |
-| Kami | `bit:square.dot.sort.amethyst` | On the device (`kami.chief`, `chief.txt` on mobile) |
+| Kami | `bit:square.dot.sort.amethyst` | In the account (`/v1/board/settings`), with a copy on each device (`kami.chief`, `chief.txt` on mobile) |
 
-Users change colour, shape, antenna tip and signature move in **Settings → Design your
+Users change its name, colour, shape, antenna tip and signature move in **Settings → Design your
 Kami**. A saved value that is not a known `bit:` look gives the default.
 
 `CAST` in `bits.ts` has 32 designed looks for kinds of work, and `makeBot` makes one
 from a job title. The introduction uses them now.
+
+## Its name
+
+The app is always called Kami. The name the user gives belongs to who they talk to: the main
+chat, replies, the message field, voice calls, notifications and what the model is told.
+Without a name, all of these say Kami and the model is told nothing extra. The greeting stored
+at the start of the main chat says "Kami"; clients show it with the chosen name (`chat/welcome.ts`).
+
+`ChiefStore` (`frontend/src/bots/chiefStore.ts`) serves Web, Desktop and mobile. It draws the
+device's copy at once, saves only what changed and keeps a choice made offline until the
+account has it. Another account on the same device starts with its own.
 
 ## Looks for jobs
 
@@ -44,13 +55,18 @@ this off. This is to happen in the main chat only (Tasks 13 and 15 of the
 ## Introduction
 
 `frontend/src/onboarding/steps.ts` holds the screens newcomers see, for Web
-(`Introduction.tsx`) and mobile (`mobile/src/Introduction.tsx`). Kami keeps its
-colour and takes the shape of each job. It opens once per device, when the main
-chat has nothing but its greeting (`kami.introduced`, `introduced.txt`), and again
-from Design your Kami. The first request becomes a draft; nothing is sent.
+(`Introduction.tsx`) and mobile (`mobile/src/Introduction.tsx`). They first name Kami,
+pick its color and shape, and choose how it talks. Then Kami shows what it can do: it keeps
+its colour and takes the shape of each job. Skipping keeps the defaults. It opens once per
+account (`introduced`), when the main chat has nothing but its greeting, and again
+from Design your Kami.
+
+The ways to talk (`manners`) are ready-made texts for the personality in **Settings →
+Personality and memory**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
 
 ## Checks
 
-`frontend/tests/bots.test.ts` covers looks, states and morphing.
+`frontend/tests/bots.test.ts` covers looks, states and morphing, `chiefStore.test.ts` the name
+and look across devices.
 `node desktop/scripts/bots-smoke.cjs` and `introduction-smoke.cjs` check the built
 Web client in Chrome.
