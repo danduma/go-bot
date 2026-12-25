@@ -18,7 +18,7 @@ class AppFiles(folder: File) {
     val file = File(root, (parts(encodedPath) ?: return null).joinToString("/"))
     // Different only if some part of the path is a link. A build has none, so none is followed, and what
     // is left lies inside the folder. The system throws where a name is longer than it takes.
-    return try { if (file.canonicalPath == file.path && file.isFile) file else null } catch (_: IllegalStateException) { null }
+    return try { if (file.canonicalPath == file.path && file.isFile) file else null } catch (_: IOException) { null }
   }
 
   sealed interface Range {

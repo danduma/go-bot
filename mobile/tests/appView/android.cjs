@@ -31,7 +31,7 @@ function build() {
     run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install'], { cwd: project, timeout: 300000 })
   }
   fs.copyFileSync(path.join(__dirname, 'trial/index.js'), path.join(project, 'index.js'))
-  run('./gradlew', ['--no-daemon', '--max-workers=3', '-PreactNativeArchitectures=arm64-v8a', ':app:assembleRelease'],
+  run('./gradlew', ['--no-daemon', '--max-workers=3', '-PreactNativeArchitectures=arm64-v8a', ':kami-app-view:testDebugUnitTest', ':app:assembleRelease'],
     { cwd: path.join(project, 'android'), timeout: 1800000, maxBuffer: 1 << 28 })
 }
 

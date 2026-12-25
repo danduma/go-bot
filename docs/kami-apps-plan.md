@@ -254,14 +254,21 @@ one way out of the folder on iPhone, a slash followed by an accent. It is closed
   `<link rel="dns-prefetch">` asks for a host name, and a host name can carry data. In the
   Mac's WebKit neither asked for a name: the network rules stop the first, and WebKit does not act on the second.
 - Android gives motion sensor events without asking.
-- **Android: close Kami.** Floods no longer do it (see below), but one message of about 200 MB sent through a frame does.
-  Android copies it into Kami's memory before any code of ours runs. On iPhone its size is checked inside the page's own process.
+- **Android: close Kami.** Two ways are left, because Android puts these into Kami's memory before any code of ours runs:
+  one message of about 200 MB sent through a frame, and some 300,000 file requests at once (1.2 GB when it ended).
+  On iPhone a message's size is checked inside the page's own process, and the requests took 40 MB.
+
+**What the owner sees then.** Kami disappears without a message and does not start again by itself. At the next start it works
+as before; the trial app kept what it had stored more than five seconds earlier. The app that was open is not
+opened again by itself: the view reports `closedKami` until `reload` is called, so Kami can say what happened and offer "Open
+anyway" and "Remove". Removing it with its data works right away. Kami being ended in the background does not count. The same
+rule holds on iPhone. A dead battery while an app is open also looks like this, and costs one extra tap.
 
 So the list of addresses in `kami.json` stops honest mistakes, not an author who means harm. What such an app can
 send is what it holds itself: its own records and what is typed into it. Searching a build for `RTCPeerConnection` or
 `preconnect` finds honest mistakes only, because a page can put the names together while it runs.
 
-**Limits on what an app may send.** Over 10,000 messages or 32 MB at once, or for long over 1,000 messages or
+**Limits on messages.** Over 10,000 messages or 32 MB at once, or for long over 1,000 messages or
 8 MB a second, the view closes the app and reports `flood`. One message may have 3 MB. With two million messages Kami's memory
 grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android closed Kami.
 
@@ -270,7 +277,7 @@ grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android cl
 - **APP 2.** The view takes the app's ID and a folder; another folder restarts the app. Links inside a build
   are refused, so copy unchanged files into the new build or hard-link them. It needs Android's
   WebView from about 2024 and otherwise reports `unsupported`. If iOS cannot set up the network rules, as on a full
-  phone, the app does not open and `unprotected` is reported. Set `paused` for an app that is open but hidden. What a page
+  phone, the app does not open and `unprotected` is reported. Offer a choice after `closedKami`. Set `paused` for an app that is open but hidden. What a page
   stored is deleted with `deleteAppData`, which can refuse until Kami's next start, so remember the ID
   and try again. On iOS 16 it cannot be deleted.
 - **APP 3, messages.** Every event carries the app's ID and a start number, new for each page that loads. A reply needs both
@@ -298,7 +305,8 @@ microphone, so check that an app cannot listen with it.
 
 The simulator stopped opening any app, Apple's own included, before the last changes to the iPhone view, and
 a second attempt two hours later was no better. Everything since then ran only in the Mac's WebKit: a store per app and deleting it, crash
-and reload, start numbers, limits, `paused` and `lockdown`. The Expo half of the iPhone view has not been compiled since.
+and reload, start numbers, limits, `paused`, `lockdown` and `closedKami`. The Expo half of the iPhone view was since only checked by the
+compiler against copied Expo signatures.
 
 **To repeat it**, with the hostile app and two small ones in `mobile/tests/appView/pages`:
 

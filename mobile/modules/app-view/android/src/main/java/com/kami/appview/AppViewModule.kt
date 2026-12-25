@@ -107,7 +107,8 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
 
   override fun stopped(page: AppPage, reason: String) {
     // The app may have been started again in the meantime. That page has nothing to do with this one's end.
-    post { close() }
+    if (page !== this.page) return
+    close()
     onStopped(event(page, "reason" to reason))
   }
 }
