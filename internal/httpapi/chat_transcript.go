@@ -20,6 +20,7 @@ import (
 	"kami/harness/interaction"
 	"kami/harness/permission"
 	"kami/harness/session"
+	"kami/internal/cards"
 	"kami/internal/hostruntime"
 	"kami/thirdparty/llm"
 )
@@ -244,7 +245,8 @@ func publicChatEvent(event sessionformat.Event) (sessionformat.Event, bool) {
 			}
 			Error struct{ Code string }
 			Meta  struct {
-				App *chatApp `json:"app"`
+				App  *chatApp        `json:"app"`
+				Card json.RawMessage `json:"card"`
 			} `json:"meta"`
 		}
 		if json.Unmarshal(event.Data, &row) != nil || row.Message.CallID == "" {
@@ -258,14 +260,18 @@ func publicChatEvent(event sessionformat.Event) (sessionformat.Event, bool) {
 			status = "cancelled"
 		}
 		result := struct {
-			CallID string      `json:"callId"`
-			Status string      `json:"status"`
-			Code   string      `json:"code"`
-			Images []chatBlock `json:"images,omitempty"`
-			App    *chatApp    `json:"app,omitempty"`
+			CallID string          `json:"callId"`
+			Status string          `json:"status"`
+			Code   string          `json:"code"`
+			Images []chatBlock     `json:"images,omitempty"`
+			App    *chatApp        `json:"app,omitempty"`
+			Card   json.RawMessage `json:"card,omitempty"`
 		}{CallID: row.Message.CallID, Status: status, Code: row.Error.Code}
 		if p := row.Meta.App; status == "succeeded" && p != nil && uuid.Validate(p.ID) == nil {
 			result.App = p
+		}
+		if status == "succeeded" && cards.Saved(row.Meta.Card) {
+			result.Card = row.Meta.Card
 		}
 		if status == "succeeded" && row.Message.ID != "" {
 			for i, block := range row.Message.Content {
@@ -299,6 +305,8 @@ type chatTranscriptPage struct {
 	Permission *permission.State                    `json:"permission,omitempty"`
 	// Marks are the current reactions and choices on the messages of this page.
 	Marks map[string]chatMark `json:"marks,omitempty"`
+	// Drafts come with the newest page, from the Host and never from a tool result.
+	Drafts []cards.Draft `json:"drafts,omitempty"`
 }
 
 func makeChatTranscript(events []sessionformat.Event, before *uint64, limit int) (chatTranscriptPage, error) {
@@ -349,7 +357,7 @@ func coldChatQuestions(events []sessionformat.Event) []interaction.Pending {
 	})
 }
 
-func serveChatTranscript(w http.ResponseWriter, r *http.Request, events []sessionformat.Event, runtime *hostruntime.NativeRuntime) {
+func serveChatTranscript(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, id string, events []sessionformat.Event, runtime *hostruntime.NativeRuntime) {
 	limit := 20
 	var before *uint64
 	if raw := r.URL.Query().Get("limit"); raw != "" {
@@ -394,6 +402,10 @@ func serveChatTranscript(w http.ResponseWriter, r *http.Request, events []sessio
 		page.Permission = &state
 		if len(page.Questions) == 0 {
 			page.Questions = nil
+		}
+		if page.Drafts, err = host.WaitingDrafts(id); err != nil {
+			writeSessionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "transcript_unavailable"})
+			return
 		}
 	}
 	writeSessionJSON(w, http.StatusOK, page)

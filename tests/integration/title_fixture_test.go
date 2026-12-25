@@ -24,14 +24,17 @@ func fixtureTitleResponse(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	prefix, _, _ := strings.Cut(sessiontitle.System, "\n")
-	if !bytes.Contains(body, []byte(prefix)) {
+	text := "Test conversation"
+	if bytes.Contains(body, []byte("Choose the emoji that a personal assistant shows")) {
+		text = "none" // The side call for the typing bubble is no Agent response either.
+	} else if !bytes.Contains(body, []byte(prefix)) {
 		return false
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if strings.HasSuffix(r.URL.Path, "/messages") {
-		_, _ = io.WriteString(w, `{"id":"fixture-title","type":"message","role":"assistant","content":[{"type":"text","text":"Test conversation"}],"stop_reason":"end_turn"}`)
+		_, _ = io.WriteString(w, `{"id":"fixture-title","type":"message","role":"assistant","content":[{"type":"text","text":"`+text+`"}],"stop_reason":"end_turn"}`)
 	} else {
-		_, _ = io.WriteString(w, `{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Test conversation"}]}]}`)
+		_, _ = io.WriteString(w, `{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"`+text+`"}]}]}`)
 	}
 	return true
 }

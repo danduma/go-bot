@@ -2,6 +2,8 @@ import type { AppPresentation } from '../apps/bridge'
 import type { PermissionMode, SessionPermission } from './permissions'
 import type { SessionEvent } from '../api/controller.ts'
 import { addSign, type Sign } from './sign.ts'
+import { readCard, type ChatCard } from './cards/card.ts'
+import type { SavedDraft } from './cards/draft.ts'
 import { mergeMarks, type ChatMarks, type MessageQuote } from './marks.ts'
 
 export type AttachmentRef = { attachmentId: string; name?: string; mediaType?: string; width?: number; height?: number }
@@ -20,6 +22,7 @@ type ImageRow = { id: string; type: 'image-row'; images: ChatImage[] }
 type ImageTools = { id: string; type: 'image-tools'; name: string; tools: ToolBlock[]; images: ChatImage[] }
 type VideoBlock = Omit<Extract<Block, { type: 'file' }>, 'type'> & { type: 'video' }
 type DisplayBlock = Exclude<Block, ImageBlock> | ToolGroup | ImageRow | ImageTools | VideoBlock | { id: string; type: 'app'; app: AppPresentation }
+  | { id: string; type: 'card'; callId: string; card: ChatCard }
 
 function attachmentImage(block: ImageBlock): ChatImage {
   const { attachmentId, ...metadata } = block.attachment
@@ -49,6 +52,10 @@ export function groupDisplayBlocks(blocks: Block[], toolResults: Transcript['too
       const result = toolResults[block.callId]
       if (result?.app) groups.push({ id: block.id + '/app', type: 'app', app: result.app })
       else if (result?.status === 'failed' || result?.status === 'cancelled') groups.push(block)
+    } else if (block.type === 'tool' && block.name === 'show_card') {
+      const result = toolResults[block.callId]
+      if (result?.card) groups.push({ id: block.id + '/card', type: 'card', callId: block.callId, card: result.card })
+      else if (result?.status) groups.push(block)
     } else if (block.type === 'tool' && (block.name === 'readimage' || block.name === 'generateimage')) {
       const images = (toolResults[block.callId]?.images ?? []).map(attachmentImage)
       if (previous?.type === 'image-tools' && previous.name === block.name) {
@@ -93,8 +100,8 @@ export type Question = {
 export type PendingQuestion = { callId: string; turn: number; step: number; state?: string; questions: Question[]; approval?: { tool: string; reason: string; detail: string; target?: PermissionMode; toolCallId: string } }
 export type Answer = { id: string; selected: string[]; custom?: string }
 type ToolStatus = 'succeeded' | 'failed' | 'cancelled'
-type ToolProgress = { startedAt?: number; endedAt?: number; status?: ToolStatus; code?: string; images?: ImageBlock[]; app?: AppPresentation }
-type ToolResult = Pick<ToolProgress, 'code' | 'images' | 'app'> & { callId: string; status: ToolStatus }
+type ToolProgress = { startedAt?: number; endedAt?: number; status?: ToolStatus; code?: string; images?: ImageBlock[]; app?: AppPresentation; card?: ChatCard }
+type ToolResult = Pick<ToolProgress, 'code' | 'images' | 'app'> & { callId: string; status: ToolStatus; card?: unknown }
 
 type Attempt = {
   attemptId: string
@@ -127,6 +134,8 @@ export type Transcript = {
   draft: Attempt | null
   queue: QueueItem[]
   questions: PendingQuestion[]
+  /** Messages the Host holds until the owner sends them. They can wait for days, so they do not count as a question. */
+  waitingDrafts?: SavedDraft[]
   permission?: SessionPermission
   toolResults: Record<string, ToolProgress>
   /** Reactions and chosen answers, by message. Their messages do not have to be loaded. */
@@ -254,9 +263,10 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       return { ...state, toolResults: { ...state.toolResults, [callId]: { startedAt: event.time } } }
     }
     case 'tool/result': {
-      const { callId, status, code, images, app } = event.data as ToolResult
+      const { callId, status, code, images, app, card: raw } = event.data as ToolResult
+      const card = status === 'succeeded' ? readCard(raw) : undefined
       return { ...state, toolResults: { ...state.toolResults,
-        [callId]: { ...state.toolResults[callId], status, code, images, app, endedAt: event.time } } }
+        [callId]: { ...state.toolResults[callId], status, code, images, app, ...(card && { card }), endedAt: event.time } } }
     }
     case 'turn/start':
       return { ...state, activeTurn: (event.data as { turn: number }).turn }
@@ -271,7 +281,8 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
         draft: state.draft && state.draft.turn === turn && event.seq > state.draft.startedAfterSeq ? null : state.draft,
       }
 
-      if (reason?.kind === 'completed' && emptyReply) {
+      const showedCard = () => state.messages.some(message => message.turn === turn && message.blocks.some(block => block.type === 'tool' && state.toolResults[block.callId]?.card))
+      if (reason?.kind === 'completed' && emptyReply && !showedCard()) {
         return appendMessage(state, 'notice', textMessage('turn-end/' + event.seq, 'No text reply.', 'notice'))
       }
       return state
@@ -307,10 +318,11 @@ export function applyStreamEvent(state: Transcript, kind: string, data: unknown)
     return { ...state, activeTurn, draft: activeTurn === null ? null : state.draft }
   }
   if (kind === 'chat.idle') return { ...state, draft: null, activeTurn: null }
-  if (kind === 'chat.marks') return { ...state, marks: mergeMarks(state.marks, (data as { marks: ChatMarks }).marks) }
   if (kind === 'chat.sign') return { ...state, signs: addSign(state.signs, data as Sign) }
+  if (kind === 'chat.marks') return { ...state, marks: mergeMarks(state.marks, (data as { marks: ChatMarks }).marks) }
   if (kind === 'queue.state') return { ...state, queue: (data as { queue: QueueItem[] }).queue }
   if (kind === 'permissions.state') return { ...state, permission: data as SessionPermission }
+  if (kind === 'drafts.state') return { ...state, waitingDrafts: (data as { drafts?: SavedDraft[] }).drafts ?? [] }
   if (kind === 'questions.state') return { ...state, questions: (data as { questions?: PendingQuestion[] }).questions ?? [] }
   if (kind === 'assistant-stream-baseline') {
     state = { ...state, streamEpoch: (state.streamEpoch ?? 0) + 1 }

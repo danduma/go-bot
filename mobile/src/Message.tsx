@@ -1,4 +1,5 @@
 import { AppCard } from './AppCard'
+import { CardView } from './cards/CardView'
 import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -57,6 +58,7 @@ export function MessageContent({ api, id, message, results, openImage, onOpenApp
   const { t } = useLocale()
   return <>{groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
         if (block.type === 'app') return <AppCard key={block.id} app={block.app} onOpen={onOpenApp} />
+        if (block.type === 'card') return <CardView key={block.id} callId={block.callId} card={block.card} api={api} />
         if (block.type === 'text') return <View key={block.id}><MarkdownText text={message.role === 'assistant' ? splitReplies(block.text).text : block.text} /></View>
         if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} fileBase={fileBase} path={block.file.path} name={block.name} description={block.description} />
         if (block.type === 'file') {

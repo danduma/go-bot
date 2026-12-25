@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"kami/harness/clock"
+	"kami/internal/cards"
 
 	_ "modernc.org/sqlite"
 )
@@ -74,6 +75,17 @@ func (d Draft) fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// editedHash names the version that the owner made by sending text from the card
+// with this hash. The same answer sent again gives the same hash.
+func editedHash(hash string, text cards.DraftText) string {
+	data, _ := json.Marshal(struct {
+		Hash string
+		Text cards.DraftText
+	}{hash, text})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *Service) insert(r Request) error {
 	_, err := s.db.Exec(`INSERT INTO requests(id,kind,chat,task,job,duty,connection,title,reason,detail,payload,hash,state,created,shown)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -129,6 +141,12 @@ func (s *Service) Get(id string) (Request, error) {
 
 // Waiting lists what the owner has to decide, from every chat, oldest first.
 func (s *Service) Waiting() ([]Request, error) { return s.list("state=?", Waiting) }
+
+// WaitingIn lists what waits in one chat, with the payloads. They are for the Host,
+// which makes drafts from them.
+func (s *Service) WaitingIn(chat string) ([]Request, error) {
+	return s.read("payload", "state=? AND chat=?", Waiting, chat)
+}
 
 func (s *Service) payload(id string) ([]byte, error) {
 	var data []byte

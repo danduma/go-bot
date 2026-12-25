@@ -52,3 +52,47 @@ func TestAnswerOverHTTP(t *testing.T) {
 		t.Fatalf("sent %q", d.sent())
 	}
 }
+
+func TestAnEditedDraftIsSentOverHTTP(t *testing.T) {
+	d := newDesk(t, nil)
+	d.RegisterEdit("send", editMail)
+	d.Register("post", d.send)
+	handler := d.Handler()
+	call := func(id string, body map[string]any, want int, contains string) {
+		t.Helper()
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("POST", Path+"/"+id, strings.NewReader(string(data))))
+		if recorder.Code != want || !strings.Contains(recorder.Body.String(), contains) {
+			t.Fatalf("%d %.300s", recorder.Code, recorder.Body)
+		}
+	}
+	r := d.ask(mail("travel", "Hello"))
+	long := strings.Repeat("A long line. ", 10_000)
+	draft := func(to string) map[string]any { return map[string]any{"to": to, "subject": "Friday", "body": long} }
+	call(r.ID, map[string]any{"allow": false, "hash": r.Hash, "draft": draft("ann@example.com")}, 400, "invalid_request")
+	call(r.ID, map[string]any{"allow": true, "hash": r.Hash, "draft": map[string]any{"to": "ann@example.com", "body": "", "replyTo": "x"}}, 400, "invalid_request")
+	call(r.ID, map[string]any{"allow": true, "hash": r.Hash, "draft": draft("")}, 400, "invalid_address")
+	call(r.ID, map[string]any{"allow": true, "hash": "older", "draft": draft("ann@example.com")}, 409, "request_changed")
+	if d.sent() != "" || d.state(r.ID).State != Waiting {
+		t.Fatal("a refused call was counted as an answer")
+	}
+	for range 2 {
+		call(r.ID, map[string]any{"allow": true, "hash": r.Hash, "draft": draft("ann@example.com")}, 200, `"answeredBy":"button"`)
+	}
+	d.reported(Done)
+	if d.sent() != strings.TrimSpace("Hello -> "+long) {
+		t.Fatalf("sent %.100q", d.sent())
+	}
+	// Only a mail can be edited.
+	other := mail("travel", "Hello")
+	other.Kind = "post"
+	r = d.ask(other)
+	call(r.ID, map[string]any{"allow": true, "hash": r.Hash, "draft": draft("ann@example.com")}, 400, "invalid_request")
+	if d.state(r.ID).State != Waiting {
+		t.Fatal("allowed without the edit")
+	}
+}

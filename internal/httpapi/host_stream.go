@@ -148,6 +148,17 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 	if _, closed := discover(); closed {
 		return
 	}
+	// Drafts are in no journal, so a cursor cannot tell what changed while the client
+	// was away. Later changes arrive as Host events, which are already subscribed.
+	for id := range cursors {
+		if host.Drafts == nil || !visible(id) {
+			continue
+		}
+		drafts, err := host.WaitingDrafts(id)
+		if err != nil || send(hostStreamEvent{SessionID: id, Type: "drafts.state", Data: map[string]any{"drafts": drafts}}) != nil {
+			return
+		}
+	}
 	// A cached cold Session may have acquired a final result while disconnected.
 	// Read only the requested cached journals; do not activate or load all history.
 	for id, after := range cursors {

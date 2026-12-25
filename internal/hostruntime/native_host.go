@@ -13,6 +13,7 @@ import (
 	"kami/harness/assembly"
 	"kami/harness/schedule"
 	"kami/harness/session"
+	"kami/internal/cards"
 	"kami/plugin"
 )
 
@@ -47,7 +48,8 @@ type NativeHost struct {
 	WorkspaceForSession  func(string) string
 	Archived             func(string) (bool, error)
 	SaveArchive          func(context.Context, string) error
-	SessionDeleted       func(string) error // After its work has stopped. Runs again when a deletion is repeated.
+	SessionDeleted       func(string) error                            // After its work has stopped. Runs again when a deletion is repeated.
+	Drafts               func(sessionID string) ([]cards.Draft, error) // Messages in one chat that wait for the owner to send them.
 	ReadTitle            func(string) string
 	SaveTitle            func(string, string) error
 	Schedule             *schedule.Service
@@ -60,6 +62,7 @@ type NativeHost struct {
 	approvalStreams map[string]int
 	hostStreams     int
 	hostEvents      map[chan HostEvent]struct{}
+	draftsMu        sync.Mutex // Keeps an older list from being sent after a newer one.
 	operationMu     sync.Mutex
 	historyLocks    map[string]*hostHistoryGate
 	operations      map[string]*hostSessionOperation

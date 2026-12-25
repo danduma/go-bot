@@ -108,6 +108,12 @@ func serveWindowTranscript(w http.ResponseWriter, r *http.Request, host *hostrun
 		writeSessionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "transcript_unavailable"})
 		return
 	}
+	if request.Before == nil {
+		if page.Drafts, err = host.WaitingDrafts(id); err != nil {
+			writeSessionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "transcript_unavailable"})
+			return
+		}
+	}
 	if request.Before == nil && runtime != nil {
 		page.Questions, err = runtime.PendingQuestions()
 		if err != nil {

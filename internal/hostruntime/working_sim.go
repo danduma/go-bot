@@ -95,9 +95,9 @@ func (r *NativeRuntime) holdingQuestions() []interaction.Pending {
 	return slices.DeleteFunc(r.live.Questions.Pending(), func(p interaction.Pending) bool { return p.State != "open" })
 }
 
-// OpenTurn identifies the turn that is running by where it starts in the
+// OpenTurnStart identifies the turn that is running by where it starts in the
 // journal. It is called from within that turn, so it takes no lock.
-func (r *NativeRuntime) OpenTurn() (start uint64, open bool) {
+func (r *NativeRuntime) OpenTurnStart() (start uint64, open bool) {
 	session := r.written.Load()
 	if session == nil {
 		return 0, false

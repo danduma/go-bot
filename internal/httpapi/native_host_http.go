@@ -454,7 +454,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			}
 			switch suffix {
 			case "transcript":
-				serveChatTranscript(w, r, events, runtime)
+				serveChatTranscript(w, r, host, id, events, runtime)
 				return
 			case "permissions":
 				writeSessionJSON(w, http.StatusOK, permission.Read(events))

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["component", "text", "scheduleId"],
+  "properties": {
+    "component": {"const": "Schedule"},
+    "text": {"type": "string", "pattern": "\\S", "description": "The whole card in words, for apps that cannot draw it."},
+    "scheduleId": {"type": "string", "pattern": "\\S", "description": "Schedule, required: the ID of an existing scheduled task."}
+  }
+}

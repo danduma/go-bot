@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"kami/internal/cards"
 )
 
 // desk is a service with one kind of action, "send", which writes what it sends
@@ -233,6 +235,88 @@ func TestAnswerCountsOnlyForTheCardThatWasShown(t *testing.T) {
 	}
 	if _, err := d.Answer("missing", old.Hash, true); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+// editMail replaces the text of a request made by mail.
+func editMail(r Request, text cards.DraftText) (Card, error) {
+	if text.To == "" {
+		return Card{}, cards.ErrAddress
+	}
+	card := r.Card
+	card.Detail, card.Payload = "To: "+text.To+"\n\n"+text.Body, []byte(string(r.Payload)+" -> "+text.Body)
+	return card, nil
+}
+
+func TestTheOwnersEditIsSavedAndAllowedInOneStep(t *testing.T) {
+	d := openDesk(t, filepath.Join(t.TempDir(), "approvals.sqlite"), nil)
+	d.RegisterEdit("send", editMail)
+	r := d.ask(mail("travel", "Hello"))
+	d.ask(mail("work", "Other"))
+	if list, err := d.WaitingIn("travel"); err != nil || len(list) != 1 || list[0].ID != r.ID || string(list[0].Payload) != "Hello" {
+		t.Fatalf("waiting in the chat: %+v %v", list, err)
+	}
+	text := cards.DraftText{To: "bo@example.com", Body: "Hello, Bo"}
+	if now, err := d.AnswerEdited(r.ID, "older", text); !errors.Is(err, ErrChanged) || now.Hash != r.Hash {
+		t.Fatalf("an edit of an older card: %+v %v", now, err)
+	}
+	if _, err := d.AnswerEdited(r.ID, r.Hash, cards.DraftText{Body: "Hello"}); !errors.Is(err, cards.ErrAddress) {
+		t.Fatal(err)
+	}
+	if now := d.state(r.ID); now.State != Waiting || now.Hash != r.Hash || now.Detail != r.Detail {
+		t.Fatalf("an edit that does not count changed the request: %+v", now)
+	}
+	got, err := d.AnswerEdited(r.ID, r.Hash, text)
+	if err != nil || got.State != Allowed || got.AnsweredBy != ByButton || got.Hash == r.Hash || !strings.Contains(got.Detail, "Hello, Bo") {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if list, err := d.WaitingIn("travel"); err != nil || len(list) != 0 {
+		t.Fatalf("still waiting: %+v %v", list, err)
+	}
+
+	// The Host restarts before it is sent: the edit goes out, once.
+	d = d.reopen()
+	d.RegisterEdit("send", editMail)
+	d.start()
+	d.reported(Done)
+	// The client did not get the answer and sends the same again.
+	if again, err := d.AnswerEdited(r.ID, r.Hash, text); err != nil || again.State != Done {
+		t.Fatalf("the same answer again: %+v %v", again, err)
+	}
+	// Another text was not sent, and the client has to hear that.
+	if _, err := d.AnswerEdited(r.ID, r.Hash, cards.DraftText{To: "bo@example.com", Body: "Bye"}); !errors.Is(err, ErrAnswered) {
+		t.Fatal(err)
+	}
+	if d.sent() != "Hello -> Hello, Bo" {
+		t.Fatalf("sent %q", d.sent())
+	}
+}
+
+func TestTwoDevicesSendDifferentEditsAndTheFirstCounts(t *testing.T) {
+	d := newDesk(t, nil)
+	d.RegisterEdit("send", editMail)
+	r := d.ask(mail("travel", "Hello"))
+	var devices sync.WaitGroup
+	var mu sync.Mutex
+	counted := []string{}
+	for i := range 8 {
+		devices.Go(func() {
+			text := cards.DraftText{To: "ann@example.com", Body: fmt.Sprint("Edit ", i)}
+			_, err := d.AnswerEdited(r.ID, r.Hash, text)
+			if err != nil && !errors.Is(err, ErrAnswered) {
+				t.Error(err)
+			}
+			if err == nil {
+				mu.Lock()
+				counted = append(counted, "Hello -> "+text.Body)
+				mu.Unlock()
+			}
+		})
+	}
+	devices.Wait()
+	d.reported(Done)
+	if len(counted) != 1 || d.sent() != counted[0] {
+		t.Fatalf("sent %q, told %q", d.sent(), counted)
 	}
 }
 

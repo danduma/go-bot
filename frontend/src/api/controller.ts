@@ -6,6 +6,8 @@ import type { PermissionMode, SessionPermission } from '../chat/permissions'
 import { messageRequest } from '../chat/attachments.ts'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transcript'
+import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../chat/cards/approval.ts'
+import { draftAnswer, type DraftText, type SavedDraft } from '../chat/cards/draft.ts'
 import { sendQuery, type ChatMarks } from '../chat/marks.ts'
 import type { Timing } from '../chat/timing'
 import type { ProactiveStatus } from '../settings/proactiveState'
@@ -31,6 +33,7 @@ export type TranscriptPage = {
   throughSeq: number | null
   queue: QueueItem[]
   questions: PendingQuestion[] | null
+  drafts?: SavedDraft[]
   marks?: ChatMarks
   baseline?: { revision: number; activeAttempt?: unknown }
   permission?: SessionPermission
@@ -96,6 +99,9 @@ export function editSchedule(userId: string, seen: Schedule, patch: SchedulePatc
 }
 export function deleteSchedule(userId: string, seen: Schedule) {
   return request<unknown>(schedulePath(seen.record.id), write('PATCH', { action: 'delete', expectedUpdatedAt: seen.updatedAt ?? null }), userId)
+}
+export function readSchedule(userId: string, id: string, signal?: AbortSignal) {
+  return request<Schedule>(schedulePath(id), { signal }, userId)
 }
 export function runSchedule(userId: string, id: string) {
   return request<Schedule>(schedulePath(id) + '/run', { method: 'POST' }, userId)
@@ -262,6 +268,20 @@ export function saveSessionPermission(userId: string, id: string, mode: Permissi
 
 export function answerQuestion(userId: string, id: string, callId: string, answers: Answer[]) {
   return request<void>(sessionPath(id) + '/questions/' + encodeURIComponent(callId) + '/answer', write('POST', { answers }), userId)
+}
+
+export function readWaiting(userId: string) {
+  return request<WaitingApprovals>('/v1/waiting', undefined, userId)
+}
+
+export function answerApproval(userId: string, approval: SavedApproval, allow: boolean) {
+  const { path, body } = approvalAnswer(approval, allow)
+  return request<unknown>(path, write('POST', body), userId)
+}
+
+export function answerDraft(userId: string, draft: SavedDraft, text?: DraftText) {
+  const { path, body } = draftAnswer(draft, text)
+  return request<unknown>(path, write('POST', body), userId)
 }
 
 export function stopTurn(userId: string, id: string, turn: number) {

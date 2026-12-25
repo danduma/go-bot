@@ -8,6 +8,11 @@ import (
 	"unicode/utf8"
 )
 
+// decodeMail reads mail as Gmail takes it, with or without padding.
+func decodeMail(text string) ([]byte, error) {
+	return base64.RawURLEncoding.DecodeString(strings.TrimRight(text, "=\r\n"))
+}
+
 // readableBody shows a request body to the person who has to approve it. Mail
 // travels as base64, which nobody can judge, so it is shown decoded.
 func readableBody(body []byte) string {
@@ -26,10 +31,7 @@ func readableBody(body []byte) string {
 			for key, child := range v {
 				text, ok := child.(string)
 				if key == "raw" && ok {
-					data, err := base64.URLEncoding.DecodeString(text)
-					if err != nil {
-						data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(text, "="))
-					}
+					data, err := decodeMail(text)
 					if err == nil && utf8.Valid(data) {
 						mail = append(mail, string(data))
 						v[key] = "(shown above)"

@@ -39,6 +39,11 @@ import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageQuo
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
 import { joinSpeech } from '../../frontend/src/chat/voiceStream'
+import { cardReplies } from '../../frontend/src/chat/cards/replies'
+import { CardContext } from '../../frontend/src/chat/cards/useCards'
+import { mobileCardCalls } from './cards/calls'
+import { WaitingApprovalCards } from './cards/ApprovalCard'
+import { DraftCard } from './cards/DraftCard'
 import { useStable } from '../../frontend/src/useStable'
 import { reconnectNoticeDelay, useDelayed } from '../../frontend/src/useDelayed'
 import { Drafts, joinText, MessageIds } from '../../frontend/src/chat/drafts'
@@ -61,7 +66,7 @@ type Props = {
   resolving: boolean; lookupError: boolean; retryLookup: () => void
   onOpenApp: (id: string) => void
   bottomInset: number; openPlugins: () => void
-  selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void
+  selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void; openConnections: () => void
 }
 const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 // Unsent text and attachments stay with their chat until the app closes.
@@ -69,7 +74,7 @@ const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: Messa
 const messageIds = new MessageIds()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer }: Props) {
   const { t, language } = useLocale()
   const { called } = useChief()
   const inset = useSafeAreaInsets()
@@ -236,7 +241,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -338,9 +343,10 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
-function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, say, quote, calling, endCall }: {
+function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
   onNewcomer: () => void
   timings: ChatTimings
+  openConnections: () => void
   quote: (message: MessageQuote) => void
   say: (text: string, tapped?: number, fromCard?: boolean) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
@@ -349,7 +355,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   onActivityChange: (state: BotState) => void
   renderComposer: (controls: { fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode }) => React.ReactNode
 }) {
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   const { state, before, older, loadOlder, loading, connecting, error, unavailable, reload } = useTranscript(api, id, cache)
   const reconnecting = useDelayed(connecting && active, reconnectNoticeDelay)
   useEffect(() => { if (unavailable) onUnavailable(id) }, [id, onUnavailable, unavailable])
@@ -391,6 +397,13 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
   const openApp = useStable(onOpenApp)
   const sendReply = useStable((text: string, tapped: number) => say(text, tapped, true))
+  const showConnections = useStable(openConnections)
+  const cardCalls = useMemo(() => mobileCardCalls(api, cache), [api, cache])
+  const answered = useMemo(() => cardReplies(unseen ? [...state.messages, textMessage(unseen.id, unseen.text)] : state.messages, state.queue, state.toolResults, t, language),
+    [state.messages, state.queue, state.toolResults, unseen, t, language])
+  const cardsActive = active && foreground
+  const cardHost = useMemo(() => ({ calls: cardCalls, replies: answered, active: cardsActive, busy: sending, send: sendReply, openConnections: showConnections }),
+    [cardCalls, answered, cardsActive, sending, sendReply, showConnections])
   const idle = turn === null && !state.queue.length
   const generating = turn !== null || playback.pending
   const newcomer = id === api.mainSessionId && active && !loading && !connecting && !error && !unavailable && before === null && state.messages.length <= 1 && idle && !awaiting && !sending
@@ -460,7 +473,9 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
       {renderBrowsers(null)}
-      {replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}</Fragment>)}
+      <CardContext.Provider value={cardHost}>{replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}</Fragment>)}</CardContext.Provider>
+      <WaitingApprovalCards chat={id} api={api} cache={cache} drafts={state.waitingDrafts} />
+      {state.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} api={api} />)}
       {!!unseen?.files.length && <MessageLayout user bubble>
         {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {unseen.replyTo && <Quote quote={unseen.replyTo} />}

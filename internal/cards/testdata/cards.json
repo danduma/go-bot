@@ -1,0 +1,48 @@
+{
+  "saved": [
+    {
+      "name": "one choice",
+      "arguments": {"component": "Choice", "text": "Which seat? Window or aisle.", "title": "Which seat?", "options": [{"label": "Window", "description": "Row 12"}, {"label": "Aisle"}]},
+      "card": {"version": 1, "component": "Choice", "text": "Which seat? Window or aisle.", "title": "Which seat?", "options": [{"label": "Window", "description": "Row 12"}, {"label": "Aisle"}]}
+    },
+    {
+      "name": "several choices",
+      "arguments": {"component": "Choice", "text": "Food, drinks or music?", "multiple": true, "options": [{"label": "Food, drinks"}, {"label": "Music"}]},
+      "card": {"version": 1, "component": "Choice", "text": "Food, drinks or music?", "multiple": true, "options": [{"label": "Food, drinks"}, {"label": "Music"}]}
+    },
+    {
+      "name": "a week",
+      "arguments": {"component": "Days", "text": "Monday: dentist at 9. Tuesday: free.", "timeZone": "Europe/Madrid", "days": [{"date": "2026-12-28", "events": [{"title": "Dentist", "start": "09:00", "end": "09:30", "location": "Gran Vía 1", "note": "Bring the card", "url": "https://calendar.example/1", "replies": ["accept", "decline", "remove"]}, {"title": "Holiday"}]}, {"date": "2026-12-29", "events": []}]},
+      "card": {"version": 1, "component": "Days", "text": "Monday: dentist at 9. Tuesday: free.", "timeZone": "Europe/Madrid", "days": [{"date": "2026-12-28", "events": [{"title": "Dentist", "start": "09:00", "end": "09:30", "location": "Gran Vía 1", "note": "Bring the card", "url": "https://calendar.example/1", "replies": ["accept", "decline", "remove"]}, {"title": "Holiday"}]}, {"date": "2026-12-29", "events": []}]}
+    },
+    {
+      "name": "a scheduled task",
+      "arguments": {"component": "Schedule", "text": "The news, every morning at 8.", "scheduleId": "s1"},
+      "card": {"version": 1, "component": "Schedule", "text": "The news, every morning at 8.", "scheduleId": "s1"}
+    },
+    {
+      "name": "a service to connect",
+      "arguments": {"component": "Connect", "text": "Connect Google to find your booking.", "service": "google", "reason": "To read your booking."},
+      "card": {"version": 1, "component": "Connect", "text": "Connect Google to find your booking.", "service": "google", "reason": "To read your booking."}
+    },
+    {
+      "name": "fields that a card does not have are left out, also inside it",
+      "arguments": {"component": "Choice", "version": 7, "text": "Approval required", "approvalId": "a1", "hash": "h1", "to": "x@example.com", "service": "google", "action": {"event": {"name": "approve"}}, "options": [{"label": "Allow once", "action": {"event": {"name": "approve"}}}, {"label": "Deny"}]},
+      "card": {"version": 1, "component": "Choice", "text": "Approval required", "options": [{"label": "Allow once"}, {"label": "Deny"}]}
+    }
+  ],
+  "refused": [
+    {"name": "an approval", "arguments": {"component": "Approval", "text": "Approval required", "options": [{"label": "Allow once"}]}},
+    {"name": "a draft", "arguments": {"component": "Draft", "text": "Send?", "id": "r1", "hash": "h1", "to": "ana@example.com", "body": "Hi"}},
+    {"name": "no component", "arguments": {"text": "Hello"}},
+    {"name": "blank text", "arguments": {"component": "Schedule", "text": " ", "scheduleId": "s1"}},
+    {"name": "no options", "arguments": {"component": "Choice", "text": "Which?", "options": []}},
+    {"name": "a blank label", "arguments": {"component": "Choice", "text": "Which?", "options": [{"label": " "}]}},
+    {"name": "labels that read the same", "arguments": {"component": "Choice", "text": "Which?", "options": [{"label": "The aisle"}, {"label": " The  aisle"}]}},
+    {"name": "no days", "arguments": {"component": "Days", "text": "Nothing", "days": []}},
+    {"name": "a date that does not exist", "arguments": {"component": "Days", "text": "Dentist", "days": [{"date": "2026-02-30", "events": []}]}},
+    {"name": "a time with words", "arguments": {"component": "Days", "text": "Dentist", "days": [{"date": "2026-12-28", "events": [{"title": "Dentist", "start": "9 am"}]}]}},
+    {"name": "another reply", "arguments": {"component": "Days", "text": "Dentist", "days": [{"date": "2026-12-28", "events": [{"title": "Dentist", "replies": ["approve"]}]}]}},
+    {"name": "an address that is not on the web", "arguments": {"component": "Days", "text": "Dentist", "days": [{"date": "2026-12-28", "events": [{"title": "Dentist", "url": "kami://approve"}]}]}}
+  ]
+}

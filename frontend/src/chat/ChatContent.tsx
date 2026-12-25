@@ -1,4 +1,5 @@
 import { AppCard } from '../apps/AppCard'
+import { CardView } from './cards/CardView'
 import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
@@ -37,6 +38,8 @@ export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInli
           switch (block.type) {
             case 'app':
               return <AppCard key={block.id} app={block.app} onOpen={onOpenApp} t={t} />
+            case 'card':
+              return <CardView key={block.id} callId={block.callId} card={block.card} userId={address.userId} />
             case 'text':
               return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}>{block.text}</div>
             case 'tool':
@@ -67,7 +70,7 @@ const toolLabels: Record<string, string> = {
   readimage: 'View images', generateimage: 'Generate image',
   bash: 'Run command', shell: 'Run command', shellexecute: 'Run command',
   web_search: 'Search the web', web_fetch: 'Open web page',
-  show_app: 'Show app', present: 'Present files', skill: 'Load skill',
+  show_app: 'Show app', show_card: 'Show card', present: 'Present files', skill: 'Load skill',
   schedule_create: 'Create scheduled task', schedule_list: 'List scheduled tasks',
   schedule_view: 'View scheduled task', schedule_edit: 'Edit scheduled task',
 }

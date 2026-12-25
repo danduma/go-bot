@@ -594,7 +594,7 @@ func TestNativeFactoryCreatesAndResumesChildSessionUnderRoot(t *testing.T) {
 	model.mu.Lock()
 	rootSpecs, childSpecs := model.specs[0], model.specs[1]
 	model.mu.Unlock()
-	for _, name := range []string{"schedule_create", "schedule_list", "schedule_view", "schedule_edit"} {
+	for _, name := range []string{"schedule_create", "schedule_list", "schedule_view", "schedule_edit", "show_card"} {
 		rootHas, childHas := false, false
 		for _, spec := range rootSpecs {
 			if spec.Name == name {
@@ -607,7 +607,7 @@ func TestNativeFactoryCreatesAndResumesChildSessionUnderRoot(t *testing.T) {
 			}
 		}
 		if !rootHas || !childHas {
-			t.Fatalf("Schedule tool %s exposure: root=%v child=%v", name, rootHas, childHas)
+			t.Fatalf("tool %s exposure: root=%v child=%v", name, rootHas, childHas)
 		}
 	}
 	descriptor, err := sessionformat.FoldSubagentDescriptor(child.Session.DurableEvents())

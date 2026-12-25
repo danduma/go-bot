@@ -165,6 +165,7 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	if options.Approvals != nil {
 		options.Approvals.Register(requestKind, s.sendHeld)
+		options.Approvals.RegisterEdit(requestKind, editHeld)
 		options.Approvals.Register(toolKind, s.callHeld)
 	}
 	return s, nil

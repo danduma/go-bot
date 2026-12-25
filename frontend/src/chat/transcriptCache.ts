@@ -104,6 +104,7 @@ export class TranscriptCache {
   }
   receive(event: HostEvent) {
     const { sessionId: id, type, data } = event
+    if (type === 'approval.changed' || type === 'waiting.changed' || type === 'sessions.changed') this.notify('@waiting')
     if (!id) {
       if (type === 'schedule/changed') this.notify('@schedule')
       else if (type === 'extensions.changed' || type === 'plugins.state' || type === 'mcp.state') this.notify('@extensions')
@@ -159,7 +160,7 @@ export function cacheTranscript(page: TranscriptPage): CachedTranscript {
   return {
     before: page.before,
     cursor: page.throughSeq,
-    transcript: { ...history, seenThrough: page.throughSeq ?? -1, queue: page.queue, questions: page.questions ?? [], ...(page.marks && { marks: page.marks }) },
+    transcript: { ...history, seenThrough: page.throughSeq ?? -1, queue: page.queue, questions: page.questions ?? [], ...(page.drafts && { waitingDrafts: page.drafts }), ...(page.marks && { marks: page.marks }) },
   }
 }
 

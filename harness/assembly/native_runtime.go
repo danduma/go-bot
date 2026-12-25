@@ -527,6 +527,8 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 				Name: name, Delegated: s.Header().Origin == "subagent",
 				CWD: s.Header().CWD, AgentPreset: f.Preset.ID()})
 		}
+		// Only chats of the Kami apps have schedules, and only those apps draw cards.
+		toolset = append(toolset, tools.ShowCard{Tasks: f.Schedule, Delegated: s.Header().Origin == "subagent"})
 	}
 	if f.Children != nil {
 		if err := f.SubagentPresets.ValidateConfig(false); err != nil {

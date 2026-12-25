@@ -252,7 +252,7 @@ func TestBackgroundPresetCanSaveWorkWithoutPresentingOrNotifyingMain(t *testing.
 				t.Errorf("missing capability %s", name)
 			}
 		}
-		for _, name := range []string{"present", "askuserquestion", "ask_user_question", "create_goal", "subagent", "send_message", "schedule_create", "schedule_edit", "structured_output"} {
+		for _, name := range []string{"present", "show_card", "askuserquestion", "ask_user_question", "create_goal", "subagent", "send_message", "schedule_create", "schedule_edit", "structured_output"} {
 			if names[name] {
 				t.Errorf("unexpected capability %s", name)
 			}

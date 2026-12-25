@@ -1,0 +1,26 @@
+.chat-card { display: grid; gap: 13px; width: min(100%,460px); padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.chat-card > header { display: flex; align-items: center; gap: 11px; }
+.chat-card > header > div { min-width: 0; }
+.chat-card > header strong { display: block; font-size: 14px; font-weight: 600; white-space: pre-wrap; }
+.chat-card small { display: block; color: var(--muted); font-size: 12px; }
+.chat-card small > svg { vertical-align: -1px; }
+.chat-card-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.chat-card-text, .chat-card-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-card-options { display: grid; gap: 7px; }
+.chat-card-options button { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 9px 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); text-align: left; }
+.chat-card-options button:hover:not(:disabled) { background: var(--surface-hover); }
+.chat-card-options button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); opacity: 1; }
+.chat-card-options button > span { min-width: 0; }
+.chat-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.chat-card-day { display: grid; gap: 9px; }
+.chat-card-day + .chat-card-day { padding-top: 13px; border-top: 1px solid var(--line); }
+.chat-card-event { display: grid; grid-template-columns: 132px minmax(0,1fr); gap: 10px; }
+.chat-card-time { color: var(--muted); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.chat-card-event-title { font-weight: 550; }
+.chat-card-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.chat-card-links :is(a, button) { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--canvas); color: var(--ink); font-size: 12px; }
+.chat-card-links :is(a, button):hover:not(:disabled) { background: var(--surface-hover); }
+.draft-fields { display: grid; gap: 10px; }
+.draft-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.draft-fields :is(input, textarea) { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); color: var(--ink); font-size: 13px; resize: vertical; }
+@media (max-width: 480px) { .chat-card-event { grid-template-columns: 1fr; gap: 2px; } .chat-card-links :is(a, button) { min-height: 44px; } }

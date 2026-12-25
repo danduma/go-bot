@@ -15,6 +15,7 @@ import (
 	sessionformat "kami/harness/session"
 	"kami/internal/approvals"
 	"kami/internal/board"
+	"kami/internal/cards"
 	"kami/internal/cliagents"
 	"kami/internal/connectors"
 	"kami/internal/hostruntime"
@@ -49,6 +50,9 @@ func openApprovals(path string, native *hostruntime.NativeHost, pages *board.Sto
 	var err error
 	d.Service, err = approvals.Open(approvals.Options{Path: path, Report: d.report, Changed: func(r approvals.Request, added bool) {
 		native.PublishSessionEvent(r.Chat, "approval.changed", r)
+		if err := native.DraftsChanged(r.Chat); err != nil {
+			slog.Error("tell the chat about its drafts", "session", r.Chat, "error", err)
+		}
 		waitingChanged(native)
 		if added {
 			if err := pages.AddNotice(r.Chat, r.Title); err != nil {
@@ -59,10 +63,24 @@ func openApprovals(path string, native *hostruntime.NativeHost, pages *board.Sto
 	if err != nil {
 		return nil, err
 	}
+	native.Drafts = d.drafts
 	native.SessionDeleted = func(id string) error {
 		return d.Withdraw(approvals.Origin{Chat: id}, "The chat was deleted.")
 	}
 	return d, nil
+}
+
+// drafts lists the mails that wait in a chat. One that a draft card cannot show in
+// full stays an ordinary request.
+func (d *approvalDesk) drafts(chat string) ([]cards.Draft, error) {
+	waiting, err := d.WaitingIn(chat)
+	var drafts []cards.Draft
+	for _, r := range waiting {
+		if draft, ok := connectors.WaitingDraft(r); ok {
+			drafts = append(drafts, draft)
+		}
+	}
+	return drafts, err
 }
 
 // waitingChanged tells clients to read the list under the bell again.

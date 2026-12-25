@@ -269,7 +269,7 @@ func (s *simulation) openTurn(chat string) uint64 {
 	if !live {
 		return 0
 	}
-	start, open := runtime.OpenTurn()
+	start, open := runtime.OpenTurnStart()
 	if !open {
 		return 0
 	}

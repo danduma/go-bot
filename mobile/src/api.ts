@@ -7,6 +7,8 @@ import { File } from 'expo-file-system'
 import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
+import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../../frontend/src/chat/cards/approval'
+import { draftAnswer, type DraftText, type SavedDraft } from '../../frontend/src/chat/cards/draft'
 import { sendQuery } from '../../frontend/src/chat/marks'
 import type { Timing } from '../../frontend/src/chat/timing'
 import type { LibraryEntry } from './library'
@@ -193,6 +195,15 @@ export class Controller {
   answer(id: string, callId: string, answers: Answer[]) {
     return this.request(session(id) + '/questions/' + part(callId) + '/answer', json('POST', { answers }))
   }
+  waiting() { return this.request<WaitingApprovals>('/v1/waiting') }
+  answerApproval(approval: SavedApproval, allow: boolean) {
+    const { path, body } = approvalAnswer(approval, allow)
+    return this.request<unknown>(path, json('POST', body))
+  }
+  answerDraft(draft: SavedDraft, text?: DraftText) {
+    const { path, body } = draftAnswer(draft, text)
+    return this.request<unknown>(path, json('POST', body))
+  }
   cancelQuestion(id: string, callId: string) {
     return this.request(session(id) + '/questions/' + part(callId) + '/cancel', { method: 'POST' })
   }
@@ -227,6 +238,7 @@ export class Controller {
     return this.request(scheduleURL(id), json('PATCH', { action: 'delete', expectedUpdatedAt }))
   }
   deleteEndedSchedules() { return this.request<{ deleted: number }>(schedulePath + '/ended', { method: 'DELETE' }) }
+  schedule(id: string, signal?: AbortSignal) { return this.request<Schedule>(scheduleURL(id), { signal }) }
   runSchedule(id: string) { return this.request<Schedule>(scheduleURL(id) + '/run', { method: 'POST' }) }
 
   fileURL(id: string, ref: FileRef, name?: string, fileBase?:string) {

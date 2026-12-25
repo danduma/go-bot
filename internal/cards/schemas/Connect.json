@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["component", "text", "service"],
+  "properties": {
+    "component": {"const": "Connect"},
+    "text": {"type": "string", "pattern": "\\S", "description": "The whole card in words, for apps that cannot draw it."},
+    "service": {"type": "string", "pattern": "\\S", "description": "Connect, required: the ID of the service."},
+    "reason": {"type": "string", "description": "Connect: what you need it for."}
+  }
+}

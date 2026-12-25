@@ -14,6 +14,11 @@ import { MessageBubble } from './ChatContent'
 import { partOpacity } from './partOpacity'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
+import { WaitingApprovalCards } from './cards/ApprovalCard'
+import { DraftCard } from './cards/DraftCard'
+import { cardReplies } from './cards/replies'
+import { CardContext } from './cards/useCards'
+import { webCardCalls } from './cards/webCalls'
 import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
@@ -72,6 +77,7 @@ type ChatProps = {
   onOpenApp: (id: string) => void
   onSettings: () => void
   onPlugins: () => void
+  onConnections: () => void
   isMain: boolean
   /** The main chat has nothing in it but the greeting. */
   onNewcomer?: () => void
@@ -82,8 +88,8 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken }: ChatProps) {
-  const { t } = useLocale()
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken }: ChatProps) {
+  const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const timings = useMemo(() => browserTimings(platform.storage + '-chat-timings', timing => logChatTiming(userId, timing)), [userId])
   const cached = id ? cache.get(id) : undefined
@@ -348,6 +354,13 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     // Kami wrote these words, so they are sent like those of a card.
     choose: (text, tapped) => { void sendReply(text, tapped) },
   }), [cache, id, userId, sendReply])
+  const openConnections = useStable(onConnections)
+  const cardCalls = useMemo(() => webCardCalls(userId, cache), [userId, cache])
+  const answered = useMemo(() => cardReplies([...transcript.messages, ...pending], transcript.queue, transcript.toolResults, t, language),
+    [transcript.messages, transcript.queue, transcript.toolResults, pending, t, language])
+  const cardsActive = !hidden && pageVisible
+  const cardHost = useMemo(() => ({ calls: cardCalls, replies: answered, active: cardsActive, busy: submitting || modelSaving || permissionSaving, send: sendReply, openConnections }),
+    [cardCalls, answered, cardsActive, submitting, modelSaving, permissionSaving, sendReply, openConnections])
   const stopReply = useStable(() => { void stopGenerating() })
   const followEnd = useCallback(() => {
     const panel = scroll.current
@@ -396,7 +409,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 {olderError && <p className="feedback" role="alert">{t(olderError)}</p>}
               </div>}
               {renderBrowsers(null)}
-              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
+              <CardContext.Provider value={cardHost}>{replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}</CardContext.Provider>
+              {id && <WaitingApprovalCards chat={id} userId={userId} cache={cache} drafts={transcript.waitingDrafts} onChange={followEnd} />}
+              {transcript.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} userId={userId} />)}
               {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
                 <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} />

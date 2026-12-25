@@ -466,8 +466,7 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 	if options.OnMessageAccepted != nil && strings.TrimSpace(content) != "" {
 		options.OnMessageAccepted(content)
 	}
-	_, offered := c.GetQuery("from")
-	if options.OwnerTyped != nil && !offered && quote == nil && len(files) == 0 && len(images) == 0 {
+	if _, offered := c.GetQuery("from"); options.OwnerTyped != nil && !offered && quote == nil && len(files) == 0 && len(images) == 0 {
 		options.OwnerTyped(c.Param("id"), acceptedID, content)
 	}
 	c.JSON(http.StatusAccepted, gin.H{"messageId": acceptedID, "files": files, "images": images})

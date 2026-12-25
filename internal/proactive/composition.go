@@ -21,7 +21,7 @@ func PresetDefinition() agentpreset.Definition {
 			"askuserquestion", "ask_user_question", "exitplanmode", "exit_plan_mode",
 			"get_goal", "create_goal", "update_goal", "subagent", "subagent_fork",
 			"send_message", "interrupt_agent", "list_agents", "workflow",
-			"schedule_create", "schedule_edit", "present",
+			"schedule_create", "schedule_edit", "present", "show_card",
 		}},
 	}
 }

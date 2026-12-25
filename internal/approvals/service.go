@@ -6,6 +6,8 @@
 //   - Open, then Register one Action per kind of change, then Start. Close on exit.
 //   - Whoever wants a change calls Create and gives the agent WaitText at once.
 //     The outcome arrives through Options.Report, also after a restart.
+//   - A kind whose requests the owner can edit before allowing them also calls
+//     RegisterEdit.
 //   - The owner answers through Handler, or AnswerTyped when that is switched on.
 //     Only the owner's own client may reach these two and SetTypedYes. Never offer
 //     them to agents, plugins, channels or app pages.
@@ -27,6 +29,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/harness/clock"
+	"kami/internal/cards"
 )
 
 // WaitText is what an agent gets back when its change has to wait.
@@ -106,6 +109,11 @@ type Request struct {
 // It sets its own time limit and stops when ctx ends.
 type Action func(ctx context.Context, r Request) (outcome string, err error)
 
+// Edit writes the text that the owner sends into a request, which comes with its
+// Payload, and returns the complete new card. It gives cards.ErrAddress for a wrong
+// recipient and ErrInvalid for a request that is not a draft.
+type Edit func(r Request, text cards.DraftText) (Card, error)
+
 type Options struct {
 	Path string // SQLite file
 	// Report delivers a finished request to its chat. It is called one at a time and
@@ -127,6 +135,7 @@ type Service struct {
 	cancel  context.CancelFunc
 	mu      sync.Mutex // guards the fields below
 	actions map[string]Action
+	edits   map[string]Edit
 	started bool
 	closed  bool
 	work    sync.WaitGroup
@@ -149,7 +158,7 @@ func Open(options Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{options: options, db: db, retryAfter: time.Minute, actions: map[string]Action{}}
+	s := &Service{options: options, db: db, retryAfter: time.Minute, actions: map[string]Action{}, edits: map[string]Edit{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -159,6 +168,20 @@ func (s *Service) Register(kind string, action Action) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.actions[kind] = action
+}
+
+// RegisterEdit lets the owner edit a kind of change before allowing it. Do this
+// before Start.
+func (s *Service) RegisterEdit(kind string, edit Edit) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.edits[kind] = edit
+}
+
+func (s *Service) edit(kind string) Edit {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.edits[kind]
 }
 
 func (s *Service) action(kind string) Action {
@@ -277,6 +300,41 @@ func (s *Service) answer(id, hash string, allow bool, by string) (Request, error
 		return s.repeated(id, hash, allow)
 	}
 	return s.answered(id, allow)
+}
+
+// AnswerEdited allows a request with the text that the owner sent, which was made
+// from the card with this hash. The edit and the answer are saved in one step, so
+// nothing else can be sent in between. Its errors are those of Answer and Edit.
+func (s *Service) AnswerEdited(id, hash string, text cards.DraftText) (Request, error) {
+	list, err := s.read("payload", "id=?", id)
+	if err != nil {
+		return Request{}, err
+	}
+	if len(list) == 0 {
+		return Request{}, ErrNotFound
+	}
+	r, sent := list[0], editedHash(hash, text)
+	if r.State != Waiting || r.Hash != hash {
+		return s.repeated(id, sent, true)
+	}
+	edit := s.edit(r.Kind)
+	if edit == nil {
+		return Request{}, fmt.Errorf("%w: this change cannot be edited", ErrInvalid)
+	}
+	card, err := edit(r, text)
+	if err != nil {
+		return Request{}, err
+	}
+	card = card.clean()
+	changed, err := s.update("UPDATE requests SET title=?,reason=?,detail=?,payload=?,hash=?,state=?,answered_by=?,answered=? WHERE id=? AND state=? AND hash=?",
+		card.Title, card.Reason, card.Detail, card.Payload, sent, Allowed, ByButton, clock.Now().UnixMilli(), id, Waiting, hash)
+	if err != nil {
+		return Request{}, err
+	}
+	if !changed {
+		return s.repeated(id, sent, true)
+	}
+	return s.answered(id, true)
 }
 
 // repeated accepts an answer that was already given, and otherwise says why it

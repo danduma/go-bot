@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["component", "text", "options"],
+  "properties": {
+    "component": {"const": "Choice"},
+    "text": {"type": "string", "pattern": "\\S", "description": "The whole card in words, for apps that cannot draw it."},
+    "title": {"type": "string", "description": "Choice and Days: a short heading."},
+    "multiple": {"type": "boolean", "description": "Choice: the user may pick several options."},
+    "options": {
+      "type": "array", "minItems": 1, "description": "Choice, required: what the user can pick. The label is sent as their message, so each label is different.",
+      "items": {
+        "type": "object", "required": ["label"],
+        "properties": {
+          "label": {"type": "string", "pattern": "\\S"},
+          "description": {"type": "string"}
+        }
+      }
+    }
+  }
+}

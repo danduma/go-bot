@@ -36,7 +36,7 @@ func TestApprovalRoutesUseTheSignedInOwnersHost(t *testing.T) {
 		sessions[owner] = signIn
 	}
 	for _, route := range []struct{ name, method, path, body string }{
-		{"send", "POST", "/v1/approvals/request-1", `{"allow":true,"hash":"h1"}`},
+		{"send", "POST", "/v1/approvals/request-1", `{"allow":true,"hash":"h1","draft":{"to":"ana@example.com","subject":"Friday","body":"See you at 10."}}`},
 		{"dont-send", "POST", "/v1/approvals/request-1", `{"allow":false,"hash":"h1"}`},
 		{"settings-read", "GET", "/v1/approvals/settings", ""},
 		{"settings-write", "PUT", "/v1/approvals/settings", `{"typedYes":true}`},

@@ -1297,6 +1297,9 @@ paths:
               properties:
                 allow: {type: boolean}
                 hash: {type: string, description: The hash of the card that the owner saw}
+                draft:
+                  allOf: [{$ref: '#/components/schemas/DraftText'}]
+                  description: Only with allow true, for a request that is a MailDraft. The Host saves this text and the answer in one step and sends exactly this. The answered request then has another hash. The same draft and hash again also succeed; another text gives already_answered.
       responses:
         '200':
           description: The answered request. The same answer again also succeeds.
@@ -1304,14 +1307,14 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ApprovalRequest'}
         '400':
-          description: Invalid request (invalid_request). The request still waits.
+          description: Invalid request (invalid_request), or a recipient of the draft is missing or not a mail address (invalid_address). The request still waits.
           content:
             application/json:
               schema:
                 type: object
                 required: [error]
                 properties:
-                  error: {type: string, enum: [invalid_request]}
+                  error: {type: string, enum: [invalid_request, invalid_address]}
         '404': {description: Not found}
         '409':
           description: It was answered differently or withdrawn (already_answered), or the card has changed (request_changed)
@@ -1797,7 +1800,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
           content:
             text/event-stream:
               schema: {type: string}
@@ -2554,7 +2557,7 @@ paths:
       schema: {type: string}
     get:
       summary: Web transcript page with whole turns
-      description: The first page includes current queue and question snapshots and a durable SSE cursor. In events, the data of a user/message that answers an earlier message has replyTo, a MessageQuote. Kami's reaction is in marks and not in the message text.
+      description: The first page includes current queue and question snapshots and a durable SSE cursor. In events, the data of a user/message that answers an earlier message has replyTo, a MessageQuote. The data of the tool/result of show_card has card, a ChatCard. Kami's reaction is in marks and not in the message text.
       parameters:
       - name: limit
         in: query
@@ -2589,6 +2592,10 @@ paths:
                     type: object
                     description: Current marks of the messages in this page, by message ID. Left out when there are none.
                     additionalProperties: {$ref: "#/components/schemas/ChatMark"}
+                  drafts:
+                    type: array
+                    description: Mails of this chat that wait for the owner to send them. Only in the newest page, and left out when there are none.
+                    items: {$ref: "#/components/schemas/MailDraft"}
         '400':
           description: Invalid turn cursor or limit
         '404':
@@ -3406,6 +3413,41 @@ components:
         user: {type: string, description: The user's emoji on a message of Kami}
         kami: {type: string, description: Kami's emoji on a message of the user}
         choice: {type: string, description: The offered answer that the user picked}
+    ChatCard:
+      type: object
+      description: A card that the model filled in. It never asks for approval and names no action; the client decides what its buttons do. Clients show text for a version or component that they do not know.
+      additionalProperties: true
+      required: [version, component, text]
+      properties:
+        version: {type: integer, enum: [1]}
+        component: {type: string, enum: [Choice, Days, Schedule, Connect]}
+        text: {type: string, description: The same in words}
+    DraftText:
+      type: object
+      description: What the owner can edit in a mail before sending it. Recipients are written as in a mail, separated by commas.
+      additionalProperties: false
+      required: [to, body]
+      properties:
+        to: {type: string}
+        cc: {type: string}
+        bcc: {type: string}
+        subject: {type: string}
+        body: {type: string}
+    MailDraft:
+      type: object
+      description: A waiting ApprovalRequest that sends a mail, as the Host saved it. A mail that this cannot show in full, such as one with a Reply-To or HTML, is only an ApprovalRequest. Send it, edited or not, with answerApproval and draft.
+      additionalProperties: false
+      required: [id, hash, to, body]
+      properties:
+        id: {type: string, format: uuid, description: ID of the ApprovalRequest}
+        hash: {type: string, description: Hash of the ApprovalRequest}
+        account: {type: string, description: Who sends it}
+        to: {type: string}
+        cc: {type: string}
+        bcc: {type: string}
+        subject: {type: string}
+        body: {type: string}
+        attachments: {type: array, items: {type: string}, description: File names}
     ApprovalSettings:
       type: object
       additionalProperties: false
