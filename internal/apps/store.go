@@ -35,6 +35,12 @@ type App struct {
 	// Metadata updates ignore these server-owned values.
 	Build    string `json:"build,omitempty"`
 	Position int64  `json:"position"`
+	// Topic is the slug of the topic the App belongs to, and Tile its live line in Kami.
+	// They have their own operations, so an old copy of the App cannot bring them back.
+	Topic string `json:"topic,omitempty"`
+	Tile  string `json:"tile,omitempty"`
+	// Presentation is filled in for the list of Apps.
+	Presentation *Presentation `json:"presentation,omitempty"`
 }
 type recordSnapshot struct {
 	Revision  int64
@@ -42,6 +48,11 @@ type recordSnapshot struct {
 	UpdatedAt string
 }
 type Store struct {
+	// CheckTopic says why an App cannot be put in a topic. Set it before the first change.
+	CheckTopic func(slug string) error
+	// ChatTopic is the topic of a chat, for the Apps made there.
+	ChatTopic func(chat string) string
+
 	keys             *credentials.Store
 	recordApprovals  *approvals.Service
 	recordOrigin     func() approvals.Origin
@@ -113,14 +124,14 @@ func now() string            { return clock.Now().UTC().Format(timestampLayout) 
 func validID(id string) bool { return uuid.Validate(id) == nil }
 func scan(row interface{ Scan(...any) error }) (App, error) {
 	var v App
-	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Pinned, &v.UpdatedAt, &v.Position)
+	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Pinned, &v.UpdatedAt, &v.Position, &v.Topic, &v.Tile)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return v, err
 }
 
-const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,0 FROM apps a "
+const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,0,COALESCE(p.topic,''),COALESCE(p.tile,'') FROM apps a LEFT JOIN app_places p ON p.app_id=a.id "
 
 func normalizeType(value string) string {
 	switch value {
@@ -169,16 +180,26 @@ func (s *Store) List(ctx context.Context) ([]App, error) {
 		}
 		if err := s.applicationMetadata(&result[i]); err != nil {
 			slog.Error("read an App's builds", "app", result[i].ID, "error", err) // The other Apps still work.
+		} else if result[i].Presentation, err = s.look(result[i].ID); err != nil {
+			slog.Error("read how an App looks", "app", result[i].ID, "error", err)
 		}
 	}
 	return result, nil
 }
 func (s *Store) Create(ctx context.Context, title, appType string) (App, error) {
+	return s.CreateIn(ctx, title, appType, "")
+}
+
+// CreateIn makes an App that belongs to a topic.
+func (s *Store) CreateIn(ctx context.Context, title, appType, topic string) (App, error) {
 	title = strings.TrimSpace(title)
 	if title == "" || len(title) > 200 {
 		return App{}, ErrInvalid
 	}
-	v := App{ID: uuid.NewString(), Title: title, Type: normalizeType(appType), Pinned: true, UpdatedAt: now()}
+	if err := s.checkTopic(topic); err != nil {
+		return App{}, err
+	}
+	v := App{ID: uuid.NewString(), Title: title, Type: normalizeType(appType), Pinned: true, UpdatedAt: now(), Topic: topic}
 	return s.create(ctx, v, false)
 }
 
@@ -194,6 +215,9 @@ func (s *Store) create(ctx context.Context, v App, market bool) (App, error) {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, "INSERT INTO apps(id,title,type,updated_at) VALUES(?,?,?,?)", v.ID, v.Title, v.Type, v.UpdatedAt)
+	if err == nil && v.Topic != "" {
+		_, err = tx.ExecContext(ctx, "INSERT INTO app_places(app_id,topic) VALUES(?,?)", v.ID, v.Topic)
+	}
 	if err == nil && market {
 		_, err = tx.ExecContext(ctx, "INSERT INTO market_apps(app_id) VALUES(?)", v.ID)
 	}

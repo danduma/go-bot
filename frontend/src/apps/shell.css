@@ -1,0 +1,29 @@
+.app-content .app-view { position: relative; }
+.app-launch { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--canvas); color: var(--ink); }
+.app-launch strong { font-size: 17px; font-weight: 550; }
+.app-launch span { font-size: 13px; color: var(--muted); }
+.app-notices { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.app-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: min(560px, 100%); padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); color: var(--ink); box-shadow: var(--popover-shadow); font-size: 13px; overflow-wrap: anywhere; pointer-events: auto; }
+.app-notice button { min-height: 32px; padding: 4px 8px; border-radius: 6px; font-size: 13px; text-decoration: underline; }
+.app-notice pre { width: 100%; max-height: 160px; margin: 4px 0 0; overflow: auto; white-space: pre-wrap; font-size: 12px; color: var(--muted); }
+.app-dialog-layer { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; overflow: auto; background: rgb(0 0 0 / .32); }
+.app-dialog { width: min(400px, 100%); max-height: 100%; overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 16px; outline: 0; background: var(--canvas); color: var(--ink); box-shadow: var(--popover-shadow); overflow-wrap: anywhere; }
+.app-dialog small { font-size: 12px; color: var(--muted); }
+.app-dialog h2 { margin: 6px 0 0; font-size: 17px; line-height: 1.4; font-weight: 550; }
+.app-dialog p { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+.app-dialog input { width: 100%; margin-top: 16px; padding: 11px 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--canvas); font-size: 16px; }
+.app-dialog-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.app-dialog-buttons button, .app-dialog-items button { min-height: 44px; padding: 9px 16px; border-radius: 9px; background: var(--surface-2); font-size: 14px; }
+.app-dialog-items { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.app-dialog-buttons .app-dialog-main { background: var(--button-ink); color: var(--button-text); }
+.app-dialog-buttons .app-dialog-danger { background: var(--danger); color: var(--canvas); }
+.app-dialog-items .app-dialog-danger { color: var(--danger); }
+.app-title-button { min-height: 36px; padding: 6px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13px; white-space: nowrap; }
+.app-toolbar .app-catalog-back.app-goes-back { display: inline-flex; }
+.app-content { position: relative; }
+.app-toolbar.app-toolbar-accent { background: var(--app-accent); color: var(--app-accent-text); border-color: transparent; }
+.app-toolbar.app-toolbar-accent .app-toolbar-title > *, .app-toolbar.app-toolbar-accent > .icon-button, .app-toolbar.app-toolbar-accent summary { color: inherit; }
+.app-toolbar.app-toolbar-floating { position: absolute; top: 0; left: 0; right: 0; border: 0; background: transparent; pointer-events: none; }
+.app-toolbar.app-toolbar-floating > * { pointer-events: auto; }
+.app-toolbar.app-toolbar-floating > .icon-button, .app-toolbar.app-toolbar-floating summary, .app-toolbar.app-toolbar-floating .app-title-button { background: var(--canvas); box-shadow: var(--shadow); }
+.app-toolbar.app-toolbar-floating .app-toolbar-title { visibility: hidden; }

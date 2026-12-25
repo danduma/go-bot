@@ -9,6 +9,8 @@ import (
 type View struct {
 	App  App    `json:"app"`
 	HTML string `json:"html"`
+	// Presentation is how the live build's kami.json wants the App to look in Kami.
+	Presentation *Presentation `json:"presentation,omitempty"`
 }
 
 func (s *Store) View(ctx context.Context, id string) (View, error) {
@@ -18,6 +20,9 @@ func (s *Store) View(ctx context.Context, id string) (View, error) {
 		return v, err
 	}
 	if v.HTML, err = s.livePage(&v.App); err != nil {
+		return v, err
+	}
+	if v.Presentation, err = s.Presentation(ctx, id); err != nil {
 		return v, err
 	}
 	v.App.Position, err = s.RecordPosition(ctx, id)

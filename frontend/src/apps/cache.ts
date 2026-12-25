@@ -1,9 +1,10 @@
 import { AppRecords, type RecordStorage, type RecordMutation, type RecordOptions } from './records.ts'
 import type { AppMediaTransport } from './media.ts'
 import { marketPath, type MarketView } from './market.ts'
+import type { AppLook } from './environment.ts'
 import { appPath, type AppRequest, type AppRow } from './bridge.ts'
 
-export type AppView = { app: AppRow; html: string }
+export type AppView = { app: AppRow; html: string; presentation?: AppLook }
 export type StoredApp = { view: AppView; shows: Record<string, number>; fetchedAt?: number; packageId?: string }
 export type AppStorage = { read(id: string): Promise<StoredApp | undefined>; write(id: string, value: StoredApp): Promise<void>; remove(id: string): Promise<void>; records?: RecordStorage }
 export type CachedApp = { view?: AppView; loading: boolean; error: boolean; generation: number }
@@ -37,6 +38,9 @@ export class AppCache {
   private announced = new Map<string, { build?: string; position: number }>()
   private recheck = new Set<string>()
   private recordStores = new Map<string, AppRecords>()
+  // Live lines that the Host does not have yet, and those being sent.
+  private tiles = new Map<string, string>()
+  private sendingTiles = new Set<string>()
   private open = new Map<string, number>()
   private live = false
   // The list was read during this connection, so `announced` is complete.
@@ -58,7 +62,7 @@ export class AppCache {
     if (this.deleted.has(id)) return
     this.deleted.add(id)
     this.dirty.delete(id); this.shows.delete(id); this.fetchedAt.delete(id); this.startedAt.delete(id)
-    this.announced.delete(id)
+    this.announced.delete(id); this.tiles.delete(id)
     this.set(id, { view: undefined, loading: false, error: true, generation: this.get(id).generation + 1 })
     this.setList({ ...this.list, rows: this.list.rows?.filter(row => row.id !== id) })
     // Serialize removal after pending saves; in-flight hydration/loads check the
@@ -97,7 +101,7 @@ export class AppCache {
       try {
         let rows: AppRow[]
         do { this.listStale = false; rows = await this.network<AppRow[]>('/v1/apps') } while (this.listStale)
-        rows = rows.filter(row => !this.deleted.has(row.id))
+        rows = rows.filter(row => !this.deleted.has(row.id)).map(row => this.tiles.has(row.id) ? { ...row, tile: this.tiles.get(row.id) } : row)
         this.learn(rows)
         return rows
       } catch (error) {
@@ -132,7 +136,8 @@ export class AppCache {
   connection(live: boolean) {
     this.live = live; this.synced = false
     clearTimeout(this.retry)
-    if (live) { this.readList(); for (const records of this.recordStores.values()) void records.sync().catch(() => {}) }
+    if (live) { this.readList(); for (const records of this.recordStores.values()) void records.sync().catch(() => {})
+      for (const id of this.tiles.keys()) void this.sendTile(id).catch(() => {}) }
   }
   /** Follows `apps.changed` from the Host stream. */
   changed(data: unknown) {
@@ -333,13 +338,40 @@ export class AppCache {
   request: AppRequest = async <T>(path: string, options?: RequestInit): Promise<T> => {
     const result = await this.network<T>(path, options)
     const match = /^\/v1\/apps\/([^/]+)$/.exec(path)
-    if (match && options?.method === 'PUT') {
+    if (match && (options?.method === 'PUT' || options?.method === 'PATCH')) {
       const row = result as AppRow
       if (this.listing) this.listStale = true
       this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === row.id ? row : item) })
       this.describe(row)
     }
     return result
+  }
+  /** Shows an app's live line at once and saves it, later if the Host is away. */
+  async setTile(id: string, text: string) {
+    this.checkAlive(id)
+    this.tiles.set(id, text)
+    this.setList({ ...this.list, rows: this.list.rows?.map(row => row.id === id ? { ...row, tile: text } : row) })
+    await this.sendTile(id)
+  }
+  private async sendTile(id: string) {
+    if (this.sendingTiles.has(id)) return // The one on its way sends the newest text next.
+    this.sendingTiles.add(id)
+    try {
+      while (this.tiles.has(id)) {
+        const text = this.tiles.get(id)!
+        const row = await this.network<AppRow>(appPath(id) + '/tile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+        if (this.tiles.get(id) !== text) continue
+        this.tiles.delete(id)
+        if (this.listing) this.listStale = true
+        this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === id ? { ...item, tile: row.tile } : item) })
+      }
+    } catch (error) {
+      const status = (error as { status?: number })?.status ?? 0
+      if (status < 400 || status >= 500) return // Sent again with the next connection.
+      this.tiles.delete(id)
+      this.readList()
+      throw error
+    } finally { this.sendingTiles.delete(id) }
   }
   pageRequest(id: string, readOnly = false): AppRequest {
     return async <T>(path: string, options?: RequestInit): Promise<T> => {
@@ -368,6 +400,10 @@ export class AppCache {
             return { records: await records.list(parts[0], opts) } as T
           }
         }
+      }
+      if (!readOnly && method === 'PUT' && url.pathname === base + '/tile') {
+        await this.setTile(id, String((JSON.parse(String(options?.body)) as { text?: string }).text ?? ''))
+        return undefined as T
       }
       if (!readOnly && method === 'POST' && [base + '/fetch', base + '/ask'].includes(url.pathname)) return this.request<T>(path, options)
       throw Error('Unsupported operation')

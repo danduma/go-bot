@@ -1,5 +1,7 @@
 import { recordErrorCode } from './records.ts'
 import { mediaDocument, type AppMediaConfig } from './documentMedia.ts'
+import type { AppEnvironment, AppLook } from './environment.ts'
+import type { AppShell } from './shell.ts'
 import { mediaError, type AppMediaTransport, type MediaProgress } from './media.ts'
 export type AppRequest = <T>(path: string, options?: RequestInit) => Promise<T>
 export type AppType = 'dashboard' | 'travel' | 'shopping' | 'reading' | 'work' | 'finance' | 'health' | 'game' | 'other'
@@ -15,13 +17,19 @@ export type AppRow = {
   build?: string
   /** Rises with every save of the app's data. */
   position?: number
+  /** The topic the app belongs to, by its slug. */
+  topic?: string
+  /** The app's own live line. It is text to show, and nothing else. */
+  tile?: string
+  /** How the app wants to look, for its icon. */
+  presentation?: AppLook
 }
 export const appPath = (id: string) => '/v1/apps/' + encodeURIComponent(id)
 const write = (method: string, body: unknown): RequestInit => {
   const raw = JSON.stringify(body)
   return { method, headers: { 'Content-Type': 'application/json' }, body: raw }
 }
-export async function handleAppMessage(raw: unknown, id: string, request: AppRequest, readOnly = false, media?: { transport: AppMediaTransport; signal: AbortSignal; progress: (p: MediaProgress) => void }) {
+export async function handleAppMessage(raw: unknown, id: string, request: AppRequest, readOnly = false, media?: { transport: AppMediaTransport; signal: AbortSignal; progress: (p: MediaProgress) => void }, shell?: AppShell) {
   const m = raw as { channel?: string; id?: string; method?: string; args?: Record<string, unknown> } | null
   if (!m || m.channel !== 'kami-app' || typeof m.id !== 'string' || m.id.length > 64) return
   const reply: { channel: string; id: string; value?: unknown; error?: string; code?: string } = {
@@ -31,8 +39,14 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
   try {
     const a = m.args ?? {},
       base = appPath(id)
+    // Apps set their line whenever they start, so a preview takes it without keeping it.
+    if (readOnly && m.method === 'tile.set') { reply.value = null; return reply }
     if (readOnly && !['records.collections', 'records.get', 'records.list', 'records.status', 'state.read', 'assets.get', 'assets.thumbnail'].includes(m.method ?? ''))
       throw Error('Read-only preview')
+    if (shell && (m.method === 'error' || m.method?.startsWith?.('ui.'))) {
+      reply.value = await shell.handle(m.method, a)
+      return reply
+    }
     switch (m.method) {
       case 'assets.get':
       case 'assets.thumbnail':
@@ -54,6 +68,7 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
       }
       case 'fetch':
         reply.value = await request(base + '/fetch', write('POST', { url: a.url, method: a.method, headers: a.headers, body: a.body, key: a.key }))
+        if ((reply.value as { pending?: boolean })?.pending) shell?.waits()
         break
       case 'ask':
         reply.value = await request(base + '/ask', write('POST', { prompt: a.prompt, schema: a.schema }))
@@ -79,6 +94,10 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
       case 'records.status':
         reply.value = await request(base + '/records/status')
         break
+      case 'tile.set':
+        await request(base + '/tile', write('PUT', { text: String(a.text ?? '') }))
+        reply.value = null
+        break
       case 'state.read':
         reply.value = await request(base + '/state')
         break
@@ -97,8 +116,8 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
   }
   return reply
 }
-export function frameDocument(html: string, config?: AppMediaConfig) {
-  const document = mediaDocument(html, config).replace(
+export function frameDocument(html: string, config?: AppMediaConfig, environment?: AppEnvironment) {
+  const document = mediaDocument(html, config, environment).replace(
     /<script>([\s\S]*?)<\/script>/g,
     (_, script: string) =>
       '<script src="data:text/javascript;charset=utf-8,' + encodeURIComponent(script.replace(/<\\\//g, '</')) + '"></script>'

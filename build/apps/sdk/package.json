@@ -6,6 +6,10 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./index.jsx"
+    },
+    "./ui": {
+      "types": "./ui/index.d.ts",
+      "default": "./ui/index.jsx"
     }
   },
   "peerDependencies": {

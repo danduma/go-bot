@@ -1,4 +1,7 @@
 import { ChatComposer, DraftAttachments, AttachmentToolbarSheet, composerStyles } from './ChatComposer'
+import { MentionList, useMentions } from './MentionList'
+import { PinnedApps, pinnedHeight } from './PinnedApps'
+import { usePinnedApps } from '../../frontend/src/apps/placesContext'
 import { chatThreadStyle } from './chatAppearance'
 import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedback'
 import { BrowserCard } from './BrowserCard'
@@ -14,6 +17,7 @@ import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
 import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
 import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, ShieldAlert, Square, X } from 'lucide-react-native'
+import type { AppRow } from '../../frontend/src/apps/bridge'
 import { attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
@@ -211,6 +215,8 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     setAttachments(newer => [...attachments, ...newer])
     setReplyTo(newer => replyTo ?? newer)
   }
+  const mentions = useMentions(draft, setDraft)
+  const pinned = usePinnedApps(id, id === api.mainSessionId)
   const written = Boolean(draft.trim() || attachments.length)
   const [calling, setCalling] = useState(false)
   useEffect(() => setCalling(false), [id])
@@ -242,7 +248,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -252,7 +258,8 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
           <Pressable onPress={openPlugins}><Text style={[s.caption, { color: accent }]}>{t('查看插件')}</Text></Pressable>
         </View>}
         {replyTo && <View style={styles.composerQuote}><Quote quote={replyTo} onRemove={() => setReplyTo(undefined)} /></View>}
-        <ChatComposer accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} value={draft}
+        <MentionList mentions={mentions} />
+        <ChatComposer {...mentions.field} accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} value={draft}
           onChangeText={setDraft}>
             <IconButton label={t('工具栏')} disabled={picking || sending} style={composerStyles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
             <View style={{ flex: 1 }} />
@@ -344,14 +351,14 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
-function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
+function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
   onNewcomer: () => void
   timings: ChatTimings
   openConnections: () => void
   quote: (message: MessageQuote) => void
   say: (text: string, tapped?: number, fromCard?: boolean) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
-  onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
+  onUnavailable: (id: string) => void; topInset: number; pinned: AppRow[]; lead?: React.ReactNode
   onOpenApp: (id: string) => void
   onActivityChange: (state: BotState) => void
   renderComposer: (controls: { fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode }) => React.ReactNode
@@ -367,11 +374,11 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const panel = useRef<ComponentRef<typeof View>>(null)
   const following = useRef(true)
-  const [away, setAway] = useState(false)
+  const [away, setAway] = useState(false), [readingBack, setReadingBack] = useState(false)
   // The keyboard and loading images also move the end of the chat. Only a drag
   // means that the reader wants to stop following it.
   const dragged = useRef(false)
-  useEffect(() => { if (pending) { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: false }) } }, [pending])
+  useEffect(() => { if (pending) { following.current = true; dragged.current = false; setAway(false); setReadingBack(false); scroll.current?.scrollToEnd({ animated: false }) } }, [pending])
   const turn = state.activeTurn
   const question = state.questions[0]
   const unseen = pending && !state.messages.some(message => message.id === pending.id) ? pending : undefined
@@ -455,7 +462,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
     </Button> }), [renderComposer, fresh, turn, question, api, id, t])
 
   return <>
-    <View ref={panel} collapsable={false} style={{ flex: 1 }} onLayout={opened.check}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
+    <View ref={panel} collapsable={false} style={{ flex: 1 }} onLayout={opened.check}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 + (pinned.length ? pinnedHeight : 0) }]} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{ minIndexForVisible: Number(Boolean(lead)) + Number(before !== null) }} scrollEventThrottle={120}
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
@@ -464,6 +471,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
         if (below < 92) { following.current = true; dragged.current = false }
         else if (dragged.current) following.current = false
         setAway(!following.current && below > 400)
+        setReadingBack(!following.current)
       }}
       onScrollBeginDrag={() => { dragged.current = true }}
       onLayout={() => { if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
@@ -487,8 +495,9 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       </MessageLayout>}
       {signShown && <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} active={active && foreground} />}
     </ScrollView></VideoViewport>
+    {pinned.length > 0 && <PinnedApps apps={pinned} top={topInset} folded={readingBack} onOpen={openApp} />}
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
-      onPress={() => { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
+      onPress={() => { following.current = true; dragged.current = false; setAway(false); setReadingBack(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
     {queue.length > 0 && <View style={styles.queue}>
       {queue.map(item => <View key={item.id} style={s.row}>
         <Text numberOfLines={1} style={[s.caption, { flex: 1 }]}>{t(item.placement === 'steering' ? '引导中' : '排队中') + ' · '}{messageText(item) || t('附件')}</Text>

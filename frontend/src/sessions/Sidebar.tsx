@@ -3,6 +3,7 @@ import { SidebarResize } from './SidebarResize'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { Ellipsis, MessageSquare, Pencil, Pin, Plus, Trash2, X } from 'lucide-react'
+import { AppsGroup } from '../apps/AppsGroup'
 import type { SessionRow } from '../api/controller'
 import type { TranscriptCache } from '../chat/transcriptCache'
 
@@ -20,6 +21,7 @@ type Props = {
   drawerOpen: boolean
   onCreate: () => void
   onChoose: (id: string) => void
+  onOpenApp: (id: string) => void
   onDelete: (session: SessionRow) => Promise<boolean>
   onRename: (session: SessionRow, title: string) => Promise<void>
   onMore: () => void
@@ -109,6 +111,7 @@ export function Sidebar(props: Props) {
         <button type="button" className="new-chat" onClick={props.onCreate} disabled={props.creating}>
           <Plus size={18} strokeWidth={1.7} /><span>{t('New chat')}</span>
         </button>
+        <AppsGroup onOpen={props.onOpenApp} />
         <div className="section-heading">{t('Your conversations')}</div>
         <div className="session-list">
           {props.error && <p className="sidebar-feedback" role="alert">{t(props.error)} <button type="button" className="text-button" onClick={props.needsModel ? props.onSettings : props.onRetry}>{props.needsModel ? t('Open model settings') : t('Retry')}</button></p>}

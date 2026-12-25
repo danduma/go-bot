@@ -5,6 +5,7 @@ import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attach
 import { Drafts, joinText, MessageIds } from './drafts'
 import type { MessageQuote } from './marks'
 import { Quote } from './MessageParts'
+import { MentionList, useMentions } from './MentionList'
 import { useListening, voiceAvailable } from './voice'
 import { joinSpeech } from './voiceStream'
 
@@ -46,6 +47,8 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
     setFiles(next.files)
     setFileIssues(next.issues)
   }
+
+  const mentions = useMentions(input, setInput, box)
 
   const beforeDictation = useRef('')
   const dictation = useListening(language, {
@@ -101,10 +104,12 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         </li>)}
       </ul>}
       {fileIssues.length > 0 && <p role="alert" className="feedback attachment-error">{fileIssues.map(issue => t(issue.message, issue.values)).join(' ')}</p>}
+      <MentionList mentions={mentions} />
       <label className="sr-only" htmlFor="message">{t('Message')}</label>
       <textarea id="message" ref={box} value={input} rows={2} placeholder={t('Ask anything…')}
-        onChange={event => setInput(event.target.value)}
+        onChange={event => { setInput(event.target.value); mentions.follow(event.target) }} onSelect={event => mentions.follow(event.currentTarget)} onBlur={mentions.close} {...mentions.field}
         onKeyDown={event => {
+          if (!event.nativeEvent.isComposing && event.keyCode !== 229 && mentions.key(event.key, event.shiftKey)) { event.preventDefault(); event.stopPropagation(); return }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault()
             void submit(event.timeStamp)

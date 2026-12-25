@@ -117,6 +117,10 @@ bar is hidden. The last three apps stay in memory, so returning is immediate.
   sheets and opening links;
 - error reporting, described below.
 
+Built, 26 December 2026: `kami.json` without `orientation`, the injected theme and settings, `kami.ui`, error
+reporting, `@kami/apps/ui`, and the last three apps in memory on the phone. How to use them is in the
+[platform reference](../internal/host/skills/app-builder/references/platform.md). Orientation needs a native part that is not there yet.
+
 **Shared controls.** `@kami/apps/ui` provides lists, rows, fields, buttons, tabs,
 sheets, empty states and charts that match Kami in light and dark. The builder
 skill uses them by default. Games and anything with its own look can ignore them.
@@ -130,6 +134,11 @@ app's name in any chat gives Kami that app and its records for the next turns.
 **Pinned to the main chat.** Pinned apps appear in one row at the top of the main
 chat, or of their topic. An app can set a short live line under its icon with
 `kami.tile.set('€420 left')`. Kami draws it, so the row costs no web views.
+
+Built, 26 December 2026: the grid with search and topic filter, asking for an app in the chosen topic's chat, `topic`
+and `kami.tile`, the pinned row, the folded Apps group and `@`. An app with a topic is pinned above that topic's chats,
+one without above the main chat. The Apps group opens apps; it will hold their conversations once those exist. The
+`icon` of `kami.json` is not drawn yet: apps show the icon of their type in their own accent colour.
 
 ### 5. Change it by telling Kami
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { ChevronRight, MessageCircle, Plus, Store, Images, Settings2 } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, MessageCircle, Plus, Store, Images, Settings2 } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { AppRow } from '../../frontend/src/apps/bridge'
@@ -20,7 +20,7 @@ type Props = {
 }
 export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp, selectedMarket, topInset, bottomInset, close, onChat, onApp, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
   const appCache = useAppCache(), list = useApps(), apps = list.rows ?? []
-  const [appActions, setAppActions] = useState<AppRow>()
+  const [appActions, setAppActions] = useState<AppRow>(), [appsOpen, setAppsOpen] = useState(false)
   const { t } = useLocale(), { height } = useWindowDimensions()
   const { called } = useChief()
   const [rows, setRows] = useState<SessionRow[]>([])
@@ -139,18 +139,21 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
       </ScrollView>
       {!!error && <Hint error>{t(error)}</Hint>}
       <View style={styles.divider} />
-      <Text style={[styles.caption, styles.appsCaption]}>{t('Apps')}</Text>
-      <ScrollView testID="workspace-apps-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
+      <Pressable testID="workspace-apps-toggle" accessibilityRole="button" accessibilityLabel={t('Apps')} accessibilityState={{ expanded: appsOpen }} onPress={() => setAppsOpen(!appsOpen)} style={({ pressed }) => [styles.appsToggle, pressed && styles.pressed]}>
+        {appsOpen ? <ChevronDown size={16} color="#777" /> : <ChevronRight size={16} color="#777" />}
+        <Text style={[styles.caption, { flex: 1 }]}>{t('Apps')}</Text>{apps.length > 0 && <Text style={styles.note}>{apps.length}</Text>}
+      </Pressable>
+      {!appsOpen ? <View style={styles.scroll} /> : <ScrollView testID="workspace-apps-scroll" style={styles.scroll} contentContainerStyle={{paddingHorizontal:9}} bounces={false} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
       {apps.map(row => {
         const Icon = appIcon(row.type)
         return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedApp }}
           onLongPress={() => setAppActions(row)} onPress={() => { setChoice('app:' + row.id); close(() => onApp(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedApp && styles.appSelected, pressed && styles.pressed]}>
-          <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>
+          <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>{!!row.tile && <Text numberOfLines={1} style={[styles.note, { maxWidth: '40%' }]}>{row.tile}</Text>}
         </Pressable>
       })}
       {!apps.length && !list.error && <Text style={styles.empty}>{t(!list.rows ? 'Loading…' : 'No apps yet.')}</Text>}
       {list.error && <Pressable accessibilityRole="button" onPress={() => void appCache.apps(true).catch(() => {})} style={styles.more}><Text style={styles.note}>{t('无法读取应用，点击重试')}</Text></Pressable>}
-      </ScrollView>
+      </ScrollView>}
     </View>
     <View style={[styles.marketSection, { paddingBottom: bottomInset + 18 }]}>
       <Pressable testID="workspace-app-market-button" accessibilityRole="button" accessibilityLabel={t('App market')} accessibilityState={{ selected: highlightedMarket }}
@@ -180,6 +183,6 @@ const styles = StyleSheet.create({
   label: { flex: 1, color: '#181818', fontSize: 18, lineHeight: 24, letterSpacing: -.3, fontWeight: '400' },
   selection: { position: 'absolute', left: -9, right: -9, top: 0, height: 44, borderRadius: 23, backgroundColor: '#f0f0f2' },
   pressed: { backgroundColor: '#e6e6e6', transform: [{ scale: .988 }] }, appSelected: { backgroundColor: '#f0f0f2' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#e7e7e7', marginTop: 8, marginBottom: 10 }, appsCaption: { marginBottom: 8 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#e7e7e7', marginTop: 8, marginBottom: 2 }, appsToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginHorizontal: -9, paddingHorizontal: 9, borderRadius: 14 },
   attention: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#bd8738' }, more: { minHeight: 40, justifyContent: 'center' }, note: { fontSize: 12, color: '#777' }, empty: { color: '#888', fontSize: 14, lineHeight: 22, paddingTop: 12 },
 })

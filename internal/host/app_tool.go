@@ -49,10 +49,11 @@ type appArgs struct {
 	Type       string                `json:"type"`
 	SourcePath string                `json:"sourcePath"`
 	Pinned     *bool                 `json:"pinned"`
+	Topic      *string               `json:"topic"`
 }
 
 func (t appTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Load app-builder for SDK and environment details. Use query for one read-only SQL statement over records(collection,id,value,deleted,position,updated_at), with args for bound parameters; 5 seconds, 1000 rows. Use write with changes for atomic put/patch/delete batches; stable changeId per mutation, fields merge and deletion wins. More than 20 deletions waits for the owner through approvals. export_app writes one ZIP with source, records and uploads.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","query","write","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"query":{"type":"string"},"args":{"type":"array"},"changes":{"type":"array","items":{"type":"object","required":["changeId","operation","collection"],"properties":{"changeId":{"type":"string"},"operation":{"type":"string","enum":["put","patch","delete"]},"collection":{"type":"string"},"id":{"type":"string"},"value":{"type":"object"}}}},"pinned":{"type":"boolean"}}}`)}
+	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Load app-builder for SDK and environment details. Use query for one read-only SQL statement over records(collection,id,value,deleted,position,updated_at), with args for bound parameters; 5 seconds, 1000 rows. Use write with changes for atomic put/patch/delete batches; stable changeId per mutation, fields merge and deletion wins. More than 20 deletions waits for the owner through approvals. An App can belong to one of the owner's topics: give its slug as topic with create or update, an empty one for none. An App made in a topic's chat belongs to that topic unless you say otherwise. export_app writes one ZIP with source, records and uploads.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","query","write","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"query":{"type":"string"},"args":{"type":"array"},"changes":{"type":"array","items":{"type":"object","required":["changeId","operation","collection"],"properties":{"changeId":{"type":"string"},"operation":{"type":"string","enum":["put","patch","delete"]},"collection":{"type":"string"},"id":{"type":"string"},"value":{"type":"object"}}}},"pinned":{"type":"boolean"},"topic":{"type":"string"}}}`)}
 }
 func (t appTool) Validate(raw json.RawMessage) error {
 	var a appArgs
@@ -108,14 +109,18 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	case "list":
 		v, err = t.store.List(ctx)
 	case "create":
-		v, err = t.store.Create(ctx, a.Title, a.Type)
+		v, err = t.store.CreateIn(ctx, a.Title, a.Type, t.newAppTopic(a.Topic))
 	case "inspect":
 		metadata, e := t.store.Get(ctx, a.ID)
 		err = e
 		if err == nil {
 			collections, e := t.store.RecordCollections(ctx, a.ID)
 			err = e
-			v = map[string]any{"app": metadata, "collections": collections, "applicationAvailable": metadata.Published}
+			if err == nil {
+				var problems []apps.PageError
+				problems, err = t.store.PageErrors(ctx, a.ID)
+				v = map[string]any{"app": metadata, "collections": collections, "applicationAvailable": metadata.Published, "errors": problems}
+			}
 		}
 	case "publish":
 		var metadata apps.App
@@ -155,6 +160,9 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 				m.Pinned = *a.Pinned
 			}
 			v, err = t.store.Update(ctx, m)
+			if err == nil && a.Topic != nil {
+				v, err = t.store.SetTopic(ctx, a.ID, *a.Topic)
+			}
 		}
 	}
 	if err != nil {

@@ -239,10 +239,14 @@ for (const path of ['/v1/apps/' + other + '/records/notes', '/app/records/../../
   foreign.push(await get(path))
 await kami.records.collection('today').put({ place: place.name, ...weather, calendar: calendar.length, own: calendar.startsWith('` + own.ID + `'), tip, foreign }, 'now')
 await kami.records.collection('today').put({ place: 'Lisbon' }, 'now')
+await kami.tile.set(weather.temperature + '° in ' + place.name)
 `})
 	f.until("the first run", func() bool { return f.row(own.ID).lastRun != "" })
 	if row := f.row(own.ID); row.lastError != "" {
 		t.Fatal(row.lastError)
+	}
+	if app, err := f.store.Get(t.Context(), own.ID); err != nil || app.Tile != "21° in Lisbon" {
+		t.Fatalf("%q %v", app.Tile, err)
 	}
 	record, err := f.store.GetRecord(t.Context(), own.ID, "today", "now")
 	if err != nil {

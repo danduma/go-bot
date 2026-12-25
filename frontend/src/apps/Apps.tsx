@@ -5,24 +5,32 @@ import { useApps, useCachedApp, useAppCache, useOpenApp } from './cacheContext'
 import { DeleteAppDialog } from './DeleteAppDialog'
 import { AppMarket } from './AppMarket'
 import { AppDocument } from './AppDocument'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, BookOpen, Briefcase, Ellipsis, HeartPulse, Layers2, LayoutDashboard, Map, MessageCircle, Pin, RefreshCw, Search, ShoppingCart, ChessKnight, Wallet, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { ArrowLeft, Ellipsis, Layers2, MessageCircle, Pin, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { appPath, type AppRequest, type AppRow } from './bridge'
-import { appIconName } from './icons'
+import { AppIcon } from './AppIcon'
+import { AppTopic } from './AppTopic'
+import { usePlaces } from './placesContext'
+import { placeText } from './placeText'
+import { useChief } from '../bots/chief'
+import { AppShell } from './shell'
+import { ShellButtons, useShell } from './ShellView'
+import { useWebEnvironment } from './useWebEnvironment'
 import './apps.css'
+import './places.css'
 
-const appIcons = { book: BookOpen, cart: ShoppingCart, dashboard: LayoutDashboard, layers: Layers2, map: Map, chess: ChessKnight, briefcase: Briefcase, wallet: Wallet, heart: HeartPulse }
 type Props = {
   userId: string
   language: string
   request: AppRequest
-  onCreate?: () => void
+  /** Begins a request for a new app in a topic's chat, or in the main chat. */
+  onAsk?: (text: string, topic?: string) => void
   headerActions?: ReactNode
   t: (text: string) => string
   selectedId?: string
   onSelect: (id?: string) => void
 }
-export function Apps({ userId, language, request, onCreate, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
+export function Apps({ userId, language, request, onAsk, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
   const [deleting, setDeleting] = useState<AppRow>(), [deleteError, setDeleteError] = useState('')
   const [rowMenu, setRowMenu] = useState<{ row: AppRow; left: number; top: number }>()
   const rowMenuRef = useRef<HTMLDivElement>(null)
@@ -52,7 +60,15 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
     return () => document.removeEventListener('pointerdown', outside)
   }, [])
   const chosen = selected && !cache.isDeleted(selected) ? cache.get(selected).view?.app ?? rows.find(row => row.id === selected) : undefined
-  const visible = rows.filter(row => !cache.isDeleted(row.id) && row.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()))
+  const shell = useMemo(() => new AppShell(), [selected]), page = useShell(shell)
+  const look = selected ? cache.get(selected).view?.presentation : undefined
+  const { colors } = useWebEnvironment(look), titleBar = look?.titleBar ?? 'standard'
+  const places = usePlaces(), topics = places.active(), { called } = useChief()
+  const [wantedTopic, setTopic] = useState('')
+  // An archived topic takes its filter with it.
+  const topic = topics.some(item => item.slug === wantedTopic) ? wantedTopic : ''
+  const home = !selected && !market
+  const visible = rows.filter(row => !cache.isDeleted(row.id) && (!topic || row.topic === topic) && row.title.toLocaleLowerCase().includes(query.toLocaleLowerCase().trim()))
   async function update(row: AppRow, changes: Partial<AppRow>) {
     if (actions.current) actions.current.open = false
     setBusy(true); setUpdateError('')
@@ -73,23 +89,25 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
     finally { setBusy(false) }
   }
   return <div className={'apps-workspace' + (selected || market ? ' app-is-open' : '')}>
-    <aside className="apps-catalog" aria-label={t('Apps')}>
-      <div className="apps-heading"><h2>{t('Apps')}</h2><button type="button" className="icon-button" aria-label={t('Reload')} title={t('Reload')} onClick={() => { reload(); if (selected) void cache.refresh(selected).catch(() => {}) }}><RefreshCw size={16} /></button></div>
+    <aside className={'apps-catalog' + (home ? ' apps-home' : '')} aria-label={t('Apps')}>
+      <div className="apps-heading">{home ? <h1 className="apps-home-title">{t('A place for your everyday things')}</h1> : <h2>{t('Apps')}</h2>}<button type="button" className="icon-button" aria-label={t('Reload')} title={t('Reload')} onClick={() => { reload(); if (selected) void cache.refresh(selected).catch(() => {}) }}><RefreshCw size={16} /></button>{home && headerActions && <div className="workspace-header-actions">{headerActions}</div>}</div>
+      {home && <p className="apps-home-hint">{placeText(language, 'choose', called)}</p>}
       <div className="apps-market-nav"><button type="button" aria-pressed={!market} onClick={() => setMarket(false)}>{t('My apps')}</button><button type="button" aria-pressed={market} onClick={() => { setSelected(undefined); setMarket(true) }}>{t('App market')}</button></div>
       <label className="apps-search"><Search size={15} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('Search apps')} aria-label={t('Search apps')} /></label>
+      {topics.length > 0 && <div className="apps-topics" role="group" aria-label={placeText(language, 'filter')}>
+        {[{ slug: '', title: placeText(language, 'all') }, ...topics].map(item => <button key={item.slug} type="button" aria-pressed={topic === item.slug} title={item.title} onClick={() => setTopic(item.slug)}>{item.title}</button>)}
+      </div>}
+      {onAsk && <button type="button" className="apps-ask" onClick={() => onAsk(placeText(language, 'draft'), topic || undefined)}><MessageCircle size={16} />{placeText(language, 'ask', called)}</button>}
       <div className="apps-list" aria-busy={loading}>
-        {visible.map(row => {
-          const Icon = appIcons[appIconName(row.type)]
-          return <div className="app-entry-row" key={row.id}><button type="button" className="app-entry" aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
-            <Icon size={19} strokeWidth={1.65} /><span className="app-entry-label">{row.title}</span>
+        {visible.map(row => <div className="app-entry-row" key={row.id}><button type="button" className="app-entry" aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
+            <AppIcon app={row} /><span className="app-entry-text"><span className="app-entry-label">{row.title}</span>{row.tile && <span className="app-entry-tile">{row.tile}</span>}</span>
             {row.pinned ? <Pin size={12} className="app-entry-status" aria-label={t('Pinned')} /> : !row.published ? <span className="app-entry-status">{t('Draft')}</span> : null}
           </button><button type="button" data-app-menu={row.id} className="icon-button app-entry-more" aria-label={t('App actions') + ': ' + row.title} aria-expanded={rowMenu?.row.id === row.id} onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect()
             setRowMenu(current => current?.row.id === row.id ? undefined : { row, left: Math.min(rect.left, window.innerWidth - 204), top: Math.min(rect.bottom + 6, window.innerHeight - 220) })
-          }}><Ellipsis size={18} /></button></div>
-        })}
+          }}><Ellipsis size={18} /></button></div>)}
         {loading && !rows.length && <p className="apps-list-note">{t('Loading…')}</p>}
-        {!loading && !visible.length && <p className="apps-list-note">{t(rows.length ? 'No matching apps.' : 'No apps yet.')}</p>}
+        {!loading && !visible.length && <p className="apps-list-note">{topic && !query.trim() ? placeText(language, 'empty') : t(rows.length ? 'No matching apps.' : 'No apps yet.')}</p>}
         {error && <p className="apps-list-note feedback" role="alert">{t(error)} <button type="button" onClick={reload}>{t('Retry')}</button></p>}
       </div>
     </aside>
@@ -98,13 +116,15 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
         <header className="app-toolbar app-market-toolbar"><button type="button" className="icon-button app-catalog-back" aria-label={t('Back')} onClick={() => setMarket(false)}><ArrowLeft size={18} /></button><div className="app-toolbar-title"><Layers2 size={17} /><strong>{t('App market')}</strong></div>{headerActions}</header>
         <AppMarket request={request} language={language} t={t} onInstalled={reload} />
       </> : <>
-      <header className="app-toolbar">
+      <header className={'app-toolbar' + (chosen ? ' app-toolbar-' + titleBar : '')} style={{ '--app-accent': colors.button, '--app-accent-text': colors.buttonText } as CSSProperties}>
         {chosen ? <>
-          <button type="button" className="icon-button app-catalog-back" aria-label={t('Back')} onClick={() => setSelected(undefined)}><ArrowLeft size={18} /></button>
-          <div className="app-toolbar-title"><Layers2 size={17} /><strong>{chosen.title}</strong>{!chosen.published && <span>{t('Draft')}</span>}</div>
+          <button type="button" className={'icon-button app-catalog-back' + (page.back ? ' app-goes-back' : '')} aria-label={t('Back')} onClick={() => void shell.back().then(handled => { if (!handled) setSelected(undefined) })}><ArrowLeft size={18} /></button>
+          <div className="app-toolbar-title"><Layers2 size={17} /><strong title={chosen.title}>{page.title || chosen.title}</strong>{!chosen.published && <span>{t('Draft')}</span>}</div>
+          <ShellButtons shell={shell} />
           <details className="app-actions" ref={actions} onKeyDown={event => { if (event.key === 'Escape' && actions.current) { actions.current.open = false; actions.current.querySelector('summary')?.focus() } }}>
             <summary role="button" className="icon-button" aria-label={t('App actions')} title={t('App actions')}><Ellipsis size={20} /></summary>
             <div className="app-actions-menu">
+              <AppTopic key={chosen.id + ':topic'} app={chosen} language={language} request={cache.request} t={t} />
               <FetchPermissions key={chosen.id} id={chosen.id} language={language} request={cache.request} />
               <JobRuns key={chosen.id + ':jobs'} id={chosen.id} language={language} request={cache.request} />
               <ModelUse key={chosen.id + ':use'} id={chosen.id} language={language} request={cache.request} />
@@ -116,12 +136,13 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
         {headerActions && <div className="workspace-header-actions">{headerActions}</div>}
       </header>
       {chosen ? <div key={chosen.id} className="app-view">
-        {chosen.published ? <AppFrame key={chosen.id + ':' + chosen.published} id={chosen.id} title={chosen.title} request={request} t={t} />
+        {chosen.published ? <AppFrame key={chosen.id + ':' + chosen.published} id={chosen.id} title={chosen.title} request={request} t={t} shell={shell} />
           : <p className="apps-state-note">{t('This app is waiting for its first publication.')}</p>}
-      </div> : <div className="apps-welcome"><div className="apps-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose an app, or ask Kami to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
+      </div> : null}
       </>}
     </section>
     {rowMenu && <div ref={rowMenuRef} className="app-actions-menu app-row-menu" style={{ left: rowMenu.left, top: rowMenu.top, maxHeight: `calc(100vh - ${rowMenu.top + 8}px)`, overflowY: 'auto' }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.app-entry-more[aria-expanded="true"]')?.focus() } }}>
+      <AppTopic key={rowMenu.row.id + ':topic'} app={rows.find(row => row.id === rowMenu.row.id) ?? rowMenu.row} language={language} request={cache.request} t={t} />
       <FetchPermissions key={rowMenu.row.id} id={rowMenu.row.id} language={language} request={cache.request} />
       <JobRuns key={rowMenu.row.id + ':jobs'} id={rowMenu.row.id} language={language} request={cache.request} />
       <ModelUse key={rowMenu.row.id + ':use'} id={rowMenu.row.id} language={language} request={cache.request} />
@@ -131,13 +152,13 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
     {deleting && <DeleteAppDialog app={deleting} busy={busy} error={deleteError} t={t} onCancel={() => setDeleting(undefined)} onDelete={() => void remove()} />}
   </div>
 }
-export function AppFrame(props: { id: string; title: string; request: AppRequest; t: Props['t'] }) {
- return <CachedFrame id={props.id} t={props.t} />
+export function AppFrame(props: { id: string; title: string; request: AppRequest; t: Props['t']; shell?: AppShell }) {
+ return <CachedFrame id={props.id} t={props.t} shell={props.shell} />
 }
-function CachedFrame({ id, t }: { id: string; t: Props['t'] }) {
+function CachedFrame({ id, t, shell }: { id: string; t: Props['t']; shell?: AppShell }) {
   const cache = useAppCache(), entry = useCachedApp(id)
   useOpenApp(id)
   const request = useMemo(() => cache.pageRequest(id), [cache, id, entry.generation])
-  if (entry.view?.html) return <AppDocument key={id + ':' + entry.generation} id={id} title={entry.view.app.title} build={entry.view.app.build} html={entry.view.html} request={request} />
+  if (entry.view?.html) return <AppDocument key={id + ':' + entry.generation} id={id} title={entry.view.app.title} build={entry.view.app.build} html={entry.view.html} request={request} look={entry.view.presentation} shell={shell} />
   return <div role={entry.error ? 'alert' : undefined}><p>{t(entry.error ? 'Could not open app.' : 'Loading…')}</p>{entry.error && <button type="button" className="text-button" onClick={() => void cache.refresh(id).catch(() => {})}>{t('Retry')}</button>}</div>
 }

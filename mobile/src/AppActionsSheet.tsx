@@ -8,6 +8,7 @@ import { useAppCache } from '../../frontend/src/apps/cacheContext'
 import { appPath, type AppRow } from '../../frontend/src/apps/bridge'
 import { Sheet, SheetScroll, Hint } from './ui'
 import { useLocale } from './locale'
+import { AppTopic } from './AppTopic'
 
 export function AppActionsSheet({ app, onClose }: { app: AppRow; onClose: () => void }) {
   const cache = useAppCache(), { t } = useLocale()
@@ -45,6 +46,7 @@ export function AppActionsSheet({ app, onClose }: { app: AppRow; onClose: () => 
         </Pressable>
       </View>
     </> : <View>
+      <AppTopic app={app} />
       <FetchPermissions key={app.id} id={app.id} />
       <JobRuns key={app.id + ':jobs'} id={app.id} />
       <ModelUse key={app.id + ':use'} id={app.id} />

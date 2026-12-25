@@ -6,6 +6,8 @@ import { useChiefAccount } from '../frontend/src/bots/chief'
 import { COLOURS } from '../frontend/src/bots/bits'
 import { mobileAppCache } from './src/apps/mobile'
 import { AppCacheContext } from '../frontend/src/apps/cacheContext'
+import { Places } from '../frontend/src/apps/places'
+import { PlacesContext } from '../frontend/src/apps/placesContext'
 import { MessageIds } from '../frontend/src/chat/drafts'
 import { languages, LocaleProvider, useLocale } from './src/locale'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -24,6 +26,7 @@ import { splitReplies } from '../frontend/src/chat/replies'
 import { dark } from './src/theme'
 import { AppMarket } from './src/AppMarket'
 import { Apps } from './src/Apps'
+import { OpenApps } from './src/apps/OpenApps'
 import { WorkspaceSidebar } from './src/WorkspaceSidebar'
 import { WorkspaceMenuButton } from './src/WorkspaceMenuButton'
 import { useWorkspaceDrawer } from './src/useWorkspaceDrawer'
@@ -221,10 +224,12 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const changeMessageIds = useRef(new MessageIds()).current
   const [browserEvents] = useState(() => new BrowserEvents(input => api.request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void appCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
+  const [places] = useState(() => new Places((path, options) => api.request(path, options)))
+  useEffect(() => places.start(transcriptCache), [places, transcriptCache])
   const { t, language } = useLocale()
   if (appCache.media) appCache.media.translate = t
   const inset = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
+  const { width } = useWindowDimensions()
   const reduced = useReducedMotion()
   const [tab, setTab] = useState<Tab>('chat')
   const [appId, setAppId] = useState<string>()
@@ -254,7 +259,8 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const openApp = useCallback((id: string) => { setAppId(id); void appCache.visit(id).catch(() => {}) }, [appCache])
   const closeApp = useCallback(() => setAppId(undefined), [])
   const closeApps = useCallback(() => setAppsOpen(false), [])
-  const compactApp = !!appId && tab === 'chat' && width > height
+  // An open app fills the screen: its title bar has the way back.
+  const appOnScreen = !!appId && tab === 'chat'
   const [gestureBlocks, setGestureBlocks] = useState(0)
   const blockWorkspaceGestures = useCallback((change: number) => setGestureBlocks(value => Math.max(0, value + change)), [])
   const sidebarWidth = Math.max(250, Math.min(width * .8, 370))
@@ -376,9 +382,9 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     if (leaveGuard.current) leaveGuard.current(() => { setSection(null); setTab('chat'); change() })
     else { setSection(null); setTab('chat'); change() }
   }
-  function ask(text: string, send = false) {
-    setSession(api.mainSessionId)
-    setOutgoing({ session: api.mainSessionId, text, send })
+  function ask(text: string, send = false, chat = api.mainSessionId) {
+    setSession(chat)
+    setOutgoing({ session: chat, text, send })
     showPane()
   }
   function requestAppChange(id: string, text: string) {
@@ -393,7 +399,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
   const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 76
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><AppCacheContext.Provider value={appCache}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
       <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedApp={appId} selectedMarket={appMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
         close={closeNavigation} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
@@ -410,15 +416,16 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} openConnections={openConnections} /></View>
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
         {appMarketOpen && <AppMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setAppMarketOpen(false)} />}
-        {(appId || appsOpen && !appMarketOpen) && <Apps active={tab === 'chat'} selectedId={appId} bottomInset={compactApp ? Math.max(inset.bottom, 8) : bottomInset}
-          onExit={appId ? closeApp : closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onCreate={() => showPane()} onChange={requestAppChange} />}
+        {appsOpen && !appId && !appMarketOpen && <Apps active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset}
+          onExit={closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onAsk={(text, topic) => ask(text, false, places.topics.find(item => item.slug === topic)?.sessionId)} />}
+        <OpenApps active={tab === 'chat' && !navigationVisible} selectedId={appId} bottomInset={Math.max(inset.bottom, 8)} onExit={closeApp} onChange={requestAppChange} />
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} signOut={signOut} onStopped={onStopped} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
         openChat={id => { showPane(); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
-    {!keyboard && !compactApp && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
+    {!keyboard && !appOnScreen && <View accessibilityRole="tablist" accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'} style={[styles.navDock, { bottom: Math.max(inset.bottom, 12), width: barWidth }]}>
       {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.pill, { width: itemWidth, transform: [{ translateX: Animated.multiply(pillPosition, itemWidth) }] }]} />}
       {tabs.map(({ id, label, Icon }) => <Pressable accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{ selected: selected === id }} key={id}
         onPress={() => choosePage(id)} style={({ pressed }) => [styles.tab, pressed && s.pressed]}>
@@ -430,12 +437,12 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [0, .62] }) }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={t('收起会话列表')} onPress={() => closeNavigation()} style={StyleSheet.absoluteFill} />
     </View>}
-    {tab === 'chat' && <View style={{ position: 'absolute', left: 16, top: inset.top + (compactApp ? 2 : 10) }}>
+    {tab === 'chat' && !appId && <View style={{ position: 'absolute', left: 16, top: inset.top + 10 }}>
       <WorkspaceMenuButton expanded={navigationOpen} onPress={() => navigationOpen ? closeNavigation() : openNavigation()} />
     </View>}
     </View>
     </Animated.View>
-  </KeyboardAvoidingView><AppMediaViewer media={appCache.media as MobileAppMedia} /></AppCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
+  </KeyboardAvoidingView><AppMediaViewer media={appCache.media as MobileAppMedia} /></PlacesContext.Provider></AppCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
 }
 
 const styles = StyleSheet.create({

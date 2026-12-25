@@ -422,6 +422,9 @@ paths:
                 type:
                   $ref: '#/components/schemas/AppType'
                   maxLength: 128
+                topic:
+                  type: string
+                  description: Slug of an active topic that the app belongs to
       responses:
         '200':
           description: Created draft, no published application and initial empty data
@@ -468,6 +471,58 @@ paths:
                 $ref: '#/components/schemas/App'
         '409':
           description: Operation unavailable in the current state
+    patch:
+      summary: Put the app in a topic, or in none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic]
+              additionalProperties: false
+              properties:
+                topic: {type: string, description: Slug of an active topic. Empty for none.}
+      responses:
+        '200':
+          description: Updated metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/App'
+        '400':
+          description: No topic in the request, or an unknown or archived one
+        '404':
+          description: App not found
+  /v1/apps/{appId}/tile:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - name: appId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      summary: Set the short live line shown with the app's icon
+      description: Called by the client for the open app's page. Spaces are joined and the text is cut to 40 characters; an empty one removes the line.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              additionalProperties: false
+              properties:
+                text: {type: string}
+      responses:
+        '200':
+          description: Updated metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/App'
+        '404':
+          description: App not found
   /v1/apps/{appId}/view:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -493,8 +548,49 @@ paths:
                     $ref: '#/components/schemas/App'
                   html:
                     type: string
+                  presentation: {$ref: '#/components/schemas/AppPresentation'}
         '404':
           description: App not found
+  /v1/apps/{appId}/errors:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read what went wrong in this app's page
+      responses:
+        '200':
+          description: The last 20 errors, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [errors]
+                properties:
+                  errors: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/AppPageError'}}
+        '404': {description: App not found}
+    post:
+      summary: Report an error of this app's page
+      description: Sent by the client that shows the page. The same message in the same build is counted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                build: {type: string, maxLength: 200}
+                message: {type: string}
+                detail: {type: string, description: Where it happened, such as a stack}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {type: object, required: [saved], properties: {saved: {type: boolean}}}
+        '400': {description: Empty message or invalid body}
+        '404': {description: App not found}
   /v1/apps/{appId}/records:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -4472,6 +4568,19 @@ components:
           description: Host record change sequence for this App
         pinned:
           type: boolean
+        topic:
+          type: string
+          readOnly: true
+          description: Slug of the topic that the app belongs to. Left out for none; changed with PATCH.
+        tile:
+          type: string
+          maxLength: 40
+          readOnly: true
+          description: Live line that the app wrote. Text to show, never markup.
+        presentation:
+          allOf: [{$ref: '#/components/schemas/AppPresentation'}]
+          readOnly: true
+          description: Only in the list of apps
         hidden:
           type: boolean
         archived:
@@ -4483,6 +4592,24 @@ components:
         updatedAt:
           type: string
           format: date-time
+    AppPresentation:
+      type: object
+      description: How the published kami.json wants the app to look. Values that cannot be used are left out.
+      properties:
+        name: {type: string}
+        icon: {type: string}
+        accent: {type: string, pattern: '^#[0-9a-fA-F]{6}$'}
+        titleBar: {type: string, enum: [standard, accent, floating]}
+    AppPageError:
+      type: object
+      required: [build, message, detail, count, firstAt, lastAt]
+      properties:
+        build: {type: string, description: Build that was open}
+        message: {type: string}
+        detail: {type: string}
+        count: {type: integer, format: int64}
+        firstAt: {type: string, format: date-time}
+        lastAt: {type: string, format: date-time}
     AppAskUsage:
       type: object
       required: [calls, inputTokens, outputTokens, totalTokens]

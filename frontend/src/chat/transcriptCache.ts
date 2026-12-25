@@ -112,6 +112,8 @@ export class TranscriptCache {
       else if (type === 'sessions.changed') this.notify('@sessions')
       return
     }
+    // The chat moved to another topic, perhaps on another device.
+    if (type === 'sessions.changed') { this.notify('@sessions'); this.notify('@moved'); return }
     if (type === 'session.unavailable') {
       this.delete(id); this.unavailable.add(id); this.notify(id); this.notify('@sessions'); return
     }

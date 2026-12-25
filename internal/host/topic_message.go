@@ -6,13 +6,14 @@ import (
 	"log/slog"
 	"strings"
 
+	"kami/internal/apps"
 	"kami/internal/topics"
 )
 
-// Resolve owner tags before the message enters the durable inbox. The visible
+// Resolve the owner's tags of topics and apps before the message enters the durable inbox. The visible
 // text and attachment blocks stay intact; recall reads the saved source slugs.
-func prepareTopicMessage(service *topics.Service) func(context.Context, []byte) ([]byte, error) {
-	return func(_ context.Context, raw []byte) ([]byte, error) {
+func prepareTopicMessage(service *topics.Service, stores ...*apps.Store) func(context.Context, []byte) ([]byte, error) {
+	return func(ctx context.Context, raw []byte) ([]byte, error) {
 		var message map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &message); err != nil {
 			return nil, err
@@ -36,7 +37,7 @@ func prepareTopicMessage(service *topics.Service) func(context.Context, []byte) 
 				text.WriteByte('\n')
 			}
 		}
-		slugs, err := service.ResolveTags(text.String())
+		slugs, tagged, err := service.ResolveTagsWith(text.String(), taggableApps(ctx, text.String(), stores...))
 		if err != nil {
 			// Memory trouble must not block the owner's conversation.
 			slog.Warn("resolve incoming topic tags", "error", err)
@@ -45,6 +46,11 @@ func prepareTopicMessage(service *topics.Service) func(context.Context, []byte) 
 		source["topics"], err = json.Marshal(slugs)
 		if err != nil {
 			return nil, err
+		}
+		if len(tagged) > 0 {
+			if source["apps"], err = json.Marshal(tagged); err != nil {
+				return nil, err
+			}
 		}
 		message["source"], err = json.Marshal(source)
 		if err != nil {

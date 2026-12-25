@@ -460,6 +460,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	// Goals and channels take the same topics as schedules do.
 	checkTopic := func(slug string) error { _, err := topicService.Active(slug); return err }
 	pages.CheckTopic = checkTopic
+	placeApps(appStore, topicService)
 
 	forgotten, err := sessionformat.OpenForgotten(filepath.Join(dshHome, "storages", "forgotten.json"))
 	if err != nil {
@@ -567,6 +568,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					}
 					if personal {
 						sections = append(sections, cliAgents.Load().agentSections()...)
+						sections = append(sections, taggedApps(ctx, appStore, runtime)...)
 					}
 					return sim.sections(id, append(sections, homes.sections(ownSession(id))...)), nil
 				},
@@ -629,7 +631,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			reads.follow(runtime)
 		}
 		if personal {
-			runtime.PrepareUserMessage = prepareTopicMessage(topicService)
+			runtime.PrepareUserMessage = prepareTopicMessage(topicService, appStore)
 			chatTasks := taskDesk{host: cliAgents.Load, chat: sid, workspace: workspace, apps: appStore, approve: desk.Service,
 				topic: func() string { slug, _ := topicService.ChatTopic(sid); return slug },
 				cuts:  func() *sessionformat.ForgottenCuts { return forgotten.Cuts(sid) }, conversation: runtime.DurableSessionEvents,

@@ -32,6 +32,8 @@ import { useOpened } from './useOpened'
 import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
+import { PinnedApps } from '../apps/PinnedApps'
+import { usePinnedApps } from '../apps/placesContext'
 import { VoiceCall } from './VoiceCall'
 import { voiceAvailable } from './voice'
 import { useStable } from '../useStable'
@@ -92,6 +94,7 @@ type ChatProps = {
 export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
+  const pinned = usePinnedApps(id ?? '', isMain)
   const timings = useMemo(() => browserTimings(platform.storage + '-chat-timings', timing => logChatTiming(userId, timing)), [userId])
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
@@ -390,7 +393,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
           <HarnessAvatar className="welcome-avatar" size={128} state="idle" />
         </div>
       ) : (
-        <div className={'conversation' + (showWelcome ? ' is-welcome' : '')}>
+        <div className={'conversation' + (showWelcome ? ' is-welcome' : '') + (pinned.length ? ' has-pinned-apps' : '')}>
+          {pinned.length > 0 && <PinnedApps apps={pinned} folded={!atBottom} onOpen={openApp} />}
           <div className="welcome-copy" aria-hidden={!showWelcome}>
             <HarnessAvatar className="welcome-avatar" size={128} state="idle" />
             <h1>{t(greeting())}</h1>

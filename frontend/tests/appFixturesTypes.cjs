@@ -19,13 +19,14 @@ test('active app fixtures typecheck against the shipped records SDK', () => {
         moduleResolution: 'bundler', jsx: 'react', allowSyntheticDefaultImports: true,
         paths: {
           '@kami/apps': [resolve(root, 'build/apps/sdk/index.d.ts')],
+          '@kami/apps/ui': [resolve(root, 'build/apps/sdk/ui/index.d.ts')],
           react: [deps + '/@types/react/index.d.ts'],
           'react-dom/client': [deps + '/@types/react-dom/client.d.ts'],
           three: [deps + '/@types/three/index.d.ts'],
           'three/addons/*': [deps + '/@types/three/examples/jsm/*'],
         },
       },
-      files: ['assets.d.ts', ...['checklist.tsx', 'media.tsx', 'application/src/main.tsx'].map(name => resolve(root, 'internal/apps/testdata', name))],
+      files: ['assets.d.ts', ...['checklist.tsx', 'media.tsx', 'application/src/main.tsx'].map(name => resolve(root, 'internal/apps/testdata', name)), resolve(root, 'frontend/tests/fixtures/appControls.tsx')],
     }))
     let output = ''
     try { execFileSync(resolve(root, 'frontend/node_modules/.bin/tsc'), ['-p', join(work, 'tsconfig.json')], { encoding: 'utf8', stdio: 'pipe' }) }

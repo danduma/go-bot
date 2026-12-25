@@ -118,6 +118,8 @@ globalThis.kami = {
     return response
   },
   ask: async (prompt, schema) => (await call('POST', '/app/ask', { prompt, schema })).value,
+  /** The live line under the app's icon in Kami. */
+  tile: { set: async text => { await call('PUT', '/app/tile', { text: String(text ?? '') }) } },
   tools: {
     list: () => call('GET', '/tools'),
     /** Gives the tool's text, which is JSON for many tools. */

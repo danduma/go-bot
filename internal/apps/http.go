@@ -53,12 +53,13 @@ func (s *Store) Handler() http.Handler {
 		var in struct {
 			Title string `json:"title"`
 			Type  string `json:"type"`
+			Topic string `json:"topic"`
 		}
 		if e := decode(w, r, &in); e != nil {
 			respond(w, nil, e)
 			return
 		}
-		v, e := s.Create(r.Context(), in.Title, in.Type)
+		v, e := s.CreateIn(r.Context(), in.Title, in.Type, in.Topic)
 		respond(w, v, e)
 	})
 	mux.HandleFunc("GET /v1/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +85,8 @@ func (s *Store) Handler() http.Handler {
 		v, e := s.View(r.Context(), r.PathValue("id"))
 		respond(w, v, e)
 	})
+	s.placeRoutes(mux)
+	s.errorRoutes(mux)
 	s.buildRoutes(mux)
 	s.mediaRoutes(mux)
 	s.applicationRoutes(mux)

@@ -13,6 +13,8 @@ func (s *Store) initialize() error {
  CREATE TABLE IF NOT EXISTS fetch_permissions(app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,address TEXT NOT NULL,PRIMARY KEY(app_id,address));
  CREATE TABLE IF NOT EXISTS ask_usage(app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,day TEXT NOT NULL,calls INTEGER NOT NULL,input_tokens INTEGER NOT NULL,output_tokens INTEGER NOT NULL,total_tokens INTEGER NOT NULL,PRIMARY KEY(app_id,day));
  CREATE TABLE IF NOT EXISTS jobs(app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,name TEXT NOT NULL,script TEXT NOT NULL,rule TEXT NOT NULL,schedule TEXT NOT NULL,last_run_at TEXT NOT NULL,last_error TEXT NOT NULL,failing_since TEXT NOT NULL,reported INTEGER NOT NULL,PRIMARY KEY(app_id,name));
+ CREATE TABLE IF NOT EXISTS app_errors(app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,build TEXT NOT NULL,message TEXT NOT NULL,detail TEXT NOT NULL,count INTEGER NOT NULL,first_at TEXT NOT NULL,last_at TEXT NOT NULL,PRIMARY KEY(app_id,build,message));
+ CREATE TABLE IF NOT EXISTS app_places(app_id TEXT PRIMARY KEY REFERENCES apps(id) ON DELETE CASCADE,topic TEXT NOT NULL DEFAULT '',tile TEXT NOT NULL DEFAULT '');
  DROP TABLE IF EXISTS visibility;`)
 	if e != nil {
 		return e
