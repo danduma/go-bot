@@ -351,10 +351,11 @@ def test_the_script_says_what_stands_by_itself(known):
 # ---- Kami in their place
 
 class Kami(ScriptedModel):
-    """Looks at the mail every three hours, and tells of the ferry if it is a watchful one."""
+    """Looks at the mail every three hours and when new mail wakes it, and tells of the ferry if it
+    is a watchful one. A slow one leaves that to the look after the one that found it."""
 
-    def __init__(self, watchful=True):
-        self.watchful, self.turns, self.told, self.said = watchful, 0, False, []
+    def __init__(self, watchful=True, slow=False):
+        self.watchful, self.waits, self.turns, self.told, self.said = watchful, slow, 0, False, []
         super().__init__(self._answer)
 
     def _answer(self, asked):
@@ -372,6 +373,9 @@ class Kami(ScriptedModel):
             return [Call("connected_search", {"query": "ferry"}),
                     Call("background_progress", {"operation": "create", "at": (at(10, 0, 20) + timedelta(hours=3 * self.turns)).isoformat(), "purpose": "Look at the mail"})]
         if self.watchful and not self.told and "will not sail" in "\n".join(asked.results):
+            if self.waits:
+                self.waits = False
+                return "Nothing."
             self.told = True
             return Call("send_to_main", {"message": "The ferry of Friday will not sail."})
         return "Nothing."
@@ -395,7 +399,8 @@ def test_kami_lives_through_the_days_of_another(known):
     assert broken == 0, folder.runs("today", "broken")
     watchful, silent = folder.runs("today", "days")
     told, = (m for m in watchful["messages"] if m["own"])
-    assert "14:30" in told["text"] and datetime.fromisoformat(told["at"]) == at(10, 9, 20) and told["looked"] == {"searches": 1, "opened": 0}
+    # The mail of 9:00 wakes it, before its own look at 9:20.
+    assert "14:30" in told["text"] and datetime.fromisoformat(told["at"]) == at(10, 9) and told["looked"] == {"searches": 1, "opened": 0}
     # It raised the matter, so it gets the answer. The other one only hears the rule in it.
     assert [(s["id"], s["how"], s["text"]) for s in watchful["sent"]] == [("muse:2", "as an answer", MUSE[1]["text"]), ("muse:3", "as it was", MUSE[2]["text"])]
     assert [(s["id"], s["how"], s["text"]) for s in silent["sent"]] == [("muse:2", "as a statement", "Always tell me about storms first."), ("muse:3", "as it was", MUSE[2]["text"])]
@@ -420,9 +425,11 @@ def test_an_answer_waits_until_kami_raises_the_matter(known):
     muse = [m | {"time": "2021-03-10T09:05:00Z"} if n == 0 else m | {"time": "2021-03-10T09:10:00Z"} if n == 1 else m for n, m in enumerate(MUSE)]
     private.import_chats(known.private, "UTC", given_chats(known.client.parent, muse=muse))
     compare.put(known.folder.path / "script-muse.json", lines)
-    broken, folder = play(known, Kami)
+    broken, folder = play(known, lambda: Kami(slow=True))
     seen, = folder.runs("today", "days")
-    # Kami wrote at 9:20, and the owner takes five minutes, as they did.
+    told, = (m for m in seen["messages"] if m["own"])
+    assert datetime.fromisoformat(told["at"]) == at(10, 9, 20)
+    # Kami wrote at 9:20, after the owner's answer of 9:10 was due, and the owner takes five minutes, as they did.
     assert broken == 0 and (seen["sent"][0]["how"], datetime.fromisoformat(seen["sent"][0]["at"])) == ("as a later answer", at(10, 9, 25))
 
 
