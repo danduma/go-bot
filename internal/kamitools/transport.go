@@ -19,7 +19,7 @@ const (
 	SessionEnv       = "KAMI_SESSION"
 	ToolTimeout      = 10 * time.Minute
 	LargeResultBytes = 100 * 1024
-	sessionHeader    = "X-Kami-Session"
+	SessionHeader    = "X-Kami-Session"
 )
 
 // Session contains only enabled tools bound to this caller's permissions.
@@ -27,6 +27,8 @@ const (
 type Session struct {
 	Tools    []agent.Tool
 	FilesDir string
+	// Whole returns results of any size as they are. A script has no context to fill.
+	Whole bool
 }
 
 type Resolver func(context.Context, string) (Session, error)
@@ -46,7 +48,7 @@ type Result struct {
 func NewHandler(resolve Resolver) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		token := r.Header.Get(sessionHeader)
+		token := r.Header.Get(SessionHeader)
 		if token == "" {
 			http.Error(w, "worker session required", http.StatusUnauthorized)
 			return
@@ -94,6 +96,9 @@ func execute(ctx context.Context, session Session, call Call) Result {
 				text += "\n"
 			}
 			text += err.Error()
+		}
+		if session.Whole {
+			return Result{Text: text, IsError: err != nil}
 		}
 		preview, saveErr := storeResult(session.FilesDir, text)
 		if saveErr != nil {

@@ -1,4 +1,6 @@
 import { FetchPermissions } from './apps/StoredKeyPermissions'
+import { JobRuns } from './apps/JobRuns'
+import { ModelUse } from './apps/ModelUse'
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Pin, Trash2, type LucideIcon } from 'lucide-react-native'
@@ -44,6 +46,8 @@ export function AppActionsSheet({ app, onClose }: { app: AppRow; onClose: () => 
       </View>
     </> : <View>
       <FetchPermissions key={app.id} id={app.id} />
+      <JobRuns key={app.id + ':jobs'} id={app.id} />
+      <ModelUse key={app.id + ':use'} id={app.id} />
       {action(app.pinned ? 'Unpin' : 'Pin', Pin, () => void update({ pinned: !app.pinned }))}
       <View style={{ height: 1, backgroundColor: '#e1e1e5', marginVertical: 6 }} />
       {action('Delete app', Trash2, () => setConfirming(true), true)}

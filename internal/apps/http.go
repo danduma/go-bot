@@ -79,6 +79,7 @@ func (s *Store) Handler() http.Handler {
 		respond(w, v, e)
 	})
 	s.recordRoutes(mux)
+	s.networkRoutes(mux)
 	mux.HandleFunc("GET /v1/apps/{id}/view", func(w http.ResponseWriter, r *http.Request) {
 		v, e := s.View(r.Context(), r.PathValue("id"))
 		respond(w, v, e)

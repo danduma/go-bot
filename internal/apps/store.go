@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"kami/harness/clock"
 	"kami/internal/approvals"
+	"kami/internal/credentials"
 	"kami/internal/durablefs"
 	_ "modernc.org/sqlite"
 )
@@ -41,6 +42,7 @@ type recordSnapshot struct {
 	UpdatedAt string
 }
 type Store struct {
+	keys             *credentials.Store
 	recordApprovals  *approvals.Service
 	recordOrigin     func() approvals.Origin
 	recordApprovalMu sync.Mutex
@@ -177,10 +179,10 @@ func (s *Store) Create(ctx context.Context, title, appType string) (App, error) 
 		return App{}, ErrInvalid
 	}
 	v := App{ID: uuid.NewString(), Title: title, Type: normalizeType(appType), Pinned: true, UpdatedAt: now()}
-	return s.create(ctx, v)
+	return s.create(ctx, v, false)
 }
 
-func (s *Store) create(ctx context.Context, v App) (App, error) {
+func (s *Store) create(ctx context.Context, v App, market bool) (App, error) {
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()
 	if err := s.applicationMetadata(&v); err != nil {
@@ -192,6 +194,9 @@ func (s *Store) create(ctx context.Context, v App) (App, error) {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, "INSERT INTO apps(id,title,type,updated_at) VALUES(?,?,?,?)", v.ID, v.Title, v.Type, v.UpdatedAt)
+	if err == nil && market {
+		_, err = tx.ExecContext(ctx, "INSERT INTO market_apps(app_id) VALUES(?)", v.ID)
+	}
 	if err != nil {
 		return v, err
 	}

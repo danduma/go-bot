@@ -32,6 +32,10 @@
 .app-actions-menu { position: absolute; top: calc(100% + 8px); right: 0; width: 190px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); box-shadow: var(--popover-shadow); animation: popover-enter 120ms var(--ease) both; }
 .app-actions-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 6px; text-align: left; font-size: 12px; }
 .app-actions-menu button:hover { background: var(--surface-2); }
+.app-actions > .app-actions-menu { max-height: calc(100dvh - 76px); overflow-y: auto; }
+.app-key-form { font-size: 12px; line-height: 1.6; }
+.app-key-form label { display: block; margin-bottom: 8px; }
+.app-key-form input { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); font-size: 12px; }
 .app-view { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; animation: app-view-enter 160ms var(--ease) both; }
 @keyframes app-view-enter { from { opacity: .4; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 .app-frame { border: 0; width: 100%; flex: 1; background: #fff; min-height: 0; }

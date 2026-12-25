@@ -9,10 +9,17 @@ import (
 
 // Delete is idempotent: retrying also removes any files left by an interrupted
 // deletion. Only paths derived from a validated local UUID are removed.
-func (s *Store) Delete(ctx context.Context, id string) error {
+func (s *Store) Delete(ctx context.Context, id string) (err error) {
 	if !validID(id) {
 		return ErrNotFound
 	}
+	gone := false
+	// Runs after the locks are free, because others watch the credential store.
+	defer func() {
+		if gone {
+			err = errors.Join(err, s.forgetKeys(ctx, id))
+		}
+	}()
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
 	s.changeMu.Lock()
@@ -36,6 +43,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	gone = true
 	if n, _ := res.RowsAffected(); n != 0 {
 		s.emit(Change{App: id, Deleted: true})
 	}

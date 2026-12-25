@@ -1,4 +1,6 @@
 import { FetchPermissions } from './StoredKeyPermissions'
+import { JobRuns } from './JobRuns'
+import { ModelUse } from './ModelUse'
 import { useApps, useCachedApp, useAppCache, useOpenApp } from './cacheContext'
 import { DeleteAppDialog } from './DeleteAppDialog'
 import { AppMarket } from './AppMarket'
@@ -83,7 +85,7 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
             {row.pinned ? <Pin size={12} className="app-entry-status" aria-label={t('Pinned')} /> : !row.published ? <span className="app-entry-status">{t('Draft')}</span> : null}
           </button><button type="button" data-app-menu={row.id} className="icon-button app-entry-more" aria-label={t('App actions') + ': ' + row.title} aria-expanded={rowMenu?.row.id === row.id} onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect()
-            setRowMenu(current => current?.row.id === row.id ? undefined : { row, left: Math.min(rect.left, window.innerWidth - 204), top: Math.min(rect.bottom + 6, window.innerHeight - 128) })
+            setRowMenu(current => current?.row.id === row.id ? undefined : { row, left: Math.min(rect.left, window.innerWidth - 204), top: Math.min(rect.bottom + 6, window.innerHeight - 220) })
           }}><Ellipsis size={18} /></button></div>
         })}
         {loading && !rows.length && <p className="apps-list-note">{t('Loading…')}</p>}
@@ -104,6 +106,8 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
             <summary role="button" className="icon-button" aria-label={t('App actions')} title={t('App actions')}><Ellipsis size={20} /></summary>
             <div className="app-actions-menu">
               <FetchPermissions key={chosen.id} id={chosen.id} language={language} request={cache.request} />
+              <JobRuns key={chosen.id + ':jobs'} id={chosen.id} language={language} request={cache.request} />
+              <ModelUse key={chosen.id + ':use'} id={chosen.id} language={language} request={cache.request} />
               <button type="button" disabled={busy} onClick={() => void update(chosen, { pinned: !chosen.pinned })}><Pin size={16} />{t(chosen.pinned ? 'Unpin' : 'Pin')}</button>
               <button type="button" className="app-delete-action" disabled={busy} onClick={() => confirmDelete(chosen)}><Trash2 size={16} />{t('Delete app')}</button>
             </div>
@@ -117,8 +121,10 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
       </div> : <div className="apps-welcome"><div className="apps-welcome-mark"><Layers2 size={29} strokeWidth={1.2} /></div><h1>{t('A place for your everyday things')}</h1><p>{t('Choose an app, or ask Kami to create one in chat.')}</p>{onCreate && <button type="button" className="primary-button" onClick={onCreate}><MessageCircle size={16} />{t('Create in chat')}</button>}</div>}
       </>}
     </section>
-    {rowMenu && <div ref={rowMenuRef} className="app-actions-menu app-row-menu" style={{ left: rowMenu.left, top: rowMenu.top }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.app-entry-more[aria-expanded="true"]')?.focus() } }}>
+    {rowMenu && <div ref={rowMenuRef} className="app-actions-menu app-row-menu" style={{ left: rowMenu.left, top: rowMenu.top, maxHeight: `calc(100vh - ${rowMenu.top + 8}px)`, overflowY: 'auto' }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.app-entry-more[aria-expanded="true"]')?.focus() } }}>
       <FetchPermissions key={rowMenu.row.id} id={rowMenu.row.id} language={language} request={cache.request} />
+      <JobRuns key={rowMenu.row.id + ':jobs'} id={rowMenu.row.id} language={language} request={cache.request} />
+      <ModelUse key={rowMenu.row.id + ':use'} id={rowMenu.row.id} language={language} request={cache.request} />
       <button type="button" autoFocus disabled={busy} onClick={() => { void update(rowMenu.row, { pinned: !rowMenu.row.pinned }); setRowMenu(undefined) }}><Pin size={16} />{t(rowMenu.row.pinned ? 'Unpin' : 'Pin')}</button>
       <button type="button" className="app-delete-action" disabled={busy} onClick={() => confirmDelete(rowMenu.row)}><Trash2 size={16} />{t('Delete app')}</button>
     </div>}

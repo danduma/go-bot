@@ -152,6 +152,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("open apps: %w", err)
 	}
 	defer appStore.Close()
+	appStore.UseKeys(credentialStore)
 	appMarket := appmarket.New(ctx, appStore, account, os.Getenv("KAMI_APP_CATALOG_URL"))
 	defer appMarket.Close()
 	go appMarket.Run()
@@ -728,8 +729,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err = native.Schedule.Start(runCtx); err != nil {
 		return err
 	}
+	var toolSource *cliToolSource
 	if sim == nil { // A simulation must not download anything.
-		toolSource := &cliToolSource{root: root, channels: channelService, connectors: connectorService,
+		toolSource = &cliToolSource{root: root, channels: channelService, connectors: connectorService,
 			apps: appStore, memory: accountMemory, history: history, schedule: native.Schedule, presets: presets,
 			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher}
 		defer toolSource.Close()
@@ -793,7 +795,19 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			slog.Warn("restore saved plugins", "error", err)
 		}
 	}()
-	appHTTP := appMarket.AppHandler()
+	var network appNetwork
+	if sim == nil { // A simulation runs on the owner's computer, on the home network itself.
+		network = containerNetwork(runCtx)
+	}
+	appFetch := newAppFetch(appStore, account, desk.Service, mainOrigin, network)
+	appAsk := newAppAsk(appStore, account, models)
+	jobHost := appJobs{store: appStore, private: dshHome, node: "/usr/local/bin/node", programs: builder,
+		chat: func() string { return mainOrigin().Chat }, deliver: native.DeliverOutcome}
+	if toolSource != nil {
+		jobHost.tools = (&cliToolCatalog{source: toolSource.tools}).tools
+	}
+	jobs := jobHost.service(account, appFetch, appAsk)
+	appHTTP := withAppJobs(jobs, withAppAsk(appAsk, withAppFetch(appFetch, appMarket.AppHandler())))
 	appMarketHTTP := appMarket.Handler()
 	boardHTTP := board.NewHandler(board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
@@ -821,6 +835,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("start approvals: %w", err)
 	}
 	defer closeDesk() // Before the services that make the changes are closed.
+	if sim == nil {   // On the owner's computer there is no sandbox.
+		announceApps(appStore, native, jobs.Changed)
+		stopJobs, err := jobHost.start(runCtx, jobs)
+		if err != nil {
+			return fmt.Errorf("start the jobs of apps: %w", err)
+		}
+		defer stopJobs()
+	}
 	signInsWatched := make(chan struct{})
 	go func() { defer close(signInsWatched); desk.watchSignIns(runCtx) }()
 	defer func() { cancel(); <-signInsWatched }()

@@ -77,6 +77,14 @@ func (x buildIndex) live() string {
 	return x.Builds[0].ID
 }
 
+// published names what is live: the build and the source that was saved with it.
+func (x buildIndex) published() string {
+	if len(x.Builds) == 0 {
+		return ""
+	}
+	return x.Builds[0].ID + "/" + x.Builds[0].Source
+}
+
 func (x buildIndex) has(build string) bool {
 	return slices.ContainsFunc(x.Builds, func(kept keptBuild) bool { return kept.ID == build })
 }

@@ -28,6 +28,7 @@ const (
 	forCompaction = "compaction"
 	forRecall     = "recall"
 	forBackground = "background"
+	forApp        = "app" // kami.ask; the chat is then the ID of the app.
 )
 
 // recordedRequest is one line of requests.jsonl.
@@ -138,6 +139,8 @@ func describeRequest(ctx context.Context) (recordedRequest, error) {
 		request.Purpose = forCompaction
 	case "recall":
 		request.Purpose = forRecall
+	case "app-ask":
+		request.Purpose = forApp
 	default:
 		return request, fmt.Errorf("record a model request: %q is a new purpose", purpose)
 	}

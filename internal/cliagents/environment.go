@@ -232,6 +232,9 @@ func (e Environments) temporary(session string) string {
 	return filepath.Join(os.TempDir(), "kami-agent-"+hex.EncodeToString(digest[:6]))
 }
 
+// Groups marks the processes of an app's job in the same way as those of a CLI.
+func Groups(token string) []int { return groupsOf(token) }
+
 // groupsOf returns two group numbers that together belong to one session. Ordinary
 // groups are below this range, and above 65535 some containers have none.
 func groupsOf(token string) []int {

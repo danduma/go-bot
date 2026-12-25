@@ -10,7 +10,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Import installs source and a prebuilt app as an ordinary, independent App.
+// Import installs a market package, its source and prebuilt app, as an independent
+// App that is marked as coming from the market.
 // The transport folders never become part of the source project. No package
 // code is executed and no private business data or uploads are imported.
 func (s *Store) Import(ctx context.Context, title, kind, project, app string, record func(App) error) (result App, err error) {
@@ -61,7 +62,7 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 	if _, err = s.goLive(ctx, v.ID, build, origin, recordSnapshot{Value: nil, UpdatedAt: v.UpdatedAt}); err != nil {
 		return result, err
 	}
-	result, err = s.create(ctx, v)
+	result, err = s.create(ctx, v, true)
 	if err != nil {
 		return result, err
 	}

@@ -10,6 +10,8 @@ type Change struct {
 	// Position is the revision of the App's data. Only a deletion has none.
 	Position *int64 `json:"position,omitempty"`
 	Deleted  bool   `json:"deleted,omitempty"`
+	// published tells one publication from another, also if only the source changed.
+	published string
 }
 
 // OnChange sets who hears about each saved change, in the order they were saved.
@@ -34,5 +36,5 @@ func (s *Store) announce(id string, position int64) {
 		s.emit(Change{})
 		return
 	}
-	s.emit(Change{App: id, Build: index.live(), Position: &position})
+	s.emit(Change{App: id, Build: index.live(), Position: &position, published: index.published()})
 }

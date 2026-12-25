@@ -49,7 +49,7 @@ func (c *Client) request(ctx context.Context, method, path string, data []byte, 
 	if err != nil {
 		return err
 	}
-	request.Header.Set(sessionHeader, c.session)
+	request.Header.Set(SessionHeader, c.session)
 	request.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {

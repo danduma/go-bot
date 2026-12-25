@@ -123,6 +123,11 @@ type cliToolListener struct {
 }
 
 func listenCLITools(socket string, resolve kamitools.Resolver) (*cliToolListener, error) {
+	return listenPrivately(socket, kamitools.NewHandler(resolve))
+}
+
+// listenPrivately serves the programs that Kami starts, on a socket that only they reach.
+func listenPrivately(socket string, handler http.Handler) (*cliToolListener, error) {
 	if err := os.MkdirAll(filepath.Dir(socket), 0700); err != nil {
 		return nil, err
 	}
@@ -151,7 +156,7 @@ func listenCLITools(socket string, resolve kamitools.Resolver) (*cliToolListener
 		_ = listener.Close()
 		return nil, err
 	}
-	live := &cliToolListener{server: &http.Server{Handler: kamitools.NewHandler(resolve)}, listener: listener, done: make(chan struct{})}
+	live := &cliToolListener{server: &http.Server{Handler: handler}, listener: listener, done: make(chan struct{})}
 	go func() { defer close(live.done); _ = live.server.Serve(listener) }()
 	return live, nil
 }

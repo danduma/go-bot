@@ -4,6 +4,7 @@ import { useAppCache } from '../../../frontend/src/apps/cacheContext'
 import { fetchPermissions, saveFetchPermission, fetchPermissionCopy, type FetchPermission } from '../../../frontend/src/apps/fetchPermissions'
 import { useLocale } from '../locale'
 import { Hint } from '../ui'
+import { StoredKeyForm } from './StoredKeyForm'
 
 export function FetchPermissions({ id }: { id: string }) {
   const cache = useAppCache(), { language } = useLocale(), copy = fetchPermissionCopy(language)
@@ -28,6 +29,7 @@ export function FetchPermissions({ id }: { id: string }) {
       {rows?.map(row => <View key={row.address} style={{ marginBottom: 12 }}><Text>{row.address}</Text><Text>{copy[1]}</Text><Switch accessibilityLabel={row.address + ': ' + copy[1]} value={row.allowChanges} disabled={busy} onValueChange={() => void save(row)} /></View>)}
       {rows?.length === 0 && <Hint>{copy[3]}</Hint>}
       {error && <Hint error>{copy[2]}</Hint>}
+      <StoredKeyForm id={id} onChange={value => { setRows(value); setError(false) }} />
     </View>}
   </View>
 }

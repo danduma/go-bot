@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppRequest } from './bridge'
 import { fetchPermissions, saveFetchPermission, fetchPermissionCopy, type FetchPermission } from './fetchPermissions'
+import { StoredKeyForm } from './StoredKeyForm'
 
 /** This control belongs to the owner's menu, outside the app's frame. */
 export function FetchPermissions({ id, language, request }: { id: string; language: string; request: AppRequest }) {
@@ -22,13 +23,14 @@ export function FetchPermissions({ id, language, request }: { id: string; langua
   }
   return <div>
     <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{copy[0]}</button>
-    {open && <div style={{ padding: 12 }}>
+    {open && <div style={{ padding: 12, fontSize: 12 }}>
       {rows?.map(row => <label key={row.address} style={{ display: 'block', marginBottom: 12, overflowWrap: 'anywhere' }}>
         <span>{row.address}</span><br />
         <input type="checkbox" checked={row.allowChanges} disabled={busy} onChange={() => void save(row)} /> {copy[1]}
       </label>)}
       {rows?.length === 0 && <p>{copy[3]}</p>}
       {error && <p role="alert">{copy[2]}</p>}
+      <StoredKeyForm id={id} language={language} request={request} onChange={value => { setRows(value); setError(false) }} />
     </div>}
   </div>
 }

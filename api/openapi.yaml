@@ -640,6 +640,192 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/AppRecord'}
         '404': {description: App or record missing, or record deleted}
+  /v1/apps/{appId}/fetch:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Make a web request for this app
+      description: The Host makes the request. It refuses its own address, its container network and cloud metadata, also after a redirect. Apps from the market reach only public addresses listed under network in their kami.json. A request with a stored key that is not GET or HEAD waits for the owner's approval in the main chat, unless the owner allowed changes for this app and address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: {type: string}
+                method: {type: string, default: GET}
+                headers: {type: object, additionalProperties: {type: array, items: {type: string}}}
+                body: {type: string, format: byte}
+                key: {type: string, description: 'Name of a stored key, never its value'}
+      responses:
+        '200':
+          description: What the address answered, whatever its status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: {type: string, description: Address after redirects}
+                  status: {type: integer}
+                  headers: {type: object, additionalProperties: {type: array, items: {type: string}}}
+                  body: {type: string, format: byte}
+        '202':
+          description: Nothing was sent. The outcome arrives in the main chat.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending, approval]
+                properties:
+                  pending: {type: boolean, enum: [true]}
+                  approval: {$ref: '#/components/schemas/ApprovalRequest'}
+        '400': {description: Invalid request or kami.json}
+        '403': {description: The app may not reach this address}
+        '404': {description: App or stored key not found}
+        '503': {description: The address could not be reached}
+  /v1/apps/{appId}/ask:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask Kami's model for data in a given shape
+      description: One question to the model chosen for the main chat, without memory, conversation or tools. An answer that does not fit the schema is asked for once more. Every call counts towards the use of this app. Apps from the market cannot ask.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [prompt, schema]
+              properties:
+                prompt: {type: string}
+                schema: {type: object, description: 'JSON Schema of the value, 2020-12 unless it names another draft. It cannot refer to other addresses.'}
+      responses:
+        '200':
+          description: The answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [value]
+                properties:
+                  value: {description: Fits the given schema}
+                  usage:
+                    type: object
+                    description: Tokens of all calls for this question, as the model's service reports them
+                    required: [inputTokens, outputTokens, totalTokens]
+                    properties:
+                      inputTokens: {type: integer}
+                      outputTokens: {type: integer}
+                      totalTokens: {type: integer}
+                      cachedInputTokens: {type: integer}
+                      cacheCreationInputTokens: {type: integer}
+                      reasoningTokens: {type: integer}
+        '400': {description: Empty prompt or unusable schema}
+        '403': {description: The app came from the market}
+        '404': {description: App not found}
+        '503': {description: 'app_ask_unavailable: no model, or its service failed. app_ask_no_answer: no answer fitted the schema.'}
+  /v1/apps/{appId}/ask-usage:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read how much this app used Kami's model
+      description: For the owner's own clients. App pages have no access to it.
+      responses:
+        '200':
+          description: Use in the last 30 days, today included (UTC), and since the app was made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [last30Days, total]
+                properties:
+                  last30Days: {$ref: '#/components/schemas/AppAskUsage'}
+                  total: {$ref: '#/components/schemas/AppAskUsage'}
+        '404': {description: App not found}
+  /v1/apps/{appId}/jobs:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List the scripts that this app runs at set times
+      description: For the owner's own clients. App pages have no access to it. An app from the market has none.
+      responses:
+        '200':
+          description: The jobs of the published build, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: {type: string}
+                        nextRunAt: {type: string, format: date-time, description: Missing if the job cannot run}
+                        lastRunAt: {type: string, format: date-time}
+                        lastError: {type: string, description: Missing if the last run went well}
+        '404': {description: App not found}
+  /v1/apps/{appId}/fetch-permissions:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List the addresses that this app has a stored key for
+      description: For the owner's own clients. App pages have no access to it.
+      responses:
+        '200': {$ref: '#/components/responses/AppFetchPermissions'}
+        '404': {description: App not found}
+    put:
+      summary: Let this app change things at one address without asking, or stop that
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppFetchPermission'}
+      responses:
+        '200': {$ref: '#/components/responses/AppFetchPermissions'}
+        '400': {description: Not an exact origin}
+        '404': {description: This app has no stored key for the address}
+  /v1/apps/{appId}/fetch-keys/{name}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: name, in: path, required: true, schema: {type: string, maxLength: 100}, description: The name that the app passes as key}
+    put:
+      summary: Store or replace a key that this app may use
+      description: For the owner's own clients. The value is write-only and is sent only to this address. A new address always starts with asking before changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [address, header, value]
+              properties:
+                address: {type: string, description: 'Exact HTTP(S) origin, such as https://api.example.com'}
+                header: {type: string, description: Request header that carries the value}
+                value: {type: string, writeOnly: true, maxLength: 16384, description: 'Complete header value, such as Bearer abc'}
+      responses:
+        '200': {$ref: '#/components/responses/AppFetchPermissions'}
+        '400': {description: Invalid name, address, header or value}
+        '404': {description: App not found}
+    delete:
+      summary: Remove a stored key
+      responses:
+        '200': {$ref: '#/components/responses/AppFetchPermissions'}
+        '404': {description: Key not found}
   /v1/apps/{appId}/export:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3757,6 +3943,16 @@ components:
       required: true
       description: Path within the build, including nested directories
       schema: {type: string}
+  responses:
+    AppFetchPermissions:
+      description: Every address that the app has a stored key for. It never contains a key.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [addresses]
+            properties:
+              addresses: {type: array, items: {$ref: '#/components/schemas/AppFetchPermission'}}
   schemas:
     Topic:
       type: object
@@ -4143,6 +4339,21 @@ components:
         updatedAt:
           type: string
           format: date-time
+    AppAskUsage:
+      type: object
+      required: [calls, inputTokens, outputTokens, totalTokens]
+      properties:
+        calls: {type: integer, description: Calls of the model. A question can take two.}
+        inputTokens: {type: integer}
+        outputTokens: {type: integer}
+        totalTokens: {type: integer}
+    AppFetchPermission:
+      type: object
+      additionalProperties: false
+      required: [address, allowChanges]
+      properties:
+        address: {type: string, description: Exact HTTP(S) origin}
+        allowChanges: {type: boolean, description: False means that a change waits for the owner's approval}
     AppRecord:
       type: object
       required: [collection, id, value, deleted, position, updatedAt]
