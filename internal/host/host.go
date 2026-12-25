@@ -49,6 +49,7 @@ import (
 	"kami/internal/plugins"
 	"kami/internal/proactive"
 	"kami/internal/sessionmeta"
+	"kami/internal/speech"
 	mcpconfig "kami/mcp"
 	"kami/plugin"
 	imageproviders "kami/providers/image"
@@ -205,7 +206,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	defer func() { cancel(); <-restored }()
 	if sim == nil { // A simulation must not download anything.
-		defer keepAgentsCurrent(runCtx, root, builder)()
+		defer keepAgentsCurrent(runCtx, root, builder, homes.environment, native.PublishHostEvent)()
 	}
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
@@ -679,7 +680,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := channelService.Start(); err != nil {
 		return fmt.Errorf("start channels: %w", err)
 	}
+	speechHTTP, err := speechHandler(root)
+	if err != nil {
+		return err
+	}
 	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, speech.Path+"/") {
+			speechHTTP.ServeHTTP(w, r)
+			return
+		}
 		switch r.URL.Path {
 		case "/v1/host/plugins/prepare":
 			if r.Method != http.MethodPost {

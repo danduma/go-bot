@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/mod/semver"
 	"golang.org/x/sys/unix"
 	"kami/harness/clock"
 	"kami/internal/cliagents/driver"
@@ -58,16 +59,10 @@ type Installs struct {
 	closed  bool
 	jobs    map[CLI]*job
 	working sync.WaitGroup
-	running map[release]int // processes of each version
-	pacing  map[CLI]pacing  // of the update loop
+	pacing  map[CLI]pacing // of the update loop
 
 	// trying lets one version be tried at a time. Each may take much memory.
 	trying sync.Mutex
-}
-
-type release struct {
-	cli     CLI
-	version string
 }
 
 type job struct {
@@ -124,7 +119,7 @@ func OpenInstalls(ctx context.Context, o InstallOptions) (*Installs, error) {
 		return nil
 	}
 	o.Client = &client
-	i := &Installs{InstallOptions: o, timing: usualTiming, jobs: map[CLI]*job{}, running: map[release]int{}, pacing: map[CLI]pacing{},
+	i := &Installs{InstallOptions: o, timing: usualTiming, jobs: map[CLI]*job{}, pacing: map[CLI]pacing{},
 		checks: map[CLI]func(context.Context, driver.Environment) error{
 			Codex: driver.CheckCodex, Claude: driver.CheckClaude, Agy: driver.CheckACP, OpenCode: driver.CheckOpenCode,
 		}}
@@ -370,7 +365,12 @@ func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
 
 // adopt puts a version to use, unless something else has been put to use meanwhile.
 func (i *Installs) adopt(spec Spec, version, before string) error {
-	_, err := i.Store.Update(func(state *State) error {
+	unlock, err := i.lockUses(spec.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	_, err = i.Store.Update(func(state *State) error {
 		installed := state.Installed[spec.ID]
 		if installed.Version != before {
 			return fmt.Errorf("%s changed to version %s meanwhile", spec.Name, installed.Version)
@@ -563,12 +563,18 @@ type Use struct {
 	cli     CLI
 	from    *Installs
 	once    sync.Once
+	lease   *os.File // shared with other Hosts until Done
 }
 
 // Use returns the version that a new process of a CLI should be started from.
 func (i *Installs) Use(cli CLI) (*Use, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	unlock, err := i.lockUses(cli)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	installed, err := i.settledLocked(cli)
 	if err != nil {
 		return nil, err
@@ -576,8 +582,11 @@ func (i *Installs) Use(cli CLI) (*Use, error) {
 	if installed.Version == "" {
 		return nil, fmt.Errorf("%s is not installed", cli)
 	}
-	i.running[release{cli, installed.Version}]++
-	return &Use{Version: installed.Version, cli: cli, from: i}, nil
+	lease, err := i.versionLock(cli, installed.Version, unix.LOCK_SH)
+	if err != nil {
+		return nil, err
+	}
+	return &Use{Version: installed.Version, cli: cli, from: i, lease: lease}, nil
 }
 
 // Completed says that a run was completed with this version. Until then only its check
@@ -589,8 +598,9 @@ func (u *Use) Completed() error {
 	}
 	_, err = u.from.Store.Update(func(state *State) error {
 		installed := state.Installed[u.cli]
-		// A process of an old version must not take the place of the one in use.
-		if installed.Worked == "" || installed.Worked != installed.Version {
+		// A late success must not replace a newer successful release, even when
+		// neither is current. A deliberate rollback may still prove the current one.
+		if installed.Worked == "" || installed.Version == u.Version || semver.Compare("v"+u.Version, "v"+installed.Worked) > 0 {
 			installed.Worked = u.Version
 			state.Installed[u.cli] = installed
 		}
@@ -611,10 +621,7 @@ func (u *Use) Done() {
 	u.once.Do(func() {
 		i := u.from
 		i.mu.Lock()
-		this := release{u.cli, u.Version}
-		if i.running[this]--; i.running[this] == 0 {
-			delete(i.running, this)
-		}
+		_ = u.lease.Close()
 		start := u.Outdated() && !i.closed && i.jobs[u.cli] == nil
 		if start {
 			i.working.Add(1)
@@ -636,6 +643,12 @@ func (u *Use) Done() {
 // completed a run, and those that a process still runs from.
 func (i *Installs) prune(cli CLI, old string) error {
 	i.mu.Lock()
+	unlock, err := i.lockUses(cli)
+	if err != nil {
+		i.mu.Unlock()
+		return err
+	}
+	defer unlock()
 	state, err := i.Store.Read()
 	if err != nil {
 		i.mu.Unlock()
@@ -645,10 +658,18 @@ func (i *Installs) prune(cli CLI, old string) error {
 	entries, err := os.ReadDir(i.Folders.Install(cli, ""))
 	for _, entry := range entries {
 		version := entry.Name()
-		if !entry.IsDir() || version == installed.Version || version == installed.Previous || version == installed.Worked || i.running[release{cli, version}] > 0 {
+		if !entry.IsDir() || version == installed.Version || version == installed.Previous || version == installed.Worked {
 			continue
 		}
-		err = errors.Join(err, i.setAside(cli, version, old))
+		lease, lockErr := i.versionLock(cli, version, unix.LOCK_EX|unix.LOCK_NB)
+		if errors.Is(lockErr, unix.EWOULDBLOCK) {
+			continue // Another Host still has a process on this version.
+		}
+		if lockErr != nil {
+			err = errors.Join(err, lockErr)
+			continue
+		}
+		err = errors.Join(err, i.setAside(cli, version, old), lease.Close())
 	}
 	i.mu.Unlock()
 	return errors.Join(err, os.RemoveAll(old))
@@ -677,6 +698,11 @@ func (i *Installs) setAside(cli CLI, version, old string) error {
 func (i *Installs) settled(cli CLI) (Installed, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	unlock, err := i.lockUses(cli)
+	if err != nil {
+		return Installed{}, err
+	}
+	defer unlock()
 	return i.settledLocked(cli)
 }
 

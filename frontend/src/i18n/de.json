@@ -1402,5 +1402,17 @@
   "Too many attempts. Try again in 15 minutes.": "Zu viele Versuche. Versuche es in 15 Minuten erneut.",
   "This account has no password yet. Set one on the server with: controller password --user {name}": "Dieses Konto hat noch kein Passwort. Lege es auf dem Server fest: controller password --user {name}",
   "This account already exists. Sign in instead.": "Dieses Konto existiert bereits. Melde dich stattdessen an.",
-  "Could not sign in. Check the connection and try again.": "Anmeldung fehlgeschlagen. Prüfe die Verbindung und versuche es erneut."
+  "Could not sign in. Check the connection and try again.": "Anmeldung fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.",
+  "Speech": "Sprache",
+  "Speech service": "Sprachdienst",
+  "Device recognition": "Spracherkennung des Geräts",
+  "Local whisper.cpp": "Lokales whisper.cpp",
+  "OpenAI transcription": "OpenAI-Transkription",
+  "Audio goes to your device recogniser. Its privacy settings apply.": "Audio wird an die Spracherkennung deines Geräts gesendet. Deren Datenschutzeinstellungen gelten.",
+  "Audio stays on the Host and goes to your local whisper.cpp service.": "Audio bleibt auf dem Host und wird an deinen lokalen whisper.cpp-Dienst gesendet.",
+  "Audio goes through the Host to OpenAI. Your key stays on the Host.": "Audio wird über den Host an OpenAI gesendet. Dein Schlüssel bleibt auf dem Host.",
+  "Local service URL": "URL des lokalen Dienstes",
+  "Recording keeps going through pauses. Tap the microphone again to stop.": "Die Aufnahme läuft bei Pausen weiter. Tippe zum Stoppen erneut auf das Mikrofon.",
+  "Could not load speech settings.": "Die Spracheinstellungen konnten nicht geladen werden.",
+  "Could not save speech settings.": "Die Spracheinstellungen konnten nicht gespeichert werden."
 }

@@ -48,6 +48,16 @@ bad releases the one that completed a task is the one to go back to.
 
 Each CLI is updated by itself. A slow download holds up no other.
 
+After a switch, Kami reads the models of every account of that CLI and sends
+`agent.models.changed` on the Host stream, with the account, version, complete list,
+and models added and removed. A failed read leaves the last good list alone. These
+queries do not start a model turn.
+
+A late result from an older release cannot replace a newer release that has already
+completed a task. Active versions have shared file locks, so another Host sharing the
+data folder during replacement cannot prune them. The lock ends when the process's
+lease is returned or its Host exits; no saved lease records need cleaning up.
+
 ### What a new version may use
 
 A new version can be broken in ways that would harm the Host, so step 4 has limits. Kami
@@ -134,6 +144,7 @@ and the log says what is missing. `parts` and `program` in
   installs/<cli>/<version>/   never changed after installation
   installs/<cli>/current      link to the version in use, for people who look
   staging/<cli>/              an installation that is under way
+  leases/<cli>/               empty files for active-version kernel locks
 ```
 
 `agents.json` decides which version is used, and Kami starts programs from their

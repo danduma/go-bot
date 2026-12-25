@@ -71,6 +71,8 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 		}
 		return controller.Flush()
 	}
+	hostEvents, unsubscribeHost := host.SubscribeHostEvents()
+	defer unsubscribeHost()
 	var pluginEvents <-chan plugin.StreamEvent
 	if host.PluginStreams != nil {
 		var unsubscribe func()
@@ -286,6 +288,10 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 		case <-scheduleChanged:
 			scheduleChanged, scheduleDone = host.Schedule.Changes()
 			if send(hostStreamEvent{Type: "schedule/changed", Data: struct{}{}}) != nil {
+				return
+			}
+		case event := <-hostEvents:
+			if send(hostStreamEvent{Type: event.Type, Data: event.Data}) != nil {
 				return
 			}
 		case event := <-pluginEvents:

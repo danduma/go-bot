@@ -15,6 +15,7 @@ import { Devices } from './Devices'
 import { Channels } from './connections/Channels'
 import { Connections } from './connections/Connections'
 import { Plugins } from './extensions/Plugins'
+import { SpeechSettings } from './SpeechSettings'
 import { Proactive } from './Proactive'
 import { Controller, problem, type ModelSettings, type ProviderPage, type ProviderSettings } from './api'
 import { getAvatar, pickAvatar } from './library'
@@ -26,7 +27,7 @@ import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, mute
 const userPicture = require('../../frontend/src/assets/companions/headphone-fluff/original.png')
 const providerLabels = { 'web-search': '网页搜索', 'image-generation': '图片生成' }
 const themes = { system: 'System', light: 'Light', dark: 'Dark' } as const
-export type Section = 'models' | ProviderPage | 'proactive' | 'connections' | 'channels'
+export type Section = 'models' | ProviderPage | 'proactive' | 'connections' | 'channels' | 'speech'
 
 export type MePage = 'tasks' | 'settings' | 'plugins' | 'devices'
 export type LeaveGuard = (proceed: () => void) => void
@@ -139,6 +140,7 @@ function Settings({ api, cache, section, open, close, signOut, onStopped, chrome
           ['web-search', '网页搜索', Search],
           ['connections', 'Connections', Plug],
           ['channels', 'Channels', MessagesSquare],
+          ['speech', 'Speech', MessagesSquare],
           ['proactive', 'Proactive assistance', Sparkles],
           ['personality', 'Personality and memory', UserRoundPen],
           ['image-generation', '图片生成', Drawing],
@@ -188,10 +190,11 @@ function Settings({ api, cache, section, open, close, signOut, onStopped, chrome
       if (!modelDirty) { proceed(); return }
       Alert.alert(t('放弃未保存的修改？'), undefined, [{ text: t('取消'), style: 'cancel' }, { text: t('放弃修改'), style: 'destructive', onPress: proceed }])
     }}><Models api={api} onDirtyChange={setModelDirty} /></Sheet>}
+    {section === 'speech' && <Sheet title={t('Speech')} onClose={close}><SpeechSettings api={api} /></Sheet>}
     {section === 'proactive' && <Sheet title={t('Proactive assistance')} onClose={close}>{afterClose => <Proactive api={api} onModels={() => afterClose(() => open('models'))} />}</Sheet>}
     {section === 'connections' && <Sheet title={t('Connections')} onClose={close}><Connections api={api} cache={cache} /></Sheet>}
     {section === 'channels' && <Sheet title={t('Channels')} onClose={close}><Channels api={api} /></Sheet>}
-    {section && section !== 'models' && section !== 'proactive' && section !== 'connections' && section !== 'channels' && (section !== 'image-generation' || imageGenerationSettingsEnabled) && <Sheet title={t(providerLabels[section])} onClose={close}><Providers key={section} api={api} page={section} /></Sheet>}
+    {section && section !== 'models' && section !== 'speech' && section !== 'proactive' && section !== 'connections' && section !== 'channels' && (section !== 'image-generation' || imageGenerationSettingsEnabled) && <Sheet title={t(providerLabels[section])} onClose={close}><Providers key={section} api={api} page={section} /></Sheet>}
 
   </>
 }

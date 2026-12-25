@@ -1402,5 +1402,17 @@
   "Too many attempts. Try again in 15 minutes.": "嘗試次數過多，請 15 分鐘後再試。",
   "This account has no password yet. Set one on the server with: controller password --user {name}": "此帳號還沒有密碼。請在伺服器上設定：controller password --user {name}",
   "This account already exists. Sign in instead.": "此帳號已存在，請直接登入。",
-  "Could not sign in. Check the connection and try again.": "無法登入，請檢查網路後重試。"
+  "Could not sign in. Check the connection and try again.": "無法登入，請檢查網路後重試。",
+  "Speech": "語音",
+  "Speech service": "語音服務",
+  "Device recognition": "裝置語音辨識",
+  "Local whisper.cpp": "本機 whisper.cpp",
+  "OpenAI transcription": "OpenAI 語音轉文字",
+  "Audio goes to your device recogniser. Its privacy settings apply.": "音訊交給裝置的語音辨識服務，其隱私設定適用。",
+  "Audio stays on the Host and goes to your local whisper.cpp service.": "音訊留在 Host，交給本機 whisper.cpp 服務。",
+  "Audio goes through the Host to OpenAI. Your key stays on the Host.": "音訊經 Host 傳送給 OpenAI，金鑰儲存在 Host。",
+  "Local service URL": "本機服務網址",
+  "Recording keeps going through pauses. Tap the microphone again to stop.": "停頓不會結束錄音。再次輕點麥克風即可停止。",
+  "Could not load speech settings.": "無法讀取語音設定。",
+  "Could not save speech settings.": "無法儲存語音設定。"
 }

@@ -33,6 +33,7 @@ import { WorkspaceHeader } from './layout/WorkspaceHeader'
 const BoardView = separate(() => import('./board/Pages').then(module => module.BoardView))
 const Personality = separate(() => import('./board/Personality').then(module => module.Personality))
 const Apps = separate(() => import('./apps/Apps').then(module => module.Apps))
+const Speech = separate(() => import('./settings/Speech').then(module => module.Speech))
 const Proactive = separate(() => import('./settings/Proactive').then(module => module.Proactive))
 const Models = separate(() => import('./settings/Models').then(module => module.Models))
 const ToolProviders = separate(() => import('./settings/ToolProviders').then(module => module.ToolProviders))
@@ -508,6 +509,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
             {!(section === 'plugins' && selectedPlugin) && <h1>{t(section === 'plugins' ? 'Plugin market' : 'Settings')}</h1>}
           </header>
           {section === 'settings' && <nav ref={settingsNav} className="settings-nav" aria-label={t('Settings')}>
+            <button type="button" aria-current={settingsTab === 'speech' ? 'page' : undefined} onClick={() => selectSettings('speech')}>{t('Speech')}</button>
             <button type="button" aria-current={settingsTab === 'models' ? 'page' : undefined}
               onClick={() => selectSettings('models')}><SlidersHorizontal size={16} /> {t('Models')}</button>
             <button type="button" aria-current={settingsTab === 'web-search' ? 'page' : undefined}
@@ -529,6 +531,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
             <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
               : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting(true)} />
+              : settingsTab === 'speech' ? <Speech userId={userId} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} />
               : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />

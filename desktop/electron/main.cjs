@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, Tray, nativeImage, Notification, ipcMain, protocol, net, shell, session, powerMonitor, screen } = require('electron')
 const fs = require('node:fs')
+const { microphonePermission } = require('./voice-permission.cjs')
 const path = require('node:path')
 const { APP_ORIGIN, controllerURL, externalURL, gateway, mayRequest } = require('./gateway.cjs')
 const { isLanguage, resolveLanguage, nativeText } = require('./locale.cjs')
@@ -121,8 +122,8 @@ else {
   app.whenReady().then(async () => {
     await loadConfig()
     const ses = session.defaultSession
-    ses.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
-    ses.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write')
+    ses.setPermissionRequestHandler((contents, permission, callback, details) => callback(permission === 'clipboard-sanitized-write' || microphonePermission(contents, win?.webContents, permission, details, details.isMainFrame)))
+    ses.setPermissionCheckHandler((contents, permission, origin, details) => permission === 'clipboard-sanitized-write' || microphonePermission(contents, win?.webContents, permission, { ...details, securityOrigin: origin }, details.isMainFrame))
     // All remote data passes through the fixed Controller gateway. Remote HTML never executes.
     // Write a new sign-in to disk at once; a crash must not sign the user out.
     ses.cookies.on('changed', () => { void ses.cookies.flushStore().catch(console.error) })

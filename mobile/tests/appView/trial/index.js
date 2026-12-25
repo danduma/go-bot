@@ -255,6 +255,31 @@ const scenarios = {
     return during
   },
 
+  async newViewAfterPause() {
+    const retained = { ...app('driven'), paused: true }
+    await open(app('driven'))
+    await run(`
+      addEventListener('visibilitychange', () => say('visibility', document.visibilityState))
+      setInterval(() => say('retainedTimer', true), 50); 1
+    `)
+    const ticks = () => of('message').filter(event => pair(event)[0] === 'retainedTimer').length
+    await until('the retained timer to run', () => ticks() > 5)
+    show(retained)
+    await until('the retained page to pause', () => said('visibility') === 'hidden')
+    equal(await send('1'), false, 'a message to the retained paused app')
+    await wait(2000)
+    const before = ticks()
+    await wait(2000)
+    equal(ticks(), before, 'timers stop while every retained view is paused')
+    // Keep the paused page alive while opening another view of the same app and WebView profile.
+    show({ ...retained, second: { ...app('driven'),
+      startScript: "setTimeout(() => kamiNative.postMessage(JSON.stringify(['timer', true])), 100)",
+    } })
+    await until('timers in the new unpaused view', () => of('message').some(event =>
+      event.appId === retained.appId && pair(event)[0] === 'timer'))
+    equal(last('stopped') ?? null, null, 'stopped')
+  },
+
   async refusals() {
     for (const [props, reason] of [[{ appId: '00000000-0000-0000-0000-000000000000' }, 'invalid'], [{ allowed: ['http://a.com'] }, 'invalid'], [{ folder: Paths.document.uri + 'pages/none' }, 'missing']]) {
       events = []
@@ -276,7 +301,8 @@ function Trial() {
   return <View removeClippedSubviews style={{ flex: 1, overflow: 'hidden' }}>
     <AppView ref={view} {...props} style={{ position: 'absolute', top, left: 0, right: 0, height: '100%' }}
       onReady={on('ready')} onMessage={on('message')} onRefused={on('refused')} onCanGoBack={on('canGoBack')} onStopped={on('stopped')} />
-    {second && <AppView {...second} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '30%' }} />}
+    {second && <AppView {...second} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '30%' }}
+      onMessage={on('message')} onStopped={on('stopped')} />}
   </View>
 }
 registerRootComponent(Trial)

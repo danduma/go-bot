@@ -58,6 +58,7 @@ type NativeHost struct {
 	approvalMu      sync.Mutex
 	approvalStreams map[string]int
 	hostStreams     int
+	hostEvents      map[chan HostEvent]struct{}
 	operationMu     sync.Mutex
 	historyLocks    map[string]*hostHistoryGate
 	operations      map[string]*hostSessionOperation

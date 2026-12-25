@@ -1215,6 +1215,52 @@ paths:
       responses:
         '202': {description: Started}
         '404': {description: Not found}
+  /v1/speech/settings:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read the selected speech service without returning its key
+      responses:
+        '200': {description: 'source (device, local, outside), localUrl and hasApiKey; new accounts use device recognition'}
+    put:
+      summary: Choose device recognition, local whisper.cpp or outside OpenAI transcription
+      description: Outside audio requires this explicit selection and a Host-held key. An empty key keeps the saved key. Local URLs must address Host loopback.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source: {type: string, enum: [device, local, outside]}
+                localUrl: {type: string}
+                apiKey: {type: string, writeOnly: true}
+      responses:
+        '200': {description: Saved settings with hasApiKey and no apiKey}
+        '400': {description: Invalid settings or missing outside key}
+  /v1/speech/transcribe:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: language, in: query, schema: {type: string}, description: BCP 47 language hint}
+    - {name: hints, in: query, schema: {type: string}, description: Newline-separated hint words}
+    post:
+      summary: Transcribe one independent recording chunk through the selected Host service
+      description: Clients keep recording across pauses and send ordered four-second chunks plus a final shorter chunk on stop. No audio is stored. Final closes a chunk, not the microphone.
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema: {type: string, format: binary, description: Mono 16 kHz PCM WAV, at most 1 MiB}
+      responses:
+        '200':
+          description: Flushed newline-delimited JSON updates; text replaces the current chunk, final closes it, error reports a provider failure
+          content:
+            application/x-ndjson:
+              schema: {type: string, example: '{"text":"Hello","final":true}'}
+        '400': {description: Invalid WAV}
+        '409': {description: Device recognition selected; no audio forwarded}
+        '413': {description: Recording chunk exceeds 1 MiB}
   /v1/capabilities:
     parameters:
     - $ref: "#/components/parameters/AccountName"

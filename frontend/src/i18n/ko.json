@@ -1402,5 +1402,17 @@
   "Too many attempts. Try again in 15 minutes.": "시도 횟수가 너무 많습니다. 15분 후에 다시 시도하세요.",
   "This account has no password yet. Set one on the server with: controller password --user {name}": "이 계정에는 아직 비밀번호가 없습니다. 서버에서 설정하세요: controller password --user {name}",
   "This account already exists. Sign in instead.": "이미 있는 계정입니다. 로그인하세요.",
-  "Could not sign in. Check the connection and try again.": "로그인할 수 없습니다. 연결을 확인하고 다시 시도하세요."
+  "Could not sign in. Check the connection and try again.": "로그인할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+  "Speech": "음성",
+  "Speech service": "음성 서비스",
+  "Device recognition": "기기 음성 인식",
+  "Local whisper.cpp": "로컬 whisper.cpp",
+  "OpenAI transcription": "OpenAI 받아쓰기",
+  "Audio goes to your device recogniser. Its privacy settings apply.": "음성이 기기의 음성 인식 서비스로 전송됩니다. 해당 서비스의 개인정보 설정이 적용됩니다.",
+  "Audio stays on the Host and goes to your local whisper.cpp service.": "음성은 Host에 머물며 로컬 whisper.cpp 서비스로 전달됩니다.",
+  "Audio goes through the Host to OpenAI. Your key stays on the Host.": "음성이 Host를 거쳐 OpenAI로 전송됩니다. 키는 Host에 보관됩니다.",
+  "Local service URL": "로컬 서비스 URL",
+  "Recording keeps going through pauses. Tap the microphone again to stop.": "말을 멈춰도 녹음은 계속됩니다. 마이크를 다시 누르면 중지됩니다.",
+  "Could not load speech settings.": "음성 설정을 불러오지 못했습니다.",
+  "Could not save speech settings.": "음성 설정을 저장하지 못했습니다."
 }

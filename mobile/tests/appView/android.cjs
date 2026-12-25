@@ -196,6 +196,7 @@ const checks = {
   },
   crash: () => scenario({ scenario: 'crash' }),
   paused: async () => (await scenario({ scenario: 'paused' })).value,
+  newViewAfterPause: () => scenario({ scenario: 'newViewAfterPause' }),
   refusals: () => scenario({ scenario: 'refusals' }),
 }
 

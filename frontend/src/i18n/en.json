@@ -1402,5 +1402,17 @@
   "Too many attempts. Try again in 15 minutes.": "Too many attempts. Try again in 15 minutes.",
   "This account has no password yet. Set one on the server with: controller password --user {name}": "This account has no password yet. Set one on the server with: controller password --user {name}",
   "This account already exists. Sign in instead.": "This account already exists. Sign in instead.",
-  "Could not sign in. Check the connection and try again.": "Could not sign in. Check the connection and try again."
+  "Could not sign in. Check the connection and try again.": "Could not sign in. Check the connection and try again.",
+  "Speech": "Speech",
+  "Speech service": "Speech service",
+  "Device recognition": "Device recognition",
+  "Local whisper.cpp": "Local whisper.cpp",
+  "OpenAI transcription": "OpenAI transcription",
+  "Audio goes to your device recogniser. Its privacy settings apply.": "Audio goes to your device recogniser. Its privacy settings apply.",
+  "Audio stays on the Host and goes to your local whisper.cpp service.": "Audio stays on the Host and goes to your local whisper.cpp service.",
+  "Audio goes through the Host to OpenAI. Your key stays on the Host.": "Audio goes through the Host to OpenAI. Your key stays on the Host.",
+  "Local service URL": "Local service URL",
+  "Recording keeps going through pauses. Tap the microphone again to stop.": "Recording keeps going through pauses. Tap the microphone again to stop.",
+  "Could not load speech settings.": "Could not load speech settings.",
+  "Could not save speech settings.": "Could not save speech settings."
 }

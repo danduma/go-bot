@@ -200,7 +200,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   const dictation = useListening(language, {
     onText: text => setDraft((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
     onProblem: setNotice, onEnd: () => {},
-  })
+  }, { api })
   useEffect(() => dictation.cancel, [id])
   useEffect(() => {
     if (!outgoing || outgoing.session !== id) return
@@ -472,7 +472,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       : <QuestionSheet key={question.callId} pending={question} close={() => hideQuestion(question.callId)}
         submit={answers => api.answer(id, question.callId, answers)} cancel={() => api.cancelQuestion(id, question.callId)} />)}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
-    {calling && active && !question && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
+    {calling && active && !question && <VoiceCall api={api} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
   </>
 }
 

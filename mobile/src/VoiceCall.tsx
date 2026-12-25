@@ -4,6 +4,7 @@ import { Mic, PhoneOff } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { BotState } from '../../frontend/src/bots/bits'
 import { ChiefBit } from './Bit'
+import type { Controller } from './api'
 import { useLocale } from './locale'
 import { ink, muted, s } from './ui'
 import { hush, say, spokenText, useListening } from './voice'
@@ -13,8 +14,8 @@ const labels = { idle: 'Tap to talk', listening: 'Listening…', thinking: 'Thin
 const poses: Record<Phase, BotState> = { idle: 'idle', listening: 'waiting', thinking: 'thinking', speaking: 'working' }
 
 /** A spoken conversation in the open chat: listen, send, read the answer, repeat. */
-export function VoiceCall({ reply, busy, send, close }: {
-  reply: { id: string; text: string } | undefined; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void
+export function VoiceCall({ api, reply, busy, send, close }: {
+  api: Controller; reply: { id: string; text: string } | undefined; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void
 }) {
   const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
@@ -30,7 +31,7 @@ export function VoiceCall({ reply, busy, send, close }: {
       setPhase('thinking'); sent.current = true; started.current = false
       void send(text).then(accepted => { if (!accepted && open.current) { sent.current = false; setPhase('idle') } })
     },
-  })
+  }, { api })
   function talk() { hush(); setProblem(''); setCaption(''); heard.current = ''; setPhase('listening'); void listen.start() }
   useEffect(() => { open.current = true; talk(); return () => { open.current = false; hush() } }, [])
   useEffect(() => {
