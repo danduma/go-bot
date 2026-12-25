@@ -37,7 +37,7 @@ COPY . .
 FROM source AS compile
 ARG TARGETOS=linux TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/host ./cmd/host
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -o /out/ ./cmd/host ./cmd/kami
 
 FROM debian:trixie-slim AS computer
 ENV DEBIAN_FRONTEND=noninteractive
@@ -91,6 +91,8 @@ RUN echo 'kami-shared:x:60600:' >> /etc/group \
 ENV HOME=/root/harness/home NPM_CONFIG_PREFIX=/root/harness/home/.local PATH="/root/harness/home/.local/bin:${PATH}"
 COPY build/host-launcher /usr/local/bin/host
 COPY --from=compile /out/host /usr/local/lib/kami/host
+# CLI workers start this by name for Kami's tools.
+COPY --from=compile /out/kami /usr/local/bin/kami
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/kami/
 COPY build/web-markdown/NOTICES /usr/share/doc/kami/web-markdown-NOTICES
 WORKDIR /root/harness

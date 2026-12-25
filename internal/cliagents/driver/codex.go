@@ -135,8 +135,8 @@ type codex struct {
 	total    int64 // tokens of the whole conversation, to tell a new count from a repeated one
 }
 
-// command offers Kami's tools. Everybody on the computer can read arguments, so those
-// only name the variables, and Codex passes their values on to the tools.
+// command offers Kami's tools, including the session argument needed when Codex
+// filters the environment of its MCP subprocesses.
 func (c *codex) command(env *Environment) []string {
 	tools := c.session.options.Tools
 	if tools.Command == "" {
@@ -156,7 +156,8 @@ func (c *codex) command(env *Environment) []string {
 		return string(data)
 	}
 	return []string{"-c", "mcp_servers.kami.command=" + toml(tools.Command), "-c", "mcp_servers.kami.args=" + toml(append([]string{}, tools.Arguments...)),
-		"-c", "mcp_servers.kami.env_vars=" + toml(names), "app-server"}
+		"-c", "mcp_servers.kami.env_vars=" + toml(names),
+		"-c", fmt.Sprintf("mcp_servers.kami.tool_timeout_sec=%d", int(ToolTimeout/time.Second)), "app-server"}
 }
 
 func (c *codex) open(ctx context.Context, resume string) (string, error) {

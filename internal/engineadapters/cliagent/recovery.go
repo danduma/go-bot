@@ -102,12 +102,20 @@ func (s *session) restore() error {
 				}
 			}
 		}
+		// An applied run can span several turns after a question answer. Its
+		// recorded turn is newer evidence than the original message's history.
+		if r.State.Context == "applied" && r.Turn != "" {
+			messageID = ""
+		}
 		queued := false
 		for i := range history {
 			turn := &history[i]
-			if messageID == "" && turn.ID == r.Turn {
-				found = turn
-				break
+			if messageID == "" {
+				if turn.ID == r.Turn {
+					found = turn
+					break
+				}
+				continue
 			}
 			for _, m := range turn.Messages {
 				if m.ID == messageID || m.ID == "" && strings.Contains(m.Text, messageID) {
@@ -143,7 +151,7 @@ func (s *session) restore() error {
 		r.Text = found.Final
 		switch {
 		case found.Outcome == driver.Completed:
-			if len(s.data.Questions) > 0 || s.data.Helpers > 0 {
+			if len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.hasQueuedSteer() {
 				r.State.Execution = "waiting"
 			} else {
 				s.finish(r, "completed", nil)

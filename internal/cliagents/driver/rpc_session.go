@@ -160,7 +160,7 @@ func (s *rpcSession) start(ctx context.Context) error {
 	}
 	p := &rpcProcess{session: s, lease: lease, read: make(chan struct{}), changed: make(chan struct{}, 1), wake: make(chan struct{}, 1),
 		replies: map[int]func(json.RawMessage, *rpcError){}, background: map[string]rpcTool{}, noted: map[string]bool{}, heard: time.Now()}
-	env := lease.Environment
+	env := toolEnvironment(lease.Environment, s.options.Tools)
 	p.dialect = s.dialect(p)
 	arguments := p.dialect.command(&env)
 	if p.Process, err = Start(env, s.options.Workspace, arguments...); err != nil {

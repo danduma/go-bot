@@ -144,8 +144,7 @@ type openCodeRequest struct {
 }
 
 // command writes the settings for this process only. They come after those of the account
-// and of the project. The token of Kami's tools is in a variable and not in an argument,
-// because everybody on the computer can read those.
+// and of the project. MCP identity and timeouts apply to this server only.
 func (o *openCode) command(env *Environment) []string {
 	options := o.session.options
 	settings := object{"permissions": []object{
@@ -169,7 +168,8 @@ func (o *openCode) command(env *Environment) []string {
 		}
 		// Without codemode the model sees the tools themselves, and not a tool to look for them.
 		settings["mcp"] = object{"servers": object{"kami": object{"type": "local", "codemode": false,
-			"command": append([]string{tools.Command}, tools.Arguments...), "environment": variables}}}
+			"command": append([]string{tools.Command}, tools.Arguments...), "environment": variables,
+			"timeout": object{"execution": int(ToolTimeout / time.Millisecond)}}}}
 	}
 	data, err := json.Marshal(settings)
 	o.unready = errors.Join(o.unready, err)

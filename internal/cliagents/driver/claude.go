@@ -125,8 +125,7 @@ func askClaude(ctx context.Context, env Environment, request string, into any) e
 }
 
 // claudeArguments writes what a process needs into files and returns its arguments. The
-// token of Kami's tools is in one of those files, because everybody on the computer can
-// read the arguments of a program.
+// MCP settings include the session argument supplied by the Host.
 func claudeArguments(o Options, env Environment, id string, resume bool) ([]string, error) {
 	folder := env.Tools
 	if folder == "" {
@@ -141,7 +140,7 @@ func claudeArguments(o Options, env Environment, id string, resume bool) ([]stri
 			variables[name] = value
 		}
 		settings, err := json.Marshal(map[string]any{"mcpServers": map[string]any{
-			"kami": map[string]any{"type": "stdio", "command": o.Tools.Command, "args": append([]string{}, o.Tools.Arguments...), "env": variables},
+			"kami": map[string]any{"type": "stdio", "command": o.Tools.Command, "args": append([]string{}, o.Tools.Arguments...), "env": variables, "timeout": int(ToolTimeout / time.Millisecond)},
 		}})
 		if err != nil {
 			return nil, err

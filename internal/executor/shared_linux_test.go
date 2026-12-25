@@ -132,8 +132,10 @@ while True:
 
 func TestAChannelReachesOnlyTheSocketMeantForIt(t *testing.T) {
 	b := newBounds(t)
-	folder := b.root + "/.dsh/agents/socket"
-	for _, path := range []string{folder + "/kami.sock", b.root + "/.dsh/private.sock"} {
+	folder := filepath.Join(b.root, ".dsh", privateSocket)
+	paths := []string{folder + "/kami.sock", b.root + "/.dsh/private.sock", b.root + "/.dsh/agents.sock"}
+	listen := func(path string) net.Listener {
+		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +143,10 @@ func TestAChannelReachesOnlyTheSocketMeantForIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer listener.Close()
+		if err := os.Chmod(path, 0o600); err != nil {
+			_ = listener.Close()
+			t.Fatal(err)
+		}
 		go func() {
 			for {
 				conn, err := listener.Accept()
@@ -151,12 +156,32 @@ func TestAChannelReachesOnlyTheSocketMeantForIt(t *testing.T) {
 				_ = conn.Close()
 			}
 		}()
+		return listener
 	}
+	listener := listen(paths[0])
+	t.Cleanup(func() { _ = listener.Close() })
+	for _, path := range paths[1:] {
+		private := listen(path)
+		t.Cleanup(func() { _ = private.Close() })
+	}
+	before := detailsOf(t, paths[1:])
 	access := b.channel()
 	access.Connect = []string{folder}
 	dial := "python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])' "
-	b.allowed(access, dial+folder+"/kami.sock")
-	b.refused(access, dial+b.root+"/.dsh/private.sock")
+	b.allowed(access, dial+paths[0])
+	// The grant is to the directory, so rebinding the Host socket keeps working.
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	listener = listen(paths[0])
+	b.allowed(access, dial+paths[0])
+	for _, path := range paths[1:] {
+		b.refused(access, dial+path)
+	}
+	b.refused(access, "ls "+folder, "touch "+folder+"/extra", "rm "+paths[0])
+	if after := detailsOf(t, paths[1:]); !slices.Equal(before, after) {
+		t.Fatalf("unrelated sockets changed: before %+v, after %+v", before, after)
+	}
 }
 
 func TestFilesForARunningProgram(t *testing.T) {

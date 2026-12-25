@@ -23,6 +23,8 @@ type session struct {
 	data        projection
 	diskErr     error
 	deleted     bool
+	noticeWake  chan struct{}
+	noticeDone  chan struct{}
 	wake        chan struct{}
 	done        chan struct{}
 	life        context.Context
@@ -41,7 +43,14 @@ var _ enginebridge.Session = (*session)(nil)
 var _ enginebridge.BoundarySession = (*session)(nil)
 
 func (e *Engine) newSession(id string) *session {
-	s := &session{engine: e, ref: enginebridge.SessionRef{Version: enginebridge.Version, EngineRef: "cli", Handle: id}, wake: make(chan struct{}, 1), evictions: make(chan eviction, 1), done: make(chan struct{}), subscribers: map[string]map[chan enginebridge.LiveEvent]struct{}{}}
+	s := &session{
+		engine: e,
+		ref:    enginebridge.SessionRef{Version: enginebridge.Version, EngineRef: "cli", Handle: id},
+		wake:   make(chan struct{}, 1), noticeWake: make(chan struct{}, 1),
+		noticeDone: make(chan struct{}), done: make(chan struct{}),
+		evictions:   make(chan eviction, 1),
+		subscribers: map[string]map[chan enginebridge.LiveEvent]struct{}{},
+	}
 	s.life, s.end = context.WithCancel(e.life)
 	return s
 }
@@ -49,6 +58,10 @@ func (s *session) Ref() enginebridge.SessionRef { return s.ref }
 func (s *session) nudge() {
 	select {
 	case s.wake <- struct{}{}:
+	default:
+	}
+	select {
+	case s.noticeWake <- struct{}{}:
 	default:
 	}
 }
@@ -119,6 +132,10 @@ func (s *session) admit(ctx context.Context, in enginebridge.Input, steer bool) 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.admitLocked(ctx, in, steer)
+}
+
+func (s *session) admitLocked(ctx context.Context, in enginebridge.Input, steer bool) (enginebridge.RunRef, error) {
 	if s.deleted || s.engine.stopping() {
 		return enginebridge.RunRef{}, rejected(enginebridge.NewError(driver.Unavailable, "CLI engine is shutting down"))
 	}
@@ -150,11 +167,7 @@ func (s *session) Inspect(ctx context.Context, ref enginebridge.RunRef) (engineb
 	if err != nil {
 		return enginebridge.RunState{}, err
 	}
-	st := copyJSON(r.State)
-	if st.Execution == "waiting" {
-		st.Execution = "running"
-	}
-	return st, nil
+	return copyJSON(r.State), nil
 }
 func (s *session) InspectDelivery(ctx context.Context, d enginebridge.DeliveryRef) (enginebridge.DeliveryState, error) {
 	r := enginebridge.RunRef{Session: d.Session, Handle: d.Handle}
@@ -211,6 +224,15 @@ func (s *session) Cancel(ctx context.Context, ref enginebridge.RunRef) error {
 		return nil
 	}
 	r.Cancelled = true
+	// Pending corrections and question answers belong to the stopped turn too. Before
+	// this message was sent there is no turn, and the others still need the CLI.
+	// Ordinary queued submissions can still start a later task in this session.
+	for _, pending := range s.data.Runs {
+		if r.Sent && pending != r && pending.Steer && !pending.Sent && !pending.State.Terminal() {
+			pending.Cancelled = true
+			s.finish(pending, "cancelled", nil)
+		}
+	}
 	s.data.Questions = nil
 	for i, n := range s.data.Notices {
 		if n.Notice.Question != nil {
@@ -293,27 +315,30 @@ func (s *session) Answer(ctx context.Context, ref enginebridge.RunRef, a engineb
 	return enginebridge.NewError("unsupported", "CLI questions are answered through Kami tools")
 }
 func (s *session) answer(ctx context.Context, ref enginebridge.RunRef, a enginebridge.InteractionAnswer) error {
-	s.mu.Lock()
-	_, err := s.find(ref)
-	if err == nil {
-		if _, ok := s.data.Questions[a.ID]; !ok {
-			err = enginebridge.NewError("invalid_input", "question is no longer open")
-		}
-	}
-	s.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	// Journal the answer as work before closing the question. A restart may repeat
-	// the question notice, whose stable id lets the parent deduplicate it.
-	_, err = s.admit(ctx, inputAnswer(a), true)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	r, err := s.find(ref)
+	if err != nil {
+		return err
+	}
+	if r.Cancelled || r.State.Terminal() {
+		return enginebridge.NewError("invalid_input", "run has ended")
+	}
+	question, ok := s.data.Questions[a.ID]
+	if !ok {
+		return enginebridge.NewError("invalid_input", "question is no longer open")
+	}
+	// One journal row admits the answer and closes its question. The loop cannot
+	// settle an answered turn while still seeing the question as open.
 	delete(s.data.Questions, a.ID)
-	return s.save("question.answered", true)
+	if _, err = s.admitLocked(ctx, inputAnswer(a), true); err != nil {
+		s.data.Questions[a.ID] = question
+		return err
+	}
+	return nil
 }
 func (s *session) firstOrder() uint64 {
 	for _, r := range s.data.Runs {
@@ -415,7 +440,6 @@ func (s *session) loop() {
 			settling = settle.C
 		}
 		s.drive()
-		s.notify()
 		s.mu.Unlock()
 	}
 }
@@ -510,6 +534,9 @@ func (s *session) drive() {
 		}
 		if err != nil {
 			s.finish(r, "failed", safeFailure(err))
+			if !s.turnLive && r.Steer {
+				s.failWaiting(safeFailure(err))
+			}
 			_ = s.save("failed", true)
 			s.release()
 			break
@@ -548,6 +575,9 @@ func (s *session) drive() {
 				s.finish(r, "cancelled", nil)
 			} else {
 				s.finish(r, "failed", safeFailure(err))
+				if !joins && r.Steer {
+					s.failWaiting(safeFailure(err))
+				}
 			}
 			_ = s.save("send.failed", true)
 		}
@@ -589,7 +619,7 @@ func (s *session) open(r *run) error {
 	}
 	o := cliagents.OpenSession{ID: s.ref.Handle, Token: s.data.Token, SessionID: s.data.SessionID, Workspace: s.data.Options.Workspace, Context: s.data.Context, Effort: s.data.Effort, Picked: *s.data.Picked, AlsoWrite: s.data.AlsoWrite, Variables: variables, Channel: s.data.Channel, ReadOnly: s.data.ReadOnly}
 	if s.engine.Tools != nil {
-		o.Tools = s.engine.Tools(s.ref)
+		o.Tools = s.engine.Tools(s.ref, s.data.Token)
 	}
 	var conn *cliagents.Connection
 	err := s.unlocked(func(ctx context.Context) error {
@@ -632,6 +662,15 @@ func (s *session) failActive(f *enginebridge.Error) {
 	s.turnLive = false
 	s.release()
 	_ = s.save("failed", true)
+}
+
+// A failed continuation cannot start the turn that would settle its waiting task.
+func (s *session) failWaiting(f *enginebridge.Error) {
+	for _, r := range s.data.Runs {
+		if r.Sent && r.State.Execution == "waiting" {
+			s.finish(r, "failed", f)
+		}
+	}
 }
 
 func (s *session) evict() {

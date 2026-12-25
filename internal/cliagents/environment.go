@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	kamiskill "kami/internal/cli/skills/kami"
 	"kami/internal/cliagents/driver"
 	"kami/internal/durablefs"
 	"kami/internal/executor"
@@ -51,8 +52,11 @@ func (f Folders) Account(account Account) string {
 // folders in it that the CLI can.
 func (f Folders) Session(id string) string { return f.private("sessions", id) }
 
-// Socket is a folder of its own, because the kernel can only be told about folders.
+// Socket contains only the tool socket: the kernel grants connections by folder.
 func (f Folders) Socket() string { return f.private("socket") }
+
+// ToolSocket is inside the connection grant, away from other private sockets.
+func (f Folders) ToolSocket() string { return filepath.Join(f.Socket(), "kami.sock") }
 
 // Skills are those installed in Kami.
 func (f Folders) Skills() string { return filepath.Join(f.Root, ".agents", "skills") }
@@ -155,6 +159,11 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 	for _, folder := range []string{account, files, tools, e.Folders.Installs(), e.Folders.Socket(), e.Folders.Skills()} {
 		if err := durablefs.EnsureDirectory(folder); err != nil {
 			return none, err
+		}
+	}
+	if !shared {
+		if err := kamiskill.Install(e.Folders.Skills()); err != nil {
+			return none, fmt.Errorf("prepare the Kami skill: %w", err)
 		}
 	}
 	if err := os.MkdirAll(temporary, 0o700); err != nil {

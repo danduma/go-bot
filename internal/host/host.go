@@ -318,6 +318,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		return archiveChat(ctx, store, sid)
 	}
+	var cliAgents atomic.Pointer[hostCLIAgents]
 	var titles titleCache
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
@@ -535,8 +536,16 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			announceQuestions(runtime, pages)
 		}
 		if personal {
-			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
-				return append(pages.Tools(), heldTools(channelRef.Load(), connectorService, scope())...), nil
+			runtime.Factory.LocalToolSource = func(ctx context.Context, _ string) ([]agent.Tool, error) {
+				available := append(pages.Tools(), heldTools(channelRef.Load(), connectorService, scope())...)
+				binding, err := presets.Resolve(ctx, runtime.Identity.AgentPreset)
+				if err != nil {
+					return nil, err
+				}
+				if sim == nil && binding.Definition().Tools.Allows("send_message", "builtin:send_message") {
+					available = append(available, cliQuestionMessage{fallback: tools.SendMessage{Coordinator: runtime, SenderID: sid}, host: cliAgents.Load, parent: sid})
+				}
+				return available, nil
 			}
 		}
 		return runtime, nil
@@ -686,23 +695,27 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err = native.Schedule.Start(runCtx); err != nil {
 		return err
 	}
-	var cliAgents *hostCLIAgents
 	if sim == nil { // A simulation must not download anything.
-		cliAgents, err = openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}))
-		if err != nil {
-			return err
+		toolSource := &cliToolSource{root: root, channels: channelService, connectors: connectorService,
+			apps: appStore, memory: accountMemory, history: history, schedule: native.Schedule, presets: presets,
+			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher}
+		defer toolSource.Close()
+		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), toolSource.tools)
+		if openErr != nil {
+			return openErr
 		}
-		if cliAgents != nil {
-			desk.agents = cliAgents.Manager.Accounts.Status
+		cliAgents.Store(openedAgents)
+		if openedAgents != nil {
+			desk.agents = openedAgents.Manager.Accounts.Status
 		}
 		defer func() {
-			if err := cliAgents.Close(context.Background()); err != nil {
+			if err := cliAgents.Load().Close(context.Background()); err != nil {
 				slog.Error("close CLI agents", "error", err)
 			}
 		}()
 	}
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
-		ExtraActivity: cliAgents.Activity(channelAgents.Activity),
+		ExtraActivity: cliAgents.Load().Activity(channelAgents.Activity),
 		HostFilesRoot: root,
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)
@@ -878,7 +891,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	cancel()
 	shutdown, done := context.WithTimeout(context.Background(), 15*time.Second)
 	defer done()
-	cliErr := cliAgents.Close(shutdown)
+	cliErr := cliAgents.Load().Close(shutdown)
 	if e := server.Shutdown(shutdown); e != nil {
 		_ = server.Close()
 		runErr = errors.Join(runErr, e)

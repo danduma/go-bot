@@ -201,7 +201,7 @@ func (a *acp) servers() []object {
 			name, value, _ := strings.Cut(entry, "=")
 			variables = append(variables, object{"name": name, "value": value})
 		}
-		servers = append(servers, object{"name": "kami", "command": o.Tools.Command, "args": append([]string{}, o.Tools.Arguments...), "env": variables})
+		servers = append(servers, object{"name": "kami", "command": o.Tools.Command, "args": append([]string{}, o.Tools.Arguments...), "env": variables, "timeoutSeconds": int(ToolTimeout / time.Second)})
 	}
 	return servers
 }

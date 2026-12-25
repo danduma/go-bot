@@ -46,8 +46,9 @@ type Options struct {
 	// Notify must deduplicate Notice.ID and return only after accepting it.
 	Notify func(context.Context, Notice) error
 	// Resource opens a resource already authorized by the caller.
-	Resource                func(context.Context, enginebridge.ResourceRef) (enginebridge.ResourceReader, error)
-	Tools                   func(enginebridge.SessionRef) driver.ToolServer
+	Resource func(context.Context, enginebridge.ResourceRef) (enginebridge.ResourceReader, error)
+	// Tools registers the persisted identity with the Host before opening a worker.
+	Tools                   func(enginebridge.SessionRef, string) driver.ToolServer
 	TurnLimit, ProcessLimit int
 }
 
@@ -205,7 +206,11 @@ func (e *Engine) list() []*session {
 	}
 	return all
 }
-func (e *Engine) start(s *session) { e.wg.Add(1); go func() { defer e.wg.Done(); s.loop() }() }
+func (e *Engine) start(s *session) {
+	e.wg.Add(2)
+	go func() { defer e.wg.Done(); s.noticeLoop() }()
+	go func() { defer e.wg.Done(); s.loop() }()
+}
 func (e *Engine) enqueue(s *session, order uint64) *ticket {
 	t := &ticket{session: s, order: order, grant: make(chan struct{})}
 	e.mu.Lock()
@@ -302,6 +307,11 @@ func (e *Engine) DeleteScope(ctx context.Context, scope string) error {
 		s.nudge()
 		select {
 		case <-s.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		select {
+		case <-s.noticeDone:
 		case <-ctx.Done():
 			return ctx.Err()
 		}

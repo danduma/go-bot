@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if go list -deps ./cmd/host ./cmd/controller | rg 'internal/testsupport|server/internal'; then
+if go list -deps ./cmd/host ./cmd/controller ./cmd/kami | rg 'internal/testsupport|server/internal'; then
   echo 'Production dependency boundary failed.' >&2; exit 1
 fi
 if go list -deps ./cmd/host | rg -i '/(go-redis|miniredis|redigo)'; then

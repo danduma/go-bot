@@ -173,7 +173,7 @@ func (s *session) event(ev driver.Event) {
 		s.data.Background = ev.Running
 		if s.data.Background == 0 {
 			for _, r := range s.data.Runs {
-				if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 {
+				if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 && !s.hasQueuedSteer() {
 					s.finish(r, "completed", nil)
 				}
 			}
@@ -206,6 +206,18 @@ func (s *session) unproven() (count int) {
 	}
 	return count
 }
+
+// Queued corrections and question answers continue the task even when its last
+// question has closed. Keep its run waiting while that continuation is queued.
+func (s *session) hasQueuedSteer() bool {
+	for _, r := range s.data.Runs {
+		if r.Steer && !r.Sent && !r.Cancelled && !r.State.Terminal() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *session) endTurn(ev driver.Event) {
 	if s.currentTurn != "" && s.currentTurn != ev.TurnID {
 		return
@@ -231,7 +243,7 @@ func (s *session) endTurn(ev driver.Event) {
 			s.finish(r, "failed", turnFailure(ev))
 		case ev.Outcome == driver.Cancelled:
 			s.finish(r, "cancelled", nil)
-		case len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.data.Background > 0:
+		case len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.data.Background > 0 || s.hasQueuedSteer():
 			r.State.Execution = "waiting"
 			r.QuietAt = clock.Now()
 		default:
@@ -295,7 +307,7 @@ func (s *session) quiet() {
 	}
 }
 func (s *session) notify() {
-	if s.engine.Notify == nil {
+	if len(s.data.Notices) == 0 || s.engine.Notify == nil || s.diskErr != nil || s.deleted || s.life.Err() != nil {
 		return
 	}
 	for i := range s.data.Notices {
@@ -309,6 +321,9 @@ func (s *session) notify() {
 		s.mu.Unlock()
 		err := s.engine.Notify(s.life, notice)
 		s.mu.Lock()
+		if s.life.Err() != nil {
+			return
+		}
 		if err == nil {
 			s.data.Notices[i].Accepted = true
 			_ = s.save("notice.accepted", true)
@@ -330,7 +345,7 @@ func (e *Engine) Ask(ctx context.Context, ref enginebridge.RunRef, q enginebridg
 	if err != nil {
 		return err
 	}
-	if r.State.Terminal() {
+	if r.Cancelled || r.State.Terminal() || s.life.Err() != nil || e.stopping() {
 		return enginebridge.NewError("invalid_input", "run has ended")
 	}
 	if q.ID == "" {

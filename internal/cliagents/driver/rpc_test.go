@@ -537,20 +537,21 @@ func TestRPCProcesses(t *testing.T) {
 	})
 }
 
-// The token of Kami's tools is in no argument.
+// Session identity is explicit in MCP arguments, even when the CLI filters variables.
 func TestRPCTools(t *testing.T) {
 	t.Parallel()
-	tools := driver.ToolServer{Command: "/usr/bin/kami", Arguments: []string{"mcp"}, Variables: []string{"KAMI_TOKEN=s3cret"}}
-	k := codexTalk(t, scripted(t, joined(`{"start":{"variables":{"KAMI_TOKEN":"s3cret"}}}`, codexHello)...))
+	tools := driver.KamiTools("s3cret", "/tmp/agents.sock")
+	tools.Command = "/usr/bin/kami"
+	k := codexTalk(t, scripted(t, joined(`{"start":{"variables":{"KAMI_SESSION":"s3cret","KAMI_SOCKET":"/tmp/agents.sock"}}}`, codexHello)...))
 	programs := &arguments{}
 	k.env.Programs, k.options.Tools = programs, tools
 	k.open().close()
-	want := []string{"-c", `mcp_servers.kami.command="/usr/bin/kami"`, "-c", `mcp_servers.kami.args=["mcp"]`, "-c", `mcp_servers.kami.env_vars=["KAMI_TOKEN"]`, "app-server"}
+	want := []string{"-c", `mcp_servers.kami.command="/usr/bin/kami"`, "-c", `mcp_servers.kami.args=["mcp","--session","s3cret"]`, "-c", `mcp_servers.kami.env_vars=["KAMI_SESSION","KAMI_SOCKET"]`, "-c", "mcp_servers.kami.tool_timeout_sec=600", "app-server"}
 	if !slices.Equal(programs.all, want) {
 		t.Errorf("%q", programs.all)
 	}
 	hello := slices.Clone(agyHello)
-	hello[2] = strings.Replace(hello[2], `"mcpServers":[]`, `"mcpServers":[{"name":"kami","command":"/usr/bin/kami","args":["mcp"],"env":[{"name":"KAMI_TOKEN","value":"s3cret"}]}]`, 1)
+	hello[2] = strings.Replace(hello[2], `"mcpServers":[]`, `"mcpServers":[{"name":"kami","command":"/usr/bin/kami","args":["mcp","--session","s3cret"],"env":[{"name":"KAMI_SESSION","value":"s3cret"},{"name":"KAMI_SOCKET","value":"/tmp/agents.sock"}],"timeoutSeconds":600}]`, 1)
 	k = agyTalk(t, scripted(t, hello...))
 	k.options.Tools = tools
 	k.open().close()

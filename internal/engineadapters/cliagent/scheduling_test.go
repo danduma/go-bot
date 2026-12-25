@@ -163,7 +163,7 @@ func TestWaitingQuestionsReleaseSlotsAndDoNotKeepHostAwake(t *testing.T) {
 	if err != nil || len(questions) != 2 {
 		t.Fatal(questions, err)
 	}
-	if st, err := s.Inspect(t.Context(), ref); err != nil || st.Execution != "running" {
+	if st, err := s.Inspect(t.Context(), ref); err != nil || st.Execution != "waiting" {
 		t.Fatal(st, err)
 	}
 }

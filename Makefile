@@ -5,6 +5,7 @@ build:
 	mkdir -p bin
 	go build -trimpath -o bin/controller ./cmd/controller
 	go build -trimpath -o bin/host ./cmd/host
+	go build -trimpath -o bin/kami ./cmd/kami
 	go build -trimpath -o bin/buildeci ./cmd/buildeci
 build-web:
 	npm --prefix frontend ci --prefer-offline

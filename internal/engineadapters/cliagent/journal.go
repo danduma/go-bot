@@ -95,6 +95,11 @@ func (s *session) record(kind string, event *driver.Event, sync bool) error {
 	}
 	if err != nil {
 		s.diskErr = err
+	} else if len(s.data.Notices) > 0 && kind != "notice.accepted" {
+		select {
+		case s.noticeWake <- struct{}{}:
+		default:
+		}
 	}
 	return err
 }

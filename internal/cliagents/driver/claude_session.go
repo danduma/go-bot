@@ -199,7 +199,7 @@ func (s *claudeSession) start(ctx context.Context) error {
 }
 
 func (s *claudeSession) launch(lease Lease) (*claudeProcess, string, error) {
-	env := lease.Environment
+	env := toolEnvironment(lease.Environment, s.options.Tools)
 	s.mu.Lock()
 	id, begun := s.id, s.begun
 	s.account, s.secrets = env.Private, secretsOf(env)

@@ -2,11 +2,17 @@ package host
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
 
 	"github.com/google/uuid"
+
+	"kami/enginebridge"
+	"kami/harness/agent"
+	"kami/harness/agentpreset"
+	"kami/internal/kamitools"
 
 	sessionformat "kami/harness/session"
 	"kami/internal/accountsettings"
@@ -25,11 +31,12 @@ type hostCLIAgents struct {
 	stop     func()
 	once     sync.Once
 	closeErr error
+	tools    *cliToolListener
 }
 
 // openHostCLIAgents goes on with the tasks of an earlier Host at once, so the chats that
 // chat.Notify wakes must be ready.
-func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options) (*hostCLIAgents, error) {
+func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, sources ...func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)) (*hostCLIAgents, error) {
 	accounts, stop := keepAgentAccounts(ctx, root, programs, home, settings, publish)
 	if accounts == nil {
 		return nil, nil
@@ -37,13 +44,40 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 	manager := &cliagents.Manager{Accounts: accounts}
 	backend := &hostCLIBackend{Manager: manager, publish: publish}
 	chat.Root, chat.Backend = (cliagents.Folders{Root: root}).Session(""), backend
+	socket := (cliagents.Folders{Root: root}).ToolSocket()
+	var listener *cliToolListener
+	var err error
+	catalog := &cliToolCatalog{}
+	ready := make(chan struct{})
+	if len(sources) > 0 {
+		catalog.source = sources[0]
+		listener, err = listenCLITools(socket, func(ctx context.Context, token string) (kamitools.Session, error) {
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return kamitools.Session{}, ctx.Err()
+			}
+			if catalog.engine == nil {
+				return kamitools.Session{}, errors.New("CLI engine unavailable")
+			}
+			return catalog.resolve(ctx, token)
+		})
+		if err != nil {
+			stop()
+			return nil, err
+		}
+		chat.Tools = func(_ enginebridge.SessionRef, token string) driver.ToolServer { return cliToolServer(socket, token) }
+	}
 	engine, err := cliagent.Open(ctx, chat)
+	catalog.engine = engine
+	close(ready)
 	if err != nil {
+		_ = listener.Close()
 		stop()
 		slog.Error("open the CLI engine", "error", err) // Kami can chat without it.
 		return nil, nil
 	}
-	return &hostCLIAgents{Engine: engine, Manager: manager, stop: stop}, nil
+	return &hostCLIAgents{Engine: engine, Manager: manager, stop: stop, tools: listener}, nil
 }
 
 // maxOutcome is how much of a result goes into the chat.
@@ -108,7 +142,7 @@ func (h *hostCLIAgents) Close(ctx context.Context) error {
 		return nil
 	}
 	h.once.Do(func() {
-		h.closeErr = h.Engine.Close(ctx)
+		h.closeErr = errors.Join(h.Engine.Close(ctx), h.tools.Close())
 		h.stop()
 	})
 	return h.closeErr
