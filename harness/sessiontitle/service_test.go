@@ -139,6 +139,20 @@ func TestManualRenameCancelsAndWinsAgainstLateProvider(t *testing.T) {
 	}
 }
 
+func TestPinnedTitleIsNotShortened(t *testing.T) {
+	s, v := newSession(t, nil)
+	long := strings.Repeat("Nachtzüge ", 12) + "2027"
+	if err := v.Pin(t.Context(), long); err != nil {
+		t.Fatal(err)
+	}
+	if title := titleOf(t, s); title.Title != long || title.Source.Kind != "user" {
+		t.Fatal(title)
+	}
+	if err := v.Pin(t.Context(), ""); !errors.Is(err, ErrEmptyTitle) {
+		t.Fatal(err)
+	}
+}
+
 func TestFailureKeepsFallbackAndResumeDoesNotRetry(t *testing.T) {
 	s, v := newSession(t, func(context.Context, agent.ModelRoute, string) (string, error) { return "", errors.New("unavailable") })
 	human(t, s, "user", "Investigate the release build failure")

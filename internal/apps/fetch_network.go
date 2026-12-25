@@ -7,10 +7,17 @@ import (
 	"net/url"
 	"path"
 	"strings"
+
+	"kami/internal/publicnet"
 )
 
-func (s *FetchService) checkIP(address netip.Addr) error {
+func (s *FetchService) checkIP(app FetchApp, address netip.Addr) error {
 	address = address.Unmap().WithZone("")
+	// A listed name of a market app can point into the home network. Only the
+	// owner's own apps may go there.
+	if app.Market && !publicnet.IsPublicIP(address) {
+		return ErrFetchAddress
+	}
 	if !address.IsValid() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() {
 		return ErrFetchAddress
 	}
@@ -40,7 +47,7 @@ func (s *FetchService) checkIP(address netip.Addr) error {
 
 func (s *FetchService) checkURL(app FetchApp, u *url.URL) error {
 	if address, err := netip.ParseAddr(u.Hostname()); err == nil {
-		if err := s.checkIP(address); err != nil {
+		if err := s.checkIP(app, address); err != nil {
 			return err
 		}
 	}
@@ -64,7 +71,7 @@ func (s *FetchService) checkURL(app FetchApp, u *url.URL) error {
 // DNS is resolved here, at the socket boundary. Dial receives a numeric address,
 // so a second DNS answer cannot change the destination after it was checked.
 // A fresh transport connection for every request also rechecks redirect hops.
-func (s *FetchService) dial(ctx context.Context, network, target string) (net.Conn, error) {
+func (s *FetchService) dial(ctx context.Context, app FetchApp, network, target string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		return nil, err
@@ -82,7 +89,7 @@ func (s *FetchService) dial(ctx context.Context, network, target string) (net.Co
 		return nil, ErrFetchAddress
 	}
 	for _, address := range addresses {
-		if err := s.checkIP(address); err != nil {
+		if err := s.checkIP(app, address); err != nil {
 			return nil, err
 		}
 	}

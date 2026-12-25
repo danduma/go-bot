@@ -2441,7 +2441,7 @@ paths:
                     items: {$ref: '#/components/schemas/Topic'}
         '503': {description: Topic storage unavailable}
     post:
-      summary: Create a topic with an ordinary personal chat
+      summary: Create a topic with a new chat, or turn an existing personal chat into one
       operationId: createTopic
       requestBody:
         required: true
@@ -2449,42 +2449,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
+              required: [title]
               properties:
-                name: {type: string, minLength: 1}
+                title: {type: string, minLength: 1}
+                sessionId: {type: string, format: uuid, description: Personal chat that becomes the topic's lasting chat and keeps its messages. Omit it to start a new chat.}
       responses:
         '201':
-          description: Topic and its chat created
+          description: Topic created, with its chat
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Topic'}
-        '400': {description: A nonempty name is required}
-        '503': {description: Topic storage unavailable}
-  /v1/topics/from-chat:
-    parameters:
-    - $ref: '#/components/parameters/AccountName'
-    post:
-      summary: Turn an existing personal chat into a topic
-      operationId: promoteChatToTopic
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, sessionId]
-              properties:
-                name: {type: string, minLength: 1}
-                sessionId: {type: string, format: uuid}
-      responses:
-        '201':
-          description: Topic created, retaining the original chat and messages
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Topic'}
-        '400': {description: Invalid name or chat ID}
+        '400': {description: Missing title or invalid chat ID}
         '404': {description: Personal chat not found}
-        '409': {description: Main and primary topic chats cannot be promoted}
+        '409': {description: The main chat and a topic's lasting chat cannot become a topic}
         '503': {description: Topic storage unavailable}
   /v1/topics/{slug}:
     parameters:
@@ -2513,7 +2490,7 @@ paths:
               type: object
               minProperties: 1
               properties:
-                name: {type: string, minLength: 1}
+                title: {type: string, minLength: 1}
                 archived: {type: boolean}
       responses:
         '200':
@@ -2522,6 +2499,14 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Topic'}
         '400': {description: Invalid update}
+        '404': {description: Topic not found}
+        '503': {description: Topic storage unavailable}
+    delete:
+      summary: Archive a topic
+      description: The topic and its chats leave the lists. Notes and messages stay, and PATCH with `archived` false brings them back.
+      operationId: archiveTopic
+      responses:
+        '204': {description: 'Topic archived, including a repeated request'}
         '404': {description: Topic not found}
         '503': {description: Topic storage unavailable}
   /v1/sessions:
@@ -2565,7 +2550,7 @@ paths:
         '503':
           description: Service unavailable
     get:
-      summary: List personal chats outside archived topics, with no age expiry
+      summary: List personal chats outside archived topics, newest first, with no age expiry
       operationId: get__v1_sessions
       parameters:
       - name: latest
@@ -2579,6 +2564,7 @@ paths:
           type: integer
       - name: cursor
         in: query
+        description: The nextCursor of the previous page.
         schema:
           type: string
       responses:

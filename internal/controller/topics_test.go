@@ -37,10 +37,11 @@ func TestTopicRoutesUseTheSignedInOwnersHost(t *testing.T) {
 	}
 	for _, route := range []struct{ name, method, path, body string }{
 		{"list", "GET", "/v1/topics?archived=true", ""},
-		{"create", "POST", "/v1/topics", `{"name":"Travel"}`},
-		{"rename", "PATCH", "/v1/topics/travel", `{"name":"Trips"}`},
-		{"archive", "PATCH", "/v1/topics/travel", `{"archived":true}`},
-		{"promote", "POST", "/v1/topics/from-chat", `{"sessionId":"00000000-0000-4000-8000-000000000001","name":"Travel"}`},
+		{"create", "POST", "/v1/topics", `{"title":"Travel"}`},
+		{"rename", "PATCH", "/v1/topics/travel", `{"title":"Trips"}`},
+		{"restore", "PATCH", "/v1/topics/travel", `{"archived":false}`},
+		{"archive", "DELETE", "/v1/topics/travel", ""},
+		{"promote", "POST", "/v1/topics", `{"title":"Travel","sessionId":"00000000-0000-4000-8000-000000000001"}`},
 		{"move", "PATCH", "/v1/sessions/00000000-0000-4000-8000-000000000001", `{"topic":"travel"}`},
 	} {
 		t.Run(route.name, func(t *testing.T) {

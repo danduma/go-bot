@@ -50,7 +50,7 @@ func TestTopicsHTTPRealNotesAndChats(t *testing.T) {
 		}
 		return out
 	}
-	out := call("POST", "/v1/topics", `{"name":"Travel"}`, 201)
+	out := call("POST", "/v1/topics", `{"title":"Travel"}`, 201)
 	var topic topics.Topic
 	if err := json.Unmarshal(out.Body.Bytes(), &topic); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestTopicsHTTPRealNotesAndChats(t *testing.T) {
 	if _, err := chats.store.ReadHeader(t.Context(), topic.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	call("PATCH", "/v1/topics/"+topic.Slug, `{"name":"Journeys"}`, 200)
+	call("PATCH", "/v1/topics/"+topic.Slug, `{"title":"Journeys"}`, 200)
 	updated, err := service.Get(topic.Slug)
 	if err != nil || updated.Title != "Journeys" {
 		t.Fatal(updated, err)
@@ -89,10 +89,44 @@ func TestTopicsHTTPRealNotesAndChats(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	call("PATCH", "/v1/sessions/"+side, `{}`, 400)
-	call("POST", "/v1/topics/from-chat", `{"sessionId":"`+side+`","name":"Trains"}`, 201)
-	call("POST", "/v1/topics/from-chat", `{"sessionId":"`+uuid.NewString()+`","name":"Missing"}`, 404)
+	out = call("POST", "/v1/topics", `{"title":"Trains","sessionId":"`+side+`"}`, 201)
+	var promoted topics.Topic
+	if err := json.Unmarshal(out.Body.Bytes(), &promoted); err != nil || promoted.SessionID != side || promoted.Title != "Trains" {
+		t.Fatal(promoted, err)
+	}
+	call("POST", "/v1/topics", `{"title":"Again","sessionId":"`+side+`"}`, 409)
+	call("POST", "/v1/topics", `{"title":"Missing","sessionId":"`+uuid.NewString()+`"}`, 404)
+	call("POST", "/v1/topics", `{"title":"Invalid","sessionId":"trains"}`, 400)
 	call("PATCH", "/v1/sessions/"+side, `{"topic":""}`, 409)
-	call("POST", "/v1/topics", `{"name":""}`, 400)
+	call("POST", "/v1/topics", `{"title":" "}`, 400)
+	call("PATCH", "/v1/topics/"+promoted.Slug, `{"title":""}`, 400)
+	note, err := os.ReadFile(filepath.Join(root, "memory", promoted.Path))
+	if err != nil || !strings.Contains(string(note), side) {
+		t.Fatalf("note: %s %v", note, err)
+	}
+	for range 2 { // A repeated request is not an error.
+		call("DELETE", "/v1/topics/"+promoted.Slug, "", 204)
+		if archived, err := service.Get(promoted.Slug); err != nil || !archived.Archived {
+			t.Fatal(archived, err)
+		}
+	}
+	if visible, err := service.ChatVisible(side); err != nil || visible {
+		t.Fatal(visible, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "memory", promoted.Path)); err != nil {
+		t.Fatal("archiving removed the note", err)
+	}
+	if _, err := chats.store.ReadHeader(t.Context(), side); err != nil {
+		t.Fatal("archiving removed the chat", err)
+	}
+	if out := call("GET", "/v1/topics", "", 200); strings.Contains(out.Body.String(), side) {
+		t.Fatal("archived topic listed", out.Body)
+	}
+	call("PATCH", "/v1/topics/"+promoted.Slug, `{"archived":false}`, 200)
+	if visible, err := service.ChatVisible(side); err != nil || !visible {
+		t.Fatal(visible, err)
+	}
+	call("DELETE", "/v1/topics/missing", "", 404)
 	call("GET", "/v1/topics?archived=true", "", 200)
 }
 

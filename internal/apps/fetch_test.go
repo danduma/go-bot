@@ -92,6 +92,9 @@ func TestFetchMarketManifestAndRedirect(t *testing.T) {
 	s.options.App = func(context.Context, string) (FetchApp, error) {
 		return FetchApp{Market: true, Addresses: manifest.Network}, nil
 	}
+	s.lookupIP = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
+	}
 	for _, suffix := range []string{"/private", "/api-escape", "/api/../private", "/api%2f..%2fprivate"} {
 		_, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: target + suffix})
 		if !errors.Is(err, ErrFetchAddress) {
@@ -104,6 +107,61 @@ func TestFetchMarketManifestAndRedirect(t *testing.T) {
 	_, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: target + "/api/today"})
 	if !errors.Is(err, ErrFetchAddress) || calls.Load() != 1 {
 		t.Fatalf("redirect: %v, dials %d", err, calls.Load())
+	}
+}
+
+// A name in kami.json can point anywhere, so the list alone does not keep a
+// market app out of the home network.
+func TestFetchMarketReachesOnlyPublicAddresses(t *testing.T) {
+	const public = "93.184.215.14"
+	for _, test := range []struct {
+		name  string
+		hops  [][]string // DNS answers, one for each hop
+		dials int32
+		ok    bool
+	}{
+		{"public", [][]string{{public}}, 1, true},
+		{"public redirect", [][]string{{public}, {"2606:2800:21f:cb07::1"}}, 2, true},
+		{"home device", [][]string{{"192.168.77.20"}}, 0, false},
+		{"mapped home device", [][]string{{"::ffff:192.168.77.20"}}, 0, false},
+		{"link-local", [][]string{{"169.254.50.20"}}, 0, false},
+		{"unique local", [][]string{{"fd12:3456::20"}}, 0, false},
+		{"shared range", [][]string{{"100.64.0.20"}}, 0, false},
+		{"mixed answer", [][]string{{public, "10.42.0.20"}}, 0, false},
+		{"redirect to home device", [][]string{{public}, {"192.168.77.20"}}, 1, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, target, calls := fetchFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/start" && len(test.hops) > 1 {
+					http.Redirect(w, r, "http://second.test/end", http.StatusFound)
+				}
+			})
+			s.options.App = func(context.Context, string) (FetchApp, error) {
+				return FetchApp{Market: true, Addresses: []string{target, "http://second.test"}}, nil
+			}
+			s.lookupIP = func(_ context.Context, host string) ([]netip.Addr, error) {
+				hop := test.hops[0]
+				if host == "second.test" {
+					hop = test.hops[1]
+				}
+				var out []netip.Addr
+				for _, address := range hop {
+					out = append(out, netip.MustParseAddr(address))
+				}
+				return out, nil
+			}
+			_, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: target + "/start"})
+			if test.ok && err != nil || !test.ok && !errors.Is(err, ErrFetchAddress) || calls.Load() != test.dials {
+				t.Fatalf("error %v, dials %d", err, calls.Load())
+			}
+		})
+	}
+	s, _, calls := fetchFixture(t, func(http.ResponseWriter, *http.Request) {})
+	s.options.App = func(context.Context, string) (FetchApp, error) {
+		return FetchApp{Market: true, Addresses: []string{"http://192.168.77.20"}}, nil
+	}
+	if _, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: "http://192.168.77.20/"}); !errors.Is(err, ErrFetchAddress) || calls.Load() != 0 {
+		t.Fatalf("listed home address: %v, dials %d", err, calls.Load())
 	}
 }
 

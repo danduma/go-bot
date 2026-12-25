@@ -1,12 +1,13 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"kami/harness/session"
 	"kami/internal/proactive"
@@ -68,21 +69,51 @@ func findHostSession(ctx context.Context, root, id string) (sessionformat.Header
 	return sessionformat.Header{}, os.ErrNotExist
 }
 
-// listHostSessions discovers conversations from durable journals. Several
-// top-level Session IDs can share one project and its files.
+// listHostSessions discovers conversations from durable journals, newest first.
+// Several top-level Session IDs can share one project and its files. The cursor
+// is the last Session of the previous page. Its place comes from its journal, so
+// it still works after that Session was archived or hidden with its topic.
 func listHostSessions(ctx context.Context, root, cursor string, limit int, visible ...func(string) bool) (sessionformat.SessionListPage, error) {
 	if (cursor != "" && uuid.Validate(cursor) != nil) || limit < 1 || limit > 100 {
 		return sessionformat.SessionListPage{}, errors.New("invalid Host Session page request")
 	}
+	var after sessionformat.Header
+	if cursor != "" {
+		var err error
+		if after, err = findHostSession(ctx, root, cursor); err != nil {
+			return sessionformat.SessionListPage{}, err
+		}
+	}
 	logs := sessionLogRoot(root)
-	candidates, err := hostSessionCandidates(ctx, logs, cursor)
+	candidates, err := hostSessionCandidates(ctx, logs)
 	if err != nil {
 		return sessionformat.SessionListPage{}, err
 	}
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].id < candidates[j].id })
-	page := sessionformat.SessionListPage{Sessions: make([]sessionformat.Header, 0, limit)}
+	type listed struct {
+		entry  hostSessionCandidate
+		header sessionformat.Header
+	}
+	var rows []listed
 	for _, entry := range candidates {
-		header, ok, err := personalHostSession(ctx, root, logs, entry)
+		header, err := sessionformat.ReadProjectHeader(ctx, logs, entry.project, entry.id)
+		if ctx.Err() != nil {
+			return sessionformat.SessionListPage{}, ctx.Err()
+		}
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				slog.Warn("session could not be listed", "session", entry.id, "error", err)
+			}
+			continue
+		}
+		if cursor == "" || newestFirst(after, header) < 0 {
+			rows = append(rows, listed{entry, header})
+		}
+	}
+	slices.SortFunc(rows, func(a, b listed) int { return newestFirst(a.header, b.header) })
+	// Whether a chat is shown takes more reading, so it is only checked until the page is full.
+	page := sessionformat.SessionListPage{Sessions: make([]sessionformat.Header, 0, limit)}
+	for _, row := range rows {
+		header, ok, err := personalHostSession(ctx, root, logs, row.entry)
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
 		}
@@ -90,7 +121,7 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int, visib
 			continue
 		}
 		if len(page.Sessions) == limit {
-			page.NextCursor = page.Sessions[len(page.Sessions)-1].ID
+			page.NextCursor = page.Sessions[limit-1].ID
 			break
 		}
 		page.Sessions = append(page.Sessions, header)
@@ -98,32 +129,20 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int, visib
 	return page, nil
 }
 
+// newestFirst orders by creation time. The clients break ties the same way.
+func newestFirst(a, b sessionformat.Header) int {
+	return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), cmp.Compare(a.ID, b.ID))
+}
+
 func latestHostSession(ctx context.Context, root string, visible ...func(string) bool) (sessionformat.SessionListPage, error) {
-	logs := sessionLogRoot(root)
-	candidates, err := hostSessionCandidates(ctx, logs, "")
-	if err != nil {
-		return sessionformat.SessionListPage{}, err
-	}
-	var latest sessionformat.Header
-	for _, entry := range candidates {
-		header, ok, err := personalHostSession(ctx, root, logs, entry)
-		if err != nil {
-			return sessionformat.SessionListPage{}, err
-		}
-		if ok && (len(visible) == 0 || visible[0](header.ID)) && (latest.ID == "" || header.CreatedAt > latest.CreatedAt || header.CreatedAt == latest.CreatedAt && header.ID < latest.ID) {
-			latest = header
-		}
-	}
-	page := sessionformat.SessionListPage{Sessions: []sessionformat.Header{}}
-	if latest.ID != "" {
-		page.Sessions = append(page.Sessions, latest)
-	}
-	return page, nil
+	page, err := listHostSessions(ctx, root, "", 1, visible...)
+	page.NextCursor = ""
+	return page, err
 }
 
 type hostSessionCandidate struct{ id, project string }
 
-func hostSessionCandidates(ctx context.Context, logs, cursor string) ([]hostSessionCandidate, error) {
+func hostSessionCandidates(ctx context.Context, logs string) ([]hostSessionCandidate, error) {
 	projects, err := os.ReadDir(logs)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -144,7 +163,7 @@ func hostSessionCandidates(ctx context.Context, logs, cursor string) ([]hostSess
 			return nil, err
 		}
 		for _, entry := range entries {
-			if id := entry.Name(); entry.IsDir() && uuid.Validate(id) == nil && id > cursor {
+			if id := entry.Name(); entry.IsDir() && uuid.Validate(id) == nil {
 				candidates = append(candidates, hostSessionCandidate{id, project.Name()})
 			}
 		}

@@ -367,3 +367,253 @@ func TestWakeForgetRemovesOnlyUnselectedSources(t *testing.T) {
 		t.Fatal(source)
 	}
 }
+
+func wakeDocs(t *testing.T, s *Service, source string) string {
+	t.Helper()
+	var ids string
+	if err := s.store.db.QueryRow("SELECT coalesce(group_concat(item,' '),'') FROM (SELECT item FROM docs WHERE connection='g' AND source=? ORDER BY item)", source).Scan(&ids); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func wakeMarks(t *testing.T, s *Service, source string) (finished, watermark int64) {
+	t.Helper()
+	if err := s.store.db.QueryRow("SELECT finished,run FROM syncs WHERE connection='g' AND source=?", source).Scan(&finished, &watermark); err != nil {
+		t.Fatal(err)
+	}
+	return finished, watermark
+}
+
+func TestWakeMailboxOverTheLimit(t *testing.T) {
+	s := wakeService(t)
+	s.options.Items = 3
+	start := clock.Now().Add(-time.Hour)
+	mail := func(id string, at time.Time) accounts.Item {
+		return accounts.Item{ID: id, Version: "1", Title: id, At: at}
+	}
+	// Mail is listed newest first.
+	a, b, c, d := mail("a", start.Add(-time.Hour)), mail("b", start.Add(-2*time.Hour)), mail("c", start.Add(-3*time.Hour)), mail("d", start.Add(-4*time.Hour))
+	new1, new2 := mail("new1", start.Add(time.Minute)), mail("new2", start.Add(11*time.Minute))
+	for i, step := range []struct {
+		name    string
+		listed  []accounts.Item
+		docs    string
+		pending int
+	}{
+		{"first copy", []accounts.Item{a, b, c, d}, "a b c", 0},
+		{"new mail", []accounts.Item{new1, a, b, c, d}, "a b new1", 1},
+		{"old mail moves up after a deletion", []accounts.Item{new1, b, c, d}, "b c new1", 1},
+		{"new mail again", []accounts.Item{new2, new1, b, c, d}, "b new1 new2", 2},
+		{"nothing new", []accounts.Item{new2, new1, b, c, d}, "b new1 new2", 2},
+	} {
+		at := start.Add(time.Duration(i) * 5 * time.Minute)
+		wakeSync(t, s, "mail", at, step.listed, nil)
+		if docs := wakeDocs(t, s, "mail"); docs != step.docs {
+			t.Fatalf("%s: copy=%q want=%q", step.name, docs, step.docs)
+		}
+		if n := wakeCount(t, s); n != step.pending {
+			t.Fatalf("%s: pending=%d want=%d", step.name, n, step.pending)
+		}
+		if finished, watermark := wakeMarks(t, s, "mail"); finished == 0 || watermark != at.UnixNano() {
+			t.Fatalf("%s: finished=%d watermark=%d", step.name, finished, watermark)
+		}
+	}
+}
+
+func TestWakeOtherSourcesOverTheLimitOnlyUpdateTheCopy(t *testing.T) {
+	for _, source := range []string{"calendar", "files"} {
+		t.Run(source, func(t *testing.T) {
+			s := wakeService(t)
+			start := clock.Now().Add(-time.Hour)
+			event := func(id string, edited time.Time) accounts.Item {
+				return accounts.Item{ID: id, Version: "1", At: start.Add(3 * time.Hour), Edited: edited}
+			}
+			kept, gone := event("kept", start.Add(-time.Hour)), event("gone", start.Add(-time.Hour))
+			wakeSync(t, s, source, start, []accounts.Item{kept, gone}, nil)
+			if err := s.store.exec("UPDATE syncs SET finished=0"); err != nil {
+				t.Fatal(err)
+			}
+			s.options.Items = 2
+			added := event("added", start.Add(time.Minute))
+			wakeSync(t, s, source, start.Add(5*time.Minute), []accounts.Item{kept, added, event("overflow", start)}, nil)
+			if docs := wakeDocs(t, s, source); docs != "added kept" {
+				t.Fatalf("copy=%q", docs)
+			}
+			if n := wakeCount(t, s); n != 0 {
+				t.Fatalf("pending=%d", n)
+			}
+			if finished, watermark := wakeMarks(t, s, source); finished == 0 || watermark != start.UnixNano() {
+				t.Fatalf("finished=%d watermark=%d", finished, watermark)
+			}
+			if source != "calendar" {
+				return
+			}
+			// The next complete listing still finds both changes.
+			wakeSync(t, s, source, start.Add(10*time.Minute), []accounts.Item{kept, added}, nil)
+			if n := wakeCount(t, s); n != 2 {
+				t.Fatalf("pending after a complete listing=%d", n)
+			}
+		})
+	}
+}
+
+// wakeMail is listed like Gmail does: only its ID and version are known until it
+// is fetched.
+func wakeMail(id string, at time.Time, down *bool) accounts.Item {
+	return accounts.Item{ID: id, Version: id, Fetch: func(_ context.Context, item *accounts.Item) error {
+		if *down {
+			return errors.New("unavailable")
+		}
+		item.Title, item.At = "Mail "+id, at
+		return nil
+	}}
+}
+
+func wakeNews(t *testing.T, s *Service) string {
+	t.Helper()
+	var news string
+	if err := s.store.db.QueryRow("SELECT coalesce(group_concat(json_extract(data,'$.kind')||' '||json_extract(data,'$.title'),', '),'') FROM (SELECT data FROM pending ORDER BY id)").Scan(&news); err != nil {
+		t.Fatal(err)
+	}
+	return news
+}
+
+func TestWakeOneFailedMailDoesNotHoldUpTheRest(t *testing.T) {
+	for name, limit := range map[string]int{"complete": 5000, "at the limit": 4} {
+		t.Run(name, func(t *testing.T) {
+			s := wakeService(t)
+			s.options.Items = limit
+			start := clock.Now().Add(-time.Hour)
+			up, down := false, true
+			old, gone := wakeMail("old", start.Add(-time.Hour), &up), wakeMail("gone", start.Add(-2*time.Hour), &up)
+			wakeSync(t, s, "mail", start, []accounts.Item{old, gone}, nil)
+
+			failing := wakeMail("failing", start.Add(time.Minute), &down)
+			// Old mail that comes into view and fails stays old once it is read.
+			moved := wakeMail("moved", start.Add(-3*time.Hour), &down)
+			fresh := wakeMail("fresh", start.Add(2*time.Minute), &up)
+			later := wakeMail("later", start.Add(6*time.Minute), &up)
+			first := []accounts.Item{fresh, failing, old, moved}
+			second := []accounts.Item{later, fresh, failing, moved}
+			if limit == 4 {
+				first, second = append(first, gone), append(second, old)
+			}
+			for i, step := range []struct {
+				listed     []accounts.Item
+				down       bool
+				docs, news string
+			}{
+				{first, true, "failing fresh moved old", "added Mail fresh"},
+				{second, true, "failing fresh later moved", "added Mail fresh, added Mail later"},
+				{second, false, "failing fresh later moved", "added Mail fresh, added Mail later, added Mail failing"},
+				{second, false, "failing fresh later moved", "added Mail fresh, added Mail later, added Mail failing"},
+			} {
+				down = step.down
+				at := start.Add(time.Duration(i+1) * 5 * time.Minute)
+				wakeSync(t, s, "mail", at, step.listed, nil)
+				if docs := wakeDocs(t, s, "mail"); docs != step.docs {
+					t.Fatalf("sync %d: copy=%q want=%q", i, docs, step.docs)
+				}
+				if news := wakeNews(t, s); news != step.news {
+					t.Fatalf("sync %d: news=%q want=%q", i, news, step.news)
+				}
+				if finished, watermark := wakeMarks(t, s, "mail"); finished == 0 || watermark != at.UnixNano() {
+					t.Fatalf("sync %d: finished=%d watermark=%d", i, finished, watermark)
+				}
+			}
+		})
+	}
+}
+
+func TestWakeItemsUnreadInTheFirstCopyAreNoNews(t *testing.T) {
+	for _, source := range []string{"mail", "files"} {
+		s := wakeService(t)
+		start := clock.Now().Add(-time.Hour)
+		down := true
+		items := []accounts.Item{wakeMail("undated", time.Time{}, &down)}
+		wakeSync(t, s, source, start, items, nil)
+		wakeSync(t, s, source, start.Add(5*time.Minute), items, nil)
+		down = false
+		wakeSync(t, s, source, start.Add(10*time.Minute), items, nil)
+		if news := wakeNews(t, s); news != "" {
+			t.Fatalf("%s: %q", source, news)
+		}
+	}
+}
+
+func TestWakeChangeOfAnUnreadItemIsReportedOnce(t *testing.T) {
+	s := wakeService(t)
+	start := clock.Now().Add(-time.Hour)
+	down := false
+	file := wakeMail("file", start, &down)
+	wakeSync(t, s, "files", start, []accounts.Item{file}, nil)
+	file.Version, down = "2", true
+	wakeSync(t, s, "files", start.Add(5*time.Minute), []accounts.Item{file}, nil)
+	wakeSync(t, s, "files", start.Add(10*time.Minute), []accounts.Item{file}, nil)
+	if news := wakeNews(t, s); news != "" {
+		t.Fatalf("reported before it was read: %q", news)
+	}
+	down = false
+	wakeSync(t, s, "files", start.Add(15*time.Minute), []accounts.Item{file}, nil)
+	wakeSync(t, s, "files", start.Add(20*time.Minute), []accounts.Item{file}, nil)
+	if news := wakeNews(t, s); news != "changed Mail file" {
+		t.Fatalf("news=%q", news)
+	}
+}
+
+func TestWakeListingErrorsKeepTheCopyAndTheWatermark(t *testing.T) {
+	pageFailed := errors.New("page failed")
+	for name, step := range map[string]struct {
+		failing int
+		listing error
+	}{
+		"listing":                       {0, pageFailed},
+		"listing and one item":          {1, pageFailed},
+		"twenty items, so all may fail": {20, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := wakeService(t)
+			start := clock.Now().Add(-time.Hour)
+			up, down := false, true
+			old := wakeMail("old", start.Add(-time.Hour), &up)
+			wakeSync(t, s, "mail", start, []accounts.Item{old}, nil)
+			finished, _ := wakeMarks(t, s, "mail")
+
+			items := []accounts.Item{wakeMail("fresh", start.Add(time.Minute), &up)}
+			for i := range step.failing {
+				items = append(items, wakeMail(fmt.Sprint(i), start.Add(-time.Hour), &down))
+			}
+			src := accounts.Source{ID: "mail", List: func(_ context.Context, _ *accounts.Client, emit func(accounts.Item) error) error {
+				for _, item := range items {
+					if err := emit(item); err != nil {
+						return err
+					}
+				}
+				return step.listing
+			}}
+			at := start.Add(5 * time.Minute)
+			complete, err := s.syncListing(t.Context(), &accounts.Client{}, "g", src, at.UnixNano())
+			if err == nil || complete || step.listing != nil && !errors.Is(err, step.listing) {
+				t.Fatalf("complete=%v error=%v", complete, err)
+			}
+			if err := s.store.complete("g", "mail", at.UnixNano(), at, complete, err.Error()); err != nil {
+				t.Fatal(err)
+			}
+			if docs := wakeDocs(t, s, "mail"); !strings.Contains(docs, "old") {
+				t.Fatalf("a failed listing removed items: %q", docs)
+			}
+			if after, watermark := wakeMarks(t, s, "mail"); after != finished || watermark != start.UnixNano() {
+				t.Fatalf("finished=%d watermark=%d", after, watermark)
+			}
+			if news := wakeNews(t, s); news != "" {
+				t.Fatalf("news=%q", news)
+			}
+			down = false
+			wakeSync(t, s, "mail", start.Add(10*time.Minute), append(items, old), nil)
+			if news := wakeNews(t, s); news != "added Mail fresh" {
+				t.Fatalf("news after the listing recovered=%q", news)
+			}
+		})
+	}
+}

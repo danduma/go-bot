@@ -71,7 +71,7 @@ func (b *backgroundService) collectConversationSummaries(ctx context.Context, ma
 		if page.NextCursor == "" {
 			break
 		}
-		if page.NextCursor <= cursor {
+		if page.NextCursor == cursor {
 			failure.Report(ctx, errors.New("it made no progress"), "listing the chats for background work")
 			view.Unavailable = "Conversation listing made no progress; coverage is incomplete."
 			break

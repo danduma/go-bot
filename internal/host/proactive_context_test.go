@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -69,7 +69,8 @@ func TestProactiveSummariesReadEveryRecentSurfaceAndKeepPartialFailures(t *testi
 	var headers []sessionformat.Header
 	artifacts := make(map[string]sessionformat.PhysicalArtifact)
 	for i := range count + 3 {
-		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		// The list is ordered by time, so IDs do not have to grow from page to page.
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", 500-i)
 		a := proactiveContextArtifact(id, now)
 		if i == count {
 			a = proactiveContextArtifact(id, now.Add(-8*24*time.Hour))
@@ -137,7 +138,7 @@ func TestProactiveSummariesReadEveryRecentSurfaceAndKeepPartialFailures(t *testi
 	native := &hostruntime.NativeHost{
 		List: func(_ context.Context, cursor string, limit int) (sessionformat.SessionListPage, error) {
 			pages.Add(1)
-			start := sort.Search(len(headers), func(i int) bool { return headers[i].ID > cursor })
+			start := slices.IndexFunc(headers, func(h sessionformat.Header) bool { return h.ID == cursor }) + 1
 			end := min(start+limit, len(headers))
 			page := sessionformat.SessionListPage{Sessions: headers[start:end]}
 			if end < len(headers) {

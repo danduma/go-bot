@@ -167,6 +167,10 @@ func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id st
 	return err
 }
 
+// syncListing reports whether it saw everything. A listing that stopped at the
+// item limit is not complete, but it is no error either. Neither are a few items
+// that could not be fetched: they are stored without a version, so the next run
+// fetches them again.
 func (s *Service) syncListing(ctx context.Context, client *accounts.Client, id string, source accounts.Source, run int64) (bool, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -242,9 +246,6 @@ func (s *Service) syncListing(ctx context.Context, client *accounts.Client, id s
 	}
 	if errors.Is(err, errFull) {
 		return false, nil
-	}
-	if err == nil && missed > 0 {
-		return false, fmt.Errorf("%d items could not be fetched", missed)
 	}
 	return err == nil, err
 }

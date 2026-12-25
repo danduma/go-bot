@@ -37,8 +37,14 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | GET /v1/clients | Clients reported by this account, with connection status and lastSeenAt |
 | GET /v1/capabilities | Current model protocol/search capabilities |
 | POST /v1/sessions | Create, returning sessionId |
-| GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions with an optional derived title |
+| GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions, newest first by creation time, with an optional derived title. Chats of archived topics are left out |
 | GET /v1/sessions?latest=true | Return only the newest unarchived top-level session by creation time, or an empty list |
+| GET /v1/topics?archived=true | List topics; archived ones only with `archived=true` |
+| POST /v1/topics | Create a topic from `{"title":"…"}`; add `sessionId` to turn that chat into the topic |
+| GET /v1/topics/{slug} | One topic |
+| PATCH /v1/topics/{slug} | Rename with `{"title":"…"}`, or archive or restore with `{"archived":true}` or `false`. The slug never changes |
+| DELETE /v1/topics/{slug} | Archive: the topic and its chats leave the lists, the notes and messages stay |
+| PATCH /v1/sessions/{id} | Move a chat into a topic with `{"topic":"slug"}`, or out of it with an empty string |
 | GET /v1/sessions/{id} | Active session state |
 | PUT /v1/sessions/{id}/title | Rename an ordinary chat with `{"title":"…"}`; returns the normalized title |
 | DELETE /v1/sessions/{id} | Archive a top-level session and retain its data on disk |

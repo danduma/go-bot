@@ -28,10 +28,9 @@ func recallPlace(folder *memory.Folder, id string, main bool, pages *board.Store
 		}
 		// Read the topic chat link, never a mention in the body.
 		var link struct {
-			Chat    string `yaml:"x-chat"`
 			Session string `yaml:"x-session"`
 		}
-		if yaml.NewDecoder(strings.NewReader(string(n.Bytes()))).Decode(&link) == nil && (link.Chat == id || link.Session == id) {
+		if yaml.NewDecoder(strings.NewReader(string(n.Bytes()))).Decode(&link) == nil && link.Session == id {
 			parts := strings.Split(n.Path, "/")
 			if len(parts) > 1 {
 				turn.Topic = parts[1]

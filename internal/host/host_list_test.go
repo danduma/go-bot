@@ -2,8 +2,10 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"kami/harness/session"
@@ -162,5 +164,72 @@ func TestDamagedSessionsDoNotHideTheOthers(t *testing.T) {
 	}
 	if page, err := listHostSessions(ctx, root, "", 100); err != nil || len(page.Sessions) != 0 {
 		t.Fatalf("damaged header: %+v %v", page, err)
+	}
+}
+
+func TestHostListsNewestFirstAcrossFilteredPages(t *testing.T) {
+	ctx, root := t.Context(), t.TempDir()
+	id := func(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+	// Creation order differs from ID order, and chats 2 and 5 were made at the same time.
+	for n, created := range map[int]int64{1: 30, 2: 50, 3: 10, 4: 60, 5: 50, 6: 20, 7: 40} {
+		workspace := defaultSessionWorkspace(root, id(n))
+		store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: func(context.Context, string) (func(), error) { return func() {}, nil }}
+		journal, err := store.Create(ctx, sessionformat.Header{Type: "session", Version: sessionformat.Version, ID: id(n), CreatedAt: created, CWD: workspace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hidden := map[string]bool{id(5): true, id(3): true}
+	visible := func(id string) bool { return !hidden[id] }
+	pages := func(limit int, between func(cursor string)) (ids []string) {
+		t.Helper()
+		for cursor := ""; ; {
+			page, err := listHostSessions(ctx, root, cursor, limit, visible)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if page.NextCursor != "" && len(page.Sessions) != limit {
+				t.Fatalf("short page with more to come: %+v", page)
+			}
+			for _, row := range page.Sessions {
+				ids = append(ids, row.ID)
+			}
+			if cursor = page.NextCursor; cursor == "" {
+				return ids
+			}
+			if len(ids) > 10 {
+				t.Fatal("pages repeat", ids)
+			}
+			if between != nil {
+				between(cursor)
+			}
+		}
+	}
+	want := []string{id(4), id(2), id(7), id(1), id(6)}
+	for limit := 1; limit <= 6; limit++ {
+		if got := pages(limit, nil); !slices.Equal(got, want) {
+			t.Fatalf("pages of %d: %v, want %v", limit, got, want)
+		}
+	}
+	hidden = map[string]bool{}
+	if got, want := pages(2, nil), []string{id(4), id(2), id(5), id(7), id(1), id(6), id(3)}; !slices.Equal(got, want) {
+		t.Fatalf("equal times: %v, want %v", got, want)
+	}
+	// The last chat of a page can leave the list before the next page is read.
+	got := pages(2, func(cursor string) {
+		if cursor == id(2) {
+			store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: defaultSessionWorkspace(root, cursor)}
+			if err := archiveChat(ctx, store, cursor); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		hidden[cursor] = true
+	})
+	if want := []string{id(4), id(2), id(5), id(7), id(1), id(6), id(3)}; !slices.Equal(got, want) {
+		t.Fatalf("cursor chat left the list: %v, want %v", got, want)
 	}
 }

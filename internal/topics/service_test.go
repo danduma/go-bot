@@ -89,6 +89,13 @@ func TestCreateRenameArchive(t *testing.T) {
 	if chats.title(t, topic.SessionID) != "Travel" {
 		t.Fatal("topic chat lacks its fixed title")
 	}
+	note, err := s.folder.Read(topic.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(note.Bytes()), "\nx-session: "+topic.SessionID+"\n") {
+		t.Fatalf("topic note does not name its chat: %s", note.Bytes())
+	}
 	renamed, err := s.Rename(ctx, topic.Slug, "Journeys")
 	if err != nil {
 		t.Fatal(err)
@@ -420,5 +427,91 @@ func TestTopicRenameKeepsOtherMemoryAndMetadata(t *testing.T) {
 	}
 	if !strings.Contains(string(renamed.Bytes()), "x-owner-field: keep this") || !strings.Contains(renamed.Body, "Flights booked.") || !strings.Contains(renamed.Body, "# Journeys") {
 		t.Fatalf("rename lost content: %s", renamed.Bytes())
+	}
+}
+
+// Any editor may change these files. One that cannot be read must not take the
+// other topics, or any chat, away from the owner.
+func TestUnreadableOrMissingNoteLeavesOtherTopicsAndEveryChat(t *testing.T) {
+	s, chats := fixture(t)
+	ctx := context.Background()
+	if err := s.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	travel, err := s.Get("travel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, side := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{member, side} {
+		if err := chats.EnsureTopicChat(ctx, id, "Chat", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.MoveChat(ctx, member, travel.Slug); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(s.folder.Root(), filepath.FromSlash(travel.Path))
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, err := s.Get("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string) {
+		t.Helper()
+		restarted := reopen(s, chats)
+		if err := restarted.Prepare(ctx); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		list, err := restarted.List(true)
+		if err != nil || len(list) != 3 {
+			t.Fatalf("%s: topics = %+v, %v", name, list, err)
+		}
+		for _, id := range []string{member, side, travel.SessionID, work.SessionID} {
+			if ok, err := restarted.ChatVisible(id); err != nil || !ok {
+				t.Fatalf("%s: chat %s = %v, %v", name, id, ok, err)
+			}
+		}
+		if slug, err := restarted.ChatTopic(member); err != nil || slug != "" {
+			t.Fatalf("%s: chat is in topic %q, %v", name, slug, err)
+		}
+	}
+	for name, text := range map[string]string{
+		"broken front matter": "---\ntitle: [Travel\n---\n",
+		"invalid chat":        "---\ntype: Topic\ntitle: Travel\nx-session: night-trains\n---\n",
+	} {
+		if err := os.WriteFile(file, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		check(name)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	check("missing note")
+	// Copying a topic's folder by hand gives two notes with the same chat.
+	copied := filepath.Join(s.folder.Root(), "topics", "work-copy", "topic.md")
+	if err := os.MkdirAll(filepath.Dir(copied), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(filepath.Join(s.folder.Root(), filepath.FromSlash(work.Path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(copied, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("copied note")
+	if slug, err := s.ChatTopic(work.SessionID); err != nil || slug != work.Slug {
+		t.Fatalf("the copy took the chat: %q, %v", slug, err)
+	}
+	if err := os.WriteFile(file, good, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if slug, err := s.ChatTopic(member); err != nil || slug != travel.Slug {
+		t.Fatalf("repaired note lost its chat: %q, %v", slug, err)
 	}
 }

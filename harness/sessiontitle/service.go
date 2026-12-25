@@ -212,13 +212,30 @@ func (s *Service) rename(ctx context.Context, text string, onlyIfEmpty bool) (st
 			return state.Current.Title, nil
 		}
 	}
+	return title, s.choose(ctx, title)
+}
+
+// Pin stores a name that is kept elsewhere, such as a topic's, exactly as it is
+// there. Shortening it here would make the two differ.
+func (s *Service) Pin(ctx context.Context, title string) error {
+	if title == "" {
+		return ErrEmptyTitle
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("title service is closed")
+	}
+	return s.choose(ctx, title)
+}
+
+func (s *Service) choose(ctx context.Context, title string) error {
 	s.pending = false
 	s.revision++
 	if s.cancel != nil {
 		s.cancel()
 	}
-	err := s.append(ctx, "session/title", session.SessionTitle{Title: title, MessageSeqs: []uint64{}, Source: session.TitleSource{Kind: "user"}})
-	return title, err
+	return s.append(ctx, "session/title", session.SessionTitle{Title: title, MessageSeqs: []uint64{}, Source: session.TitleSource{Kind: "user"}})
 }
 
 func (s *Service) Close() {

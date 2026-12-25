@@ -3,18 +3,24 @@ package host
 import (
 	"context"
 	"encoding/json"
-	"kami/internal/hostruntime"
-	"kami/internal/modelsettings"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"kami/harness/agent"
+	"kami/harness/assembly"
 	"kami/harness/memory"
 	"kami/harness/session"
+	"kami/internal/executor"
+	"kami/internal/hostruntime"
+	"kami/internal/modeldata"
+	"kami/internal/modelsettings"
 	"kami/internal/topics"
 )
 
@@ -101,6 +107,38 @@ func TestTopicJournalsAndListingLifecycle(t *testing.T) {
 	}
 	if !contains(child) {
 		t.Fatal("side chat disappeared")
+	}
+}
+
+func TestDamagedTopicChatDoesNotStopTheOthers(t *testing.T) {
+	root, service := topicFixture(t)
+	first, err := service.Get("development")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := service.Get("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := func(id string) string {
+		name, err := (sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: defaultSessionWorkspace(root, id)}).Path(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	if err := os.WriteFile(journal(first.SessionID), []byte("damaged\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// This one was interrupted between its note and its chat.
+	if err := os.RemoveAll(filepath.Dir(journal(last.SessionID))); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Recover(t.Context()); err == nil || !strings.Contains(err.Error(), "development") {
+		t.Fatal("the damaged chat was not reported", err)
+	}
+	if _, err := findHostSession(t.Context(), root, last.SessionID); err != nil {
+		t.Fatal("the other topic was not repaired", err)
 	}
 }
 
@@ -216,5 +254,84 @@ func TestTopicTitleIsStoredAndRenameDoesNotRegenerate(t *testing.T) {
 	artifact, err = store.ReadArtifact(t.Context(), topic.SessionID)
 	if err != nil || len(artifact.Events) != before {
 		t.Fatalf("repair repeated title: %d %d %v", before, len(artifact.Events), err)
+	}
+}
+
+func TestLongTopicTitleIsTheSameInOpenAndClosedChats(t *testing.T) {
+	root := t.TempDir()
+	folder := memory.NewFolder(filepath.Join(root, "memory"))
+	if err := folder.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	claims := &sessionformat.ProcessClaims{}
+	store := func(id string) sessionformat.FileStore {
+		return sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: defaultSessionWorkspace(root, id), Claim: claims.Acquire}
+	}
+	native := &hostruntime.NativeHost{UserID: "test", Mode: "host"}
+	native.Build = func(id string, _ bool) (*hostruntime.NativeRuntime, error) {
+		cwd := defaultSessionWorkspace(root, id)
+		model := appPresetModelFunc(func(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error) {
+			return modeldata.AssistantMessage{}, errors.New("a rename must not call a model")
+		})
+		return &hostruntime.NativeRuntime{Identity: assembly.NativeRuntimeIdentity{UserID: "test", SessionID: id, Workspace: cwd}, Factory: assembly.NativeFactory{
+			Storage: executor.NativeFileStorage{Store: store(id), SessionID: id}, Builder: backgroundTestBuilder{root: root},
+			Model: model, Provider: "test", ModelID: "test", SystemPrompt: "Help.", Limits: agent.Limits{MaxSteps: 2, MaxToolCalls: 2},
+		}}, nil
+	}
+	t.Cleanup(func() {
+		if err := native.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	service := topics.New(folder, filepath.Join(root, "topics.json"), topicChats{native: native, root: root, claim: claims.Acquire})
+	titles := func(events []sessionformat.Event) (all []string) {
+		t.Helper()
+		for _, event := range events {
+			if event.Type != "session/title" {
+				continue
+			}
+			var title sessionformat.SessionTitle
+			if err := json.Unmarshal(event.Data, &title); err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, title.Title)
+		}
+		return all
+	}
+	long := strings.Repeat("Nachtzüge durch Europa ", 6) + "2027"
+	closed, err := service.Create(t.Context(), "Closed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := service.Create(t.Context(), "Open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := native.Activate(t.Context(), open.SessionID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, topic := range []topics.Topic{closed, open} {
+		if renamed, err := service.Rename(t.Context(), topic.Slug, long); err != nil || renamed.Title != long {
+			t.Fatal(renamed, err)
+		}
+	}
+	// Repair compares the chat with the note, so a shortened title would be written again each time.
+	if err := service.Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	events, err := runtime.DurableSessionEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(events); !reflect.DeepEqual(got, []string{"Open", long}) {
+		t.Fatalf("open chat titles: %q", got)
+	}
+	artifact, err := store(closed.SessionID).ReadArtifact(t.Context(), closed.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(artifact.Events); !reflect.DeepEqual(got, []string{"Closed", long}) {
+		t.Fatalf("closed chat titles: %q", got)
 	}
 }

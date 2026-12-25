@@ -1379,6 +1379,16 @@ func (r *NativeRuntime) RenameTitle(ctx context.Context, title string) (string, 
 	}
 	return r.titles.Rename(ctx, title)
 }
+
+// PinTitle stores a topic's name as this chat's title without shortening it.
+func (r *NativeRuntime) PinTitle(ctx context.Context, title string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.live == nil || r.stopping || r.titles == nil {
+		return ErrHostSessionAbsent
+	}
+	return r.titles.Pin(ctx, title)
+}
 func (r *NativeRuntime) SetInitialTitle(ctx context.Context, title string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

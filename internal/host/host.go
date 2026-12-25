@@ -327,7 +327,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			return true
 		}
 		visible, err := topicService.ChatVisible(id)
-		return err == nil && visible
+		return err != nil || visible // Only an archived topic hides a chat, never a failed read.
 	}
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
@@ -422,7 +422,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		},
 	})
 	if err := topicService.Prepare(ctx); err != nil {
-		return fmt.Errorf("prepare topics: %w", err)
+		slog.Error("prepare topics", "error", err)
+		failure.Report(runCtx, err, "preparing the topics")
 	}
 
 	history, err := sessionsearch.Open(ctx, where.searchIndex, c.Host.AccountID, sessionsearch.Source{

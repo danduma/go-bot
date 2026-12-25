@@ -34,8 +34,7 @@ func (c topicChats) EnsureTopicChat(ctx context.Context, id, title, slug string)
 			if fixedTopicTitle(events, title) {
 				return nil
 			}
-			_, err = runtime.RenameTitle(ctx, title)
-			return err
+			return runtime.PinTitle(ctx, title)
 		}
 	}
 	header, err := findHostSession(ctx, c.root, id)
@@ -78,7 +77,7 @@ func (c topicChats) EnsureTopicChat(ctx context.Context, id, title, slug string)
 	if err != nil {
 		return err
 	}
-	if err := journal.Append(ctx, []sessionformat.Event{{Type: "session/title", Time: clock.Now().UnixMilli(), Data: data}}); err != nil {
+	if err := journal.Append(ctx, []sessionformat.Event{{Type: "session/title", Seq: uint64(len(events)), Time: clock.Now().UnixMilli(), Data: data}}); err != nil {
 		return err
 	}
 	return journal.Close()

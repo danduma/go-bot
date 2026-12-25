@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"kami/internal/approvals"
@@ -156,7 +157,7 @@ func (s *FetchService) Fetch(ctx context.Context, id string, in FetchRequest) (F
 	if in.Method == "" {
 		in.Method = http.MethodGet
 	}
-	app, u, _, err := s.prepare(ctx, id, in)
+	app, u, key, err := s.prepare(ctx, id, in)
 	if err != nil {
 		return FetchResult{}, err
 	}
@@ -169,33 +170,60 @@ func (s *FetchService) Fetch(ctx context.Context, id string, in FetchRequest) (F
 			}
 		}
 		if !allowed {
-			return s.requestApproval(id, app, in)
+			return s.requestApproval(id, app, in, key.Header)
 		}
 	}
-	return s.execute(ctx, id, in)
+	answer, err := s.execute(ctx, id, in)
+	return answer.FetchResult, err
 }
 
-func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) (FetchResult, error) {
-	app, u, key, err := s.prepare(ctx, id, in)
-	if err != nil {
-		return FetchResult{}, errors.Join(approvals.ErrNotMade, err)
-	}
-	// This is a real I/O timeout, independent of the simulated product clock.
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	transport := &http.Transport{DialContext: s.dial, DisableKeepAlives: true, TLSHandshakeTimeout: 10 * time.Second}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	// JSON object keys need not use HTTP's canonical casing. Normalize before
-	// replacing or stripping credentials so differently cased copies cannot stay.
+// fetchAnswer adds what an approval needs to tell what became of a change. None
+// of it goes to the app.
+type fetchAnswer struct {
+	FetchResult
+	connected bool   // False: no connection was made, so nothing was sent.
+	replaced  bool   // A redirect turned the change into a plain read.
+	secret    string // The stored key that was sent.
+}
+
+// fetchHeaders gives the page's headers as they are sent. JSON object keys need
+// not use HTTP's canonical casing, so differently cased copies are merged before
+// credentials are replaced or stripped. Host always follows the URL.
+func fetchHeaders(in http.Header) http.Header {
 	headers := make(http.Header)
-	for name, values := range in.Headers {
+	for name, values := range in {
 		for _, value := range values {
 			headers.Add(name, value)
 		}
 	}
+	headers.Del("Host")
+	return headers
+}
+
+func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) (answer fetchAnswer, err error) {
+	app, u, key, err := s.prepare(ctx, id, in)
+	if err != nil {
+		return answer, errors.Join(approvals.ErrNotMade, err)
+	}
+	// This is a real I/O timeout, independent of the simulated product clock.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var connected atomic.Bool
+	defer func() { answer.connected = connected.Load() }()
+	dial := func(ctx context.Context, network, target string) (net.Conn, error) {
+		conn, err := s.dial(ctx, app, network, target)
+		if err == nil {
+			connected.Store(true)
+		}
+		return conn, err
+	}
+	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true, TLSHandshakeTimeout: 10 * time.Second}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	headers := fetchHeaders(in.Headers)
 	if in.Key != "" {
 		headers.Set(key.Header, key.Value)
+		answer.secret = key.Value
 	}
 	method, body := in.Method, in.Body
 	if method == "" {
@@ -203,32 +231,30 @@ func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) 
 	}
 	for redirects := 0; ; redirects++ {
 		if err := s.checkURL(app, u); err != nil {
-			return FetchResult{}, err
+			return answer, err
 		}
 		request, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
 		if err != nil {
-			return FetchResult{}, errors.Join(approvals.ErrNotMade, err)
+			return answer, errors.Join(approvals.ErrNotMade, err)
 		}
 		request.Header = headers.Clone()
-		// Host must always follow the URL, even when the page supplies headers.
-		request.Header.Del("Host")
 		response, err := client.Do(request)
 		if err != nil {
-			return FetchResult{}, err
+			return answer, err
 		}
 		location := response.Header.Get("Location")
 		if location != "" && (response.StatusCode == 301 || response.StatusCode == 302 || response.StatusCode == 303 || response.StatusCode == 307 || response.StatusCode == 308) {
 			response.Body.Close()
 			if redirects >= 10 {
-				return FetchResult{}, errors.New("app_fetch_too_many_redirects")
+				return answer, errors.New("app_fetch_too_many_redirects")
 			}
 			next, err := u.Parse(location)
 			if err != nil {
-				return FetchResult{}, ErrInvalid
+				return answer, ErrInvalid
 			}
 			next, err = fetchURL(next.String())
 			if err != nil {
-				return FetchResult{}, err
+				return answer, err
 			}
 			if fetchOrigin(next) != fetchOrigin(u) {
 				headers.Del("Authorization")
@@ -240,6 +266,7 @@ func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) 
 			}
 			if (response.StatusCode == 301 || response.StatusCode == 302 || response.StatusCode == 303) && method != http.MethodGet && method != http.MethodHead {
 				method, body = http.MethodGet, nil
+				answer.replaced = true
 				headers.Del("Content-Type")
 				headers.Del("Content-Length")
 			}
@@ -249,8 +276,9 @@ func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) 
 		data, err := io.ReadAll(response.Body)
 		response.Body.Close()
 		if err != nil {
-			return FetchResult{}, err
+			return answer, err
 		}
-		return FetchResult{URL: u.String(), Status: response.StatusCode, Headers: response.Header, Body: data}, nil
+		answer.FetchResult = FetchResult{URL: u.String(), Status: response.StatusCode, Headers: response.Header, Body: data}
+		return answer, nil
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,16 +117,21 @@ func (s *Service) Prepare(ctx context.Context) error {
 }
 
 // Recover finishes note-before-chat publication, including interrupted renames.
+// It reports a topic that cannot be repaired after it has repaired the others.
 func (s *Service) Recover(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.recover(ctx)
 }
 func (s *Service) recover(ctx context.Context) error {
-	topics, err := s.list(true)
+	topics, unreadable, err := s.scan()
 	if err != nil {
 		return err
 	}
+	for _, problem := range unreadable {
+		slog.Warn("topic left out", "error", problem)
+	}
+	var failed []error
 	for _, topic := range topics {
 		if topic.SessionID == "" {
 			note, err := s.folder.Read(topic.Path)
@@ -133,7 +139,7 @@ func (s *Service) recover(ctx context.Context) error {
 				return err
 			}
 			topic.SessionID = uuid.NewString()
-			if err := note.Set("x-chat", topic.SessionID); err != nil {
+			if err := note.Set("x-session", topic.SessionID); err != nil {
 				return err
 			}
 			if _, _, err := s.folder.Save(ctx, note, memory.Source{By: "kami/topics"}); err != nil {
@@ -141,10 +147,10 @@ func (s *Service) recover(ctx context.Context) error {
 			}
 		}
 		if err := s.ensureChat(ctx, topic); err != nil {
-			return err
+			failed = append(failed, fmt.Errorf("chat of topic %s: %w", topic.Slug, err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 func (s *Service) ensureChat(ctx context.Context, topic Topic) error {
 	if s.chats == nil {
@@ -165,7 +171,7 @@ func topicOf(note memory.Note) (Topic, error) {
 	// without adding product fields to the upstream Session codec.
 	text := strings.ReplaceAll(string(note.Bytes()), "\r\n", "\n")
 	var fields struct {
-		Chat string `yaml:"x-chat"`
+		Chat string `yaml:"x-session"`
 	}
 	if strings.HasPrefix(text, "---\n") {
 		front, _, ok := strings.Cut(text[4:], "\n---")
@@ -177,37 +183,49 @@ func topicOf(note memory.Note) (Topic, error) {
 		}
 	}
 	if fields.Chat != "" && uuid.Validate(fields.Chat) != nil {
-		return Topic{}, fmt.Errorf("invalid chat in %s", note.Path)
+		return Topic{}, fmt.Errorf("invalid x-session in %s", note.Path)
 	}
 	return Topic{Slug: parts[1], Title: note.Title, SessionID: fields.Chat, Path: note.Path, Archived: note.State == "archived"}, nil
 }
+
+// list leaves out a topic whose note cannot be read, because one bad edit must
+// not take the others away. Its chats show as side chats until it is repaired.
 func (s *Service) list(includeArchived bool) ([]Topic, error) {
+	topics, _, err := s.scan()
+	if !includeArchived {
+		topics = slices.DeleteFunc(topics, func(topic Topic) bool { return topic.Archived })
+	}
+	return topics, err
+}
+
+// scan returns the topics by slug, and what is wrong with the notes it left out.
+func (s *Service) scan() (topics []Topic, unreadable []error, err error) {
 	notes, err := s.folder.Notes()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	topics := []Topic{}
-	seen := map[string]string{}
+	topics = []Topic{}
 	for _, note := range notes {
 		topic, err := topicOf(note)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if topic.SessionID != "" {
-			if other, ok := seen[topic.SessionID]; ok {
-				return nil, fmt.Errorf("topics %s and %s use the same chat", other, topic.Slug)
-			}
-			seen[topic.SessionID] = topic.Slug
-		}
-		if includeArchived || !topic.Archived {
+		if err == nil {
 			topics = append(topics, topic)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			unreadable = append(unreadable, err)
 		}
 	}
 	slices.SortFunc(topics, func(a, b Topic) int { return strings.Compare(a.Slug, b.Slug) })
-	return topics, nil
+	// A copied folder names the same chat as the original, which has the shorter slug.
+	seen := map[string]string{}
+	topics = slices.DeleteFunc(topics, func(topic Topic) bool {
+		other, copied := seen[topic.SessionID]
+		if copied {
+			unreadable = append(unreadable, fmt.Errorf("topics %s and %s use the same chat", other, topic.Slug))
+		} else if topic.SessionID != "" {
+			seen[topic.SessionID] = topic.Slug
+		}
+		return copied
+	})
+	return topics, unreadable, nil
 }
 func (s *Service) List(includeArchived bool) ([]Topic, error) {
 	s.mu.Lock()
@@ -286,7 +304,7 @@ func (s *Service) create(ctx context.Context, title, sessionID, slug string) (To
 	}
 	topic := Topic{Slug: slug, Title: title, SessionID: sessionID, Path: "topics/" + slug + "/topic.md"}
 	note := memory.Note{Path: topic.Path, Type: "Topic", Title: title, State: "active"}
-	if err := note.Set("x-chat", sessionID); err != nil {
+	if err := note.Set("x-session", sessionID); err != nil {
 		return Topic{}, err
 	}
 	if _, _, err := s.folder.Save(ctx, note, memory.Source{By: "kami/topics"}); err != nil {
@@ -392,7 +410,11 @@ func (s *Service) chatTopic(sessionID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return saved.Chats[sessionID], nil
+	slug := saved.Chats[sessionID]
+	if !slices.ContainsFunc(topics, func(topic Topic) bool { return topic.Slug == slug }) {
+		return "", nil // Its topic's note is gone or cannot be read.
+	}
+	return slug, nil
 }
 func (s *Service) ChatTopic(sessionID string) (string, error) {
 	s.mu.Lock()

@@ -57,21 +57,21 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		writeSessionJSON(w, 200, map[string]any{"topics": rows})
 		return
 	}
-	if r.Method == http.MethodPost && (r.URL.Path == "/v1/topics" || r.URL.Path == "/v1/topics/from-chat") {
+	if r.URL.Path == "/v1/topics" && r.Method == http.MethodPost {
 		var input struct {
-			Name      string `json:"name"`
+			Title     string `json:"title"`
 			SessionID string `json:"sessionId"`
 		}
 		if !topicInput(w, r, &input) {
 			return
 		}
-		if strings.TrimSpace(input.Name) == "" {
-			writeSessionJSON(w, 400, map[string]string{"error": "topic_name_required"})
+		if strings.TrimSpace(input.Title) == "" {
+			writeSessionJSON(w, 400, map[string]string{"error": "topic_title_required"})
 			return
 		}
 		var topic topics.Topic
 		var err error
-		if r.URL.Path == "/v1/topics/from-chat" {
+		if input.SessionID != "" {
 			if uuid.Validate(input.SessionID) != nil {
 				writeSessionJSON(w, 400, map[string]string{"error": "invalid_session_id"})
 				return
@@ -79,9 +79,9 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 			if !canMoveTopicChat(w, r, host, options, input.SessionID) {
 				return
 			}
-			topic, err = service.FromChat(r.Context(), input.Name, input.SessionID)
+			topic, err = service.FromChat(r.Context(), input.Title, input.SessionID)
 		} else {
-			topic, err = service.Create(r.Context(), input.Name)
+			topic, err = service.Create(r.Context(), input.Title)
 		}
 		if err != nil {
 			topicError(w, err)
@@ -106,18 +106,18 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		writeSessionJSON(w, 200, topic)
 	case http.MethodPatch:
 		var input struct {
-			Name     *string `json:"name"`
+			Title    *string `json:"title"`
 			Archived *bool   `json:"archived"`
 		}
 		if !topicInput(w, r, &input) {
 			return
 		}
-		if input.Name == nil && input.Archived == nil || input.Name != nil && strings.TrimSpace(*input.Name) == "" {
+		if input.Title == nil && input.Archived == nil || input.Title != nil && strings.TrimSpace(*input.Title) == "" {
 			writeSessionJSON(w, 400, map[string]string{"error": "invalid_topic_request"})
 			return
 		}
-		if input.Name != nil {
-			topic, err = service.Rename(r.Context(), slug, *input.Name)
+		if input.Title != nil {
+			topic, err = service.Rename(r.Context(), slug, *input.Title)
 		}
 		if err == nil && input.Archived != nil {
 			topic, err = service.Archive(r.Context(), slug, *input.Archived)
@@ -128,6 +128,14 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		}
 		host.PublishHostEvent("topics.changed", topic)
 		writeSessionJSON(w, 200, topic)
+	case http.MethodDelete:
+		// The notes and chats stay; PATCH with archived false brings them back.
+		if topic, err = service.Archive(r.Context(), slug, true); err != nil {
+			topicError(w, err)
+			return
+		}
+		host.PublishHostEvent("topics.changed", topic)
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}

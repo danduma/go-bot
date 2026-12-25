@@ -10,21 +10,24 @@ import (
 	"kami/harness/clock"
 )
 
-// observed keeps only the metadata of the last complete listing. A failed or
-// capped listing can update the search index without swallowing later news.
+// observed keeps only the metadata of the last listing that was compared for
+// news. Any other can update the search index without swallowing later news.
 type observed struct {
 	Change
 	version string
 	edited  time.Time
 	series  string
+	// since is the watermark for the news of an item that could not be fetched.
+	// By the time it can be, the watermark of its source has moved on.
+	since int64
 }
 
 func readObserved(tx *sql.Tx, table, connection, source string, run int64) (map[string]observed, error) {
-	dateColumn := "at"
+	dateColumn, sinceColumn := "at", "since"
 	if table == "docs" {
-		dateColumn = "news_at"
+		dateColumn, sinceColumn = "news_at", "0"
 	}
-	query := "SELECT item,version,title,author," + dateColumn + ",edited,series FROM " + table + " WHERE connection=? AND source=?"
+	query := "SELECT item,version,title,author," + dateColumn + ",edited,series," + sinceColumn + " FROM " + table + " WHERE connection=? AND source=?"
 	args := []any{connection, source}
 	if table == "docs" {
 		query += " AND seen=?"
@@ -39,7 +42,7 @@ func readObserved(tx *sql.Tx, table, connection, source string, run int64) (map[
 	for rows.Next() {
 		var o observed
 		var at, edited int64
-		if err := rows.Scan(&o.ID, &o.version, &o.Title, &o.Sender, &at, &edited, &o.series); err != nil {
+		if err := rows.Scan(&o.ID, &o.version, &o.Title, &o.Sender, &at, &edited, &o.series, &o.since); err != nil {
 			return nil, err
 		}
 		o.Source = source
@@ -54,8 +57,20 @@ func readObserved(tx *sql.Tx, table, connection, source string, run int64) (map[
 	return out, rows.Err()
 }
 
-// complete records the start, rather than the finish, as the next change
-// watermark. Pending rows and the complete snapshot advance in one transaction.
+// complete ends a sync. Without a failure, an incomplete listing is one that
+// stopped at the item limit. What it lists is then the whole copy, so the rest
+// leaves the index as after a complete one.
+//
+// News is collected from complete listings, and from mail at the limit: it is
+// listed newest first, and its date tells new mail from old mail that moved
+// up. In other sources an item missing at the limit may still exist.
+//
+// An item without a version could not be fetched, and may lack its title and
+// date. Its news waits until it is read. What the first copy could not read is
+// no news later either, like the rest of that copy.
+//
+// The start, rather than the finish, is the next change watermark. Pending rows
+// and the snapshot advance in one transaction.
 func (s *store) complete(connection, source string, run int64, started time.Time, complete bool, failure string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -67,7 +82,12 @@ func (s *store) complete(connection, source string, run int64, started time.Time
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if complete && failure == "" {
+	if failure == "" {
+		if _, err = tx.Exec("DELETE FROM docs WHERE connection=? AND source=? AND seen<>?", connection, source, run); err != nil {
+			return err
+		}
+	}
+	if failure == "" && (complete || source == "mail") {
 		before, err := readObserved(tx, "observed", connection, source, run)
 		if err != nil {
 			return err
@@ -76,15 +96,27 @@ func (s *store) complete(connection, source string, run int64, started time.Time
 		if err != nil {
 			return err
 		}
+		unread := []observed{}
 		if previous != 0 {
-			since := time.Unix(0, previous)
 			changes := map[string]Change{}
 			for _, id := range observedIDs(after) {
 				o := after[id]
 				old, exists := before[id]
+				if exists && old.version == "" && old.since == 0 {
+					continue // The first copy could not read it.
+				}
+				watermark := previous
+				if old.since != 0 {
+					watermark = old.since
+				}
+				if o.version == "" {
+					unread = append(unread, observed{Change: Change{ID: id}, version: old.version, since: watermark})
+					continue
+				}
 				if exists && old.version == o.version {
 					continue
 				}
+				since := time.Unix(0, watermark)
 				switch source {
 				case "mail":
 					if !o.At.IsZero() && !o.At.After(since) {
@@ -97,7 +129,7 @@ func (s *store) complete(connection, source string, run int64, started time.Time
 				}
 				change := o.Change
 				change.Kind = "added"
-				if exists {
+				if old.version != "" {
 					change.Kind = "changed"
 				}
 				key := id
@@ -145,9 +177,6 @@ func (s *store) complete(connection, source string, run int64, started time.Time
 				}
 			}
 		}
-		if _, err = tx.Exec("DELETE FROM docs WHERE connection=? AND source=? AND seen<>?", connection, source, run); err != nil {
-			return err
-		}
 		if _, err = tx.Exec("DELETE FROM observed WHERE connection=? AND source=?", connection, source); err != nil {
 			return err
 		}
@@ -155,10 +184,15 @@ func (s *store) complete(connection, source string, run int64, started time.Time
    SELECT connection,source,item,version,title,author,news_at,edited,series FROM docs WHERE connection=? AND source=?`, connection, source); err != nil {
 			return err
 		}
+		for _, o := range unread {
+			if _, err = tx.Exec("UPDATE observed SET version=?,since=? WHERE connection=? AND source=? AND item=?", o.version, o.since, connection, source, o.ID); err != nil {
+				return err
+			}
+		}
 		previous = started.UnixNano()
 	}
 	finished := int64(0)
-	if complete && failure == "" {
+	if failure == "" {
 		finished = clock.Now().Unix()
 	}
 	_, err = tx.Exec(`INSERT INTO syncs(connection,source,finished,run,error) VALUES(?,?,?,?,?)
