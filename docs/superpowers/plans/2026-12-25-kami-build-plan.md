@@ -303,6 +303,7 @@ What the owner sees while Kami thinks: three dots, then a fitting emoji in their
 | What | For | When |
 | --- | --- | --- |
 | One read-only Google sign-in | MEM 2A | Done, 25 December 2026 |
+| A model for the simulated Kami: a ChatGPT sign-in or an API key with a spending limit | Scores of MEM 3 and every later comparison | Wave 1. The `memory-baseline` tag does not wait for it, because the scores are measured from the tag |
 | Marks: which events they wanted to hear about | MEM 2B | During wave 1 |
 | Sign-ins for Codex (two), Claude, `agy` and one OpenCode key on the test Host | CLI 4–7 | Wave 1 |
 | An iPhone and an Android phone for an hour | APP 0 | Wave 0 |
