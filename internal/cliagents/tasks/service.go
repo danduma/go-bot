@@ -59,6 +59,9 @@ type entry struct {
 	giving chan struct{}
 	moved  chan struct{} // while task.Replaced; closed when that is over
 	next   string        // the task that took over
+	// stepping is set while a workflow reads what a OneOff task does. It changes only while
+	// giving is held. No workflow outlives the Host, so it is not saved.
+	stepping bool
 }
 
 func newEntry(task Task) *entry {
@@ -112,6 +115,9 @@ func (s *Service) Attach(ctx context.Context, engine *cliagent.Engine) error {
 		}
 	}
 	for _, task := range s.all() {
+		if task.OneOff && !task.continued() {
+			problems = append(problems, s.abandon(ctx, engine, task))
+		}
 		if !task.Replaced || task.Deleting {
 			continue
 		}
@@ -273,7 +279,7 @@ func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) er
 		if task.Deleting {
 			return nil
 		}
-		if !task.OneOff {
+		if task.tells(n.Run) {
 			if err := deliver(ctx, task, n); err != nil {
 				return err
 			}
@@ -300,6 +306,7 @@ type Message struct {
 }
 
 // Send joins the running turn, or continues the session of a task that waits or has ended.
+// While a workflow still reads a step, the message is part of that step.
 func (s *Service) Send(ctx context.Context, m Message) error {
 	engine, err := s.running()
 	if err != nil {
@@ -315,6 +322,21 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 	defer release()
 	if err := s.approve(task, m.Approval); err != nil {
 		return err
+	}
+	if task.OneOff && !task.continued() && !s.stepping(task.ID) {
+		// The CLI can be in a turn of its own by now, because a command that the step left
+		// running has ended. The workflow did not wait for that, and the chat did not ask.
+		view, err := engine.View(ctx, task.ref(), 0)
+		if err != nil {
+			return err
+		}
+		if err := s.change(task.ID, func(t *Task) {
+			for _, run := range view.Runs {
+				t.StepRuns = append(t.StepRuns, run.Ref.Handle)
+			}
+		}); err != nil {
+			return err
+		}
 	}
 	if m.Question == "" {
 		return s.deliver(ctx, engine, task, m.Text)
@@ -372,8 +394,13 @@ func input(task Task, text string) enginebridge.Input {
 
 // standing is the text that a session keeps in front of all its messages.
 func (s *Service) standing(ctx context.Context, task Task) (string, error) {
-	parts := []string{fmt.Sprintf("You lead a task for Kami, the assistant of the person this work is for. Your job: %s. "+
-		"Do the work, check the result, and end with a message that says what you did and found, and what is left. Kami reads only that last message.", task.Job)}
+	lead := fmt.Sprintf("You lead a task for Kami, the assistant of the person this work is for. Your job: %s. "+
+		"Do the work, check the result, and end with a message that says what you did and found, and what is left. Kami reads only that last message.", task.Job)
+	if task.OneOff {
+		lead = "You do one step of a workflow for Kami, the assistant of the person this work is for. Do the work and check it. " +
+			"Only your last message is read, so it must hold the whole result, in the form that the step asks for."
+	}
+	parts := []string{lead}
 	if !task.OneOff {
 		parts = append(parts, "Use ask_kami only for what you cannot find out or decide yourself, and go on with what does not depend on the answer.")
 	}
@@ -402,6 +429,10 @@ func (s *Service) Stop(ctx context.Context, caller, id string) error {
 	if err != nil {
 		return err
 	}
+	return s.halt(ctx, engine, task)
+}
+
+func (s *Service) halt(ctx context.Context, engine *cliagent.Engine, task Task) error {
 	session, err := engine.Resume(ctx, task.ref())
 	if err != nil {
 		return err

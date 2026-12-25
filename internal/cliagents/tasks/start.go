@@ -201,6 +201,7 @@ func (s *Service) claim(task Task) (e *entry, existing bool, err error) {
 		}
 	}
 	e = newEntry(task)
+	e.stepping = task.OneOff
 	s.tasks[task.ID] = e
 	if err := writeTasks(s.path, s.allLocked()); err != nil {
 		delete(s.tasks, task.ID)

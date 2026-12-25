@@ -79,7 +79,7 @@ func newNewsDesk(t *testing.T) *newsDesk {
 				n.approval.holdBackground(&scope, n.b.asks())
 				return scope
 			})
-			desk := taskDesk{host: func() *hostCLIAgents { return n.host }, chat: id, workspace: workspace, approval: func() tasks.Approval { return n.b.asks() }}
+			desk := taskDesk{host: func() *hostCLIAgents { return n.host }, chat: id, workspace: workspace, approval: func(context.Context) tasks.Approval { return n.b.asks() }}
 			return append(held, desk.tools(standardPresetDefinition().Tools)...), nil
 		}
 		return runtime, nil

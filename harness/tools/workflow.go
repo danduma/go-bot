@@ -16,8 +16,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// WorkflowCoordinator belongs to the user Host. Every member is a child
-// Session of the calling Agent in that same Host, never a new container.
+// WorkflowCoordinator belongs to the user Host. It runs one agent() call of a script to its
+// end, and stops that agent when the context ends.
 type WorkflowCoordinator interface {
 	RunWorkflowChildObserved(context.Context, string, string, workflow.AgentOptions, func(string)) (workflow.AgentResult, error)
 }
@@ -67,7 +67,7 @@ func decodeWorkflowCall(raw json.RawMessage) (workflowCall, error) {
 func (t NativeWorkflow) Spec() agent.ToolSpec {
 	return agent.ToolSpec{
 		Name:        "workflow",
-		Description: "Run a JavaScript workflow for an explicit workflow request or large multi-agent orchestration. Use agent(prompt, opts?) to delegate, parallel(thunks) for a barrier, pipeline(items, ...stages) for per-item stages, phase(title), log(message), args, and meta. Return plain JSON data. For one or two delegations, prefer subagent. Child Agents always inherit model.main; do not supply provider or model options. The script has no filesystem, network, timer, or Node APIs; child Agents do the work. A background run returns a managed Job ID.",
+		Description: "Run a JavaScript workflow for an explicit workflow request or large multi-agent orchestration. Use agent(prompt, opts?) to give a self-contained step to a coding agent, parallel(thunks) for a barrier, pipeline(items, ...stages) for per-item stages, phase(title), log(message), args, and meta. Return plain JSON data. For one or two delegations, prefer subagent. agent() returns the final text of the agent, or null if the agent failed; list_agents and read_agent show why. opts can have label, phase, schema, agent (codex, claude, agy or opencode), account, model, effort, cwd (working folder; without it, this chat's folder) and worktree (true for a new Git worktree and branch, so that parallel agents in one repository do not disturb each other). With schema, a JSON Schema with an object at its root, agent() returns the checked value, and throws if the agent cannot produce one. Leave agent, account, model and effort out unless the owner asked for one or the step needs it; agents_status lists them. The agents do not see this conversation. The script has no filesystem, network, timer, or Node APIs; the agents do the work. A background run returns a managed Job ID.",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"script":{"type":"string"},"meta":{"type":"object","properties":{"name":{"type":"string"},"description":{"type":"string"},"whenToUse":{"type":"string"},"phases":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"provider":{"type":"string"},"model":{"type":"string"}},"required":["title"],"additionalProperties":true}}},"required":["name","description"],"additionalProperties":true},"args":{"type":"object","additionalProperties":true},"run_in_background":{"type":"boolean"}},"required":["script","meta"]}`),
 	}
 }

@@ -98,6 +98,7 @@ type NativeFactory struct {
 	SystemPrompt       string
 	Limits             agent.Limits
 	Children           tools.ChildCoordinator
+	Workflows          tools.WorkflowCoordinator // runs the steps of the workflow tool; without it, Children does
 	SubagentPresets    tools.SubagentPresetSelection
 	Schedule           *schedule.Service
 	FileAttachments    attachments.FileStore
@@ -556,11 +557,15 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 			tools.InterruptAgent{Coordinator: f.Children, ParentID: identity.SessionID},
 			tools.ListAgents{Coordinator: f.Children, ParentID: identity.SessionID},
 		)
-		if coordinator, ok := f.Children.(tools.WorkflowCoordinator); ok {
-			toolset = append(toolset, tools.NativeWorkflow{
-				Coordinator: coordinator, ParentID: identity.SessionID, Session: s, Jobs: resource.Jobs,
-			})
-		}
+	}
+	workflows := f.Workflows
+	if workflows == nil {
+		workflows, _ = f.Children.(tools.WorkflowCoordinator)
+	}
+	if workflows != nil {
+		toolset = append(toolset, tools.NativeWorkflow{
+			Coordinator: workflows, ParentID: identity.SessionID, Session: s, Jobs: resource.Jobs,
+		})
 	}
 	toolset = append(toolset, resource.ExtraTools...)
 	if f.Memory != nil {

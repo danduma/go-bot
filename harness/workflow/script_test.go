@@ -150,7 +150,7 @@ func TestWorkflowHooksOptionsProgressAndFailureClassification(t *testing.T) {
 	result, err := ExecuteRun(context.Background(), `
 phase("review"); log("starting");
 const items = await parallel([
-  () => agent("good", {label:"one", model:"fast", provider:"primary", schema:{type:"object", properties:{ok:{type:"boolean"}}}}),
+  () => agent("good", {label:"one", agent:"codex", account:"work", model:"fast", effort:"high", cwd:"web", worktree:true, schema:{type:"object", properties:{ok:{type:"boolean"}}}}),
   () => agent("failed"),
   () => { throw new Error("ordinary stage error"); },
 ]);
@@ -174,7 +174,7 @@ return {items};
 	if !reflect.DeepEqual(phases, []string{"review"}) || !reflect.DeepEqual(logs, []string{"starting"}) {
 		t.Fatalf("progress = %#v, %#v", phases, logs)
 	}
-	if seen.Label != "one" || seen.Phase != "review" || seen.Model != "fast" || seen.Provider != "primary" || seen.Schema["type"] != "object" {
+	if seen.Label != "one" || seen.Phase != "review" || seen.Agent != "codex" || seen.Account != "work" || seen.Model != "fast" || seen.Effort != "high" || seen.CWD != "web" || !seen.Worktree || seen.Schema["type"] != "object" {
 		t.Fatalf("options = %#v", seen)
 	}
 }
@@ -189,7 +189,9 @@ func TestWorkflowFatalHookAndProviderFailuresDoNotBecomeNull(t *testing.T) {
 		want   string
 	}{
 		{`return await parallel([() => agent("x", {unknown:true})]);`, Limits{}, "not supported"},
-		{`return await pipeline([1], () => agent("x", {effort:"high"}));`, Limits{}, "not supported"},
+		{`return await pipeline([1], () => agent("x", {provider:"openai"}));`, Limits{}, "not supported"},
+		{`return await agent("x", {effort:3});`, Limits{}, "must be a string"},
+		{`return await agent("x", {worktree:"yes"});`, Limits{}, "must be true or false"},
 		{`return await parallel([() => agent("x"), () => agent("y")]);`, Limits{MaxTotalAgents: 1}, "total agent cap"},
 		{`return await parallel([() => 1, () => 2]);`, Limits{MaxItemsPerCall: 1}, "item cap"},
 		{`return await pipeline([1]);`, Limits{}, "stage functions"},

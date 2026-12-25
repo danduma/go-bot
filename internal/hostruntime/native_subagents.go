@@ -285,8 +285,8 @@ func (m *nativeChildManager) RunWorkflowChild(ctx context.Context, parentID, pro
 }
 
 func (m *nativeChildManager) RunWorkflowChildObserved(ctx context.Context, parentID, prompt string, options workflow.AgentOptions, started func(string)) (result workflow.AgentResult, err error) {
-	if options.Provider != "" || options.Model != "" {
-		return workflow.AgentResult{}, errors.New("workflow children inherit model.main; provider/model overrides are not accepted")
+	if options.Agent != "" || options.Account != "" || options.Model != "" || options.Effort != "" || options.CWD != "" || options.Worktree {
+		return workflow.AgentResult{}, errors.New("workflow children inherit model.main and the chat's folder; an agent, account, model, effort, cwd or worktree cannot be chosen here")
 	}
 
 	label := options.Label

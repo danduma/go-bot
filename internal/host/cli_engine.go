@@ -191,10 +191,18 @@ func taskNews(who tasks.Task, n cliagent.Notice) (text string, quiet bool) {
 	if len(text) > maxOutcome {
 		text = strings.ToValidUTF8(text[:maxOutcome], "") + "\n[The rest was cut. read_agent shows all of it.]"
 	}
-	if who.Worktree != nil && n.Output != nil {
-		text += "\n\nIts work is on the Git branch " + who.Worktree.Branch + ", in " + who.Worktree.Path + "."
+	if n.Output != nil {
+		text += workOnBranch(who)
 	}
 	return text, false
+}
+
+// workOnBranch names the branch that a task with a worktree of its own worked on.
+func workOnBranch(task tasks.Task) string {
+	if task.Worktree == nil {
+		return ""
+	}
+	return "\n\nIts work is on the Git branch " + task.Worktree.Branch + ", in " + task.Worktree.Path + "."
 }
 
 func (h *hostCLIAgents) Close(ctx context.Context) error {

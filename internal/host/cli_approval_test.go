@@ -201,11 +201,11 @@ func TestADutysAgentAsksFirst(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		turn := func() tasks.Approval { return approval.ofTurn(runtime.OpenTurnEvents()) }
-		runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
+		turn := func(ctx context.Context) tasks.Approval { return approval.ofCall(ctx, runtime) }
+		runtime.Factory.LocalToolSource = func(ctx context.Context, _ string) ([]agent.Tool, error) {
 			scope := func() connectors.Scope {
 				scope := connectors.Scope{All: true, Workspace: runtime.Identity.Workspace, Origin: approvals.Origin{Chat: id}}
-				approval.hold(&scope, turn())
+				approval.hold(&scope, turn(ctx))
 				return scope
 			}
 			desk := taskDesk{host: func() *hostCLIAgents { return host }, chat: id, workspace: runtime.Identity.Workspace, approval: turn}

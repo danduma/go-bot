@@ -294,6 +294,9 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 				text = "Completed the turn."
 			}
 		}
+		if r.Note != "" {
+			text += "\n" + r.Note
+		}
 		id := r.Turn
 		if id == "" {
 			id = r.ID
@@ -321,7 +324,7 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 func (s *session) quiet() {
 	for _, r := range s.data.Runs {
 		if r.State.Execution == "waiting" && s.data.Background > 0 && len(s.data.Questions) == 0 && s.data.Helpers == 0 && clock.Now().Sub(r.QuietAt) >= 10*time.Minute {
-			r.Text += fmt.Sprintf("\n%d background command(s) are still running.", s.data.Background)
+			r.Note = fmt.Sprintf("%d background command(s) are still running.", s.data.Background)
 			s.finish(r, "completed", nil)
 			_ = s.save("background.quiet", true)
 		}

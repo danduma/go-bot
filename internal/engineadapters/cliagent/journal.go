@@ -66,6 +66,7 @@ type run struct {
 	Steer           bool                     `json:"steer,omitempty"`
 	Turn            string                   `json:"turn,omitempty"`
 	Text            string                   `json:"text,omitempty"`
+	Note            string                   `json:"note,omitempty"` // what the engine adds to Text in the output
 	Tools           []string                 `json:"tools,omitempty"`
 	Output          enginebridge.FinalOutput `json:"output"`
 	Tried           []string                 `json:"tried,omitempty"`

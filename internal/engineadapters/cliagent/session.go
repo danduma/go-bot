@@ -267,6 +267,10 @@ func (s *session) Subscribe(ctx context.Context, ref enginebridge.RunRef) (engin
 	if err != nil {
 		return enginebridge.Subscription{}, err
 	}
+	if s.life.Err() != nil {
+		// Nobody would close the channel any more.
+		return enginebridge.Subscription{}, enginebridge.NewError(driver.Unavailable, "CLI session is stopping")
+	}
 	ch := make(chan enginebridge.LiveEvent, 256)
 	if r.State.Terminal() {
 		close(ch)
@@ -489,6 +493,18 @@ func (s *session) stopRuns() {
 		_ = s.save("cancelled", true)
 	}
 }
+
+// leaveStopped closes a CLI that was stopped while its background commands ran, if nobody
+// comes back to it. Closing it ends the commands too.
+func (s *session) leaveStopped() {
+	if !s.data.OneOff || s.conn == nil || s.turnLive || s.data.Background == 0 || len(s.data.Runs) == 0 || s.wanted() ||
+		s.data.Runs[len(s.data.Runs)-1].State.Execution != "cancelled" {
+		return
+	}
+	s.data.Background = 0
+	s.closeConnection()
+	_ = s.save("background.stopped", true)
+}
 func (s *session) drive() {
 	if s.deleted || s.diskErr != nil || s.life.Err() != nil || s.retiring.Load() {
 		return
@@ -497,6 +513,7 @@ func (s *session) drive() {
 	if s.pendingEnd != nil {
 		return
 	}
+	s.leaveStopped()
 	if s.data.Forgetting && !s.detach() {
 		return // Nothing new goes into the old conversation.
 	}
@@ -723,7 +740,7 @@ func (s *session) evict() {
 	text := "Background commands stopped to make room for another CLI process."
 	for _, r := range s.data.Runs {
 		if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 {
-			r.Text += "\n" + text
+			r.Note = text
 			s.finish(r, "completed", nil)
 		}
 	}

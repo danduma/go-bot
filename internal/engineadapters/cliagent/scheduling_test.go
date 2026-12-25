@@ -198,6 +198,50 @@ func TestBackgroundQuietCompletesAndLeavesProcessIdle(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+// A workflow reads the answer as JSON, and everybody else also has to see the engine's note.
+func TestEngineNotesStayOutOfTheAnswer(t *testing.T) {
+	for _, test := range []struct {
+		name, note string
+		ends       func(*session, *run)
+	}{
+		{"quiet", "1 background command(s) are still running.", func(s *session, r *run) {
+			r.QuietAt = clock.Now().Add(-10 * time.Minute)
+			s.quiet()
+		}},
+		{"evicted", "Background commands stopped to make room for another CLI process.", func(s *session, _ *run) { s.evict() }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e, _ := testEngine(t, t.TempDir())
+			e.pause = true
+			s := newSession(t, e).(*session)
+			ref, err := s.Submit(t.Context(), input("count"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.mu.Lock()
+			r, _ := s.find(ref)
+			r.Sent, r.Turn, r.Text = true, "turn-one", `{"count":2}`
+			s.currentTurn = "turn-one"
+			s.data.Background = 1
+			s.endTurn(driver.Event{TurnID: "turn-one", Outcome: driver.Completed})
+			waiting := r.State.Execution
+			test.ends(s, r)
+			s.mu.Unlock()
+			if waiting != "waiting" {
+				t.Fatalf("with a command running it is %s", waiting)
+			}
+			view, err := e.View(t.Context(), s.ref, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := view.Runs[0]
+			if got.Answer != `{"count":2}` || got.Output == nil || got.Output.Content[0].Text != `{"count":2}`+"\n"+test.note {
+				t.Fatalf("answer %q, output %+v", got.Answer, got.Output)
+			}
+		})
+	}
+}
 func TestAttachmentsAreCopiedAndImagesUseProtocol(t *testing.T) {
 	e, _ := testEngine(t, t.TempDir())
 	e.pause = true

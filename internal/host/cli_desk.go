@@ -44,8 +44,8 @@ type taskDesk struct {
 	files        agent.NativeFilePathResolver
 	approve      *approvals.Service
 	origin       func() approvals.Origin
-	// approval is what the duties behind the running turn ask for. May be nil.
-	approval func() tasks.Approval
+	// approval is what the duties behind the work under ctx ask for. May be nil.
+	approval func(ctx context.Context) tasks.Approval
 }
 
 var _ tools.AgentDesk = taskDesk{}
@@ -241,19 +241,9 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	start := tasks.Start{Asker: d.chat, Workspace: d.workspace, Job: task.Job, Description: task.Description, Prompt: task.Prompt,
-		Agent: enginebridge.AgentChoice{CLI: task.Agent, Account: task.Account, Model: task.Model, Effort: task.Effort},
-		CWD:   task.CWD, AlsoWrite: task.AlsoWrite, Worktree: task.Worktree, Approval: d.asks()}
-	if d.topic != nil {
-		start.Place.Topic = d.topic()
-	}
-	if start.Place.App, err = d.appIn(ctx, task.CWD); err != nil {
+	start, err := d.start(ctx, task)
+	if err != nil {
 		return nil, err
-	}
-	if task.IncludeConversation {
-		if start.Conversation, err = d.transcript(); err != nil {
-			return nil, fmt.Errorf("read this conversation for the agent: %w", err)
-		}
 	}
 	started, err := host.Tasks.Start(ctx, start)
 	if err != nil {
@@ -270,11 +260,31 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, started.Note}, nil
 }
 
-func (d taskDesk) asks() tasks.Approval {
+// start is a task with what the Host knows of the chat that asks.
+func (d taskDesk) start(ctx context.Context, task tools.AgentTask) (tasks.Start, error) {
+	start := tasks.Start{Asker: d.chat, Workspace: d.workspace, Job: task.Job, Description: task.Description, Prompt: task.Prompt,
+		Agent: enginebridge.AgentChoice{CLI: task.Agent, Account: task.Account, Model: task.Model, Effort: task.Effort},
+		CWD:   task.CWD, AlsoWrite: task.AlsoWrite, Worktree: task.Worktree, Approval: d.asks(ctx)}
+	if d.topic != nil {
+		start.Place.Topic = d.topic()
+	}
+	var err error
+	if start.Place.App, err = d.appIn(ctx, task.CWD); err != nil {
+		return start, err
+	}
+	if task.IncludeConversation {
+		if start.Conversation, err = d.transcript(); err != nil {
+			return start, fmt.Errorf("read this conversation for the agent: %w", err)
+		}
+	}
+	return start, nil
+}
+
+func (d taskDesk) asks(ctx context.Context) tasks.Approval {
 	if d.approval == nil {
 		return tasks.Approval{}
 	}
-	return d.approval()
+	return d.approval(ctx)
 }
 
 // appIn names the app whose project a folder is in. An app keeps one session.
@@ -335,7 +345,7 @@ func (d taskDesk) Send(ctx context.Context, id, message, question string) (any, 
 	if err != nil {
 		return nil, err
 	}
-	if err := host.Tasks.Send(ctx, tasks.Message{Caller: d.chat, ID: id, Text: message, Question: question, Approval: d.asks()}); err != nil {
+	if err := host.Tasks.Send(ctx, tasks.Message{Caller: d.chat, ID: id, Text: message, Question: question, Approval: d.asks(ctx)}); err != nil {
 		return nil, err
 	}
 	return map[string]any{"delivered": true, "message": "The agent has the message. What comes of it arrives as a message."}, nil

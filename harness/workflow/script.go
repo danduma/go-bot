@@ -18,8 +18,13 @@ import (
 // The eventual Subagent adapter owns child admission, limits, and cleanup.
 type Delegate func(context.Context, string) (any, error)
 
+// AgentOptions are what a script asks for. What is empty in Agent, Account, Model and
+// Effort is Kami's choice.
 type AgentOptions struct {
-	Label, Phase, Provider, Model string
+	Label, Phase                  string
+	Agent, Account, Model, Effort string
+	CWD                           string // empty for the folder of the chat
+	Worktree                      bool   // work in a new Git worktree and branch
 	Schema                        map[string]any
 }
 
@@ -302,21 +307,20 @@ func ExecuteRunObserved(ctx context.Context, script string, args, meta map[strin
 			}
 			for key, raw := range record {
 				switch key {
-				case "label", "phase", "provider", "model":
+				case "label", "phase", "agent", "account", "model", "effort", "cwd":
 					text, ok := raw.(string)
 					if !ok {
 						callFatal("agent() option " + key + " must be a string")
 					}
-					switch key {
-					case "label":
-						options.Label = text
-					case "phase":
-						options.Phase = text
-					case "provider":
-						options.Provider = text
-					case "model":
-						options.Model = text
+					fields := map[string]*string{"label": &options.Label, "phase": &options.Phase, "agent": &options.Agent, "account": &options.Account,
+						"model": &options.Model, "effort": &options.Effort, "cwd": &options.CWD}
+					*fields[key] = text
+				case "worktree":
+					worktree, ok := raw.(bool)
+					if !ok {
+						callFatal("agent() option worktree must be true or false")
 					}
+					options.Worktree = worktree
 				case "schema":
 					schema, ok := raw.(map[string]any)
 					if !ok || validateSchema(schema, true) != nil {

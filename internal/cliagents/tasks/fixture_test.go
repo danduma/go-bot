@@ -27,6 +27,24 @@ type accounts struct {
 	out        map[string]bool   // cannot sign in any more
 	names      map[string]string // other names of models
 	opened     []cliagents.OpenSession
+	live, most int // processes that are open now, and at most
+}
+
+// process counts as live until it is closed, or has ended by itself.
+type process struct {
+	driver.Conn
+	ended func()
+}
+
+func (p process) Close() error {
+	defer p.ended()
+	return p.Conn.Close()
+}
+
+func (a *accounts) processes() (live, most int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.live, a.most
 }
 
 func (a *accounts) Pick(_ context.Context, r cliagents.Request) (cliagents.Picked, error) {
@@ -60,7 +78,15 @@ func (a *accounts) Open(ctx context.Context, o cliagents.OpenSession) (*cliagent
 	if err != nil {
 		return nil, err
 	}
-	return &cliagents.Connection{Conn: conn}, nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.live++
+	a.most = max(a.most, a.live)
+	return &cliagents.Connection{Conn: process{conn, sync.OnceFunc(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.live--
+	})}}, nil
 }
 
 func (*accounts) Observe(string, driver.Event)                 {}
@@ -161,6 +187,7 @@ type host struct {
 	withdrawn []string
 	events    []string
 	notes     string
+	late      func(context.Context) error // holds up all notices, or fails them; may be nil
 	stop      func()
 }
 
@@ -190,13 +217,24 @@ func start(t *testing.T, root string, a *accounts) *host {
 		t.Fatal(err)
 	}
 	h.Service = service
+	notice := service.Notice(func(_ context.Context, task Task, n cliagent.Notice) error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.told = append(h.told, told{task, n})
+		return nil
+	})
 	h.engine, err = cliagent.Open(t.Context(), cliagent.Options{Root: folders.Session(""), Backend: a,
-		Notify: service.Notice(func(_ context.Context, task Task, n cliagent.Notice) error {
+		Notify: func(ctx context.Context, n cliagent.Notice) error {
 			h.mu.Lock()
-			defer h.mu.Unlock()
-			h.told = append(h.told, told{task, n})
-			return nil
-		})})
+			late := h.late
+			h.mu.Unlock()
+			if late != nil {
+				if err := late(ctx); err != nil {
+					return err
+				}
+			}
+			return notice(ctx, n)
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -641,10 +641,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				origin: func() approvals.Origin { return scope(context.Background()).Origin }}
 			if unattended {
 				chatTasks.conversation = func() ([]sessionformat.Event, error) { return backgroundRef.Load().events() }
-				chatTasks.approval = func() tasks.Approval { return backgroundRef.Load().asks() }
+				chatTasks.approval = func(context.Context) tasks.Approval { return backgroundRef.Load().asks() }
 			} else {
-				chatTasks.approval = func() tasks.Approval { return taskApproval.ofTurn(runtime.OpenTurnEvents()) }
+				chatTasks.approval = func(ctx context.Context) tasks.Approval { return taskApproval.ofCall(ctx, runtime) }
 				taskApproval.follow(runtime)
+			}
+			if sim == nil {
+				runtime.Factory.Workflows = chatTasks
 			}
 			runtime.Factory.LocalToolSource = func(ctx context.Context, id string) ([]agent.Tool, error) {
 				available := append(pages.Tools(), heldTools(channelRef.Load(), connectorService, func() connectors.Scope { return scope(ctx) })...)

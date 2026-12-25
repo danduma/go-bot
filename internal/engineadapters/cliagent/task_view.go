@@ -28,6 +28,7 @@ type RunView struct {
 	State    enginebridge.RunState
 	Stopping bool   // somebody asked to stop it
 	Step     string // the last tool that it started
+	Answer   string // the agent's own last message, without what the engine adds in Output
 	Output   *enginebridge.FinalOutput
 }
 
@@ -42,7 +43,7 @@ func (e *Engine) View(ctx context.Context, ref enginebridge.SessionRef, messages
 	defer s.mu.Unlock()
 	view := View{Picked: copyJSON(s.data.Picked), Effort: s.data.Effort, Background: s.data.Background}
 	for _, r := range s.data.Runs {
-		run := RunView{Ref: s.runRef(r), At: r.At, State: copyJSON(r.State), Stopping: r.Cancelled}
+		run := RunView{Ref: s.runRef(r), At: r.At, State: copyJSON(r.State), Stopping: r.Cancelled, Answer: r.Text}
 		if len(r.Tools) > 0 {
 			run.Step = r.Tools[len(r.Tools)-1]
 		}
