@@ -172,6 +172,33 @@ func TestAFullLimitOfOneModelLeavesTheAccountUsable(t *testing.T) {
 	same(t, "the last event", events[len(events)-1], "quota.reset")
 }
 
+// Used-up credits block an account whose windows still have room.
+func TestNewsOfOneModelKeepsTheAccountBlocked(t *testing.T) {
+	p := newPeople(t, slowly)
+	id := p.known()
+	soon, later := time.Now().Add(200*time.Millisecond), time.Now().Add(time.Hour)
+	astra := driver.Window{Name: "5h Astra", UsedPercent: 10, ResetsAt: later, Partial: true}
+	p.tells(id, true, driver.Window{Name: "5h", UsedPercent: 50, ResetsAt: later})
+	p.tells(id, false, astra)
+	quota := p.status(id).Quota
+	same(t, "blocked, windows", []any{quota.Blocked, len(quota.Windows)}, []any{true, 2})
+	same(t, "events", p.events("quota"), []string{"quota.changed", "quota.changed", "quota.exhausted", "quota.changed"})
+	p.tells(id, false, driver.Window{Name: "5h", UsedPercent: 50, ResetsAt: later})
+	same(t, "blocked, after news about the account", p.status(id).Quota.Blocked, false)
+
+	// A window that was full and has begun again was the reason, unless another is full too.
+	full := driver.Window{Name: "5h", UsedPercent: 100, ResetsAt: soon}
+	p.tells(id, true, full, driver.Window{Name: "weekly", UsedPercent: 100, ResetsAt: later})
+	time.Sleep(time.Until(soon) + time.Millisecond)
+	p.tells(id, false, astra)
+	same(t, "blocked, with the week still used up", p.status(id).Quota.Blocked, true)
+	full.ResetsAt = time.Now().Add(200 * time.Millisecond)
+	p.tells(id, true, full, driver.Window{Name: "weekly", UsedPercent: 40, ResetsAt: later})
+	time.Sleep(time.Until(full.ResetsAt) + time.Millisecond)
+	p.tells(id, false, astra)
+	same(t, "blocked, after the full window began again", p.status(id).Quota.Blocked, false)
+}
+
 func TestWhoAsksAfterALimitBeganAgainGetsANewAnswer(t *testing.T) {
 	p := newPeople(t, slowly)
 	id := p.known()

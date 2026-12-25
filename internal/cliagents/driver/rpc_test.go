@@ -3,6 +3,7 @@ package driver_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -573,6 +574,28 @@ func TestCodexQuota(t *testing.T) {
 	}
 	if _, err = (driver.Codex{}).Quota(t.Context(), read(`"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}`)); codeOf(err) != driver.SignInNeeded {
 		t.Errorf("%v", err)
+	}
+}
+
+// During a turn Codex tells of one meter, and names what was reached also for that of a single model.
+func TestCodexTellsOfOneLimit(t *testing.T) {
+	t.Parallel()
+	recording, err := os.ReadFile(codexRecording("quota.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct{ id, label, used, reached, want string }{
+		"a model": {`"codex_astra"`, `"Astra"`, "100", `"rate_limit_reached"`, "quota 5h Astra=100% weekly Astra=40% blocked=false @t1"},
+		"credits": {`"codex"`, "null", "50", `"workspace_member_credits_depleted"`, "quota 5h=50% weekly=40% blocked=true @t1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			told := strings.NewReplacer(`"limitId":"codex"`, `"limitId":`+test.id, `"limitName":null`, `"limitName":`+test.label,
+				`"usedPercent":100`, `"usedPercent":`+test.used, `"rateLimitReachedType":null`, `"rateLimitReachedType":`+test.reached).Replace(string(recording))
+			k := codexTalk(t, scripted(t, strings.TrimSpace(told))).open()
+			k.say("Hello.")
+			k.Until(driver.TurnEnded)
+			k.expect("turn.started @t1", "applied m1 @t1", test.want, "turn.ended failed quota_exceeded @t1")
+		})
 	}
 }
 

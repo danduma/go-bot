@@ -88,8 +88,8 @@ type codexWindow struct {
 }
 
 func (l codexLimits) quota() Quota {
-	quota := Quota{Plan: l.Plan, CheckedAt: time.Now(), Blocked: l.Reached != ""}
 	main := l.ID == "" || l.ID == "codex"
+	quota := Quota{Plan: l.Plan, CheckedAt: time.Now(), Blocked: main && l.Reached != ""}
 	for _, limit := range []*codexWindow{l.Primary, l.Secondary} {
 		if limit == nil {
 			continue

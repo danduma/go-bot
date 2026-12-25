@@ -121,7 +121,8 @@ func (a *Accounts) setQuotaLocked(account Account, quota driver.Quota) {
 
 // joined adds what a CLI said during a run, which can be about one window of several. An
 // account that is used up stays so until that window is told again or its time has come. A
-// full window of a single model is not why it was used up.
+// full window of a single model is not why it was used up. Used-up credits also block an
+// account, with no full window, so news of single models alone does not end that.
 // A window that has begun again since is left out, and reset is when it did: what was
 // known of it is over.
 func joined(before, told driver.Quota) (quota driver.Quota, reset time.Time) {
@@ -130,6 +131,8 @@ func joined(before, told driver.Quota) (quota driver.Quota, reset time.Time) {
 		quota.Plan = before.Plan
 	}
 	quota.Windows = slices.Clone(told.Windows)
+	onlyModels := !slices.ContainsFunc(told.Windows, func(w driver.Window) bool { return !w.Partial })
+	full, over := false, false // whether an account window is still full, and whether a full one began again
 	for _, window := range before.Windows {
 		if slices.ContainsFunc(told.Windows, func(w driver.Window) bool { return w.Name == window.Name }) {
 			continue
@@ -138,13 +141,13 @@ func joined(before, told driver.Quota) (quota driver.Quota, reset time.Time) {
 			if window.ResetsAt.After(reset) {
 				reset = window.ResetsAt
 			}
+			over = over || !window.Partial && window.UsedPercent >= 100
 			continue
 		}
 		quota.Windows = append(quota.Windows, window)
-		if before.Blocked && !window.Partial && window.UsedPercent >= 100 && !window.ResetsAt.IsZero() {
-			quota.Blocked = true
-		}
+		full = full || !window.Partial && window.UsedPercent >= 100 && !window.ResetsAt.IsZero()
 	}
+	quota.Blocked = told.Blocked || before.Blocked && (full || onlyModels && !over)
 	slices.SortFunc(quota.Windows, func(a, b driver.Window) int { return strings.Compare(a.Name, b.Name) })
 	quota.Known = len(quota.Windows) > 0
 	return quota, reset
