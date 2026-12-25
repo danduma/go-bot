@@ -26,6 +26,7 @@ func (s *session) lost(f *enginebridge.Error) {
 	s.turnLive = false
 	s.currentTurn = ""
 	s.pendingEnd = nil
+	s.tools = nil
 	working := false
 	for _, r := range s.data.Runs {
 		if !r.State.Terminal() && r.Sent {
@@ -78,6 +79,9 @@ func (s *session) restore() error {
 	})
 	if err != nil {
 		return err
+	}
+	if s.data.Forgetting {
+		return nil // The history has what is forgotten.
 	}
 	s.stopRuns()
 	background := s.data.Background

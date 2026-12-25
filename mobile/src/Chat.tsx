@@ -30,6 +30,7 @@ import { MessageLayout, MessageView, type Preview } from './Message'
 import { TypingBubble } from './TypingBubble'
 import { currentSign } from '../../frontend/src/chat/sign'
 import { useAwaited } from '../../frontend/src/chat/useAwaited'
+import { useOpened } from './useOpened'
 import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, SheetScroll, useReducedMotion, userBubble, warning, wash } from './ui'
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
@@ -364,6 +365,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const [failed, setFailed] = useTransientFeedback(id)
   useEffect(() => cache.subscribeNotices(id, setFailed), [cache, id, setFailed])
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const panel = useRef<ComponentRef<typeof View>>(null)
   const following = useRef(true)
   const [away, setAway] = useState(false)
   // The keyboard and loading images also move the end of the chat. Only a drag
@@ -433,6 +435,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
     timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, emoji: sign?.tool === false, following: () => following.current, connecting }))
   })
   useLayoutEffect(() => () => timings.leave(id), [timings, id])
+  const opened = useOpened(api, id, panel, state.messages, places, inView && !loading && !error && !connecting)
 
   async function action(work: () => Promise<unknown>) {
     setFailed('')
@@ -440,7 +443,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   }
   function message(item: Message) {
     const place = places.get(item.id), offer = offers.get(item.id)
-    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} react={react} act={act} choose={choose} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
+    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} frame={opened.frame} react={react} act={act} choose={choose} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.
@@ -452,10 +455,11 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
     </Button> }), [renderComposer, fresh, turn, question, api, id, t])
 
   return <>
-    <View style={{ flex: 1 }}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
+    <View ref={panel} collapsable={false} style={{ flex: 1 }} onLayout={opened.check}><VideoViewport active={active}><ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[styles.thread, { paddingTop: topInset + 12 }]} keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={{ minIndexForVisible: Number(Boolean(lead)) + Number(before !== null) }} scrollEventThrottle={120}
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
+        opened.check()
         const below = contentSize.height - layoutMeasurement.height - contentOffset.y
         if (below < 92) { following.current = true; dragged.current = false }
         else if (dragged.current) following.current = false
@@ -463,7 +467,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       }}
       onScrollBeginDrag={() => { dragged.current = true }}
       onLayout={() => { if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
-      onContentSizeChange={() => { notifyVideoViewport(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
+      onContentSizeChange={() => { notifyVideoViewport(); opened.check(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
       {lead}
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
       {loading && <Hint>{t('正在读取会话…')}</Hint>}

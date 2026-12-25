@@ -9,6 +9,7 @@ import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transc
 import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../chat/cards/approval.ts'
 import { draftAnswer, type DraftText, type SavedDraft } from '../chat/cards/draft.ts'
 import { sendQuery, type ChatMarks } from '../chat/marks.ts'
+import type { Outcome } from '../chat/opened'
 import type { Timing } from '../chat/timing'
 import type { ProactiveStatus } from '../settings/proactiveState'
 
@@ -240,6 +241,11 @@ export function sendMessage(userId: string, id: string, content: string, files: 
 /** Sets the owner's reaction to one of Kami's messages. An empty one takes it back. */
 export function saveReaction(userId: string, id: string, messageId: string, emoji: string) {
   return request<void>(sessionPath(id) + '/messages/' + encodeURIComponent(messageId) + '/reaction', write('PUT', { emoji }), userId)
+}
+
+/** Tells the Host that a message was on the screen or was dismissed. It keeps that only for messages Kami started. */
+export function saveOutcome(userId: string, id: string, messageId: string, outcome: Outcome) {
+  return request<void>(sessionPath(id) + '/messages/' + encodeURIComponent(messageId) + '/outcome', write('PUT', { outcome }), userId)
 }
 
 /** Writes how long one message took to the Host's log. The answer does not depend on it. */

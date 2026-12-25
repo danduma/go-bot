@@ -38,8 +38,10 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
       if (!open && saved.getLong("seen", -1) == seen) {
         val notices = body.getJSONArray("notices")
         // A chat has one notification, so it holds every message that was missed.
-        (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy({ it.getString("sessionId") }, { plain(it.getString("text")) })
-          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", body.optString("name", "Kami"), texts) }
+        (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy { it.getString("sessionId") }
+          .forEach { (session, rows) ->
+            Notifications.missed(applicationContext, session, body.optString("name", "Kami"), rows.map { plain(it.getString("text")) }, rows.map { it.optString("messageId") }.filter { it.isNotEmpty() })
+          }
       }
       remember(applicationContext, body.getLong("latest"))
       Result.success()
@@ -48,7 +50,7 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
 
   companion object {
     private const val NAME = "kami-notices"
-    private fun preferences(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+    internal fun preferences(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun plain(text: String) = text.replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace(Regex("(\\*\\*|__|`)"), "")
       .replace(Regex("(?m)^\\s{0,3}(#{1,6}|>)\\s+"), "")

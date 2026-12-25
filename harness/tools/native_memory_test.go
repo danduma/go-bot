@@ -175,3 +175,21 @@ func TestMemoryToolRefusesWhatItCannotDo(t *testing.T) {
 		t.Error("a refused call counts as a change")
 	}
 }
+
+func TestMemoryToolAsksBeforeItForgets(t *testing.T) {
+	tool, call, changes := memoryTool(t)
+	call(`{"action":"save","place":"people","title":"Anna","body":"Lives in Porto."}`)
+	before := *changes
+	var asked []string
+	tool.Forget = func(_ context.Context, path string, phrases []string) (any, error) {
+		asked = append([]string{path}, phrases...)
+		return map[string]string{"result": "Waiting for the owner"}, nil
+	}
+	out, err := tool.Execute(t.Context(), json.RawMessage(`{"action":"forget","path":"people/anna.md","phrases":["Porto"]}`))
+	if err != nil || !strings.Contains(out, "Waiting for the owner") || strings.Join(asked, "|") != "people/anna.md|Porto" {
+		t.Fatal(out, asked, err)
+	}
+	if note, err := tool.Folder.Read("people/anna.md"); err != nil || note.Text() != "Lives in Porto." || *changes != before {
+		t.Error("the note was changed without the owner", note, err)
+	}
+}

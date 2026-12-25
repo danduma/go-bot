@@ -48,6 +48,7 @@ type backgroundService struct {
 	pages             *board.Store
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
+	forgotten         *sessionformat.ForgottenStore
 }
 
 type backgroundSettings struct {

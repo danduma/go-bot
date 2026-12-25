@@ -157,9 +157,10 @@ func (b recordedCodex) Open(ctx context.Context, o cliagents.OpenSession) (*clia
 	}
 	return &cliagents.Connection{Conn: conn}, nil
 }
-func (recordedCodex) Observe(string, driver.Event)     {}
-func (recordedCodex) RanOut(string, string, time.Time) {}
-func (recordedCodex) Activity() (bool, time.Time)      { return false, time.Time{} }
+func (recordedCodex) Observe(string, driver.Event)                 {}
+func (recordedCodex) RanOut(string, string, time.Time)             {}
+func (recordedCodex) Forget(context.Context, string, string) error { return nil }
+func (recordedCodex) Activity() (bool, time.Time)                  { return false, time.Time{} }
 
 func TestFinishedTaskWakesItsChatOnceAlsoAfterARestart(t *testing.T) {
 	native, chat := parentChat(t)

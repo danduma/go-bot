@@ -38,6 +38,7 @@ type SurfaceState struct {
 	replacements []SurfaceReplacement
 	projected    map[uint64]json.RawMessage
 	messages     map[uint64]surfaceMessage
+	forgotten    func() *ForgottenCuts // nil without a store
 }
 
 // surfaceMessage is the message inside one stored event. Events never change,
@@ -139,17 +140,22 @@ func (s *SurfaceState) Append(event Event) error {
 	return nil
 }
 
+// Snapshot is the owner's view: it also shows what Kami has to forget.
 func (s *SurfaceState) Snapshot() (Surface, error) { return s.snapshot(true) }
 
 // ModelSnapshot contains the current surface, without the growing replacement
-// audit trail. Inspection and replay still expose that trail through Snapshot.
+// audit trail and without what the owner had Kami forget.
 func (s *SurfaceState) ModelSnapshot() (Surface, error) { return s.snapshot(false) }
-func (s *SurfaceState) snapshot(includeReplacements bool) (Surface, error) {
+func (s *SurfaceState) snapshot(owner bool) (Surface, error) {
 	if s == nil {
 		return Surface{}, errors.New("nil Session surface")
 	}
 	result := Surface{ToolResultData: make(map[uint64]json.RawMessage), Nodes: append([]uint64(nil), s.nodes...), NodeTypes: make(map[uint64]string, len(s.nodes)), NodeMessages: make(map[uint64]json.RawMessage, len(s.nodes))}
-	if includeReplacements {
+	var cuts *ForgottenCuts
+	if !owner && s.forgotten != nil {
+		cuts = s.forgotten()
+	}
+	if owner {
 		for _, replacement := range s.replacements {
 			replacement.ShadowedSeqs = append([]uint64(nil), replacement.ShadowedSeqs...)
 			result.Replacements = append(result.Replacements, replacement)
@@ -165,6 +171,12 @@ func (s *SurfaceState) snapshot(includeReplacements bool) (Surface, error) {
 		}
 		if s.events[seq].Type == "tool/result" {
 			result.ToolResultData[seq] = append(json.RawMessage(nil), s.events[seq].Data...)
+		}
+		if cut, found := cuts.of(seq, s.events[seq].Type, message); found {
+			if s.events[seq].Type == "tool/result" {
+				result.ToolResultData[seq] = cut.eventData(s.events[seq], message)
+			}
+			message = cut.apply(message)
 		}
 		result.NodeTypes[seq] = s.events[seq].Type
 		result.NodeMessages[seq] = message
@@ -190,6 +202,16 @@ func FoldSurface(events []Event) (Surface, error) {
 		return Surface{}, err
 	}
 	return state.Snapshot()
+}
+
+// FoldModelSurface is FoldSurface for a model: without what the owner had Kami forget.
+func FoldModelSurface(events []Event, cuts *ForgottenCuts) (Surface, error) {
+	state, err := NewSurfaceState(events)
+	if err != nil {
+		return Surface{}, err
+	}
+	state.forgotten = func() *ForgottenCuts { return cuts }
+	return state.ModelSnapshot()
 }
 
 func applyImageOffload(event Event, events []Event, nodes []uint64, projected map[uint64]json.RawMessage) error {

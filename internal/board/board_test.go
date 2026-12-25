@@ -174,8 +174,8 @@ func TestNoticesStartFromNowAndAreNotRepeated(t *testing.T) {
 	if len(first.Notices) != 0 || first.Latest != 1 {
 		t.Fatalf("first contact: %+v", first)
 	}
-	_ = store.AddNotice("s", "new")
-	if next := get("?after=1"); len(next.Notices) != 1 || next.Notices[0].Text != "new" || next.Latest != 2 {
+	_ = store.AddMessageNotice("s", "answer", "new")
+	if next := get("?after=1"); len(next.Notices) != 1 || next.Notices[0].Text != "new" || next.Notices[0].MessageID != "answer" || next.Latest != 2 {
 		t.Fatalf("next: %+v", next)
 	}
 	if again := get("?after=2"); len(again.Notices) != 0 {

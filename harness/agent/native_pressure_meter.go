@@ -32,11 +32,7 @@ type nativePressureUsage struct {
 
 func (a *NativeLoop) latestNativePressureAnchor() (*nativePressureAnchor, error) {
 	if a.pressureMeter == nil {
-		surface, err := sessionformat.NewSurfaceState(nil)
-		if err != nil {
-			return nil, err
-		}
-		a.pressureMeter = &nativePressureMeter{surface: surface}
+		a.pressureMeter = &nativePressureMeter{surface: a.session.NewModelSurface()}
 	}
 	meter := a.pressureMeter
 	events, err := a.session.DurableEventsFrom(meter.cursor)

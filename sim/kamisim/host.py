@@ -116,7 +116,10 @@ class Asked:
 
     @property
     def kind(self) -> str:
-        """title, summary, recall, compaction, background or chat. The Host's own record knows it better."""
+        """title, summary, recall, app, compaction, background or chat. The Host's own record knows it better."""
+        # Before anything that looks for words: what an app asks about can quote all of them.
+        if any(t.startswith("You answer a request that comes from a small app") for t in self._texts("system")):
+            return "app"
         text = json.dumps(self.body, ensure_ascii=False)
         if "Create a concise title for an AI coding-assistant session" in text:
             return "title"
@@ -163,6 +166,9 @@ class Asked:
 
 def plain_answer(asked: Asked):
     """The same request always gets the same answer."""
+    if asked.kind == "app":  # Words would be no answer: an app gets the arguments of its form.
+        form, = asked.body["tools"]
+        return Call(form["name"], _filled(form["parameters"]))
     return {
         "title": "A short title",
         "summary": "The owner and Kami talked.",
@@ -170,6 +176,15 @@ def plain_answer(asked: Asked):
         "compaction": "Earlier, the owner and Kami talked.",
         "background": "Nothing to do.",
     }.get(asked.kind) or f"You wrote: {asked.said}"
+
+
+def _filled(schema: dict):
+    """The plainest value that fits an ordinary form. A script answers a stricter one itself."""
+    if "enum" in schema:
+        return schema["enum"][0]
+    if schema.get("type") == "object":
+        return {name: _filled(schema["properties"][name]) for name in schema.get("required", ())}
+    return {"array": [], "integer": 0, "number": 0, "boolean": False, "null": None}.get(schema.get("type"), "text")
 
 
 class ScriptedModel:
@@ -798,6 +813,29 @@ class Host:
                 parts.append({"id": id, "selected": [given] if isinstance(given, str) else list(given)})
         self.call("POST", f"/v1/sessions/{question['chat']}/questions/{question['callId']}/answer", {"answers": parts})
 
+    def approvals(self) -> list[dict]:
+        """What waits for the owner's button, with the text of each card. An early build has no buttons."""
+        try:
+            return self.call("GET", "/v1/waiting")["approvals"]
+        except HostError as error:
+            if error.status == 404:
+                return []
+            raise
+
+    def decide(self, request: dict, allow=True, within=60.0) -> State:
+        """Presses the button on a card from `approvals`, and waits until its chat was told what came of it.
+
+        It is the route of the owner's own client; no tool of the model leads there.
+        """
+        self.call("POST", f"/v1/approvals/{request['id']}", {"allow": allow, "hash": request["hash"]})
+        limit = time.monotonic() + within
+        # The Host carries it out on its own, and nothing that `idle` looks at is busy meanwhile.
+        while request["id"] not in self._journal_file(request["chat"]).read_text():
+            if time.monotonic() > limit:
+                raise TimeoutError(f"chat {request['chat']} was not told what came of the request")
+            time.sleep(0.01)
+        return self.idle(within)
+
     def compact(self, chat: str) -> bool:
         return self.call("POST", f"/v1/sessions/{chat}/commands/compact", {})["compacted"]
 
@@ -851,10 +889,13 @@ class Host:
 
     def journal(self, chat: str) -> list[dict]:
         """The chat's journal: its header and then every event."""
+        return [json.loads(line) for line in self._journal_file(chat).read_text().splitlines()]
+
+    def _journal_file(self, chat: str) -> Path:
         paths = list((self.data / ".dsh" / "sessions").glob(f"*/{chat}/session.v4.jsonl"))
         if len(paths) != 1:
             raise FileNotFoundError(f"chat {chat} has {len(paths)} journals")
-        return [json.loads(line) for line in paths[0].read_text().splitlines()]
+        return paths[0]
 
     def requests(self, **wanted) -> list[dict]:
         """What models got, in order. `requests(purpose="title")` filters by any field."""

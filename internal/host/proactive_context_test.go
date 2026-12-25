@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"kami/harness/agent"
+	"kami/harness/memory"
 	sessionformat "kami/harness/session"
 	"kami/internal/hostruntime"
 	"kami/internal/modelsettings"
@@ -86,7 +88,7 @@ func TestProactiveSummariesReadEveryRecentSurfaceAndKeepPartialFailures(t *testi
 		artifacts[id] = a
 	}
 	before, _ := json.Marshal(artifacts)
-	if _, _, err := agent.ProjectHistoryContext(artifacts[headers[0].ID].Events, nil); err != nil {
+	if _, _, err := agent.ProjectHistoryContext(artifacts[headers[0].ID].Events, nil, nil); err != nil {
 		t.Fatalf("invalid source fixture: %v", err)
 	}
 	var calls, inFlight, maximum, pages atomic.Int64
@@ -195,6 +197,52 @@ func TestProactiveSummariesReadEveryRecentSurfaceAndKeepPartialFailures(t *testi
 	after, _ := json.Marshal(artifacts)
 	if string(before) != string(after) {
 		t.Fatal("collection changed a source conversation")
+	}
+}
+
+func TestProactiveSummaryFromBeforeForgettingIsWrittenAgain(t *testing.T) {
+	now := time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC)
+	artifact := proactiveContextArtifact("00000000-0000-4000-8000-000000000001", now)
+	forgotten, err := sessionformat.OpenForgotten(filepath.Join(t.TempDir(), "forgotten.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phrases, err := memory.NewPhrases([]string{"Verified document contents"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests []string // One chat, so one request at a time.
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		requests = append(requests, string(body))
+		text := "Without it"
+		if len(requests) == 1 {
+			text = "Verified document contents"
+			if _, err := forgotten.Forget(artifact.Header.ID, func() ([]sessionformat.Event, error) { return artifact.Events, nil }, phrases); err != nil {
+				t.Error(err)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "summary", "status": "completed", "output": []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]string{"type": "output_text", "text": text}}}}})
+	}))
+	defer backend.Close()
+	native := &hostruntime.NativeHost{
+		List: func(context.Context, string, int) (sessionformat.SessionListPage, error) {
+			return sessionformat.SessionListPage{Sessions: []sessionformat.Header{artifact.Header}}, nil
+		},
+		ReadSession: func(context.Context, string) (sessionformat.PhysicalArtifact, error) { return artifact, nil },
+	}
+	models := &hostModels{base: mainmodel.Model{Transport: backend.Client().Transport}, snapshot: modelsettings.Snapshot{
+		Catalog:  modelsettings.Catalog{DefaultEndpointID: "endpoint", Endpoints: map[string]modelsettings.Endpoint{"endpoint": {APIKey: "local", BaseURL: backend.URL, Models: []string{"summary-selected"}}}},
+		Sessions: map[string]modelsettings.Selection{"main": {EndpointID: "endpoint", ModelID: "summary-selected"}},
+	}}
+	b := &backgroundService{native: native, models: models, forgotten: forgotten}
+	view := b.collectConversationSummaries(t.Context(), "main", now)
+	if len(requests) != 2 || strings.Contains(requests[1], "Verified document contents") || !strings.Contains(requests[1], "Removed at the owner") {
+		t.Fatalf("%d requests; the last one: %s", len(requests), requests[len(requests)-1])
+	}
+	if len(view.Sessions) != 1 || view.Sessions[0].Summary != "Without it" {
+		t.Fatalf("summaries = %+v", view)
 	}
 }
 

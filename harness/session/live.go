@@ -54,6 +54,8 @@ type LiveSession struct {
 	closed               bool
 	closeOnce            sync.Once
 	closeErr             error
+	forgotten            *ForgottenStore
+	forgetting           []ForgottenPhrases // until the open turn or compaction ends
 }
 
 func NewLiveSession(header Header, journal EventJournal) (*LiveSession, error) {
@@ -311,7 +313,8 @@ func (s *LiveSession) Surface() (Surface, error) {
 	return s.surface.Snapshot()
 }
 
-// ModelSurface reads only current context nodes and their metadata.
+// ModelSurface reads only current context nodes and their metadata, without what the
+// owner had Kami forget. Surface is what the owner still sees.
 func (s *LiveSession) ModelSurface() (Surface, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -495,6 +498,9 @@ func (s *LiveSession) Close() error {
 		s.closed = true
 		s.mu.Unlock()
 		s.closeErr = errors.Join(flushErr, s.journal.Close())
+		if s.forgotten != nil {
+			s.forgotten.closed(s)
+		}
 	})
 	return s.closeErr
 }

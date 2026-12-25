@@ -122,7 +122,16 @@ func (a *NativeLoop) completeNativeStep(ctx context.Context, turn uint64, step i
 	policyKey := policy.key()
 	retryID := uuid.NewString()
 	overflowCompactions := 0
+	forgotten := a.session.Forgotten()
 	for retry := 0; ; {
+		// The owner can have Kami forget something while a failed request waits.
+		if current := a.session.Forgotten(); current != forgotten {
+			var err error
+			if messages, err = a.modelMessages(); err != nil {
+				return modeldata.AssistantMessage{}, err
+			}
+			forgotten = current
+		}
 		if err := ctx.Err(); err != nil {
 			return modeldata.AssistantMessage{}, err
 		}

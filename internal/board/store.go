@@ -89,6 +89,8 @@ type Media struct {
 type Notice struct {
 	Seq       int64  `json:"seq"`
 	SessionID string `json:"sessionId"`
+	// MessageID is the chat message it announces, if it is about one.
+	MessageID string `json:"messageId,omitempty"`
 	Text      string `json:"text"`
 	CreatedAt int64  `json:"createdAt"`
 }
@@ -461,13 +463,19 @@ func (s *Store) AddMedia(media Media) error {
 }
 
 func (s *Store) AddNotice(sessionID, text string) error {
+	return s.AddMessageNotice(sessionID, "", text)
+}
+
+// AddMessageNotice announces a message of the chat, so that the phone can say
+// which one the owner has dismissed.
+func (s *Store) AddMessageNotice(sessionID, messageID, text string) error {
 	text = clean(text, 500)
 	if text == "" {
 		return nil
 	}
 	return s.change(func(state *State) error {
 		state.NoticeSeq++
-		state.Notices = append(state.Notices, Notice{Seq: state.NoticeSeq, SessionID: sessionID, Text: text, CreatedAt: s.now().UnixMilli()})
+		state.Notices = append(state.Notices, Notice{Seq: state.NoticeSeq, SessionID: sessionID, MessageID: messageID, Text: text, CreatedAt: s.now().UnixMilli()})
 		state.Notices = state.Notices[max(0, len(state.Notices)-maxNotices):]
 		return nil
 	})

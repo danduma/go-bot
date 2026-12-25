@@ -80,6 +80,7 @@ func (b *backgroundService) collectConversationSummaries(ctx context.Context, ma
 	}
 	model, modelErr := b.models.backgroundRoute(main)
 	rows := make([]*proactiveConversationSummary, len(headers))
+	cuts := make([]*sessionformat.ForgottenCuts, len(headers))
 	var next atomic.Int64
 	var workers sync.WaitGroup
 	for range min(proactiveSummaryParallelism, len(headers)) {
@@ -89,11 +90,19 @@ func (b *backgroundService) collectConversationSummaries(ctx context.Context, ma
 				if i >= len(headers) {
 					return
 				}
+				cuts[i] = b.forgotten.Cuts(headers[i].ID)
 				rows[i] = b.summarizeConversation(ctx, headers[i], model, modelErr, now)
 			}
 		})
 	}
 	workers.Wait()
+	// A summary from before the owner had Kami forget something still says it.
+	for i := range headers {
+		for ctx.Err() == nil && cuts[i] != b.forgotten.Cuts(headers[i].ID) {
+			cuts[i] = b.forgotten.Cuts(headers[i].ID)
+			rows[i] = b.summarizeConversation(ctx, headers[i], model, modelErr, now)
+		}
+	}
 	for _, row := range rows {
 		if row != nil {
 			view.Sessions = append(view.Sessions, *row)
@@ -120,7 +129,7 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 		return nil
 	}
 	row.UpdatedAt = proactiveHistoricalTime(updated)
-	surface, messages, err := agent.ProjectHistoryContext(artifact.Events, b.filePath)
+	surface, messages, err := agent.ProjectHistoryContext(artifact.Events, b.forgotten.Cuts(header.ID), b.filePath)
 	if err != nil {
 		return unavailable(err, "The current conversation context could not be projected.")
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"kami/harness/agent"
+	"kami/harness/clock"
 	sessionformat "kami/harness/session"
 	"kami/internal/proactive"
 )
@@ -58,10 +59,29 @@ func (b *backgroundService) observeLearningTurn(sessionID, topic string, events 
 	if err := b.learning.RecordMessage(ctx, proactive.LearningMessage{
 		MessageID: deliveryID, Kind: kind, Topic: topic,
 		SentAt:  time.UnixMilli(answer.Time),
-		Sources: []proactive.LearningSource{{SessionID: sessionID, Seq: answer.Seq}},
+		Sources: []proactive.LearningSource{{SessionID: sessionID, Seq: answer.Seq, ChatMessageID: sessionformat.MessageBubble(events, answer.Seq)}},
 	}); err != nil {
 		slog.Warn("record learning delivery", "error", err)
 	}
+}
+
+// recordOwnerOutcome takes what the owner did with a message on a device: reacted
+// to it, saw it in an open chat, or swiped its notification away. Fetching
+// notices or a transcript only says that a device has them, and is not recorded.
+func (b *backgroundService) recordOwnerOutcome(ctx context.Context, sessionID, messageID, outcome string) error {
+	return b.learning.RecordOutcome(ctx, proactive.MessageOutcome{
+		SessionID: sessionID, ChatMessageID: messageID, Outcome: proactive.Outcome(outcome), At: clock.Now(),
+	})
+}
+
+// announcedMessage names the message whose text unpromptedReply gives.
+func announcedMessage(events []sessionformat.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Type == "assistant/message" && visibleLearningMessage(events[i]) {
+			return sessionformat.MessageBubble(events, events[i].Seq)
+		}
+	}
+	return ""
 }
 
 func (b *backgroundService) learningSection(ctx context.Context, now time.Time) agent.RuntimeContextSection {

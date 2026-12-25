@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -73,8 +74,25 @@ func TestReactionsQuotesAndChoicesOverHTTPSurviveARestart(t *testing.T) {
 	if _, err := host.Activate(t.Context(), id, false); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(NewNativeHostHTTP(host, NativeWorkerHTTPOptions{}))
+	var outcomeMu sync.Mutex
+	var outcomes []string
+	var outcomeErr error
+	server := httptest.NewServer(NewNativeHostHTTP(host, NativeWorkerHTTPOptions{OwnerOutcome: func(_ context.Context, sessionID, messageID, outcome string) error {
+		outcomeMu.Lock()
+		defer outcomeMu.Unlock()
+		outcomes = append(outcomes, sessionID+" "+messageID+" "+outcome)
+		return outcomeErr
+	}}))
 	defer server.Close()
+	reported := func(want ...string) {
+		t.Helper()
+		outcomeMu.Lock()
+		defer outcomeMu.Unlock()
+		if !reflect.DeepEqual(outcomes, want) {
+			t.Fatalf("outcomes = %q, want %q", outcomes, want)
+		}
+		outcomes = nil
+	}
 	call := func(method, path string, body any, want int) {
 		t.Helper()
 		data, _ := json.Marshal(body)
@@ -147,11 +165,38 @@ func TestReactionsQuotesAndChoicesOverHTTPSurviveARestart(t *testing.T) {
 	if err := host.StopSession(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
+	// Reading the chat reports nothing by itself. What a device saw is taken
+	// without opening the chat.
+	reported()
+	outcome := "/messages/" + answer.ID + "/outcome"
+	call(http.MethodPut, outcome, map[string]string{"outcome": "opened"}, http.StatusNoContent)
+	call(http.MethodPut, outcome, map[string]string{"outcome": "dismissed"}, http.StatusNoContent)
+	for _, wrong := range []string{"answered", "ignored", ""} {
+		call(http.MethodPut, outcome, map[string]string{"outcome": wrong}, http.StatusBadRequest)
+	}
+	reported(id+" "+answer.ID+" opened", id+" "+answer.ID+" dismissed")
+	if _, live := host.Session(id); live {
+		t.Fatal("an outcome opened the chat")
+	}
+	outcomeMu.Lock()
+	outcomeErr = errors.New("disk full")
+	outcomeMu.Unlock()
+	call(http.MethodPut, outcome, map[string]string{"outcome": "opened"}, http.StatusServiceUnavailable)
+	reported(id + " " + answer.ID + " opened")
 	reaction := "/messages/" + answer.ID + "/reaction"
 	call(http.MethodPut, reaction, map[string]string{"emoji": "❤️"}, http.StatusNoContent)
+	reported(id + " " + answer.ID + " answered") // The reaction is saved, though the outcome was not.
+	outcomeMu.Lock()
+	outcomeErr = nil
+	outcomeMu.Unlock()
+	call(http.MethodPut, reaction, map[string]string{"emoji": ""}, http.StatusNoContent)
+	reported() // Taking a reaction back is no answer.
+	call(http.MethodPut, reaction, map[string]string{"emoji": "❤️"}, http.StatusNoContent)
+	reported(id + " " + answer.ID + " answered")
 	call(http.MethodPut, reaction, map[string]string{"emoji": "great"}, http.StatusBadRequest)
 	call(http.MethodPut, reaction, map[string]string{}, http.StatusBadRequest)
 	call(http.MethodPut, "/messages/"+first+"/reaction", map[string]string{"emoji": "❤️"}, http.StatusNotFound)
+	reported()
 	transcript(1)
 	if calls := len(model.requests()); calls != 1 {
 		t.Fatalf("the reaction called the model: %d calls", calls)

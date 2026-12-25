@@ -37,7 +37,7 @@ func (c *cliToolCatalog) resolve(ctx context.Context, token string) (kamitools.S
 		return kamitools.Session{}, err
 	}
 	tools, err := c.tools(ctx, session)
-	return kamitools.Session{Tools: tools, FilesDir: session.FilesDir}, err
+	return kamitools.Session{Tools: tools, FilesDir: session.FilesDir, Returned: func(text string) { c.engine.ToolReturned(token, text) }}, err
 }
 
 func (c *cliToolCatalog) tools(ctx context.Context, session cliagent.ToolSession) ([]agent.Tool, error) {

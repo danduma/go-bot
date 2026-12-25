@@ -29,6 +29,8 @@ type Session struct {
 	FilesDir string
 	// Whole returns results of any size as they are. A script has no context to fill.
 	Whole bool
+	// Returned hears what the worker is told, for the record of its session.
+	Returned func(text string)
 }
 
 type Resolver func(context.Context, string) (Session, error)
@@ -74,6 +76,9 @@ func NewHandler(resolve Resolver) http.Handler {
 				return
 			}
 			result := execute(ctx, session, call)
+			if session.Returned != nil {
+				session.Returned(result.Text)
+			}
 			_ = json.NewEncoder(w).Encode(result)
 		default:
 			http.NotFound(w, r)

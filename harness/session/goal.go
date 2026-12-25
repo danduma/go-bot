@@ -62,6 +62,10 @@ type GoalProjection struct {
 	CreatedAt     int64
 	UpdatedAt     int64
 	LastRef       *GoalRef
+	// The events that last said the objective and why the goal is blocked. Later
+	// changes only repeat them.
+	ObjectiveSeq uint64
+	BlockedSeq   uint64
 }
 
 var goalBlockCode = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -322,6 +326,12 @@ func nextGoal(state goalFoldState, event Event) (goalFoldState, error) {
 		if err != nil {
 			return goalFoldState{}, fmt.Errorf("goal/change at seq %d: %w", event.Seq, err)
 		}
+		switch change.Operation {
+		case "create", "edit":
+			state.ObjectiveSeq = event.Seq
+		case "block":
+			state.BlockedSeq = event.Seq
+		}
 	case "user/message":
 		fields, err := objectValue(event.Data)
 		if err != nil {
@@ -388,6 +398,22 @@ var goalDefinition = ProjectionDefinition[goalFoldState]{Key: "goal", Version: 1
 
 func (s *LiveSession) Goal() (GoalProjection, error) {
 	return ReadProjection(ProjectionHandle[goalFoldState]{s, &goalDefinition}, LiveCut, func(state goalFoldState) GoalProjection { return cloneGoalProjection(state.GoalProjection) })
+}
+
+// ModelGoal is Goal without what the owner had Kami forget.
+func (s *LiveSession) ModelGoal() (GoalProjection, error) {
+	state, err := s.Goal()
+	cuts := s.Forgotten()
+	if err != nil || state.Goal == nil || cuts == nil {
+		return state, err
+	}
+	if left := cuts.Seqs[state.ObjectiveSeq].Goal; left != "" {
+		state.Goal.Objective = left
+	}
+	if left := cuts.Seqs[state.BlockedSeq].Goal; left != "" && state.Goal.BlockedReason != nil {
+		state.Goal.BlockedReason.Message = left
+	}
+	return state, nil
 }
 
 func isGoalSourcedMessage(event Event) bool {

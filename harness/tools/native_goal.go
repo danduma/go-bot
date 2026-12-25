@@ -58,7 +58,12 @@ func nativeGoalExecution(ctx context.Context, session *sessionformat.LiveSession
 	return directHuman, sources, rounds, nil
 }
 
-func nativeGoalResult(view goal.NativeView, found bool) (string, error) {
+// nativeGoalResult shows the model the goal as it is now.
+func nativeGoalResult(goals *goal.NativeService) (string, error) {
+	view, found, err := goals.ModelView()
+	if err != nil {
+		return "", err
+	}
 	if !found {
 		return `{"goal":null}`, nil
 	}
@@ -110,11 +115,7 @@ func (t NativeGetGoal) Execute(ctx context.Context, raw json.RawMessage) (string
 	if _, _, _, err := nativeGoalExecution(ctx, t.Session); err != nil {
 		return "", err
 	}
-	view, found, err := t.Goals.Get()
-	if err != nil {
-		return "", err
-	}
-	return nativeGoalResult(view, found)
+	return nativeGoalResult(t.Goals)
 }
 
 func (t NativeCreateGoal) Spec() agent.ToolSpec {
@@ -153,11 +154,10 @@ func (t NativeCreateGoal) Execute(ctx context.Context, raw json.RawMessage) (str
 	if err := decodeGoalArgs(raw, &args); err != nil {
 		return "", err
 	}
-	view, err := t.Goals.Create(ctx, args.Objective, uint64(args.MaxGoalRounds))
-	if err != nil {
+	if _, err := t.Goals.Create(ctx, args.Objective, uint64(args.MaxGoalRounds)); err != nil {
 		return "", err
 	}
-	return nativeGoalResult(view, true)
+	return nativeGoalResult(t.Goals)
 }
 
 func (t NativeUpdateGoal) Spec() agent.ToolSpec {
@@ -237,7 +237,6 @@ func (t NativeUpdateGoal) Execute(ctx context.Context, raw json.RawMessage) (str
 			return "", fmt.Errorf("blocked requires three admitted goal rounds; current round is %d", current.RoundsStarted)
 		}
 	}
-	var updated goal.NativeView
 	switch args.Action {
 	case "edit":
 		var objective *string
@@ -249,21 +248,21 @@ func (t NativeUpdateGoal) Execute(ctx context.Context, raw json.RawMessage) (str
 			limit := uint64(args.MaxGoalRounds)
 			maxRounds = &limit
 		}
-		updated, err = t.Goals.Edit(ctx, ref, objective, maxRounds)
+		_, err = t.Goals.Edit(ctx, ref, objective, maxRounds)
 	case "pause":
-		updated, err = t.Goals.Pause(ctx, ref)
+		_, err = t.Goals.Pause(ctx, ref)
 	case "resume":
 		if current.Goal.Phase == "paused" {
 			return "", errors.New("the model cannot resume a paused goal; the user must resume it")
 		}
-		updated, err = t.Goals.Resume(ctx, ref)
+		_, err = t.Goals.Resume(ctx, ref)
 	case "complete":
-		updated, err = t.Goals.Complete(ctx, ref)
+		_, err = t.Goals.Complete(ctx, ref)
 	case "blocked":
-		updated, err = t.Goals.Block(ctx, ref, sessionformat.GoalBlockReason{Code: "model-reported", Message: strings.TrimSpace(args.BlockedReason)})
+		_, err = t.Goals.Block(ctx, ref, sessionformat.GoalBlockReason{Code: "model-reported", Message: strings.TrimSpace(args.BlockedReason)})
 	}
 	if err != nil {
 		return "", err
 	}
-	return nativeGoalResult(updated, true)
+	return nativeGoalResult(t.Goals)
 }

@@ -25,6 +25,9 @@ type Backend interface {
 	Open(context.Context, cliagents.OpenSession) (*cliagents.Connection, error)
 	Observe(string, driver.Event)
 	RanOut(string, string, time.Time)
+	// Forget deletes a conversation from the folder of an account. One that is not there
+	// is no error.
+	Forget(ctx context.Context, account, sessionID string) error
 	Activity() (bool, time.Time)
 }
 

@@ -265,6 +265,8 @@ class Model(ScriptedModel):
         name = next((name for name, step in self.case.named_steps if step.says.strip() == asked.said.strip()), None)
         if self.message and (not name or dict(self.case.named_steps)[name].mail):
             return self.message  # The main chat passes on what the background Agent has found.
+        if not name:
+            return DONE  # The Host tells what came of a request that the owner has allowed.
         notes = re.search(r"a folder of Markdown notes at (/\S+/memory)\.", json.dumps(asked.body))
         if name and notes and not asked.results:
             # The guide has examples, and they are nobody's facts.

@@ -106,11 +106,15 @@ type NativeFactory struct {
 	RecallPolicySource func() string
 	RecallTurn         func(context.Context, string, recall.Turn) recall.Turn
 	MemoryChanged      func(context.Context)
+	// MemoryForget asks the owner before the memory tool forgets something.
+	MemoryForget func(ctx context.Context, path string, phrases []string) (any, error)
 	// MemoryCalendar is what this conversation may see of the owner's calendar.
 	MemoryCalendar memory.Calendar
 	// MemoryPlace names a conversation as the source of a note, such as "Main chat".
 	MemoryPlace   func(sessionID string) string
 	SessionSearch *sessionsearch.Index
+	// Forgotten is what the owner had Kami forget in any chat of this account.
+	Forgotten *sessionformat.ForgottenStore
 	// WorkflowSchema is an activation-only child contract. It is not persisted
 	// and must not leak into ordinary or resumed child Sessions.
 	WorkflowSchema map[string]any
@@ -313,6 +317,9 @@ func (f NativeFactory) activateChild(ctx context.Context, root NativeRuntimeIden
 		if err == nil {
 			err = journal.Append(ctx, prefix)
 		}
+		if err == nil {
+			err = f.Forgotten.Copy(parentHeader.ID, childID, prefix[len(prefix)-1].Seq)
+		}
 	}
 	if err != nil {
 		_ = journal.Close()
@@ -419,6 +426,7 @@ func (f NativeFactory) ResumeChild(ctx context.Context, root NativeRuntimeIdenti
 }
 
 func (f NativeFactory) publishSession(ctx context.Context, identity NativeRuntimeIdentity, s *sessionformat.LiveSession, reason string, descriptor *sessionformat.SubagentDescriptor, initialize func() error) (_ *NativeLive, resultErr error) {
+	s.UseForgotten(f.Forgotten)
 	if f.SessionReady != nil {
 		f.SessionReady(s)
 	}
@@ -556,7 +564,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	}
 	toolset = append(toolset, resource.ExtraTools...)
 	if f.Memory != nil {
-		toolset = append(toolset, tools.NativeMemory{Folder: f.Memory, Changed: f.MemoryChanged, Source: f.memorySource(s)})
+		toolset = append(toolset, tools.NativeMemory{Folder: f.Memory, Changed: f.MemoryChanged, Source: f.memorySource(s), Forget: f.MemoryForget})
 	}
 	if f.SessionSearch != nil {
 		toolset = append(toolset, tools.NativeSessionSearch{Index: f.SessionSearch, SessionID: identity.SessionID, TopicOf: func(id string) string { return f.recallTurn(context.Background(), id, recall.Turn{}).Topic }})

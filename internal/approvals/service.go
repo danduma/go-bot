@@ -136,6 +136,7 @@ type Service struct {
 	mu      sync.Mutex // guards the fields below
 	actions map[string]Action
 	edits   map[string]Edit
+	private map[string]bool
 	started bool
 	closed  bool
 	work    sync.WaitGroup
@@ -158,7 +159,7 @@ func Open(options Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{options: options, db: db, retryAfter: time.Minute, actions: map[string]Action{}, edits: map[string]Edit{}}
+	s := &Service{options: options, db: db, retryAfter: time.Minute, actions: map[string]Action{}, edits: map[string]Edit{}, private: map[string]bool{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -176,6 +177,22 @@ func (s *Service) RegisterEdit(kind string, edit Edit) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.edits[kind] = edit
+}
+
+// RegisterPrivate is Register for a change whose card shows what must not be kept.
+// The text of the card is deleted once its outcome was reported. Its Report should
+// not repeat that text either.
+func (s *Service) RegisterPrivate(kind string, action Action) {
+	s.Register(kind, action)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.private[kind] = true
+}
+
+func (s *Service) isPrivate(kind string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.private[kind]
 }
 
 func (s *Service) edit(kind string) Edit {
@@ -452,7 +469,11 @@ func (s *Service) report() {
 	for _, r := range list {
 		failure := s.options.Report(s.ctx, r)
 		if failure == nil {
-			_, failure = s.update("UPDATE requests SET reported=1 WHERE id=?", r.ID)
+			query := "UPDATE requests SET reported=1 WHERE id=?"
+			if s.isPrivate(r.Kind) {
+				query = "UPDATE requests SET reported=1,reason='',detail='' WHERE id=?"
+			}
+			_, failure = s.update(query, r.ID)
 		}
 		err = errors.Join(err, failure)
 	}

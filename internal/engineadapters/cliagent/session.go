@@ -37,6 +37,14 @@ type session struct {
 	abort       context.CancelFunc // ends the step that waits for a CLI; see unlocked
 	pendingEnd  *driver.Event
 	subscribers map[string]map[chan enginebridge.LiveEvent]struct{}
+
+	// While something is forgotten; see forget.go.
+	forgets     []func(string) bool
+	detached    chan struct{}
+	tools       map[string]bool // that run now
+	atTool      bool            // the turn has come to a tool, so another request would follow
+	disposing   sync.Mutex      // taken before mu
+	nextDispose time.Time
 }
 
 var _ enginebridge.Session = (*session)(nil)
@@ -362,6 +370,9 @@ func (s *session) schedule() {
 func (s *session) release() { s.engine.release(s.ticket); s.ticket = nil }
 func (s *session) loop() {
 	defer close(s.done)
+	s.mu.Lock()
+	s.disposeLater()
+	s.mu.Unlock()
 	timer := clock.NewTimer(time.Minute)
 	defer timer.Stop()
 	// Drivers report background work immediately after turn completion. Coalesce
@@ -412,6 +423,7 @@ func (s *session) loop() {
 		case <-timer.C:
 			s.mu.Lock()
 			s.quiet()
+			s.disposeLater()
 			s.mu.Unlock()
 			timer.Reset(time.Minute)
 		}
@@ -485,6 +497,9 @@ func (s *session) drive() {
 	if s.pendingEnd != nil {
 		return
 	}
+	if s.data.Forgetting && !s.detach() {
+		return // Nothing new goes into the old conversation.
+	}
 	if !s.turnLive {
 		s.schedule()
 	}
@@ -496,7 +511,12 @@ func (s *session) drive() {
 		}
 	}
 	if s.recover {
-		if err := s.restore(); err != nil {
+		err := s.restore()
+		if s.data.Forgetting {
+			s.nudge()
+			return
+		}
+		if err != nil {
 			if s.life.Err() != nil {
 				return
 			}
@@ -507,6 +527,9 @@ func (s *session) drive() {
 	}
 	unused := false // an open process that got no message
 	for _, r := range s.data.Runs {
+		if s.data.Forgetting {
+			break // It came while the message before was being sent.
+		}
 		if r.State.Terminal() || r.Sent {
 			continue
 		}
@@ -516,7 +539,18 @@ func (s *session) drive() {
 		if !s.turnLive && s.ticket == nil {
 			break
 		}
+		if s.data.Handover && !s.turnLive {
+			s.data.Handover = false
+			s.handover(r, afterForgetting)
+			if err := s.save("forgotten.handover", true); err != nil {
+				return
+			}
+		}
 		err := s.open(r)
+		if s.data.Forgetting { // It came while the CLI was starting with the old conversation.
+			s.nudge()
+			return
+		}
 		if s.life.Err() == nil && !r.State.Terminal() && enginebridge.Code(err) == driver.SessionMissing {
 			s.data.SessionID = ""
 			s.handover(r, "The earlier CLI session could not be found.")
@@ -636,6 +670,10 @@ func (s *session) open(r *run) error {
 		return err
 	}
 	s.conn = conn
+	s.keep(conn.SessionID())
+	if s.data.Forgetting {
+		return nil // The caller sees it too, and does not send.
+	}
 	s.data.SessionID = conn.SessionID()
 	if s.data.Context != o.Context {
 		s.data.ContextPending = true // It changed while the CLI was starting with the old one.
@@ -675,6 +713,7 @@ func (s *session) failWaiting(f *enginebridge.Error) {
 
 func (s *session) evict() {
 	defer s.retiring.Store(false)
+	s.tools = nil
 	background := s.data.Background
 	s.closeConnection()
 	if background == 0 {
@@ -682,16 +721,21 @@ func (s *session) evict() {
 	}
 	s.data.Background = 0
 	text := "Background commands stopped to make room for another CLI process."
-	var last *run
 	for _, r := range s.data.Runs {
-		last = r
 		if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 {
 			r.Text += "\n" + text
 			s.finish(r, "completed", nil)
 		}
 	}
-	if last != nil {
-		s.data.Notices = append(s.data.Notices, noticeState{Notice: Notice{ID: "task:" + last.ID + ":background-stopped", Session: s.ref, Run: s.runRef(last), Output: &enginebridge.FinalOutput{ID: last.Turn, Content: []enginebridge.ContentBlock{{Type: "text", Text: text}}}}})
-	}
+	s.backgroundStopped(text)
 	_ = s.save("background.stopped", true)
+}
+
+// backgroundStopped tells the chat about commands whose turn has already ended.
+func (s *session) backgroundStopped(text string) {
+	if len(s.data.Runs) == 0 {
+		return
+	}
+	last := s.data.Runs[len(s.data.Runs)-1]
+	s.data.Notices = append(s.data.Notices, noticeState{Notice: Notice{ID: "task:" + last.ID + ":background-stopped", Session: s.ref, Run: s.runRef(last), Output: &enginebridge.FinalOutput{ID: last.Turn, Content: []enginebridge.ContentBlock{{Type: "text", Text: text}}}}})
 }

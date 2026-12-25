@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// phrasesPattern matches any of the phrases as words that may be wrapped over lines.
+// phrasesPattern matches any of the phrases as words that may be wrapped over lines, or
+// joined by dashes as in the path of a note, such as people/anna-smith.md.
 // Without phrases it is nil.
 func phrasesPattern(phrases []string) *regexp.Regexp {
 	var all []string
@@ -16,7 +17,7 @@ func phrasesPattern(phrases []string) *regexp.Regexp {
 			words[i] = regexp.QuoteMeta(words[i])
 		}
 		if len(words) > 0 {
-			all = append(all, strings.Join(words, `\s+`))
+			all = append(all, strings.Join(words, `[\s_-]+`))
 		}
 	}
 	if len(all) == 0 {
@@ -30,6 +31,8 @@ func phrasesPattern(phrases []string) *regexp.Regexp {
 var (
 	between = regexp.MustCompile(`(?:\r?\n[ \t]*)+(?:\r?\n)|\r?\n`)
 	listed  = regexp.MustCompile(`^[ \t]*(?:#+|[-*+>]|\d+[.)])[ \t]`)
+	// What a fact was before is one part too: half of "Av. Nova 3, until May" is still it.
+	earlier = regexp.MustCompile(`^[ \t]*Earlier:`)
 )
 
 // cut removes the sentences that hold a phrase and returns them.
@@ -46,7 +49,8 @@ func cut(text string, phrase *regexp.Regexp) (string, []string) {
 		for _, at := range between.FindAllStringIndex(text[start:], -1) {
 			// A single line break ends a block only before or after a line of a list.
 			blank := strings.Count(text[start+at[0]:start+at[1]], "\n") > 1
-			if blank || listed.MatchString(text[start+at[1]:]) {
+			after := text[start+at[1]:]
+			if blank || listed.MatchString(after) || earlier.MatchString(after) || earlier.MatchString(text[start:]) {
 				end, next = start+at[0], start+at[1]
 				break
 			}
@@ -61,7 +65,7 @@ func cut(text string, phrase *regexp.Regexp) (string, []string) {
 			}
 		}
 		from := start
-		if !listed.MatchString(text[start:end]) {
+		if !listed.MatchString(text[start:end]) && !earlier.MatchString(text[start:end]) {
 			for _, at := range sentence.FindAllStringIndex(text[start:end], -1) {
 				keep(from, start+at[1])
 				from = start + at[1]

@@ -13,6 +13,9 @@ import (
 )
 
 func (s *session) event(ev driver.Event) {
+	if len(s.forgets) > 0 {
+		ev = changeEvent(ev, s.cut)
+	}
 	if s.data.Picked != nil {
 		s.engine.Backend.Observe(s.data.Picked.Account.ID, ev)
 	}
@@ -34,8 +37,12 @@ func (s *session) event(ev driver.Event) {
 	}
 	switch ev.Kind {
 	case driver.SessionOpened:
-		s.data.SessionID = ev.Text
+		s.keep(ev.Text)
+		if !s.data.Forgetting {
+			s.data.SessionID = ev.Text
+		}
 	case driver.TurnStarted:
+		s.atTool = s.atTool || s.data.Forgetting // Its first request would have what is forgotten.
 		// A late inbox message can start another turn before the completion's
 		// settling timer fires. Finish the old turn while it is still current.
 		if s.pendingEnd != nil {
@@ -149,6 +156,15 @@ func (s *session) event(ev driver.Event) {
 		}
 		s.data.Transcript = append(s.data.Transcript, "Assistant: "+ev.Text)
 	case driver.ToolStarted, driver.ToolEnded:
+		if ev.Kind == driver.ToolStarted {
+			if s.tools == nil {
+				s.tools = map[string]bool{}
+			}
+			s.tools[ev.ToolID] = true
+			s.atTool = s.atTool || s.data.Forgetting
+		} else {
+			delete(s.tools, ev.ToolID)
+		}
 		for _, r := range s.data.Runs {
 			if !r.State.Terminal() && r.Sent && r.Turn == ev.TurnID {
 				if ev.Kind == driver.ToolStarted {
@@ -224,6 +240,7 @@ func (s *session) endTurn(ev driver.Event) {
 	}
 	s.turnLive = false
 	s.currentTurn = ""
+	s.tools = nil
 	s.release()
 	if ev.Failure != nil && ev.Failure.Code == driver.QuotaUsedUp && s.move(ev.Failure) {
 		s.engine.poolState(s.ref.Handle, s.conn, true, s.data.Background)

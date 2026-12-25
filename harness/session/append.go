@@ -54,5 +54,6 @@ func (s *LiveSession) appendInputsLocked(inputs []EventInput, timestamp int64) (
 	}
 	s.events, s.surface, s.inbox, s.projections = shadow.events, shadow.surface, shadow.inbox, shadow.projections
 	s.driveProjectionsLocked()
+	s.forgetAppendedLocked(events)
 	return cloneV4Events(events), nil
 }

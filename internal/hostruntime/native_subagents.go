@@ -404,7 +404,7 @@ func (m *nativeChildManager) RunWorkflowChildObserved(ctx context.Context, paren
 		value, captured := child.Structured.Captured()
 		return workflow.AgentResult{Value: value, Completed: captured}, nil
 	}
-	return workflow.AgentResult{Value: answer, Completed: runErr == nil}, nil
+	return workflow.AgentResult{Value: child.Session.ModelAnswer(answer), Completed: runErr == nil}, nil
 }
 
 func nativeAgentMessage(source map[string]any, text string) ([]byte, error) {
@@ -560,6 +560,7 @@ func (m *nativeChildManager) deliverSettlement(ctx context.Context, process *nat
 	if runErr != nil {
 		summary = fmt.Sprintf("Background subagent %s failed before it finished.", id)
 	}
+	answer = process.live.Session.ModelAnswer(answer)
 	content := summary + "\nIts closing message:\n" + answer
 	if answer == "" {
 		content = summary + "\nIt left no closing message."

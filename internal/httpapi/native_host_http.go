@@ -336,6 +336,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			http.NotFound(w, r)
 			return
 		}
+		if messageID, ok := outcomeMessage(suffix); ok && r.Method == http.MethodPut {
+			serveMessageOutcome(w, r, options, id, messageID)
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && id != "" {
 			if r.Method == http.MethodPost && suffix == "messages" {
 				done, err := receiveUpload(w, r)

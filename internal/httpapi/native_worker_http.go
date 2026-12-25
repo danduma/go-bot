@@ -76,6 +76,10 @@ type NativeWorkerHTTPOptions struct {
 	// OwnerTyped is called after a message was accepted that the owner typed by hand:
 	// only text, without a quote, and not taken from something that Kami offered.
 	OwnerTyped func(sessionID, messageID, text string)
+	// OwnerOutcome is called when the owner answered a message of the chat with a
+	// reaction, or has opened or dismissed it. The Host keeps it for messages
+	// that Kami has started.
+	OwnerOutcome func(ctx context.Context, sessionID, messageID, outcome string) error
 	// SessionVisible limits the personal-chat API, not engine execution.
 	SessionVisible func(string) bool
 }
@@ -100,7 +104,7 @@ func NewNativeWorkerHTTP(worker NativeWorkerHTTPRuntime, identity assembly.Nativ
 		defer admissionMu.Unlock()
 		nativeWorkerMessage(c, worker, options)
 	})
-	group.PUT("/messages/:messageId/reaction", func(c *gin.Context) { nativeWorkerReaction(c, worker) })
+	group.PUT("/messages/:messageId/reaction", func(c *gin.Context) { nativeWorkerReaction(c, worker, options) })
 	for _, operation := range []struct {
 		method, path string
 		steer        bool

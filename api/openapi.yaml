@@ -100,7 +100,7 @@ paths:
     get:
       summary: Read messages that the assistant sent on its own
       responses:
-        '200': {description: 'notices, latest and the name the user gave the assistant'}
+        '200': {description: 'notices, latest and the name the user gave the assistant. A notice about a chat message has its messageId'}
   /v1/board/goals:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3021,6 +3021,34 @@ paths:
         '400': {description: Not one emoji (invalid_reaction)}
         '404': {description: Session not found or the message is not one of Kami's in this chat}
         '503': {description: Session unavailable or the reaction could not be saved}
+  /v1/sessions/{id}/messages/{messageId}/outcome:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    - name: messageId
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      summary: Report that the user saw or dismissed a message
+      description: The Host keeps the first time of each for messages that Kami started, and ignores it for others. Send opened only when the message was on the screen, not when it was loaded or its notice was fetched. It does not start the chat or change unread marks. A reaction or a reply is recorded by its own request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: {type: string, enum: [opened, dismissed]}
+      responses:
+        '204': {description: Accepted, also for a message that Kami did not start}
+        '400': {description: Another outcome (invalid_outcome)}
+        '404': {description: Session not found}
+        '503': {description: The outcome could not be saved}
   /v1/sessions/{id}/events:
     parameters:
     - $ref: "#/components/parameters/AccountName"

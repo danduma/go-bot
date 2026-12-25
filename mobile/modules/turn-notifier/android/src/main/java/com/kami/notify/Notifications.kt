@@ -13,6 +13,7 @@ internal object Notifications {
   const val WORK_ID = 4101
   const val EXTRA = "com.kami.notify.key"
   private const val MESSAGES = "com.kami.notify.messages"
+  private const val IDS = "com.kami.notify.ids"
   private const val WORK = "work"
   private const val REPLIES = "replies"
 
@@ -38,13 +39,16 @@ internal object Notifications {
     manager(context).notify(key, 1, notification)
   }
 
-  /** Adds messages to the ones this chat still shows. */
-  fun missed(context: Context, key: String, title: String, texts: List<String>) {
-    val shown = manager(context).activeNotifications.firstOrNull { it.tag == key && it.id == 1 }?.notification?.extras?.getStringArrayList(MESSAGES).orEmpty()
-    val messages = ArrayList((shown + texts).takeLast(10))
+  /** Adds messages to the ones this chat still shows. `ids` are the chat messages they announce. */
+  fun missed(context: Context, session: String, title: String, texts: List<String>, ids: List<String>) {
+    val key = "chat:$session"
+    val shown = manager(context).activeNotifications.firstOrNull { it.tag == key && it.id == 1 }?.notification?.extras
+    val messages = ArrayList((shown?.getStringArrayList(MESSAGES).orEmpty() + texts).takeLast(10))
+    val announced = ArrayList((shown?.getStringArrayList(IDS).orEmpty() + ids).distinct().takeLast(10))
     val notification = builder(context, REPLIES, NotificationManager.IMPORTANCE_HIGH, title, messages.last(), key)
       .setStyle(Notification.BigTextStyle().bigText(messages.joinToString("\n\n"))).setNumber(messages.size)
-      .addExtras(Bundle().apply { putStringArrayList(MESSAGES, messages) }).setAutoCancel(true).build()
+      .addExtras(Bundle().apply { putStringArrayList(MESSAGES, messages); putStringArrayList(IDS, announced) })
+      .setDeleteIntent(DismissReceiver.intent(context, session, announced)).setAutoCancel(true).build()
     manager(context).notify(key, 1, notification)
   }
 

@@ -43,6 +43,13 @@ type projection struct {
 	Helpers        int                                 `json:"helpers,omitempty"`
 	Notices        []noticeState                       `json:"notices,omitempty"`
 	Shutdown       bool                                `json:"shutdown,omitempty"`
+	// Copies are the conversations that CLIs keep of this session. Those in Dispose have
+	// something that was forgotten and have to be deleted. Forgetting means that a process
+	// may still have one, and Handover that the next message begins a new one.
+	Copies     []nativeCopy `json:"copies,omitempty"`
+	Dispose    []nativeCopy `json:"dispose,omitempty"`
+	Forgetting bool         `json:"forgetting,omitempty"`
+	Handover   bool         `json:"handover,omitempty"`
 }
 type noticeState struct {
 	Notice   Notice `json:"notice"`

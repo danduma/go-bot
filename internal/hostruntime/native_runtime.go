@@ -949,7 +949,12 @@ func (r *NativeRuntime) queueGoalContinuation(ctx context.Context) (bool, error)
 		return false, err
 	}
 	round := view.RoundsStarted + 1
-	quotedObjective, err := json.Marshal(view.Goal.Objective)
+	// Read again after the flush: the owner can have had Kami forget something.
+	model, found, err := r.live.Goals.ModelView()
+	if err != nil || !found {
+		return false, err
+	}
+	quotedObjective, err := json.Marshal(model.Goal.Objective)
 	if err != nil {
 		return false, err
 	}

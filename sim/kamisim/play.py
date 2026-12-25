@@ -246,10 +246,13 @@ class _Life:
         host.send(chat, step.says)
         state = host.idle(patience)
         for _ in range(3):  # An owner who has to agree more often gives up.
-            if not (step.approve and state.questions):
+            cards = host.approvals() if step.approve else []
+            if not (step.approve and (state.questions or cards)):
                 break
             for question in state.questions:
                 host.answer(question, {part["id"]: _agree(part) for part in question["questions"]})
+            for card in cards:
+                host.decide(card, within=patience)
             state = host.idle(patience)
 
     def _arrive(self, name, step, at, patience, seen):

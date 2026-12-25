@@ -10,6 +10,7 @@ import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
 import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../../frontend/src/chat/cards/approval'
 import { draftAnswer, type DraftText, type SavedDraft } from '../../frontend/src/chat/cards/draft'
 import { sendQuery } from '../../frontend/src/chat/marks'
+import type { Outcome } from '../../frontend/src/chat/opened'
 import type { Timing } from '../../frontend/src/chat/timing'
 import type { LibraryEntry } from './library'
 import type { Session } from './session'
@@ -185,6 +186,10 @@ export class Controller {
   /** Sets the owner's reaction to one of Kami's messages. An empty one takes it back. */
   react(id: string, messageId: string, emoji: string) {
     return this.request<void>(session(id) + '/messages/' + part(messageId) + '/reaction', json('PUT', { emoji }))
+  }
+  /** Tells the Host that a message was on the screen. It keeps that only for messages Kami started. */
+  outcome(id: string, messageId: string, outcome: Outcome) {
+    return this.request<void>(session(id) + '/messages/' + part(messageId) + '/outcome', json('PUT', { outcome }))
   }
   /** Writes how long one message took to the Host's log. */
   logTiming(client: string, timing: Timing) { return this.request<void>('/v1/host/chat-timings', json('POST', { client, ...timing }), 8000) }

@@ -129,3 +129,57 @@ func TestLearningReplyUsesLatestMessageInThatChat(t *testing.T) {
 		}
 	}
 }
+
+func TestLearningDeviceEventsNameTheMessageOfTheirChat(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "learning.json")
+	store := &LearningStore{Path: path}
+	at := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	device := func(chat, message string, outcome Outcome, after time.Duration) {
+		t.Helper()
+		if err := store.RecordOutcome(ctx, MessageOutcome{SessionID: chat, ChatMessageID: message, Outcome: outcome, At: at.Add(after)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send := func(id, chat, message string, seq uint64) {
+		t.Helper()
+		if err := store.RecordMessage(ctx, LearningMessage{MessageID: id, Kind: "schedule", SentAt: at, Sources: []LearningSource{{SessionID: chat, Seq: seq, ChatMessageID: message}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An open chat shows the reply before its turn is committed.
+	device("travel", "a1", Opened, time.Second)
+	device("travel", "requested", Answered, time.Second)
+	send("fare-1", "travel", "a1", 3)
+	send("fare-2", "travel", "a2", 7)
+	send("fare-2", "main", "m2", 9)
+	send("fare-3", "travel", "a3", 11)
+	// The same ID in another chat is not this message.
+	device("other", "a3", Opened, time.Minute)
+	// Two devices show it, and its notification is cleared later.
+	device("travel", "a1", Opened, time.Hour)
+	device("travel", "a1", Dismissed, 2*time.Hour)
+	// The relay in the main chat stands for the same message.
+	device("main", "m2", Dismissed, time.Hour)
+
+	rows, err := (&LearningStore{Path: path}).List(ctx, at.Add(48*time.Hour))
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	for i, want := range []struct {
+		outcome      Outcome
+		at           time.Duration
+		observations int
+	}{{Opened, time.Second, 2}, {Dismissed, time.Hour, 1}, {Ignored, 48 * time.Hour, 0}} {
+		if row := rows[i]; row.Outcome != want.outcome || !row.At.Equal(at.Add(want.at)) || len(row.Observations) != want.observations {
+			t.Errorf("%s: %+v, want %+v", row.MessageID, row, want)
+		}
+	}
+	// Opening a dismissed message, or a reaction, is newer evidence.
+	device("travel", "a2", Opened, 3*time.Hour)
+	device("travel", "a3", Answered, 50*time.Hour)
+	rows, _ = store.List(ctx, at.Add(51*time.Hour))
+	if rows[1].Outcome != Opened || rows[2].Outcome != Answered {
+		t.Fatalf("%+v", rows)
+	}
+}

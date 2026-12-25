@@ -8,9 +8,10 @@ import (
 
 // ProjectHistoryContext uses the normal model-message projection on a detached,
 // committed history cut. Replacements and image offloads are replayed without
-// changing the source Session or constructing another live Agent.
-func ProjectHistoryContext(events []sessionformat.Event, resolveFile NativeFilePathResolver) (sessionformat.Surface, []Message, error) {
-	surface, err := sessionformat.FoldSurface(events)
+// changing the source Session or constructing another live Agent. cuts take out
+// what the owner had Kami forget in this Session.
+func ProjectHistoryContext(events []sessionformat.Event, cuts *sessionformat.ForgottenCuts, resolveFile NativeFilePathResolver) (sessionformat.Surface, []Message, error) {
+	surface, err := sessionformat.FoldModelSurface(events, cuts)
 	if err != nil {
 		return surface, nil, err
 	}

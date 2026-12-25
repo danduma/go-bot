@@ -143,6 +143,24 @@ conversations. Kami does not store logins. `agents.json` has the name of whoever
 in, their plan, and a digest of each login that tells whether two accounts have the same
 one. OpenCode can have several, one for each service.
 
+### When something is forgotten
+
+A CLI keeps its own copy of a conversation. When the owner lets Kami forget something that
+a task has, Kami cuts it out of its own record of the task and gives up the CLI's
+conversation. An answer that is being written may end; a turn that comes to a tool stops
+there. The task then goes on in a new conversation, which begins with what is left of the
+record. The CLI's old conversation is deleted, and nothing else in the account's folder:
+
+| CLI | How |
+| --- | --- |
+| Codex | `thread/delete` |
+| Claude Code | Kami removes the files that have the name of the session |
+| Antigravity | `agy conversations clean --yes <id>`, and Kami removes its folder in `brain` |
+| OpenCode | `DELETE /api/session/{id}` |
+
+If that fails, Kami tries again every 15 minutes and after a restart. Files in the task's
+folder and attachments stay.
+
 ### Signing in
 
 Kami starts the CLI's own sign-in and shows the link. An attempt lives in the Host, so an

@@ -34,9 +34,10 @@ func (b cliQuestionBackend) Open(ctx context.Context, o cliagents.OpenSession) (
 	}
 	return &cliagents.Connection{Conn: conn, Completed: func() error { return nil }}, nil
 }
-func (cliQuestionBackend) Observe(string, driver.Event)     {}
-func (cliQuestionBackend) RanOut(string, string, time.Time) {}
-func (cliQuestionBackend) Activity() (bool, time.Time)      { return false, time.Time{} }
+func (cliQuestionBackend) Observe(string, driver.Event)                 {}
+func (cliQuestionBackend) RanOut(string, string, time.Time)             {}
+func (cliQuestionBackend) Forget(context.Context, string, string) error { return nil }
+func (cliQuestionBackend) Activity() (bool, time.Time)                  { return false, time.Time{} }
 
 func TestCLIQuestionsReachParentAndAnswerAcrossTurnEnd(t *testing.T) {
 	for _, timing := range []string{"before-first-step", "during-turn", "after-turn"} {

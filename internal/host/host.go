@@ -427,8 +427,12 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		failure.Report(runCtx, err, "preparing the topics")
 	}
 
+	forgotten, err := sessionformat.OpenForgotten(filepath.Join(dshHome, "storages", "forgotten.json"))
+	if err != nil {
+		return err
+	}
 	history, err := sessionsearch.Open(ctx, where.searchIndex, c.Host.AccountID, sessionsearch.Source{
-		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle,
+		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle, Forgotten: forgotten.Cuts,
 	})
 	if err != nil {
 		return fmt.Errorf("open Host session search index: %w", err)
@@ -445,6 +449,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 	}()
 	defer func() { cancel(); <-indexed }()
+	forget := &forgetting{root: root, folder: accountMemory, chats: forgotten, native: native, topics: topicService, claim: claims.Acquire,
+		desk: desk.Service, main: func() string { return mainOrigin().Chat }, changed: noteBackgroundChange, cli: func() cliForgetter {
+			if agents := cliAgents.Load(); agents != nil {
+				return &cliCopies{engine: agents.Engine}
+			}
+			return nil
+		}}
+	forget.register()
 	assembleRuntime := func(sid, workspace, preset string, unattended bool) (*hostruntime.NativeRuntime, error) {
 		ownerRecord, err := sessionmeta.Read(root, sid)
 		if err != nil {
@@ -518,12 +530,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
 					ContextWindowTokens: config.ModelContextWindow, ReservedOutputTokens: 16 * 1024, ContextHeadroomTokens: 8 * 1024},
-				Schedule: native.Schedule, FileAttachments: files, Memory: accountMemory, MemoryCalendar: connectorService.Calendar(connectors.Scope{All: personal}), SessionSearch: history,
+				Schedule: native.Schedule, FileAttachments: files, Memory: accountMemory, MemoryCalendar: connectorService.Calendar(connectors.Scope{All: personal}), SessionSearch: history, Forgotten: forgotten,
 				MemoryPlace: func(id string) string {
 					if native.IsMainSession(id) {
 						return "Main chat"
 					}
 					return native.ReadTitle(id)
+				},
+				MemoryForget: func(ctx context.Context, path string, phrases []string) (any, error) {
+					return forget.ask(ctx, scope().Origin, path, phrases)
 				},
 				MemoryChanged: func(ctx context.Context) {
 					if source, ok := agent.TurnSourceFromContext(ctx); !ok || source.Kind != "agent-message" {
@@ -549,7 +564,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if personal {
 					desk.withdrawStopped(sid, events)
 					if text := unpromptedReply(events); text != "" {
-						if err := pages.AddNotice(sid, text); err != nil {
+						if err := pages.AddMessageNotice(sid, announcedMessage(events), text); err != nil {
 							slog.Warn("record phone notice", "error", err)
 						}
 					}
@@ -595,6 +610,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return fmt.Errorf("prepare proactive service: %w", err)
 	}
 	background.reports = connectorService
+	background.forgotten = forgotten
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {
@@ -732,7 +748,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	var toolSource *cliToolSource
 	if sim == nil { // A simulation must not download anything.
 		toolSource = &cliToolSource{root: root, channels: channelService, connectors: connectorService,
-			apps: appStore, memory: accountMemory, history: history, schedule: native.Schedule, presets: presets,
+			apps: appStore, memory: accountMemory, forget: forget.ask, history: history, schedule: native.Schedule, presets: presets,
 			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher}
 		defer toolSource.Close()
 		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), toolSource.tools)
@@ -760,7 +776,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		},
 		ReadSchedules: scheduleStore.Load,
 		Images:        images, Files: files, ImageInputEnabled: true,
-		OwnerTyped: desk.ownerTyped,
+		OwnerTyped: desk.ownerTyped, OwnerOutcome: background.recordOwnerOutcome,
 	})
 	var draining atomic.Bool
 	ready := Ready{RunID: c.Host.RunID, APIVersion: "v1"}

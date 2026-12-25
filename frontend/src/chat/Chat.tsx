@@ -28,6 +28,7 @@ import type { MessageCalls } from './MessageParts'
 import { TypingBubble } from './TypingBubble'
 import { currentSign } from './sign'
 import { useAwaited } from './useAwaited'
+import { useOpened } from './useOpened'
 import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
@@ -299,6 +300,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       opacity: part => partOpacity(scroll.current, part) }))
   })
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
+  useOpened(userId, id, scroll, transcript.messages, replies, places, inView && !loading && !historyError && !connecting)
 
   /** `tapped` is when the person sent it by hand, if they did. */
   async function deliver(text: string, files: File[], tapped?: number, fromCard = false, replyTo?: MessageQuote) {

@@ -342,6 +342,7 @@ func (s *LiveSession) ChatContextMessage(id string) (json.RawMessage, error) {
 		if len(state.notes) == 0 {
 			return pending{}
 		}
+		state.notes = s.cutNotesLocked(state)
 		return pending{state.contextText(), state.notes[len(state.notes)-1].seq}
 	})
 	if err != nil || note.text == "" {
@@ -352,6 +353,50 @@ func (s *LiveSession) ChatContextMessage(id string) (json.RawMessage, error) {
 		"source":  map[string]any{"kind": ChatContextSource, "throughSeq": note.through},
 		"content": []any{map[string]string{"type": "text", "text": note.text}},
 	})
+}
+
+// cutNotesLocked takes out the quoted text of messages that Kami has to forget.
+func (s *LiveSession) cutNotesLocked(state chatMarksState) []chatNote {
+	cuts := s.forgotten.Cuts(s.header.ID)
+	if cuts == nil {
+		return state.notes
+	}
+	gone := make(map[string]bool)
+	for id := range cuts.Queued {
+		gone[id] = true
+	}
+	for seq, cut := range cuts.Seqs {
+		if !cut.Message || seq >= uint64(len(s.events)) {
+			continue
+		}
+		if message, _, err := eventMessage(s.events[seq]); err == nil {
+			id := forgottenID(message)
+			gone[id] = true
+			if bubble := state.bubbles[id]; bubble != "" {
+				gone[bubble] = true
+			}
+		}
+	}
+	notes := slices.Clone(state.notes)
+	for index := range notes {
+		note := &notes[index]
+		if note.quote != nil {
+			if _, found := cuts.of(note.seq, "user/message", s.events[note.seq].Data); found {
+				note.message = ForgottenText
+			}
+			if gone[note.quote.MessageID] {
+				quote := *note.quote
+				quote.Text = ForgottenText
+				note.quote = &quote
+			}
+		}
+		if note.reaction != nil && gone[note.reaction.MessageID] {
+			reaction := *note.reaction
+			reaction.Text = ForgottenText
+			note.reaction = &reaction
+		}
+	}
+	return notes
 }
 
 // React sets the owner's reaction to one of Kami's messages. An empty emoji

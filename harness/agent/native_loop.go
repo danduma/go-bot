@@ -1377,7 +1377,7 @@ func nativeModelMessagesCached(s *sessionformat.LiveSession, resolveFile NativeF
 	if err != nil {
 		return nil, err
 	}
-	return nativeSurfaceModelMessages(recallModelSurface(surface, s.Events()), s.ToolCallName, resolveFile, cache)
+	return nativeSurfaceModelMessages(recallModelSurface(surface, s.ModelEvents()), s.ToolCallName, resolveFile, cache)
 }
 
 func nativeSurfaceModelMessages(surface sessionformat.Surface, toolName func(string) string, resolveFile NativeFilePathResolver, cache map[uint64]nativeModelCacheEntry) ([]Message, error) {

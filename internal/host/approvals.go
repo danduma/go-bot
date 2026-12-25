@@ -95,6 +95,9 @@ func (d *approvalDesk) report(ctx context.Context, r approvals.Request) error {
 }
 
 func outcomeText(r approvals.Request) string {
+	if r.Kind == forgetKind {
+		return forgetOutcome(r)
+	}
 	var what string
 	switch {
 	case r.AnsweredBy == approvals.ByWithdrawal:

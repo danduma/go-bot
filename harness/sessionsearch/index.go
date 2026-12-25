@@ -25,6 +25,8 @@ type Source struct {
 	List     func(context.Context, string, int) (sessionformat.SessionListPage, error)
 	Snapshot func(context.Context, string, Cursor) (Snapshot, error)
 	Title    func(string) string
+	// Forgotten gives what the owner had Kami forget in a chat. Optional.
+	Forgotten func(string) *sessionformat.ForgottenCuts
 }
 
 type Cursor struct {
@@ -47,6 +49,7 @@ type Index struct {
 	db     *sql.DB
 	source Source
 	mu     sync.Mutex
+	cuts   map[string]*sessionformat.ForgottenCuts // taken out of the rows since Open
 }
 
 const schema = `
@@ -82,7 +85,7 @@ func Open(ctx context.Context, path, account string, source Source) (*Index, err
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	index := &Index{db: db, source: source}
+	index := &Index{db: db, source: source, cuts: make(map[string]*sessionformat.ForgottenCuts)}
 	if err := index.initialize(ctx, account); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -151,6 +154,14 @@ func (i *Index) sync(ctx context.Context) error {
 		for _, header := range page.Sessions {
 			cursor := cursors[header.ID]
 			delete(cursors, header.ID)
+			var cuts *sessionformat.ForgottenCuts
+			if i.source.Forgotten != nil {
+				cuts = i.source.Forgotten(header.ID)
+			}
+			// The journal does not change when something in it is forgotten.
+			if err := i.forget(ctx, header.ID, cuts); err != nil {
+				return err
+			}
 			for {
 				snapshot, err := i.source.Snapshot(ctx, header.ID, cursor)
 				if errors.Is(err, os.ErrNotExist) {
@@ -171,6 +182,7 @@ func (i *Index) sync(ctx context.Context) error {
 				if snapshot.More && (len(snapshot.Events) == 0 || !snapshot.Reset && snapshot.Next <= cursor.Next) {
 					return errors.New("session history page made no progress")
 				}
+				snapshot.Events = sessionformat.ModelEvents(snapshot.Events, cuts)
 				if snapshot.Reset || snapshot.Cursor != cursor || len(snapshot.Events) != 0 || cursor == (Cursor{}) {
 					if err := i.save(ctx, header, snapshot); err != nil {
 						return err
@@ -222,6 +234,9 @@ func (i *Index) save(ctx context.Context, header sessionformat.Header, snapshot 
 		if err != nil {
 			return err
 		}
+		if body == sessionformat.ForgottenText {
+			continue // Shown in its place in the chat, but no answer to a search.
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO message_fts(rowid, body) VALUES (?, ?)", rowID, segmentHan(body)); err != nil {
 			return err
 		}
@@ -237,6 +252,34 @@ ON CONFLICT(id) DO UPDATE SET next=excluded.next, size=excluded.size, mtime=excl
 		return err
 	}
 	return tx.Commit()
+}
+
+// forget takes messages out of the rows that were indexed before.
+func (i *Index) forget(ctx context.Context, id string, cuts *sessionformat.ForgottenCuts) error {
+	if cuts == nil || cuts == i.cuts[id] {
+		return nil
+	}
+	tx, err := i.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for seq, cut := range cuts.Seqs {
+		if !cut.Message {
+			continue // Only messages that go as a whole are indexed.
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM message_fts WHERE rowid IN (SELECT id FROM messages WHERE session_id = ? AND seq = ?)", id, seq); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE messages SET body = ? WHERE session_id = ? AND seq = ?", sessionformat.ForgottenText, id, seq); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	i.cuts[id] = cuts
+	return nil
 }
 
 func (i *Index) dropSession(ctx context.Context, id string) error {

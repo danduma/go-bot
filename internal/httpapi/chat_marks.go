@@ -239,7 +239,7 @@ func (l *liveReply) baseline(baseline agent.NativeAssistantStreamBaseline) agent
 	return baseline
 }
 
-func nativeWorkerReaction(c *gin.Context, worker NativeWorkerHTTPRuntime) {
+func nativeWorkerReaction(c *gin.Context, worker NativeWorkerHTTPRuntime, options NativeWorkerHTTPOptions) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<10)
 	var request struct {
 		Emoji *string `json:"emoji"`
@@ -257,6 +257,9 @@ func nativeWorkerReaction(c *gin.Context, worker NativeWorkerHTTPRuntime) {
 	case err != nil:
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "reaction_failed"})
 	default:
+		if *request.Emoji != "" {
+			reportReaction(c, worker, options)
+		}
 		c.Status(http.StatusNoContent)
 	}
 }

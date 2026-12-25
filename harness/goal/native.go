@@ -48,8 +48,19 @@ func (s *NativeService) Get() (NativeView, bool, error) {
 	return s.getLocked()
 }
 
+// ModelView is Get for text that goes to a model: without what the owner had Kami
+// forget.
+func (s *NativeService) ModelView() (NativeView, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.viewLocked(s.session.ModelGoal())
+}
+
 func (s *NativeService) getLocked() (NativeView, bool, error) {
-	state, err := s.session.Goal()
+	return s.viewLocked(s.session.Goal())
+}
+
+func (s *NativeService) viewLocked(state sessionformat.GoalProjection, err error) (NativeView, bool, error) {
 	if err != nil || state.Goal == nil {
 		return NativeView{}, false, err
 	}
@@ -115,6 +126,13 @@ func (s *NativeService) Edit(ctx context.Context, ref sessionformat.GoalRef, obj
 		if next.Objective == "" {
 			return NativeView{}, errors.New("goal objective is required")
 		}
+	} else {
+		// An edit says the objective anew, so it must not bring back what was forgotten.
+		model, err := s.session.ModelGoal()
+		if err != nil {
+			return NativeView{}, err
+		}
+		next.Objective = model.Goal.Objective
 	}
 	if maxRounds != nil {
 		if *maxRounds == 0 || *maxRounds > 1<<53-1 {

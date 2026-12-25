@@ -22,6 +22,8 @@ type fixtureBackend struct {
 	recordings        []string
 	opened, completed int
 	choices           []cliagents.Request
+	forgotten         []string // conversations that were deleted
+	keeps             error    // why they cannot be
 }
 
 func (b *fixtureBackend) Pick(_ context.Context, r cliagents.Request) (cliagents.Picked, error) {
@@ -51,7 +53,13 @@ func (b *fixtureBackend) Open(ctx context.Context, o cliagents.OpenSession) (*cl
 }
 func (*fixtureBackend) Observe(string, driver.Event)     {}
 func (*fixtureBackend) RanOut(string, string, time.Time) {}
-func (*fixtureBackend) Activity() (bool, time.Time)      { return false, time.Time{} }
+func (b *fixtureBackend) Forget(_ context.Context, account, sessionID string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.forgotten = append(b.forgotten, account+"/"+sessionID)
+	return b.keeps
+}
+func (*fixtureBackend) Activity() (bool, time.Time) { return false, time.Time{} }
 
 func input(text string) enginebridge.Input {
 	return enginebridge.Input{Observations: []enginebridge.Observation{{SourceRef: "message", Author: enginebridge.Author{Kind: "user", Label: "User"}, Content: []enginebridge.ContentBlock{{Type: "text", Text: text}}}}}

@@ -607,8 +607,11 @@ revision with `PATCH /v1/board/memory` and only the texts that changed. A `409
 memory_changed` means the assistant saved something since; read the memory again.
 
 `GET /v1/board/notices?after=<seq>` lists messages that the assistant sent on its
-own. Without `after` it returns only the latest sequence. Fields and responses
-are in [OpenAPI](../api/openapi.yaml).
+own. Without `after` it returns only the latest sequence. Fetching a notice does not
+mean that the user has seen it. A client says that with `PUT
+/v1/sessions/{id}/messages/{messageId}/outcome` and `opened`, once the message was on the
+screen, or `dismissed`, when its notification was swiped away. Kami learns from this which
+messages are welcome. Fields and responses are in [OpenAPI](../api/openapi.yaml).
 
 ## Model endpoint protocols
 

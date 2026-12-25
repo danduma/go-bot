@@ -62,3 +62,38 @@ func TestLearningDoesNotRecordSilentOrOwnerRequestedTurns(t *testing.T) {
 		t.Fatalf("%+v %v", rows, err)
 	}
 }
+
+func TestLearningDeviceEventReachesTheBackgroundAgent(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	path := filepath.Join(t.TempDir(), "learning.json")
+	b := &backgroundService{learning: &proactive.LearningStore{Path: path}}
+	event := func(seq uint64, kind, data string) sessionformat.Event {
+		return sessionformat.Event{Type: kind, Seq: seq, Time: at.UnixMilli(), Data: json.RawMessage(data)}
+	}
+	// The first step only calls a tool. Clients draw both as one bubble with its ID.
+	turn := []sessionformat.Event{
+		event(1, "turn/start", `{"turn":1}`),
+		event(2, "user/message", `{"id":"delivery","source":{"kind":"schedule"}}`),
+		event(3, "assistant/message", `{"message":{"id":"first","content":[{"type":"tool-call","name":"web_search"}]}}`),
+		event(4, "assistant/message", `{"message":{"id":"second","content":[{"type":"text","text":"SECRET-FARE"}]}}`),
+	}
+	if got := announcedMessage(turn); got != "first" {
+		t.Fatalf("the notice names %q", got)
+	}
+	b.observeLearningTurn("travel", "travel", turn)
+	if section := b.learningSection(context.Background(), at.Add(time.Hour)); strings.Contains(section.Text, `"outcome"`) {
+		t.Fatalf("sending a message is no outcome: %s", section.Text)
+	}
+	if err := b.recordOwnerOutcome(context.Background(), "travel", "first", "dismissed"); err != nil {
+		t.Fatal(err)
+	}
+	// A new Host still knows it, and nothing of what the message said is kept.
+	b = &backgroundService{learning: &proactive.LearningStore{Path: path}}
+	section := b.learningSection(context.Background(), at.Add(time.Hour))
+	if !strings.Contains(section.Text, `"outcome":"dismissed"`) || strings.Contains(section.Text, "SECRET-FARE") {
+		t.Fatal(section.Text)
+	}
+	if err := b.recordOwnerOutcome(context.Background(), "travel", "first", "ignored"); err == nil {
+		t.Fatal("only the Host's clock makes a message ignored")
+	}
+}

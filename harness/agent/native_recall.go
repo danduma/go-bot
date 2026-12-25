@@ -25,6 +25,7 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 	if a.recallSource == nil {
 		return nil
 	}
+	raw = a.session.ModelMessage(raw)
 	var incoming struct {
 		ID     string
 		Source struct {
@@ -39,7 +40,7 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 	if !recallStartsMessage(incoming.Source.Kind) {
 		return nil
 	}
-	events := a.session.Events()
+	events := a.session.ModelEvents()
 	background := !recallOwnerMessage(incoming.Source.Kind)
 	if _, started := recallOwner(events); background && started {
 		return nil // News that arrives during a turn leaves the notes of its message in place.
@@ -273,7 +274,7 @@ func (a *NativeLoop) RecallHistory() []string { return a.RecallHistoryTurn().His
 // RecallHistoryTurn keeps each message's saved topic bindings beside its text.
 func (a *NativeLoop) RecallHistoryTurn() recall.Turn {
 	var turn recall.Turn
-	for _, event := range a.session.Events() {
+	for _, event := range a.session.ModelEvents() {
 		if event.Type != "user/message" {
 			continue
 		}

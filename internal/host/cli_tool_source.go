@@ -28,15 +28,17 @@ type cliToolSource struct {
 	connectors *connectors.Service
 	apps       *apps.Store
 	memory     *memory.Folder
-	history    *sessionsearch.Index
-	schedule   *schedule.Service
-	presets    *agentpreset.Registry
-	plugins    agent.ToolSource
-	mcp        *mcpclient.Manager
-	search     tools.WebSearcher
-	fetch      tools.WebFetcher
-	mu         sync.Mutex
-	scopes     map[string]*mcpclient.Scope
+	// forget asks the owner before the memory tool forgets something.
+	forget   func(ctx context.Context, origin approvals.Origin, path string, phrases []string) (any, error)
+	history  *sessionsearch.Index
+	schedule *schedule.Service
+	presets  *agentpreset.Registry
+	plugins  agent.ToolSource
+	mcp      *mcpclient.Manager
+	search   tools.WebSearcher
+	fetch    tools.WebFetcher
+	mu       sync.Mutex
+	scopes   map[string]*mcpclient.Scope
 }
 
 func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (connectors.Scope, agentpreset.Selection, error) {
@@ -117,9 +119,15 @@ func (s *cliToolSource) tools(ctx context.Context, task cliagent.ToolSession) ([
 		available = append(available, contributed...)
 	}
 	if s.memory != nil {
-		available = append(available, tools.NativeMemory{Folder: s.memory, Source: func(context.Context) memory.Source {
+		notes := tools.NativeMemory{Folder: s.memory, Source: func(context.Context) memory.Source {
 			return memory.Source{By: "cli/" + task.Session.Handle, Resource: "kami-session:" + task.Options.Parent, Calendar: s.calendar(scope)}
-		}})
+		}}
+		if s.forget != nil {
+			notes.Forget = func(ctx context.Context, path string, phrases []string) (any, error) {
+				return s.forget(ctx, scope.Origin, path, phrases)
+			}
+		}
+		available = append(available, notes)
 	}
 	if s.history != nil {
 		available = append(available, tools.NativeSessionSearch{Index: s.history, SessionID: task.Options.Parent})
