@@ -136,7 +136,7 @@ type Summary struct {
 	// Binned is mail that was there and is not in the saved copy.
 	Binned []binned `json:"binned"`
 	// Changed are calendar entries that exist and are left out, because only a
-	// later version of them is known.
+	// later version of them or of their dates is known.
 	Changed []string `json:"changed"`
 	// Deleted are entries that are shown as they were when they were deleted.
 	Deleted []string `json:"deleted"`
@@ -159,10 +159,10 @@ func (g *Gate) Summary(at time.Time) Summary {
 		}
 	}
 	for _, e := range a.events {
-		switch _, seen := e.at(now); seen {
-		case hidden:
+		v, seen := e.at(now)
+		if seen == hidden || seen == shown && e.datesUnknown(v) {
 			s.Changed = append(s.Changed, e.id)
-		case deletedLater:
+		} else if seen == deletedLater {
 			s.Deleted = append(s.Deleted, e.id)
 		}
 	}
@@ -275,6 +275,7 @@ func (g *Gate) renew(r *http.Request, body []byte) (*http.Response, error) {
 	next.Body = io.NopCloser(bytes.NewReader(body))
 	res, err := g.google.RoundTrip(next)
 	if err != nil {
+		g.note("unavailable", map[string]any{"method": r.Method, "url": r.URL.String(), "why": "the sign-in could not be renewed: " + err.Error()})
 		return nil, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -439,6 +440,15 @@ func (q *question) yes(name string) bool { return strings.EqualFold(q.query.Get(
 // when Google asks to slow down, because a run must not depend on how busy
 // others keep the account.
 func (g *Gate) ask(q *question, address string, query url.Values) ([]byte, error) {
+	raw, err := g.attempt(q, address, query)
+	var refused *refusal
+	if err != nil && !(errors.As(err, &refused) && refused.status == http.StatusUnauthorized) { // Kami renews the sign-in and asks again.
+		return nil, g.unavailable(q, "Google did not answer: "+err.Error(), err)
+	}
+	return raw, err
+}
+
+func (g *Gate) attempt(q *question, address string, query url.Values) ([]byte, error) {
 	g.asking.Lock()
 	defer g.asking.Unlock()
 	pause := func(d time.Duration) error {
@@ -502,10 +512,14 @@ func (g *Gate) once(q *question, address string, query url.Values) ([]byte, erro
 // if there are so many, and all if want is zero. next is empty when there are
 // no more. Words mean the same tomorrow, but mail that has arrived since the
 // answer was stored is not in it, so an answer must be newer than the archive.
+// It includes the bin and spam, because the owner may have put something there
+// after the simulated moment. The caller leaves out what was there already.
 func (g *Gate) search(q *question, text string, want int) (ids []string, more bool, err error) {
+	query := url.Values{"q": {text}, "includeSpamTrash": {"true"}, "maxResults": {"500"}}
+	key := query.Encode()
 	var made int64
 	var list, next string
-	err = g.stored.QueryRowContext(q.ctx, "SELECT made, ids, next FROM searches WHERE query=?", text).Scan(&made, &list, &next)
+	err = g.stored.QueryRowContext(q.ctx, "SELECT made, ids, next FROM searches WHERE query=?", key).Scan(&made, &list, &next)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, false, err
 	}
@@ -515,7 +529,6 @@ func (g *Gate) search(q *question, text string, want int) (ids []string, more bo
 		ids, next = nil, ""
 	}
 	for (!complete || next != "") && (want == 0 || len(ids) < want) {
-		query := url.Values{"q": {text}, "maxResults": {"500"}}
 		if next != "" {
 			query.Set("pageToken", next)
 		}
@@ -537,7 +550,7 @@ func (g *Gate) search(q *question, text string, want int) (ids []string, more bo
 			made, complete = time.Now().UnixMilli(), true
 		}
 		next = page.Next
-		if _, err := g.stored.ExecContext(q.ctx, "INSERT OR REPLACE INTO searches(query, made, ids, next) VALUES(?,?,?,?)", text, made, strings.Join(ids, " "), next); err != nil {
+		if _, err := g.stored.ExecContext(q.ctx, "INSERT OR REPLACE INTO searches(query, made, ids, next) VALUES(?,?,?,?)", key, made, strings.Join(ids, " "), next); err != nil {
 			return nil, false, err
 		}
 	}

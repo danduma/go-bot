@@ -23,7 +23,7 @@ type (
 	not   struct{ of term }
 	// word is a term for Gmail, as it was typed.
 	word string
-	// dated compares the date of a message. It is a time, or a distance to now.
+	// dated compares the arrival of a message. It is a time, or a distance to now.
 	dated struct {
 		since         bool // from this time on, otherwise before it
 		at            int64
@@ -325,8 +325,16 @@ func aboutMessage(t term) bool {
 	return false
 }
 
-// written turns a term back into a search, with dates that do not depend on
-// when it runs.
+// notBinned is true for all of the oldest mail: the list of its ids was made
+// without the bin and spam. Gmail would leave out what was binned since.
+func notBinned(t term) bool {
+	n, _ := t.(not)
+	l, _ := n.of.(labelled)
+	return l.id == "TRASH" || l.id == "SPAM"
+}
+
+// written turns a term back into a search of the oldest mail, with dates that
+// do not depend on when it runs.
 func written(t term, now int64) string {
 	join := func(list []term) string {
 		out := []string{}
@@ -351,7 +359,7 @@ func written(t term, now int64) string {
 		}
 		return name + ":" + strconv.FormatInt(t.limit(now)/1000, 10)
 	case not:
-		if text := written(t.of, now); text != "" {
+		if text := written(t.of, now); text != "" && !notBinned(t) {
 			return "-" + text
 		}
 	case allOf:
@@ -359,7 +367,7 @@ func written(t term, now int64) string {
 			return "(" + text + ")"
 		}
 	case anyOf:
-		if text := join(t); text != "" {
+		if text := join(t); text != "" && !slices.ContainsFunc(t, notBinned) {
 			return "{" + text + "}"
 		}
 	}
@@ -410,10 +418,7 @@ func needsGoogle(t term) bool {
 	case word, labelled, unanswerable:
 		return true
 	case not:
-		if l, ok := t.of.(labelled); ok && (l.id == "TRASH" || l.id == "SPAM") {
-			return false // Neither is in the archive.
-		}
-		return needsGoogle(t.of)
+		return !notBinned(t) && needsGoogle(t.of)
 	case allOf:
 		return slices.ContainsFunc(t, needsGoogle)
 	case anyOf:
@@ -435,7 +440,7 @@ func compile(ctx context.Context, t term, now int64, ask asker, cannot func(stri
 		return func(m *mail, _ state) bool { return found[m.id] }, err
 	case dated:
 		limit := t.limit(now)
-		return func(m *mail, _ state) bool { return m.date >= limit == t.since }, nil
+		return func(m *mail, _ state) bool { return m.stored >= limit == t.since }, nil
 	case labelled:
 		return func(_ *mail, s state) bool { return slices.Contains(s.labels, t.id) }, nil
 	case anywhere:

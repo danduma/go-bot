@@ -279,6 +279,50 @@ func TestTokenConnectionIsCheckedIndexedAndRemoved(t *testing.T) {
 	}
 }
 
+// Two syncs run at a time. An account that has to wait gives its place away and
+// comes back when a limit per minute has passed.
+func TestBusyAccountsLetOthersThrough(t *testing.T) {
+	previous := limitPause
+	limitPause = 3 * time.Second
+	defer func() { limitPause = previous }()
+	f := newFixture(t)
+	busy := map[string]bool{"Bearer one": true, "Bearer two": true}
+	tasks := []map[string]any{{"id": "1", "content": "Renew passport"}}
+	f.web.set(func(w http.ResponseWriter, r *http.Request) {
+		if sign := r.Header.Get("Authorization"); busy[sign] && r.URL.Path != "/api/v1/user" {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(429)
+			return
+		}
+		r.Header.Set("Authorization", "Bearer good")
+		todo(&tasks)(w, r)
+	})
+	began := time.Now()
+	ids := []string{}
+	for _, token := range []string{"one", "two", "good"} {
+		c, err := f.Add(t.Context(), Input{Service: "todoist", Values: map[string]string{"token": token}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, c.ID)
+	}
+	items := func(id string) int {
+		c, _ := f.get(t, id)
+		if len(c.Indexed) == 0 {
+			return 0
+		}
+		return c.Indexed[0].Items
+	}
+	until(t, "the third account", func() bool { return items(ids[2]) == 1 })
+	if took := time.Since(began); took > 5*time.Second {
+		t.Error("two busy accounts kept a third waiting for", took)
+	}
+	f.web.mu.Lock()
+	clear(busy)
+	f.web.mu.Unlock()
+	until(t, "the busy ones, long before the next regular sync", func() bool { return items(ids[0]) == 1 && items(ids[1]) == 1 })
+}
+
 func TestIndexKeepsWhatAnIncompleteListingDidNotReach(t *testing.T) {
 	f := newFixture(t)
 	page := func(items string, next string) string {
@@ -309,7 +353,7 @@ func TestIndexKeepsWhatAnIncompleteListingDidNotReach(t *testing.T) {
 	}
 	for run, want := range []error{nil, errors.New("x"), nil} {
 		fail = want != nil
-		err := f.syncSource(t.Context(), client, "g", service.Sources[0], int64(run+1))
+		err := f.syncSource(&live{ctx: t.Context()}, client, "g", service.Sources[0], int64(run+1))
 		if (err != nil) != (want != nil) {
 			t.Fatal(run, err)
 		}

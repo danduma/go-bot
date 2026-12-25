@@ -27,9 +27,13 @@ type Client struct {
 	Token func(ctx context.Context, refused string) (string, error)
 	// Transport is replaced in tests.
 	Transport http.RoundTripper
-	// Wait overrides the pause between attempts in tests.
+	// Wait overrides the pause between attempts. With ErrTooLong there is none,
+	// and the service's last answer counts.
 	Wait func(context.Context, time.Duration) error
 }
+
+// ErrTooLong is what Wait says when the caller has better things to do.
+var ErrTooLong = errors.New("the pause that the service asks for is too long")
 
 type Request struct {
 	Method, URL string
@@ -212,11 +216,7 @@ func (c *Client) raw(ctx context.Context, in Request) (Response, error) {
 			out.Status = 429 // Callers tell a limit from an item they may not read.
 		}
 		busy := err == nil && (out.Status == 429 || out.Status >= 500)
-		pause := time.Duration(1<<attempt) * time.Second
-		attempts := 4
-		if err == nil && out.Status == 429 {
-			attempts = 6 // 63 seconds in all, because many limits are per minute.
-		}
+		pause := time.Duration(1<<min(attempt, 4)) * time.Second
 		if busy {
 			if seconds, e := strconv.Atoi(out.Header.Get("Retry-After")); e == nil && seconds > 0 {
 				pause = time.Duration(min(seconds, 120)) * time.Second
@@ -226,11 +226,12 @@ func (c *Client) raw(ctx context.Context, in Request) (Response, error) {
 				busy = pause <= 2*time.Minute
 			}
 		}
-		if attempt < attempts && busy {
-			if err := c.wait(ctx, pause); err != nil {
+		if attempt < 4 && busy {
+			if err := c.wait(ctx, pause); err == nil {
+				continue
+			} else if !errors.Is(err, ErrTooLong) {
 				return out, err
 			}
-			continue
 		}
 		if err == nil && out.Status >= 300 {
 			err = &Error{Service: c.Service.Name, Status: out.Status, Detail: detail(out.Body)}

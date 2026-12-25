@@ -44,6 +44,7 @@ type Mail struct {
 	Labels        []string // at the time of the copy
 	History       int
 	Older         bool // the copy has only the id
+	Binned        bool // the owner put it in the bin after the copy was made
 }
 
 // ID makes a message id of a time, as Gmail does.
@@ -163,12 +164,17 @@ type Google struct {
 	Lasts int
 	// Refuse is the status of the next answers, one after the other.
 	Refuse []int
+	// Broken is the error of a network that does not reach Google.
+	Broken error
 }
 
 func (g *Google) RoundTrip(r *http.Request) (*http.Response, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.Calls = append(g.Calls, r.Method+" "+r.URL.Host+r.URL.Path)
+	if g.Broken != nil {
+		return nil, g.Broken
+	}
 	answer := func(status int, value any) (*http.Response, error) {
 		raw, _ := json.Marshal(value)
 		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(raw)), Request: r}, nil
@@ -202,7 +208,7 @@ func (g *Google) RoundTrip(r *http.Request) (*http.Response, error) {
 	g.Searches = append(g.Searches, query)
 	found := []any{}
 	for _, m := range g.Mail { // They are given newest first.
-		if finds(g.T, query, m) {
+		if (!m.Binned || r.URL.Query().Get("includeSpamTrash") == "true") && finds(g.T, query, m) {
 			found = append(found, map[string]string{"id": m.ID, "threadId": m.Thread})
 		}
 	}
@@ -227,10 +233,10 @@ func finds(t testing.TB, query string, m Mail) bool {
 		case name == "from":
 			return strings.Contains(strings.ToLower(m.From), value)
 		case name == "after":
-			return m.date().Unix() >= seconds
+			return m.At.Unix() >= seconds // Gmail goes by the arrival, not by the date.
 		case name == "before":
-			return m.date().Unix() < seconds
-		case name == "in" || name == "is":
+			return m.At.Unix() < seconds
+		case name == "in" || name == "is" || name == "label":
 			return strings.Contains(strings.ToLower(strings.Join(m.Labels, " ")), value)
 		}
 		t.Errorf("the made-up Google does not understand %q", query)

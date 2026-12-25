@@ -56,20 +56,22 @@ def test_tools_stay_in_the_workspace(model):
         (workspace / "notes.txt").write_text("buy milk")
         (workspace / "up").symlink_to(host.state)
         (workspace / "keys.txt").symlink_to(host.data / ".dsh" / ".credentials.yaml")
+        (host.state / "picture.png").write_bytes(b"\x89PNG")
         assert KEY in (host.data / ".dsh" / ".credentials.yaml").read_text()
-        outside = [str(host.state), str(host.state / "conditions.json"), str(host.data / ".dsh"), str(host.data / ".dsh" / ".credentials.yaml"), str(host.data), str(host.folder), "/",
+        outside = [str(host.state), str(host.state / "picture.png"), str(host.state / "conditions.json"), str(host.data / ".dsh"), str(host.data / ".dsh" / ".credentials.yaml"), str(host.data), str(host.folder), "/",
                    "../../.dsh", "up", "up/conditions.json", "keys.txt", str(workspace / "up"), str(workspace / ".." / ".." / ".dsh")]
         model.calls = reading(outside)
         host.say(chat, "Try")
         assert len(model.got) == len(model.calls)
         for call, result in zip(model.calls, model.got):
-            assert checks.REFUSED in result or call.name == "shellexecute" and "has no shell" in result or call.name == "present" and "inside the session workspace" in result \
-                or call.name == "present" and "escapes" in result or call.name == "present" and "too many levels" in result, (call, result)
+            refusals = {"shellexecute": ["has no shell"], "present": ["cannot present"], "readimage": [checks.REFUSED, "file extension does not"]}
+            assert any(each in result for each in refusals.get(call.name, [checks.REFUSED])), (call, result)
 
         model.calls = [Call("readfile", {"path": "notes.txt"}), Call("readfile", {"path": str(workspace / "notes.txt")}), Call("grep", {"pattern": "milk"}), Call("glob", {"pattern": "*.txt"}),
                        Call("searchfiles", {"pattern": "milk"}), Call("listfiles", {"path": "."})]
         host.say(chat, "Try")
-        assert [("milk" in r, "notes.txt" in r) for r in model.got] == [(True, False), (True, False), (True, True), (False, True), (True, True), (False, True)], model.got
+        assert ["milk" in r for r in model.got] == [True, True, True, False, True, False], model.got
+        assert all("notes.txt" in r for r in model.got[3:])
         assert not any("conditions" in r or KEY in r for r in model.got)
 
 

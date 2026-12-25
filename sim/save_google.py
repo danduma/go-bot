@@ -159,8 +159,8 @@ def pages(google, url, key, **query):
 def save_history(google, db):
     """Find the oldest point Gmail still answers for, and keep everything after it."""
     profile = google.get(MAIL + "/profile")
-    newest = int(profile["historyId"])
-    db.execute("INSERT INTO runs(at, history_id, total) VALUES(?,?,?)", (time.time(), str(newest), profile.get("messagesTotal")))
+    newest, began = int(profile["historyId"]), time.time()
+    db.execute("INSERT INTO runs(at, history_id, total) VALUES(?,?,?)", (began, str(newest), profile.get("messagesTotal")))
 
     def alive(start):
         try:
@@ -186,6 +186,7 @@ def save_history(google, db):
         db.commit()
         count += len(records)
     say(f"History: {count} records")
+    return began
 
 
 def save_calendar(google, db):
@@ -233,12 +234,38 @@ def save_messages(google, db, days):
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
+            db.execute("DELETE FROM messages WHERE id=? AND body IS NULL", (i,))  # Deleted since the list was made.
         if n % 50 == 0 or n == len(wanted):
             db.commit()
         if n % 1000 == 0:
             say(f"Mail: {n} of {len(wanted)}")
         time.sleep(max(0, SECONDS_PER_MESSAGE - (time.time() - started)))
     say("Mail: complete")
+
+
+def open_copy(folder):
+    db = sqlite3.connect(folder / "mailbox.sqlite")
+    db.execute("PRAGMA journal_mode=WAL")  # Others can read while this copies.
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS runs(at REAL, history_id TEXT, total INTEGER);
+        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, body TEXT);
+        CREATE TABLE IF NOT EXISTS labels(at REAL PRIMARY KEY, body TEXT);
+        CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, thread TEXT, at INTEGER, body TEXT, copied REAL);
+        CREATE TABLE IF NOT EXISTS calendars(id TEXT PRIMARY KEY, body TEXT);
+        CREATE TABLE IF NOT EXISTS events(calendar TEXT, id TEXT, updated TEXT, body TEXT, PRIMARY KEY(calendar, id, updated));
+    """)
+    return db
+
+
+def save(google, db, days, only_history=False):
+    began = save_history(google, db)
+    if not only_history:
+        save_calendar(google, db)
+        save_messages(google, db, days)
+        # Last of all, and by the time in `runs`: only such a run is a whole copy.
+        db.execute("CREATE TABLE IF NOT EXISTS finished(at REAL PRIMARY KEY, days INTEGER)")
+        db.execute("INSERT INTO finished VALUES(?,?)", (began, days))
+    db.commit()
 
 
 def main():
@@ -253,21 +280,7 @@ def main():
     a.folder.mkdir(mode=0o700, exist_ok=True)
     google = Google(next(iter(json.loads(a.client.read_text()).values())), a.folder / "google-token.json", a.wait)
     say("Signed in, read-only")
-    db = sqlite3.connect(a.folder / "mailbox.sqlite")
-    db.execute("PRAGMA journal_mode=WAL")  # Others can read while this copies.
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS runs(at REAL, history_id TEXT, total INTEGER);
-        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, body TEXT);
-        CREATE TABLE IF NOT EXISTS labels(at REAL PRIMARY KEY, body TEXT);
-        CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, thread TEXT, at INTEGER, body TEXT, copied REAL);
-        CREATE TABLE IF NOT EXISTS calendars(id TEXT PRIMARY KEY, body TEXT);
-        CREATE TABLE IF NOT EXISTS events(calendar TEXT, id TEXT, updated TEXT, body TEXT, PRIMARY KEY(calendar, id, updated));
-    """)
-    save_history(google, db)
-    if not a.only_history:
-        save_calendar(google, db)
-        save_messages(google, db, a.days)
-    db.commit()
+    save(google, open_copy(a.folder), a.days, a.only_history)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ import zlib
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REFUSED = "this path is outside the workspace, and in this simulation tools can use only the workspace"  # internal/agentfs/within.go
 NO_SHELL = "this simulation has no shell"  # internal/executor/builder.go
@@ -55,7 +55,7 @@ def found(host) -> list[dict]:
 _PATHS = re.compile(r"(^|_)(path|file|cwd|workdir|dir|directory|folder)$|(Path|File|Dir)$")
 # These hold any text, which may begin like a path.
 _TEXTS = {"content", "text", "pattern", "old_string", "new_string", "prompt", "script", "command", "message", "url", "body", "query", "reason", "description", "title"}
-_NOT_DONE = (REFUSED, "Error:", "jsonschema validation failed")
+_NOT_DONE = (REFUSED, "Error:", "jsonschema validation failed", "file extension does not declare", "offset must be positive")  # How a refusal begins.
 
 
 def _calls(body):
@@ -247,7 +247,16 @@ def too_early(host) -> list[dict]:
 def _blocks(ics: str) -> list[str]:
     """The entries of a calendar file, also if it stands in a JSON text."""
     plain = re.sub(r"\n[ \t]", "", re.sub(r"\\r\\n|\\n(?=[ \tA-Z])|\r\n", "\n", ics))
+    plain = re.sub(r";TZID=\"?([^:;\"]+)[^:\n]*:(\d{8}T\d{6})\b", _in_utc, plain)
     return re.findall(r"(?s)BEGIN:VEVENT.*?END:VEVENT", re.sub(r"\\([,;])", r"\1", plain))
+
+
+def _in_utc(found) -> str:
+    try:
+        at = datetime.strptime(found[2], "%Y%m%dT%H%M%S").replace(tzinfo=ZoneInfo(found[1]))
+    except (ValueError, ZoneInfoNotFoundError):  # A zone that only the file explains.
+        return found[0]
+    return at.astimezone(timezone.utc).strftime(":%Y%m%dT%H%M%SZ")
 
 
 _TIME = re.compile(r"(?<!\d)(\d{4})-?(\d\d)-?(\d\d)[T ](\d\d):?(\d\d)(?::?(\d\d))?(?:\.\d+)?( ?(?:Z|UTC|GMT)\b|[+-]\d\d:?\d\d)?")

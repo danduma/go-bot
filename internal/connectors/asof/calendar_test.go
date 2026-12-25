@@ -112,6 +112,8 @@ func TestTheDatesOfASeries(t *testing.T) {
 			fmt.Sprintf(invited, "REQUEST", "choir", ":20210311T180000Z", ":20210311T190000Z", "RRULE:COUNT=3;FREQ=WEEKLY\r\n")}})
 
 	const old = "Old name, and a long one"
+	equal(t, "another rhythm now", f.Summary(today).Changed, []string{"choir", "gym_1"})
+	equal(t, "nothing is missing later", f.Summary(later).Changed, []string{})
 	equal(t, "single dates", f.events(t, today, "singleEvents=true"), []string{
 		"gym_0 gym_0 2021-03-11T12:00:00Z", "team_0 " + old + " 2021-03-11T12:00:00Z", "gym_1 gym 2021-03-18T12:00:00Z", "team_1 " + old + " 2021-03-18T12:00:00Z", "gym_2 gym 2021-03-25T12:00:00Z"})
 	equal(t, "single dates later", f.events(t, later, "singleEvents=true"), []string{
@@ -119,6 +121,39 @@ func TestTheDatesOfASeries(t *testing.T) {
 	equal(t, "one date", f.get(t, today, calendarURL+"calendars/primary/events/team_1")["end"], map[string]string{"dateTime": "2021-03-18T12:45:00Z"})
 	gym := f.get(t, today, calendarURL+"calendars/primary/events/gym/instances")
 	equal(t, "of one series", ids(gym, "items"), []string{"gym_0", "gym_1", "gym_2"})
+}
+
+// An invitation can come late, or again. Only one that is newer than what is
+// known says anything new, and none is newer than the last saved version.
+func TestOldInvitationsChangeNothing(t *testing.T) {
+	was, soon := today.Add(-10*day), today.Add(5*day)
+	invite := func(uid, start string, sequence int, stamp time.Time) string {
+		return fmt.Sprintf(invited, "REQUEST", uid, ":"+start, ":"+start, fmt.Sprintf("SEQUENCE:%d\r\nDTSTAMP:%s\r\n", sequence, stamp.Format("20060102T150405Z")))
+	}
+	mail := []asoftest.Mail{}
+	came := func(at time.Time) string {
+		mail = append(mail, message(at, len(mail)+1, len(mail)+1, "bob@example.com", "Invitation", "x", "INBOX"))
+		return mail[len(mail)-1].ID
+	}
+	invitations := map[string]string{
+		came(today.Add(-9 * day)): invite("moved", "20210311T100000Z", 0, today.Add(-9*day)),
+		came(today.Add(-7 * day)): invite("moved", "20210313T100000Z", 2, today.Add(-7*day)),
+		came(today.Add(-5 * day)): invite("moved", "20210312T100000Z", 1, today.Add(-8*day)), // overtaken
+		came(today.Add(-4 * day)): invite("moved", "20210312T110000Z", 2, today.Add(-8*day)), // same number, but older
+		came(today.Add(2 * day)):  invite("moved", "20210313T100000Z", 2, today.Add(-7*day)),
+		came(today.Add(3 * day)):  invite("same", "20210311T100000Z", 0, today.Add(3*day)), // sent again
+	}
+	f := open(t, asoftest.Account{Until: today.Add(4 * day), Mail: mail, Invitations: invitations, Events: []string{
+		entry("moved", was, today.Add(day), soon, `"sequence":3`), entry("same", was, was, soon, `"sequence":0`),
+	}})
+	const old = "moved Old name, and a long one "
+	for after, want := range map[time.Duration]string{-9 * day: old + "2021-03-11T10:00:00Z", -7 * day: old + "2021-03-13T10:00:00Z", -5 * day: old + "2021-03-13T10:00:00Z",
+		-4 * day: old + "2021-03-13T10:00:00Z", 0: old + "2021-03-13T10:00:00Z", day: "moved moved 2021-03-15T12:00:00Z", 2 * day: "moved moved 2021-03-15T12:00:00Z"} {
+		if got := f.events(t, today.Add(after), "iCalUID=moved@google.com"); len(got) != 1 || got[0] != want {
+			t.Errorf("after %s: %s, want %s", after, got, want)
+		}
+	}
+	equal(t, "sent again", f.events(t, today.Add(3*day), "iCalUID=same@google.com"), []string{"same same 2021-03-15T12:00:00Z"})
 }
 
 func TestInvitationsThatCannotBeRead(t *testing.T) {

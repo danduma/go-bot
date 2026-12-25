@@ -33,6 +33,11 @@ type version struct {
 	from    int64
 	body    map[string]any
 	deleted bool
+	// number and said tell which of two versions is newer: how often the entry
+	// had been changed in an important way, and when this was written.
+	number  int
+	said    int64
+	invited bool // It came by mail.
 }
 
 // instance is one date of a series, as Google worked it out from the version
@@ -121,6 +126,8 @@ func (a *archive) readCalendars() error {
 			a.events = append(a.events, e)
 		}
 		v.from, v.deleted = max(stamp(text(v.body, "updated")), e.created), text(v.body, "status") == "cancelled"
+		number, _ := v.body["sequence"].(float64)
+		v.number, v.said = int(number), stamp(text(v.body, "updated"))
 		e.versions = append(e.versions, v)
 		return nil
 	})
@@ -175,8 +182,29 @@ func (a *archive) readInvitations() error {
 	})
 	for _, e := range a.events {
 		slices.SortStableFunc(e.versions, func(x, y version) int { return cmp.Compare(x.from, y.from) })
+		e.dropOld()
 	}
 	return err
+}
+
+// dropOld takes away the invitations that tell nothing new: one can come late,
+// be overtaken by a newer one or be sent again. After the last saved version
+// nothing has changed, or Google would have a later one.
+func (e *event) dropOld() {
+	last := int64(0)
+	for _, v := range e.versions {
+		if !v.invited {
+			last = v.from
+		}
+	}
+	var known version
+	e.versions = slices.DeleteFunc(e.versions, func(v version) bool {
+		if v.invited && (v.from >= last || known.body != nil && cmp.Or(cmp.Compare(v.number, known.number), cmp.Compare(v.said, known.said)) <= 0) {
+			return true
+		}
+		known = v
+		return false
+	})
 }
 
 // at returns the entry as it was, or why it cannot be shown.
@@ -208,6 +236,13 @@ func (e *event) at(now int64) (version, sight) {
 
 func (e *event) series(v version) bool { return v.body["recurrence"] != nil }
 
+// datesUnknown says that a series is known as it was, but not on which days it
+// fell: Google tells those only of its newest version, which has another rhythm.
+func (e *event) datesUnknown(v version) bool {
+	newest := e.versions[len(e.versions)-1]
+	return (e.series(v) || e.series(newest)) && !sameRhythm(v.body, newest.body)
+}
+
 // dates returns the single dates of a series at a time. One that was moved or
 // deleted later is where the series puts it.
 func (e *event) dates(now int64) (out []version) {
@@ -217,7 +252,7 @@ func (e *event) dates(now int64) (out []version) {
 	}
 	// The dates are those of the newest version, so an older one with another
 	// rhythm cannot use them.
-	usable := seen != hidden && sameRhythm(v.body, e.versions[len(e.versions)-1].body)
+	usable := seen != hidden && !e.datesUnknown(v)
 	for _, i := range e.instances {
 		if i.updated <= now {
 			out = append(out, version{from: i.updated, body: i.body, deleted: i.deleted})

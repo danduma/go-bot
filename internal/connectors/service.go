@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kami/harness/clock"
@@ -132,6 +133,7 @@ type live struct {
 	// runs at the time it was made. It is nil while nothing follows.
 	sync    chan func()
 	syncing bool
+	stored  atomic.Int64 // items since the start
 	release func()
 	// problem is why the tool server could not be registered.
 	problem string

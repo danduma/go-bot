@@ -58,10 +58,10 @@ func (g *Gate) seen(now int64, each func(*mail, state)) {
 	}
 }
 
-// olderThan lists the messages from before the window. All of them were there before the window, and
-// what has happened to them since is not known.
+// olderThan lists the messages from before the window. What has happened to
+// them since is not known.
 func (g *Gate) olderThan(now int64) []*mail {
-	i := slices.IndexFunc(g.archive.old, func(m *mail) bool { return m.arrived <= now && m.date < g.archive.window })
+	i := slices.IndexFunc(g.archive.old, func(m *mail) bool { return m.stored <= now && m.stored < g.archive.window })
 	if i < 0 {
 		return nil
 	}
@@ -167,17 +167,21 @@ type finding struct {
 	// extend looks for more in the oldest mail until there are want messages.
 	// It is nil when there are no more.
 	extend func(want int) error
+	// reached is the time down to which mail is complete.
+	reached int64
+	// lazy says that nobody has counted all that there is.
+	lazy bool
 }
 
 func (g *Gate) find(q *question) (*finding, error) {
-	t := parseSearch(q.query.Get("q"), g.archive.labels)
-	asked := allOf{t}
+	labels := g.archive.labelsAt(q.now)
+	asked := allOf{parseSearch(q.query.Get("q"), labels)}
 	for _, id := range q.query["labelIds"] {
-		i := slices.IndexFunc(g.archive.labels, func(l label) bool { return l.id == id })
+		i := slices.IndexFunc(labels, func(l label) bool { return l.id == id })
 		if i < 0 {
 			return nil, invalid("Invalid label: " + id)
 		}
-		typed := "label:" + labelName(g.archive.labels[i].name)
+		typed := "label:" + labelName(labels[i].name)
 		if category, ok := strings.CutPrefix(id, "CATEGORY_"); ok {
 			typed = "category:" + strings.ToLower(category)
 		}
@@ -209,7 +213,7 @@ func (g *Gate) find(q *question) (*finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &finding{}
+	out := &finding{reached: g.archive.window}
 	g.seen(q.now, func(m *mail, s state) {
 		if matches(m, s) {
 			out.mail = append(out.mail, m)
@@ -236,6 +240,7 @@ func (g *Gate) find(q *question) (*finding, error) {
 	// about mail of this age.
 	text := strings.TrimSpace(written(asked, q.now) + " before:" + strconv.FormatInt(g.archive.window/1000, 10))
 	reach := 0
+	out.lazy = true
 	out.extend = func(want int) error {
 		reach = max(want-recent, reach+1)
 		ids, more, err := g.search(q, text, reach)
@@ -247,9 +252,11 @@ func (g *Gate) find(q *question) (*finding, error) {
 		for _, id := range ids {
 			// One that is not in the list of all ids was in the bin at the time
 			// of the copy, or has come out of it since.
-			if m := g.archive.byID[id]; m != nil && !m.saved {
+			m := g.archive.byID[id]
+			if m != nil && !m.saved && g.visible(m, q.now) {
 				out.mail = append(out.mail, m)
 			}
+			out.reached = made(id)
 		}
 		if !more {
 			out.extend = nil
@@ -273,10 +280,39 @@ func looksFor(t term, id string) bool {
 	return false
 }
 
-// page cuts one page out of a result whose rows key tells apart. A page token
-// is the key of the last row before the page, so mail that arrives in between
-// moves nothing.
-func (g *Gate) page(q *question, f *finding, key func(*mail) string) (rows []*mail, total int, next string, err error) {
+// rows are the lines of a list. Gmail puts a thread where the oldest of its
+// messages stands that was found. While more may come from the oldest mail, the
+// rows end before the first thread that could move down.
+func (g *Gate) rows(f *finding, threads bool, now int64) []*mail {
+	if !threads {
+		return f.mail
+	}
+	oldest := map[string]*mail{}
+	for _, m := range f.mail {
+		oldest[m.thread] = m
+	}
+	rows := []*mail{}
+	for _, m := range f.mail {
+		if oldest[m.thread] != m {
+			continue
+		}
+		if first := g.inThread(m.thread, now)[0]; f.extend != nil && first.stored < f.reached && first != m {
+			break
+		}
+		rows = append(rows, m)
+	}
+	return rows
+}
+
+// page cuts one page out of a result. A page token is the key of the last row
+// before the page, so mail that arrives in between moves nothing.
+func (g *Gate) page(q *question, f *finding, threads bool) (rows []*mail, total int, next string, err error) {
+	key := func(m *mail) string {
+		if threads {
+			return m.thread
+		}
+		return m.id
+	}
 	size, err := q.number("maxResults", 100, 500)
 	if err != nil {
 		return nil, 0, "", err
@@ -290,17 +326,8 @@ func (g *Gate) page(q *question, f *finding, key func(*mail) string) (rows []*ma
 		last = string(raw)
 	}
 	for {
-		seen, start := map[string]bool{}, 0
-		rows = nil
-		for _, m := range f.mail {
-			if k := key(m); !seen[k] {
-				seen[k] = true
-				rows = append(rows, m)
-				if k == last {
-					start = len(rows)
-				}
-			}
-		}
+		rows = g.rows(f, threads, q.now)
+		start := 1 + slices.IndexFunc(rows, func(m *mail) bool { return key(m) == last })
 		found := last == "" || start > 0
 		if f.extend != nil && (!found || len(rows) <= start+size) {
 			if err := f.extend(len(f.mail) + size + 1); err != nil {
@@ -311,7 +338,11 @@ func (g *Gate) page(q *question, f *finding, key func(*mail) string) (rows []*ma
 		if !found {
 			return nil, 0, "", invalid("Invalid pageToken")
 		}
-		total, rows = len(rows), rows[start:]
+		if total = len(rows); f.lazy {
+			// How much was looked up before must not show.
+			total = min(total, start+size+1)
+		}
+		rows = rows[start:]
 		if len(rows) > size {
 			rows = rows[:size]
 			next = base64.RawURLEncoding.EncodeToString([]byte(key(rows[size-1])))
@@ -339,7 +370,7 @@ func (g *Gate) listMessages(q *question) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, total, next, err := g.page(q, f, func(m *mail) string { return m.id })
+	rows, total, next, err := g.page(q, f, false)
 	items := []any{}
 	for _, m := range rows {
 		items = append(items, map[string]any{"id": m.id, "threadId": m.thread})
@@ -355,7 +386,7 @@ func (g *Gate) listThreads(q *question) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, total, next, err := g.page(q, f, func(m *mail) string { return m.thread })
+	rows, total, next, err := g.page(q, f, true)
 	if err != nil {
 		return nil, err
 	}

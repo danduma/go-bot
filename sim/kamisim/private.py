@@ -125,14 +125,28 @@ def _saved(folder: Path) -> sqlite3.Connection:
 
 
 def _complete_until(source) -> int:
-    """When the newest complete copy began, in milliseconds. One of the history alone has no
-    messages, and `labels` is what a full one writes first."""
-    labels = [at for at, in source.execute("SELECT at FROM labels")]
-    runs = [at for at, in source.execute("SELECT at FROM runs ORDER BY at")]
-    full = [at for at, following in zip(runs, runs[1:] + [float("inf")]) if any(at <= label < following for label in labels)]
-    if not full:
-        raise RuntimeError("the copy of the account is not complete; run save_google.py again")
-    return int(full[-1] * 1000)
+    """When the newest complete copy began, in milliseconds.
+
+    save_google.py writes that one is `finished` since 25 December 2026. Until the next one is, the
+    copy of that day has only the labels, which come before the messages. So the messages are
+    counted in any case.
+    """
+    if source.execute("SELECT 1 FROM sqlite_master WHERE name='finished'").fetchone():
+        at, days = source.execute("SELECT at, days FROM finished ORDER BY at DESC").fetchone()
+    else:
+        labels = [at for at, in source.execute("SELECT at FROM labels")]
+        runs = [at for at, in source.execute("SELECT at FROM runs ORDER BY at")]
+        full = [at for at, following in zip(runs, runs[1:] + [float("inf")]) if any(at <= label < following for label in labels)]
+        if not full:
+            raise RuntimeError("the copy of the account is not complete; run save_google.py again")
+        at, days = full[-1], 396
+    until = int(at * 1000)
+    # The first day is not whole: the copy counts it from when it came to the messages.
+    first = until - (days - 1) * DAY * 1000
+    missing = sum(first <= arrived(id) <= until for id, in source.execute("SELECT id FROM messages WHERE body IS NULL"))
+    if missing:
+        raise RuntimeError(f"{missing} messages have no text in the copy of the account; run save_google.py again")
+    return until
 
 
 def prepare(folder: Path = FOLDER, client: Path = CLIENT, google="") -> Inbox:

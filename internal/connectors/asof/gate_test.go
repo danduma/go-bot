@@ -5,12 +5,14 @@ package asof
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,10 +184,126 @@ func TestMailThatWasHeldUpArrivesLate(t *testing.T) {
 	next := message(today.Add(2*hour), 2, 2, "eve@example.com", "Lunch", "Tuesday", "INBOX")
 	f := open(t, asoftest.Account{Until: today.Add(day), Mail: []asoftest.Mail{late, next}})
 	equal(t, "before", f.find(t, today, "parcel"), nil)
-	equal(t, "after, sorted by date", f.find(t, today.Add(3*hour), ""), []string{next.ID, late.ID})
+	now := today.Add(4 * hour)
+	equal(t, "after, sorted by arrival", f.find(t, now, ""), []string{late.ID, next.ID})
+	for search, want := range map[string][]string{"newer_than:2h": {late.ID, next.ID}, "newer_than:1h": {late.ID}, "older_than:1h": {next.ID}, "older_than:90m": nil,
+		"after:" + strconv.FormatInt(today.Add(150*time.Minute).Unix(), 10): {late.ID}, "before:" + strconv.FormatInt(today.Unix(), 10): nil} {
+		equal(t, search, f.find(t, now, search), want)
+	}
 	equal(t, "first moment", f.Next(today).UTC(), today.Add(2*hour))
 	equal(t, "second moment", f.Next(today.Add(2*hour)).UTC(), today.Add(3*hour))
 	equal(t, "the end", f.Next(today.Add(3*hour)).UTC(), today.Add(day+time.Millisecond))
+}
+
+// The owner's own mail gets its id a moment before it is sent.
+func TestSentMailIsSeenWhenItWasSent(t *testing.T) {
+	mine := message(today, 1, 1, asoftest.Owner, "Trip", "In May", "SENT")
+	mine.Date = today.Add(20 * time.Second)
+	skewed := message(today, 2, 2, "eve@example.com", "Lunch", "My clock is fast", "INBOX")
+	skewed.Date = today.Add(5 * hour)
+	f := open(t, asoftest.Account{Until: today.Add(day), Mail: []asoftest.Mail{skewed, mine}})
+	equal(t, "while it is sent", f.find(t, today, ""), []string{skewed.ID})
+	equal(t, "sent", f.find(t, today.Add(20*time.Second), ""), []string{skewed.ID, mine.ID})
+}
+
+// Two messages can be delivered in another order than Gmail stored them in.
+func TestMailIsNotSeenBeforeAnEarlierDelivery(t *testing.T) {
+	checked := message(today, 1, 1, "bob@example.com", "Contract", "attached", "INBOX")
+	quick := message(today.Add(10*time.Minute), 2, 2, "eve@example.com", "Lunch", "Tuesday", "INBOX")
+	added := func(id string, m asoftest.Mail) string {
+		return `{"id":"` + id + `","messagesAdded":[{"message":{"id":"` + m.ID + `","threadId":"x","labelIds":["INBOX"]}}]}`
+	}
+	f := open(t, asoftest.Account{Until: today.Add(day), Mail: []asoftest.Mail{quick, checked}, History: []string{added("51", quick), added("52", checked)}})
+	equal(t, "still held back", f.find(t, today.Add(5*time.Minute), ""), nil)
+	equal(t, "both there", f.find(t, today.Add(10*time.Minute), ""), []string{quick.ID, checked.ID})
+}
+
+// Gmail puts a thread where the oldest of its messages stands that was found.
+func TestTheOrderOfThreads(t *testing.T) {
+	old := message(today.Add(-9*day), 1, 1, "bob@example.com", "Trip", "one tea", "INBOX")
+	middle := message(today.Add(-5*day), 2, 2, "eve@example.com", "Lunch", "two tea", "INBOX")
+	answer := message(today.Add(-day), 3, 1, "bob@example.com", "Re: Trip", "three tea", "INBOX", "UNREAD")
+	ancient := message(today.Add(-900*day), 4, 5, "bob@example.com", "Old", "tea of old", "INBOX")
+	late := message(today.Add(-hour), 5, 5, "bob@example.com", "Re: Old", "new tea", "INBOX")
+	other := message(today.Add(-901*day), 6, 6, "bob@example.com", "Older", "older tea", "INBOX")
+	ancient.Older, other.Older = true, true
+	f := open(t, asoftest.Account{Until: today, Mail: []asoftest.Mail{late, answer, middle, old, ancient, other}})
+	threads := func(query string) []string { return ids(f.get(t, today, gmailURL+"threads?"+query), "threads") }
+	equal(t, "all of each thread", threads("q=newer_than:30d"), []string{late.Thread, middle.Thread, old.Thread})
+	equal(t, "only the answer is found", threads("q=newer_than:2d"), []string{late.Thread, answer.Thread})
+	equal(t, "by label", threads("labelIds=UNREAD&q=newer_than:1y"), []string{answer.Thread})
+	for _, query := range []string{"", "q=tea"} { // The place of a thread can depend on its oldest mail.
+		equal(t, query+" first page", threads("maxResults=2&"+query), []string{middle.Thread, old.Thread})
+		equal(t, query+" whole", threads(query), []string{middle.Thread, old.Thread, ancient.Thread, other.Thread})
+	}
+}
+
+// Its owner binned it only after the copy was made.
+func TestMailBinnedLaterIsFoundByItsWords(t *testing.T) {
+	binned := message(today.Add(-day), 1, 1, "shop@example.com", "Parcel", "your tea", "INBOX")
+	older := message(today.Add(-900*day), 2, 2, "shop@example.com", "Parcel", "your old tea", "INBOX")
+	gone := message(today.Add(-2*day), 3, 3, "shop@example.com", "Parcel", "bad tea", "TRASH")
+	unknown := message(today.Add(-3*day), 4, 4, "shop@example.com", "Parcel", "in the bin already", "TRASH")
+	binned.Binned, older.Binned, older.Older, gone.Binned, unknown.Binned = true, true, true, true, true
+	f := open(t, asoftest.Account{Until: today, Mail: []asoftest.Mail{binned, gone, older}, History: []string{
+		`{"id":"49","messagesAdded":[{"message":{"id":"` + gone.ID + `","labelIds":["INBOX"]}}]}`, `{"id":"50","labelsAdded":[{"message":{"id":"` + gone.ID + `"},"labelIds":["TRASH"]}]}`}},
+		unknown)
+	for _, search := range []string{"parcel", "parcel -in:trash", "parcel -in:spam -in:trash"} {
+		equal(t, search, f.find(t, today, search), []string{binned.ID, older.ID})
+	}
+	equal(t, "before it was binned", f.find(t, today.Add(-2*day), "parcel"), []string{gone.ID, older.ID})
+}
+
+// At a moment before the window, mail that is not whole can lie in the future.
+func TestOldMailHasAnArrivalToo(t *testing.T) {
+	first := message(today.Add(-900*day), 1, 1, "bob@example.com", "One", "tea", "INBOX")
+	second := message(today.Add(-800*day), 2, 2, "bob@example.com", "Two", "tea", "INBOX")
+	first.Older, second.Older = true, true
+	f := open(t, asoftest.Account{Until: today, Mail: []asoftest.Mail{message(today, 3, 3, "bob@example.com", "Three", "tea"), second, first}})
+	now := today.Add(-850 * day)
+	for _, search := range []string{"tea", ""} {
+		equal(t, "messages "+search, f.find(t, now, search), []string{first.ID})
+		equal(t, "threads "+search, ids(f.get(t, now, gmailURL+"threads?q="+search), "threads"), []string{first.Thread})
+	}
+}
+
+func TestACopyWithAHoleIsRefused(t *testing.T) {
+	missing := message(today.Add(-day), 1, 1, "bob@example.com", "One", "tea", "INBOX")
+	missing.Older = true
+	a := asoftest.Account{Until: today, Mail: []asoftest.Mail{message(today, 2, 2, "bob@example.com", "Two", "tea"), missing, message(today.Add(-2*day), 3, 3, "bob@example.com", "Three", "tea")}}
+	if _, err := Open(Options{Archive: a.Save(t), Stored: t.TempDir(), Notes: filepath.Join(t.TempDir(), "notes")}); err == nil || !strings.Contains(err.Error(), "1 message") {
+		t.Fatal(err)
+	}
+}
+
+// What one run has asked must not change what another sees.
+func TestEstimatesDoNotDependOnEarlierRuns(t *testing.T) {
+	a := asoftest.Account{Until: today, Mail: []asoftest.Mail{message(today.Add(-day), 1, 1, "bob@example.com", "New", "tea")}}
+	for i := range 6 {
+		m := message(today.Add(-time.Duration(800+i)*day), i, 10+i, "bob@example.com", "Old", "tea")
+		m.Older = true
+		a.Mail = append(a.Mail, m)
+	}
+	f := open(t, a)
+	const page = gmailURL + "messages?maxResults=2&q=tea"
+	first := f.get(t, today, page)
+	equal(t, "everything", len(f.find(t, today, "tea")), 7)
+	f.Gate = f.again(t, a.Save(t))
+	equal(t, "the same page", f.get(t, today, page), first)
+}
+
+func TestAnUnknownAndALaterLabelAreTheSame(t *testing.T) {
+	m := message(today.Add(-day), 1, 1, "bob@example.com", "New", "x", "INBOX")
+	later := message(today.Add(day), 2, 2, "bob@example.com", "Later", "x", "INBOX", "Label_1")
+	f := open(t, asoftest.Account{Until: today.Add(2 * day), Mail: []asoftest.Mail{later, m}, Labels: []string{"Holiday"}})
+	answer := func(id string) string {
+		status, out := f.call(t, today, "GET", gmailURL+"messages?labelIds="+id, "")
+		raw, _ := json.Marshal(out)
+		return strconv.Itoa(status) + strings.ReplaceAll(string(raw), id, "<id>")
+	}
+	equal(t, "answer", answer("Label_1"), answer("Label_9"))
+	equal(t, "search", f.get(t, today, gmailURL+"messages?q=label:holiday"), f.get(t, today, gmailURL+"messages?q=label:nothing"))
+	equal(t, "when it exists", f.find(t, today.Add(2*day), "label:holiday"), []string{later.ID})
 }
 
 func TestDraftsAreNeverSeen(t *testing.T) {
@@ -423,6 +541,25 @@ func TestTheGateWaitsWhenGoogleIsBusy(t *testing.T) {
 	f := open(t, asoftest.Account{Until: today, Mail: []asoftest.Mail{m}})
 	f.google.Refuse = []int{429}
 	equal(t, "found in the end", f.find(t, today, "from:bob"), []string{m.ID})
+	f.google.Refuse = []int{404}
+	if status, _ := f.call(t, today, "GET", gmailURL+"messages?q=nothing", ""); status != 404 || len(f.lines(t, "unavailable")) != 1 {
+		t.Error("the run looks as if Google had answered", status, f.lines(t, "unavailable"))
+	}
+	f.google.Broken = errors.New("no route to host")
+	defer clock.Start(today)()
+	r, _ := http.NewRequestWithContext(t.Context(), "GET", gmailURL+"messages?q=unreachable", nil)
+	if _, err := f.RoundTrip(r); err == nil || len(f.lines(t, "unavailable")) != 2 || !strings.Contains(f.lines(t, "unavailable")[1], "no route to host") {
+		t.Error("the run looks as if Google had answered", err, f.lines(t, "unavailable"))
+	}
+	r, _ = http.NewRequestWithContext(t.Context(), "POST", "https://oauth2.googleapis.com/token", strings.NewReader("grant_type=refresh_token"))
+	if _, err := f.RoundTrip(r); err == nil || len(f.lines(t, "unavailable")) != 3 {
+		t.Error("nobody is told that the sign-in could not be renewed", err)
+	}
+	f.google.Broken = nil
+}
+
+func TestARefusedSignInReachesKami(t *testing.T) {
+	f := open(t, asoftest.Account{Until: today, Mail: []asoftest.Mail{message(today.Add(-day), 1, 1, "bob@example.com", "New", "x", "INBOX")}})
 	f.google.Refuse = []int{401}
 	if status, _ := f.call(t, today, "GET", gmailURL+"messages?q=other", ""); status != 401 {
 		t.Error("a refused sign-in must reach Kami, which renews it", status)

@@ -4,6 +4,7 @@ package asof
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"database/sql"
 	"encoding/json"
@@ -26,8 +27,8 @@ type archive struct {
 	owner string
 	// until is when the copy was made. Nothing is known about later times.
 	until int64
-	// window is the date of the oldest whole message. Of older ones only the
-	// ids are saved.
+	// window is when the oldest whole message was stored. Of older ones only
+	// the ids are saved.
 	window int64
 	// began is when Gmail's record of changes begins, and first its number.
 	began int64
@@ -48,9 +49,11 @@ type archive struct {
 
 type mail struct {
 	id, thread string
-	date       int64 // which Gmail shows and sorts by
-	// arrived is when the message was in the account. Mail that was held up on
-	// its way has an earlier date.
+	// stored is when Gmail stored the message, which its id says. Gmail sorts
+	// by it and means it with after: and before:. The date that it shows is the
+	// sender's: mail that was held up on its way has an earlier one.
+	stored int64
+	// arrived is when the owner could see it, which can be a little later.
 	arrived int64
 	saved   bool
 	history uint64
@@ -153,7 +156,7 @@ func (a *archive) readAbout() error {
 	return err
 }
 
-// made is the time in a Gmail id: when Gmail stored the message.
+// made is the time in a Gmail id.
 func made(id string) int64 {
 	n, err := strconv.ParseUint(id, 16, 64)
 	if err != nil {
@@ -171,9 +174,9 @@ func (a *archive) readMail() error {
 		if err := scan(&m.id, &m.thread, &date, &labels, &history); err != nil {
 			return err
 		}
-		m.date, m.arrived = date.Int64, max(date.Int64, made(m.id))
+		m.stored = made(m.id)
+		m.arrived = m.stored
 		if m.saved = date.Valid; !m.saved {
-			m.date = m.arrived
 			a.old = append(a.old, m)
 		} else {
 			var now []string
@@ -186,7 +189,10 @@ func (a *archive) readMail() error {
 			}
 			// The labels at the time of the copy, until readHistory knows better.
 			m.states = []state{{labels: now}}
-			a.window = min(a.window, m.date)
+			if slices.Contains(now, "SENT") {
+				m.arrived = max(m.stored, date.Int64) // It got its id while it was being sent.
+			}
+			a.window = min(a.window, m.stored)
 			a.mail = append(a.mail, m)
 		}
 		a.byID[m.id] = m
@@ -194,15 +200,21 @@ func (a *archive) readMail() error {
 		return nil
 	})
 	newest := func(x, y *mail) int {
-		if x.date != y.date {
-			return int(y.date - x.date)
-		}
-		return strings.Compare(y.id, x.id)
+		return cmp.Or(cmp.Compare(y.stored, x.stored), strings.Compare(y.id, x.id))
 	}
 	slices.SortFunc(a.mail, newest)
 	slices.SortFunc(a.old, newest)
 	for _, thread := range a.threads {
 		slices.SortFunc(thread, func(x, y *mail) int { return newest(y, x) })
+	}
+	missing := 0
+	for _, m := range a.old {
+		if m.stored >= a.window && m.stored <= a.until {
+			missing++
+		}
+	}
+	if err == nil && missing > 0 {
+		err = fmt.Errorf("the text of %d message(s) is missing; finish the copy with save_google.py", missing)
 	}
 	return err
 }
@@ -257,12 +269,11 @@ func (a *archive) dateHistory() {
 		c := &a.history[i]
 		c.after = last
 		for _, added := range c.raw.Added {
-			at := made(added.Message.ID)
-			if m := a.byID[added.Message.ID]; m != nil {
-				at = m.arrived
-			}
-			last = max(last, at)
+			last = max(last, made(added.Message.ID))
 			c.at = last
+			if m := a.byID[added.Message.ID]; m != nil {
+				m.arrived = max(m.arrived, last) // Gmail held it back until after the one before.
+			}
 		}
 		if c.at > 0 && a.began == a.until {
 			a.began = c.at

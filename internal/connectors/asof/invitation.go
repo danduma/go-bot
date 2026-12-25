@@ -15,6 +15,7 @@ type invitation struct {
 	original  map[string]any // the date of a series that this is about, if only one
 	cancelled bool
 	body      map[string]any
+	written   int64 // when this version of it was
 }
 
 func (i invitation) about(e *event) bool {
@@ -40,7 +41,8 @@ func (i invitation) version(e *event, arrived int64) version {
 	}
 	maps.Copy(body, i.body)
 	body["updated"] = time.UnixMilli(arrived).UTC().Format("2006-01-02T15:04:05.000Z")
-	return version{from: max(arrived, e.created), body: body, deleted: i.cancelled}
+	number, _ := i.body["sequence"].(int)
+	return version{from: max(arrived, e.created), body: body, deleted: i.cancelled, number: number, said: i.written, invited: true}
 }
 
 // readICS reads the entries whose times it understands. A time zone that only
@@ -91,6 +93,10 @@ func readICS(raw string) (out []invitation) {
 			now.body["location"] = plain(value)
 		case name == "SEQUENCE":
 			now.body["sequence"], _ = strconv.Atoi(value)
+		case name == "DTSTAMP":
+			if at, err := time.Parse("20060102T150405Z", value); err == nil {
+				now.written = at.UnixMilli()
+			}
 		case name == "STATUS":
 			now.cancelled = strings.EqualFold(value, "CANCELLED")
 		case name == "TRANSP" && strings.EqualFold(value, "TRANSPARENT"):
