@@ -10,21 +10,26 @@ import (
 // limits its tools. sim/kamisim/checks.py looks for this text.
 var ErrOutside = errors.New("this path is outside the workspace, and in this simulation tools can use only the workspace")
 
-// Inside reports ErrOutside unless path, with every link in it followed, lies in
-// folder. Path is absolute. What does not exist yet counts where it would be.
-func Inside(folder, path string) error {
+// Limit sees each path that a tool is about to use, as an absolute one. It
+// refuses it, or returns it with every link in it followed. Only a simulation
+// has one, because it runs without the container that is the boundary otherwise.
+type Limit func(path string) (string, error)
+
+// Inside follows every link in path and reports ErrOutside unless that leads to
+// something in folder. What does not exist yet counts where it would be.
+func Inside(folder, path string) (string, error) {
 	folder, err := filepath.EvalSymlinks(folder)
 	if err != nil {
-		return ErrOutside
+		return "", ErrOutside
 	}
 	real, err := followed(path, 0)
 	if err != nil {
-		return ErrOutside
+		return "", ErrOutside
 	}
 	if relative, err := filepath.Rel(folder, real); err != nil || !filepath.IsLocal(relative) {
-		return ErrOutside
+		return "", ErrOutside
 	}
-	return nil
+	return real, nil
 }
 
 func followed(path string, links int) (string, error) {

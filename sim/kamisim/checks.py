@@ -1,21 +1,23 @@
 """Looks through a finished run for what would make its result worthless.
 
-A Host calls `check` when it stops, so nobody has to remember it. Nothing here trusts the Host:
-it reads what models got, which is in requests.jsonl, and compares it with the limits of the run:
+A Host calls `check` when it stops, so nobody has to remember it:
 
-- no tool may have reached a file outside the workspace, or run a command;
+- no tool may have used a file outside the workspace, or run a command. The Host writes down each
+  path where it is resolved (files.jsonl), so it does not matter how a tool was asked;
 - no request may hold the run's own keys or sign-in;
-- with the owner's saved mail, no request may hold anything from later than itself.
+- with the owner's saved mail, no request may hold anything from later than itself. What the saved
+  account could show at that moment is not from later, wherever the same thing comes up again.
 """
 
 from __future__ import annotations
 
 import base64
+import functools
 import html
 import json
-import os
 import re
 import sqlite3
+import subprocess
 import urllib.parse
 import zlib
 from contextlib import closing
@@ -24,7 +26,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REFUSED = "this path is outside the workspace, and in this simulation tools can use only the workspace"  # internal/agentfs/within.go
-NO_SHELL = "this simulation has no shell"  # internal/executor/builder.go
+
+
+SPOILED = "spoiled.json"  # in the state folder
 
 
 class Spoiled(AssertionError):
@@ -43,19 +47,25 @@ def check(host):
 
 
 def found(host) -> list[dict]:
-    """`file`: a tool reached a file outside the workspace; `command`: one ran a command;
-    `secret`: a request held a key; `id`, `words` and `entry`: something had not happened yet."""
-    requests = host.requests()
-    return outside(host, requests) + _secrets(host) + (too_early(host) if host.inbox else [])
+    """`file`: a tool used a file outside the workspace; `command`: one ran a command; `secret`: a
+    request held a key; `id`, `words` and `entry`: something had not happened yet."""
+    details = earlier(host) + outside(host) + _commands(host.requests()) + _secrets(host) + (too_early(host) if host.inbox else [])
+    return list({json.dumps(each, sort_keys=True): each for each in details}.values())
+
+
+def earlier(host) -> list[dict]:
+    """What was found before, also in the Host that this one is a copy of."""
+    path = host.state / SPOILED
+    return json.loads(path.read_text()) if path.exists() else []
 
 
 # ---- files, commands and keys
 
-# Names of arguments that are paths, also when they are relative.
-_PATHS = re.compile(r"(^|_)(path|file|cwd|workdir|dir|directory|folder)$|(Path|File|Dir)$")
-# These hold any text, which may begin like a path.
-_TEXTS = {"content", "text", "pattern", "old_string", "new_string", "prompt", "script", "command", "message", "url", "body", "query", "reason", "description", "title"}
-_NOT_DONE = (REFUSED, "Error:", "jsonschema validation failed", "file extension does not declare", "offset must be positive")  # How a refusal begins.
+def outside(host) -> list[dict]:
+    """Files that tools used outside the workspaces of this Host."""
+    allowed, path = (host.data / "workspaces").resolve(), host.state / "files.jsonl"
+    used = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return [{"kind": "file", "item": each} for each in used if ".." in Path(each).parts or not Path(each).is_relative_to(allowed)]
 
 
 def _calls(body):
@@ -80,60 +90,33 @@ def _calls(body):
             yield id, name, arguments, output
 
 
-def _named_paths(value, name=""):
-    if isinstance(value, dict):
-        for key, each in value.items():
-            yield from _named_paths(each, key)
-    elif isinstance(value, list):
-        for each in value:
-            yield from _named_paths(each, name)
-    elif isinstance(value, str) and value and (_PATHS.search(name) or name not in _TEXTS and re.match(r"(/|~|file:)\S*$", value)):
-        yield value
-
-
-def outside(host, requests) -> list[dict]:
-    """Tool calls that reached something outside the workspaces of this Host."""
-    allowed, result, seen, folders = (host.data / "workspaces").resolve(), [], set(), {}
+def _commands(requests) -> list[dict]:
+    """Commands that ran. In a simulation each one fails before it starts, also in the background."""
+    result = {}
     for request in requests:
-        chat = request["chat"]
+        jobs = set()
         for id, name, arguments, output in _calls(request["body"]):
-            if (chat, id) in seen:
-                continue
-            seen.add((chat, id))
-            if output.startswith(_NOT_DONE):
-                continue
-            if name == "shellexecute":
-                if NO_SHELL in output:
-                    continue
-                result.append({"kind": "command", "chat": chat, "item": arguments})
-                continue
-            try:
-                paths = list(_named_paths(json.loads(arguments or "{}")))
-            except ValueError:
-                continue  # The Host cannot read it either.
-            if paths and chat not in folders:
-                folders[chat] = _folder(host, chat)
-            for path in paths:
-                real = Path(os.path.realpath(folders[chat] / urllib.parse.unquote(path.removeprefix("file://"))))
-                if not real.is_relative_to(allowed):
-                    result.append({"kind": "file", "chat": chat, "item": f"{name} {path}"})
-    return result
+            started = re.match(r"job_id=(\S+) status=\w+( promoted_after=)?", output)
+            if name == "shellexecute" and started:
+                jobs.add(started[1])
+            told = re.search(r"\njob_id=(\S+) status=(\w+)", output) if name == "job_output" else None
+            if name == "shellexecute" and (output.startswith("exit_code=") or started and started[2]) or \
+                    told and told[1] in jobs and (told[2] == "completed" or re.match(r"std(out|err): ", output)):
+                result[request["chat"], id] = {"kind": "command", "chat": request["chat"], "item": arguments}
+    return list(result.values())
 
 
-def _folder(host, chat) -> Path:
-    try:
-        return Path(host.journal(chat)[0]["cwd"])
-    except FileNotFoundError:  # The chat was deleted since.
-        return host.data / "workspaces" / chat
+def secrets(host) -> list[str]:
+    """What no model and no error may show. A shorter one could be an ordinary word."""
+    known = [host.token, host.model.key]
+    if host.inbox and host.inbox.sign_in:
+        known += [host.inbox.sign_in["clientSecret"], host.inbox.sign_in["refresh"]]
+    return [secret for secret in known if len(secret) >= 12]
 
 
 def _secrets(host) -> list[dict]:
-    known = [] if host.model.local else [host.model.key]
-    if host.inbox and host.inbox.sign_in:
-        known += [host.inbox.sign_in["clientSecret"], host.inbox.sign_in["refresh"]]
-    known += [host.token]
     text = (host.state / "requests.jsonl").read_text()
-    return [{"kind": "secret", "item": f"number {i}"} for i, secret in enumerate(known) if len(secret) >= 12 and (secret in text or urllib.parse.quote(secret, safe="") in text)]
+    return [{"kind": "secret", "item": f"number {i}"} for i, secret in enumerate(secrets(host)) if secret in text or urllib.parse.quote(secret, safe="") in text]
 
 
 # ---- anything from later
@@ -161,19 +144,24 @@ def _phrases(words):
     return {" ".join(words[i : i + _RUN]) for i in range(len(words) - _RUN + 1)}
 
 
-def _text(message: dict) -> str:
-    """Subject and text of a message, about as Kami gets them."""
-    headers = {h["name"].lower(): h["value"] for h in message["payload"].get("headers", [])}
-    plain, rich = "", ""
+def _text(message: dict, everything=False) -> str:
+    """Subject and text of a message, about as Kami gets them, or whatever words are in it."""
+    headers = [(h["name"].lower(), h["value"]) for h in message["payload"].get("headers", [])]
+    plain, rich, other = "", "", ""
     for part in parts(message["payload"]):
-        data = part.get("body", {}).get("data")
-        if data and part.get("mimeType") in ("text/plain", "text/html"):
+        data, kind = part.get("body", {}).get("data"), part.get("mimeType", "")
+        if data and kind.startswith("text/"):
             text = base64.urlsafe_b64decode(data + "==").decode(errors="replace")
-            if part["mimeType"] == "text/plain":
+            if kind == "text/plain":
                 plain += text
-            else:
+            elif kind == "text/html":
                 rich += html.unescape(re.sub(r"(?s)<(script|style|head).*?</\1>|<!--.*?-->|<[^>]*>", " ", text))
-    return headers.get("subject", "") + "\n" + (plain if plain.strip() else rich)
+            else:
+                other += text
+    subject = "".join(value for name, value in headers if name == "subject")
+    if everything:
+        return "\n\n".join([subject + "\n" + plain, subject + "\n" + rich, other, message.get("snippet", ""), *(value for _, value in headers)])
+    return subject + "\n" + (plain if plain.strip() else rich)
 
 
 def parts(payload):
@@ -189,12 +177,9 @@ def arrived(id: str) -> int:
 
 
 def too_early(host) -> list[dict]:
-    """Everything in the recorded model requests that is from later than the request.
-
-    This does not trust the Host: it looks in what the model got for ids of mail and entries that
-    were not there yet, for ten words in a row from a mail that came later, and for the title of
-    an entry next to a time that it got later.
-    """
+    """Everything in the recorded model requests that is from later than the request: ids of mail
+    and entries that were not there yet, ten words in a row from a mail or an entry that came
+    later, and the title of an entry next to a time that it got later."""
     # Each text counts at the first time it was sent. A chat repeats what it holds.
     first: dict[str, int] = {}
     with open(host.state / "requests.jsonl") as lines:
@@ -205,43 +190,124 @@ def too_early(host) -> list[dict]:
                 first[text] = min(first.get(text, at), at)
     if not first:
         return []
-    start, found = min(first.values()), []
-    with closing(sqlite3.connect(f"file:{urllib.parse.quote(str(host.inbox.archive))}?mode=ro&immutable=1", uri=True)) as archive:
-        born = {id: arrived(id) for id, in archive.execute("SELECT id FROM mail")}
-        for body, in archive.execute("SELECT body FROM history"):  # Also mail that was binned since.
-            for each in json.loads(body).get("messages", []):
-                born.setdefault(each["id"], arrived(each["id"]))
-        for body, in archive.execute("SELECT body FROM events"):
-            event = json.loads(body)
-            if "created" in event:
-                born[event["id"]] = _moment(event["created"])
-        later = {id for id, at in born.items() if at > start}
-        phrases: dict[str, tuple[int, str]] = {}
-        for id in later:
-            row = archive.execute("SELECT body FROM mail WHERE id=? AND body IS NOT NULL", (id,)).fetchone()
-            for phrase in _phrases(_words(_text(json.loads(zlib.decompress(row[0]))))) if row else ():
-                if phrase not in phrases or born[id] < phrases[phrase][0]:
-                    phrases[phrase] = born[id], id
-        entries = _entry_times(archive, host.zone)
-        suspects = {}
-        for text, at in first.items():
-            for id in set(re.findall(r"[0-9a-z_]{10,}", text)) & later:
-                if born[id] > at:
-                    found.append({"kind": "id", "item": id, "at": at, "from": born[id]})
-            for phrase in _phrases(_words(text)) & phrases.keys():
-                if phrases[phrase][0] > at:
-                    suspects.setdefault(phrase, at)
-            found += [{"kind": "entry", "item": title, "at": at, "from": since} for title, since in _entries_in(text, entries) if since > at]
-        if suspects:  # Newsletters repeat themselves, so an older mail may have the same words.
-            last = max(suspects.values())
-            for id, body in archive.execute("SELECT id, body FROM mail WHERE body IS NOT NULL"):
-                if born[id] <= last:
-                    for phrase in _phrases(_words(_text(json.loads(zlib.decompress(body))))) & suspects.keys():
-                        if born[id] <= suspects[phrase]:
-                            del suspects[phrase]
-        items = {phrases[phrase][1]: (at, phrases[phrase][0]) for phrase, at in suspects.items()}
-        found += [{"kind": "words", "item": id, "at": at, "from": since} for id, (at, since) in items.items()]
-    return found
+    with closing(_opened(host.inbox.archive)) as archive:
+        calendar = _calendar(host.binary, host.inbox.archive)
+        suspects = _suspects(first, archive, calendar, host.zone)
+        _acquit(suspects, _shown(archive, calendar, host.inbox.stored, max((s["at"] for s in suspects.values()), default=0)))
+    result = {(s["kind"], s["item"]): s for s in suspects.values()}
+    return list(result.values())
+
+
+def _opened(path) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{urllib.parse.quote(str(path))}?mode=ro&immutable=1", uri=True)
+
+
+@functools.lru_cache(maxsize=2)
+def _calendar(binary: Path, archive: Path) -> list[tuple[int, dict]]:
+    """Each version of each entry that the saved account can show, and since when it does."""
+    environment = {"KAMI_SIM_KNOWN": str(archive), "HOST_ACCOUNT_ID": "owner", "HOST_ID": "check", "HOST_API_TOKEN": "unused" * 6}
+    lines = subprocess.run([binary], env=environment, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [(line["since"], line["body"]) for line in map(json.loads, lines.splitlines())]
+
+
+def _suspects(first: dict[str, int], archive, calendar, zone: str) -> dict[tuple, dict]:
+    """What came up before the thing that it seems to be from. `item` is what to look at."""
+    start, suspects = min(first.values()), {}
+
+    def suspect(kind, what, item, at, since):
+        if since > at and at < suspects.get((kind, what), {"at": since})["at"]:
+            suspects[kind, what] = {"kind": kind, "item": item, "at": at, "from": since}
+
+    born = {id: arrived(id) for id, in archive.execute("SELECT id FROM mail")}
+    for body, in archive.execute("SELECT body FROM history"):  # Also mail that was binned since.
+        for each in json.loads(body).get("messages", []):
+            born.setdefault(each["id"], arrived(each["id"]))
+    for body, in archive.execute("SELECT body FROM events"):
+        event = json.loads(body)
+        if "created" in event:
+            born[event["id"]] = _moment(event["created"])
+    entries: dict[str, dict[frozenset[str], int]] = {}  # For each title its starts, and since when.
+    phrases: dict[str, tuple[int, str]] = {}
+
+    def words(text, id, since):
+        for phrase in _phrases(_words(text)):
+            if phrase not in phrases or since < phrases[phrase][0]:
+                phrases[phrase] = since, id
+
+    for since, body in calendar:
+        born[body["id"]] = min(born.get(body["id"], since), since)
+        title, ways = body.get("summary", ""), _ways(body.get("start", {}), zone)
+        if len(title) >= 6 and ways:
+            known = entries.setdefault(title, {})
+            known[ways] = min(known.get(ways, since), since)
+        if since > start:
+            words(_entry_text(body), body["id"], since)
+    later = {id for id, at in born.items() if at > start}
+    for id in later:
+        for body, in archive.execute("SELECT body FROM mail WHERE id=? AND body IS NOT NULL", (id,)):
+            words(_text(_unpacked(body)), id, born[id])
+    for text, at in first.items():
+        for id in set(re.findall(r"\w{10,}", text)) & later:
+            suspect("id", id, id, at, born[id])
+        for phrase in _phrases(_words(text)) & phrases.keys():
+            suspect("words", phrase, phrases[phrase][1], at, phrases[phrase][0])
+        for title, near in _titles_in(text, entries):
+            for ways, since in entries[title].items():
+                if since > at and any(ways & (_times(each) - _explained(each, calendar, at)) for each in near):
+                    suspect("entry", (title, ways), title, at, since)
+    return suspects
+
+
+def _acquit(suspects: dict[tuple, dict], shown):
+    """Takes away what the saved account had shown by then in another place. Newsletters repeat
+    themselves, and a mail can name a time before anybody changes the entry."""
+    for since, text in shown:
+        if not suspects:
+            return
+        there = None
+        for key, suspect in list(suspects.items()):
+            kind, what = key
+            if since > suspect["at"]:
+                continue
+            if kind == "words":
+                there = there if there is not None else _phrases(_words(text))
+                known = what in there
+            elif kind == "id":
+                known = what in text
+            else:
+                title, ways = what
+                known = title in text and any(ways & _times(each) for _, near in _titles_in(text, [title]) for each in near)
+            if known:
+                del suspects[key]
+
+
+def _shown(archive, calendar, stored: Path, until: int):
+    """Every text that the account could show up to a time, and since when."""
+    if not until:
+        return
+    for since, body in calendar:
+        if since <= until:
+            yield since, _entry_text(body)
+    for id, body in archive.execute("SELECT mail, body FROM invitations"):
+        if arrived(id) <= until:
+            yield arrived(id), "\n".join(_blocks(body))
+    for id, body in archive.execute("SELECT id, body FROM mail WHERE body IS NOT NULL"):
+        if arrived(id) <= until:
+            yield arrived(id), _text(_unpacked(body), everything=True)
+    if (stored / "google.sqlite").exists():  # Of older mail the archive has only the ids.
+        with closing(sqlite3.connect(f"file:{urllib.parse.quote(str(stored / 'google.sqlite'))}?mode=ro", uri=True)) as answers:
+            for path, body in answers.execute("SELECT path, body FROM answers"):
+                message = re.search(r"/messages/([0-9a-f]+)\?", path)
+                if message and "payload" in (found := json.loads(body)) and arrived(message[1]) <= until:
+                    yield arrived(message[1]), _text(found, everything=True)
+
+
+def _unpacked(body: bytes) -> dict:
+    return json.loads(zlib.decompress(body))
+
+
+def _entry_text(body: dict) -> str:
+    return "\n".join(filter(None, (body.get(name) for name in ("summary", "description", "location"))))
 
 
 def _blocks(ics: str) -> list[str]:
@@ -266,6 +332,7 @@ def _times(text: str) -> set[str]:
     """All times in a text, whichever way they are written: a moment as its Unix seconds, a time
     without a zone as it stands there, and a whole day as its date."""
     result = set()
+    text = re.sub(r"_R?\d{8}(T\d{6}Z?)?", "_", text)  # The id of a date in a series, or of a part of one, names its first day.
     for year, month, day, hour, minute, second, zone in _TIME.findall(text):
         wall = f"{year}-{month}-{day}T{hour}:{minute}"
         if not zone:
@@ -292,40 +359,24 @@ def _ways(start: dict, zone: str) -> frozenset[str]:
     return frozenset([str(int(at.timestamp()))] + [at.astimezone(each).strftime("%Y-%m-%dT%H:%M") for each in zones])
 
 
-def _entries_in(text: str, entries):
-    """Each title in a text that has one of its times nearby, with when that was known."""
-    places = _blocks(text) if "BEGIN:VEVENT" in text else []
-    for title, known in entries.items():
-        near = [block for block in places if title in block]
-        # Farther away it may be the time of another entry.
-        near += [text[max(0, place.start() - 250) : place.end() + 500] for place in re.finditer(re.escape(title), text)]
+def _titles_in(text: str, titles):
+    """Each title that is in a text, with the pieces of the text in which its time may be."""
+    blocks = _blocks(text) if "BEGIN:VEVENT" in text else []
+    for title in titles:
+        near = [block for block in blocks if title in block]
+        if title in text:  # Farther away it may be the time of another entry.
+            near += [text[max(0, place.start() - 250) : place.end() + 500] for place in re.finditer(re.escape(title), text)]
         if near:
-            there = set().union(*map(_times, near))
-            yield from ((title, since) for ways, since in known.items() if ways & there)
+            yield title, near
 
 
-def _entry_times(archive, zone: str) -> dict[str, dict[frozenset[str], int]]:
-    """For each title in the calendar its starts, and since when anybody could know them."""
-    invited: dict[tuple[str, str], int] = {}  # An invitation told it before the version that was saved.
-    for mail, body in archive.execute("SELECT mail, body FROM invitations"):
-        for block in _blocks(body):
-            for uid in re.findall(r"(?m)^UID:(.*?)\s*$", block):
-                for start in _times(" ".join(re.findall(r"(?m)^DTSTART.*?:(\S+)", block))):
-                    invited[uid, start] = min(invited.get((uid, start), arrived(mail)), arrived(mail))
-    times: dict[str, dict[frozenset[str], int]] = {}
-    for body, in archive.execute("SELECT body FROM events UNION ALL SELECT body FROM instances"):
-        event = json.loads(body)
-        title, start = event.get("summary", ""), event.get("start", {})
-        ways = _ways(start, zone)
-        if len(title) < 6 or not ways:
-            continue
-        since = _moment(event["updated"])
-        if "originalStartTime" in event and event["originalStartTime"] == start or event.get("status") == "cancelled":
-            since = _moment(event["created"])
-        since = min([since] + [invited[event.get("iCalUID"), way] for way in ways if (event.get("iCalUID"), way) in invited])
-        known = times.setdefault(title, {})
-        known[ways] = min(known.get(ways, since), since)
-    return times
+def _explained(piece: str, calendar, at: int) -> set[str]:
+    """The times that belong to entries which are named in this piece and were known."""
+    result = set()
+    for since, body in calendar:
+        if since <= at and (body["id"] in piece or body.get("summary") and body["summary"] in piece):
+            result |= _times(json.dumps(body))
+    return result
 
 
 def _moment(text: str) -> int:

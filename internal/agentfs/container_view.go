@@ -18,9 +18,7 @@ import (
 // the OSS Skill source repository is never mounted here.
 type ContainerView struct {
 	DefaultWorkdir string
-	// Within limits the view to one folder. Only a simulation sets it, because
-	// it runs without a container.
-	Within string
+	Limit          Limit
 }
 
 // File-tool mutations share a bounded set of in-process locks, keyed by the
@@ -50,10 +48,8 @@ func (v ContainerView) path(path string) (string, error) {
 		path = filepath.Join(v.DefaultWorkdir, path)
 	}
 	path = filepath.Clean(path)
-	if v.Within != "" {
-		if err := Inside(v.Within, path); err != nil {
-			return "", err
-		}
+	if v.Limit != nil {
+		return v.Limit(path)
 	}
 	return path, nil
 }

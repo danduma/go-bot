@@ -217,7 +217,14 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 	if err != nil {
 		return installed.Version, unreachable{passing{fmt.Errorf("look for the latest version of %s: %w", spec.Name, err)}}
 	}
+	// The power may have failed before the last update had removed the oldest version.
+	tidy := func() {
+		if err := errors.Join(os.RemoveAll(s.work), i.prune(spec.ID, s.old)); err != nil {
+			slog.Warn("remove what an installation no longer needs", "cli", spec.ID, "error", err)
+		}
+	}
 	if latest.Version == installed.Version {
+		tidy()
 		return installed.Version, nil
 	}
 	first := installed.Version == ""
@@ -225,6 +232,7 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 		if first {
 			return "", fmt.Errorf("%s %s did not work here, and there is no newer version yet", spec.Name, latest.Version)
 		}
+		tidy()
 		return installed.Version, nil
 	}
 	tell := func(what, failure string) {
@@ -258,9 +266,7 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 		return installed.Version, fmt.Errorf("install %s %s: %w", spec.Name, latest.Version, err)
 	}
 	tell("completed", "")
-	if err := errors.Join(os.RemoveAll(s.work), i.prune(spec.ID, s.old)); err != nil {
-		slog.Warn("remove what an installation no longer needs", "cli", spec.ID, "error", err)
-	}
+	tidy()
 	return latest.Version, nil
 }
 
@@ -542,6 +548,9 @@ func (i *Installs) settledLocked(cli CLI) (Installed, error) {
 		slog.Error("an installed agent is damaged", "cli", cli, "version", installed.Version)
 		state, err = i.Store.Update(func(state *State) error {
 			damaged := state.Installed[cli]
+			if damaged.Version == "" || i.works(spec, damaged.Version) {
+				return nil // Another Host has put something else to use meanwhile.
+			}
 			if damaged.Version, damaged.Previous = damaged.Previous, ""; damaged.Version != "" && !i.works(spec, damaged.Version) {
 				damaged.Version = ""
 			}

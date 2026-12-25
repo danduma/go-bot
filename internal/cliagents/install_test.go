@@ -667,6 +667,13 @@ func TestStartsAfterACrash(t *testing.T) {
 		c.update(i, cli, "1.1.0")
 		same(t, "downloads of a version that is here", c.registry.Downloads(), downloads)
 
+		// The new version is in use, but the oldest was not removed.
+		must(t, os.MkdirAll(c.folders.Install(cli, "0.9.0"), 0o755))
+		i.Close()
+		i = c.open()
+		c.update(i, cli, "1.1.0")
+		same(t, "versions on disk without a newer one", c.versions(cli), []string{"1.0.0", "1.1.0"})
+
 		// agents.json was written, but the link was not, and half of the next version
 		// and of an old one are lying about.
 		must(t, os.Remove(c.folders.Install(cli, "current")))

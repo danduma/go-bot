@@ -59,10 +59,12 @@ export type AppViewProps = {
   /**
    * The app is not running. `missing`: no such folder or no index.html. `invalid`: a bad ID or address.
    * `crashed`: it used too much memory, for example. `flood`: it sent more than 10,000 messages or 32 MB at
-   * once, or for long more than 1,000 messages or 8 MB a second; on Android the same goes for requests. `unsupported`: Android's WebView needs an update.
+   * once, or for long more than 1,000 messages or 8 MB a second. `unsupported`: Android's WebView needs an update.
+   * `closedKami`: Kami ended last time while this app was open on the screen, perhaps because of it. Only `reload`
+   * opens it then, so say what happened and let the person choose.
    * `unprotected`: iOS could not set up the limits on what the app may reach, as on a full phone, so it was not opened.
    */
-  onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' | 'unprotected' }>): void
+  onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' | 'unprotected' | 'closedKami' }>): void
 }
 
 /** Shows one app from its folder on the phone. Nothing is fetched except from `allowed`. */

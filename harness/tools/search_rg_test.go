@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"kami/internal/agentfs"
 )
 
 func requireRipgrep(t *testing.T) string {
@@ -117,5 +119,40 @@ func TestRipgrepSearchCancellationAndRawOutputBound(t *testing.T) {
 	bounded.limit = 3
 	if _, err := bounded.Write([]byte("1234")); err == nil || !bounded.overflow || bounded.buffer.Len() != 3 {
 		t.Fatalf("raw output cap failed: %#v %v", bounded, err)
+	}
+}
+
+// "link/.." is the folder of the link in a cleaned path, and the folder of its
+// target for whoever follows it.
+func TestASearchUsesThePathThatWasJudged(t *testing.T) {
+	requireRipgrep(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside, private := filepath.Join(root, "chat"), filepath.Join(root, "private")
+	for path, text := range map[string]string{filepath.Join(inside, "note.txt"): "milk", filepath.Join(private, "deep", "x.txt"): "x", filepath.Join(private, "key.txt"): "secret"} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(private, "deep"), filepath.Join(inside, "link")); err != nil {
+		t.Fatal(err)
+	}
+	limit := func(path string) (string, error) { return agentfs.Inside(inside, path) }
+	for _, path := range []string{"link/..", inside + "/link/.."} {
+		raw, _ := json.Marshal(map[string]string{"pattern": ".", "path": path})
+		got, err := RipgrepSearch{Name: "grep", Workdir: inside, Limit: limit}.Execute(t.Context(), raw)
+		if err != nil || !strings.Contains(got, "milk") || strings.Contains(got, "secret") {
+			t.Errorf("grep %s: %s, %v", path, got, err)
+		}
+		raw, _ = json.Marshal(map[string]string{"pattern": "*.txt", "path": path})
+		if got, err := (RipgrepSearch{Name: "glob", Workdir: inside, Limit: limit}).Execute(t.Context(), raw); err != nil || got != "note.txt" {
+			t.Errorf("glob %s: %s, %v", path, got, err)
+		}
+	}
+	raw := json.RawMessage(`{"pattern":".","path":"link"}`)
+	if _, err := (RipgrepSearch{Name: "grep", Workdir: inside, Limit: limit}).Execute(t.Context(), raw); !errors.Is(err, agentfs.ErrOutside) {
+		t.Error(err)
 	}
 }

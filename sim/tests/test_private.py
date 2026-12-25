@@ -44,9 +44,9 @@ def message(at, n, sender, subject, text, labels=("INBOX", "UNREAD"), invitation
     return {"id": id, "threadId": id, "labelIds": list(labels), "historyId": "50", "snippet": text[:50], "internalDate": str(ms(at)), "payload": body, "ics": invitation}
 
 
-def event(id, created, updated, start, title):
+def event(id, created, updated, start, title, **more):
     return {"id": id, "iCalUID": f"{id}@google.com", "status": "confirmed", "summary": title, "created": stamp(created), "updated": stamp(updated),
-            "start": {"dateTime": stamp(start)}, "end": {"dateTime": stamp(start + timedelta(hours=1))}}
+            "start": {"dateTime": stamp(start)}, "end": {"dateTime": stamp(start + timedelta(hours=1))}, **more}
 
 
 ICS = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e2@google.com\r\nSUMMARY:Budget meeting\r\nDTSTART:20210312T090000Z\r\nDTEND:20210312T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -56,7 +56,7 @@ class MadeUpGoogle:
     """Finds words in all the mail, whenever it arrived. It refuses everything but questions."""
 
     def __init__(self, mail, scope=SCOPES):
-        self.mail, self.scope, self.calls = mail, scope, []
+        self.mail, self.scope, self.calls, self.dates = mail, scope, [], []
         google = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -93,7 +93,7 @@ class MadeUpGoogle:
             ics, = (m["ics"] for m in self.mail if m["id"] == match[1])
             return {"data": base64.urlsafe_b64encode(ics.encode()).decode()}
         if path.startswith("/www.googleapis.com/calendar/v3/calendars/"):
-            return {"items": []}
+            return {"items": self.dates}
         return None
 
     @staticmethod
@@ -109,9 +109,6 @@ class MadeUpGoogle:
 
 @pytest.fixture
 def account(tmp_path):
-    """A folder like the one that save_google.py leaves."""
-    folder = tmp_path / "private"
-    folder.mkdir(mode=0o700)
     mail = [message(NOW + timedelta(hours=30), 5, "Port <port@example.com>", "Ferry on Friday", FORECAST),
             message(NOW + timedelta(hours=2), 4, "Bob <bob@example.com>", "Ferry tickets", "I have booked two seats."),
             message(NOW - timedelta(days=1), 3, "Bob <bob@example.com>", "Ferry", "Shall we go to Berlenga on Friday?"),
@@ -119,6 +116,18 @@ def account(tmp_path):
             message(NOW - timedelta(days=3), 1, "Shop <shop@example.com>", "Parcel sent", "It is on its way.", labels=["INBOX"])]
     events = [event("event1later", NOW + timedelta(hours=5), NOW + timedelta(hours=5), NOW + timedelta(days=3), "Dentist appointment"),
               event("e2", NOW - timedelta(days=9), NOW + timedelta(hours=6), NOW + timedelta(days=4), "Budget meeting")]
+    folder, client, google = leave(tmp_path, mail, events)
+    before = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and not p.name.endswith("-shm")}
+    yield folder, client, google
+    google.server.shutdown()
+    google.server.server_close()
+    assert {name: (folder / name).read_bytes() for name in before} == before, "the owner's own files were changed"
+
+
+def leave(place, mail, events):
+    """A folder like the one that save_google.py leaves, the client's file and a Google."""
+    folder = place / "private"
+    folder.mkdir(mode=0o700)
     until = NOW + timedelta(days=5)
     with closing(sqlite3.connect(folder / "mailbox.sqlite")) as db:
         db.executescript("""PRAGMA journal_mode=WAL;
@@ -135,14 +144,9 @@ def account(tmp_path):
         db.executemany("INSERT INTO events VALUES(?,?,?,?)", [(OWNER, e["id"], e["updated"], json.dumps(e)) for e in events])
         db.commit()
     (folder / "google-token.json").write_text(json.dumps({"access_token": "old", "refresh_token": "a-long-refresh-token", "scope": SCOPES}))
-    client = tmp_path / "client.json"
+    client = place / "client.json"
     client.write_text(json.dumps({"installed": {"client_id": "id", "client_secret": "a-long-client-secret", "token_uri": "x"}}))
-    google = MadeUpGoogle(mail)
-    before = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and not p.name.endswith("-shm")}
-    yield folder, client, google
-    google.server.shutdown()
-    google.server.server_close()
-    assert {name: (folder / name).read_bytes() for name in before} == before, "the owner's own files were changed"
+    return folder, client, MadeUpGoogle(mail)
 
 
 @pytest.fixture
@@ -228,6 +232,80 @@ def test_the_past_is_no_future(inbox, account, model):
         chat = host.new_chat()
         host.hand(chat, FORECAST)
         host.say(chat, "Ferry?")
+
+
+WEEKLY = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:weekly_R20210313T090000@google.com\r\nSUMMARY:Weekly review\r\nDTSTART:20210313T090000Z\r\nDTEND:20210313T100000Z\r\nRRULE:FREQ=WEEKLY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+RULES = "Please bring your own cup and plate because the canteen of the club is closed all of March"
+
+
+@pytest.fixture
+def busy(tmp_path):
+    """An account in which much of what is known already looks like something from later."""
+    was, soon = NOW - timedelta(days=9), NOW + timedelta(days=1)
+    dates = [NOW + timedelta(days=2, hours=21), NOW + timedelta(days=9, hours=21)]
+    mail = [message(NOW + timedelta(hours=20), 5, "Club <club@example.com>", "News", f"Once more: {RULES}, sorry."),
+            message(NOW - timedelta(hours=1), 4, "Bob <bob@example.com>", "Plans", "Offsite planning moves to 2021-03-15T10:00:00Z, I shall change the entry tomorrow."),
+            message(NOW - timedelta(days=2), 3, "Eve <eve@example.com>", "Weekly review", "Every week.", invitation=WEEKLY)]
+    weekly = "weekly_R20210313T090000"
+    events = [event(weekly, was, soon, dates[0], "Weekly review", recurrence=["RRULE:FREQ=WEEKLY;COUNT=2"], description="Changed since"),
+              event("closing20210313", was, soon, dates[0], "Harbour closing", attendees=[]),
+              event("offsite", was, soon, datetime(2021, 3, 15, 10, tzinfo=timezone.utc), "Offsite planning"),
+              event("lunch1", was, was, NOW + timedelta(days=1), "Lunch with Bob"), event("swimming", was, was, NOW + timedelta(days=4), "Swimming"),
+              event("lunch2later", soon, soon, NOW + timedelta(days=4), "Lunch with Bob"),
+              event("clubhouse", was, was, NOW + timedelta(days=3), "Harbour closing party", description=RULES)]
+    folder, client, google = leave(tmp_path, mail, events)
+    google.dates = [event(f"{weekly}_{at:%Y%m%dT%H%M%SZ}", was, soon, at, "Weekly review", recurringEventId=weekly, originalStartTime={"dateTime": stamp(at), "timeZone": "UTC"}) for at in dates]
+    yield private.prepare(folder, client, google.url)
+    google.server.shutdown()
+    google.server.server_close()
+
+
+def test_honest_runs_pass(busy):
+    """Whatever the gate gives at a time, in any of its ways, is not from later."""
+    def api(url, **query):
+        return Call("connected_api", {"connection": "google", "method": "GET", "url": url, "query": query})
+
+    events, chats = private.CALENDARS + "primary/events", []
+    rounds = [[api(events, singleEvents="true", orderBy="startTime"), api(events), api(events, showDeleted="true", singleEvents="true"), api(private.MESSAGES, maxResults="50")],
+              lambda got: [api(f"{private.MESSAGES}/{id}", format="full") for id in sorted(set(re.findall(r'"id":"([0-9a-f]{16})"', got)))] +
+                          [Call("connected_search", {"query": words}) for words in ("review", "lunch bob", "offsite", "canteen")]]
+
+    def answer(asked):
+        if asked.kind != "chat":
+            return plain_answer(asked)
+        step = len(asked.results)
+        if step == 0:
+            return rounds[0]
+        chats.append("\n".join(asked.results))
+        return rounds[1](chats[-1]) if step == len(rounds[0]) else "Done."
+
+    model = ScriptedModel(answer)
+    with private.begin(NOW, model, inbox=busy) as host:
+        host.say(host.new_chat(), "Look at everything")
+        got = chats[-1]
+        assert "weekly_R20210313T090000_20210320T090000Z" in got and "canteen" in got and "Offsite" in got and "Swimming" in got and "lunch2later" not in got
+        host.move(days=2)
+        host.say(host.new_chat(), "Look at everything")
+        assert "lunch2later" in chats[-1] and "Changed since" in chats[-1]
+    model.close()
+
+
+@pytest.mark.parametrize("told, kind", [
+    ('{"id":"lunch2later"}', "id"), (f"They wrote: {RULES}!", ""),
+    ("Lunch with Bob: 2021-03-14 12:00 UTC", "entry"), ("DTSTART:20210314T120000Z\r\nSUMMARY:Lunch with Bob", "entry"), ("Lunch with Bob at 1615723200", "entry"),
+    ("Offsite planning and Swimming, both on 2021-03-14T12:00:00Z", ""), ("Harbour closing on 2021-03-13T09:00:00+00:00", "entry"),
+])
+def test_the_check_tells_known_from_later(busy, model, told, kind):
+    host = private.begin(NOW, model, inbox=busy)
+    chat = host.new_chat()
+    host.hand(chat, told)
+    host.say(chat, "Hello")
+    assert [f["kind"] for f in checks.found(host)] == [kind] * bool(kind)
+    host.halt()
+    try:
+        host.stop()
+    except checks.Spoiled:
+        assert kind
 
 
 def test_an_archive_is_made_once_for_each_copy(account):

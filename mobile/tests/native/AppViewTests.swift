@@ -97,6 +97,32 @@ final class AppViewTests: XCTestCase {
     for at in 1...100_000 { XCTAssertTrue(allowance.take(1000, now: Double(at) / 1000)) }
   }
 
+  func testAnAppThatClosedKamiIsNotOpenedByItself() {
+    let marks = folder.deletingLastPathComponent().appendingPathComponent("open")
+    var apps = OpenApps(folder: marks)
+    XCTAssertTrue(apps.mayOpen("a"))
+    apps.opened("a"); apps.opened("a"); apps.opened("b"); apps.opened("c")
+    // Opened again in the same run, as for a new build.
+    XCTAssertTrue(apps.mayOpen("a"))
+    apps.closed("a"); apps.closed("b")
+    // Kami ends here, with "a" and "c" open.
+    apps = OpenApps(folder: marks)
+    XCTAssertEqual(["a", "b", "c"].map(apps.mayOpen), [false, true, false])
+    // Not at the start after that either, until the person says so.
+    apps.background(); apps.foreground()
+    apps = OpenApps(folder: marks)
+    XCTAssertFalse(apps.mayOpen("a"))
+    apps.allow("a")
+    XCTAssertTrue(apps.mayOpen("a"))
+    apps.opened("a")
+    // Kami ending in the background is what phones do all day, and no app's fault.
+    apps.background()
+    apps = OpenApps(folder: marks)
+    XCTAssertEqual(["a", "c"].map(apps.mayOpen), [true, false])
+    apps.opened("a"); apps.background(); apps.foreground()
+    XCTAssertFalse(OpenApps(folder: marks).mayOpen("a"))
+  }
+
   @MainActor func testAnOrdinaryAppFindsWhatItNeeds() async throws {
     let app = try Visit("works", startScript: "const ofTheStartScript = 1; window.started = 'yes' // and a comment")
     defer { app.page.close() }

@@ -26,7 +26,7 @@ func TestAViewCanBeKeptInsideAFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	view := ContainerView{DefaultWorkdir: inside, Within: filepath.Join(root, "workspaces")}
+	view := ContainerView{DefaultWorkdir: inside, Limit: func(path string) (string, error) { return Inside(filepath.Join(root, "workspaces"), path) }}
 	for _, path := range []string{private, filepath.Join(private, "key"), "../../private/key", "link", "link/key", "link/new/file", "file", "nowhere", "/", root, filepath.Join(root, "workspaces-old", "x")} {
 		_, read := view.ReadFile(path, 10)
 		_, list := view.List(path, 10)

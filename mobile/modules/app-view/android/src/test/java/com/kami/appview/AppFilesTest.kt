@@ -120,4 +120,30 @@ class AppFilesTest {
     assertEquals(10, NoBytes(10).available())
     assertEquals(-1, NoBytes(10).read())
   }
+
+  @Test fun anAppThatClosedKamiIsNotOpenedByItself() {
+    val marks = File(base, "open")
+    var apps = OpenApps(marks)
+    assertTrue(apps.mayOpen("a"))
+    apps.opened("a"); apps.opened("a"); apps.opened("b"); apps.opened("c")
+    // Opened again in the same run, as for a new build.
+    assertTrue(apps.mayOpen("a"))
+    apps.closed("a"); apps.closed("b")
+    // Kami ends here, with "a" and "c" open.
+    apps = OpenApps(marks)
+    assertEquals(listOf(false, true, false), listOf("a", "b", "c").map(apps::mayOpen))
+    // Not at the start after that either, until the person says so.
+    apps.background(); apps.foreground()
+    apps = OpenApps(marks)
+    assertFalse(apps.mayOpen("a"))
+    apps.allow("a")
+    assertTrue(apps.mayOpen("a"))
+    apps.opened("a")
+    // Kami ending in the background is what phones do all day, and no app's fault.
+    apps.background()
+    apps = OpenApps(marks)
+    assertEquals(listOf(true, false), listOf("a", "c").map(apps::mayOpen))
+    apps.opened("a"); apps.background(); apps.foreground()
+    assertFalse(OpenApps(marks).mayOpen("a"))
+  }
 }

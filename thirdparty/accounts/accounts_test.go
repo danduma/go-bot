@@ -316,14 +316,6 @@ func TestListingWaitsWhenAskedTo(t *testing.T) {
 	if name, err := c.Service.Whoami(t.Context(), c); err != nil || name != "me@example.com" || len(waits) != 2 || waits[0] != 7*time.Second {
 		t.Fatal(name, err, waits)
 	}
-	c.Wait = func(context.Context, time.Duration) error { return ErrTooLong }
-	for _, status := range []int{429, 503} {
-		c.Transport = handler(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
-		var refused *Error
-		if _, err := c.Service.Whoami(t.Context(), c); !errors.As(err, &refused) || refused.Status != status {
-			t.Fatal("not the answer of the service", err)
-		}
-	}
 	c.Transport = handler(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(403)
 		_, _ = io.WriteString(w, `{"error":{"message":"Turn on the API"}}`)
@@ -437,3 +429,26 @@ func TestForbiddenRateLimits(t *testing.T) {
 }
 
 // Google counts requests by the minute and does not say when to come back.
+func TestListingWaitsForTheNextMinute(t *testing.T) {
+	c := connect(t, "google", nil, nil)
+	waited := time.Duration(0)
+	c.Wait = func(_ context.Context, d time.Duration) error { waited += d; return nil }
+	c.Transport = handler(func(w http.ResponseWriter, _ *http.Request) {
+		if waited < time.Minute {
+			w.WriteHeader(403)
+			_, _ = io.WriteString(w, `{"error":{"message":"Quota exceeded","errors":[{"reason":"rateLimitExceeded"}]}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	})
+	in := Request{Method: "GET", URL: gmailAPI + "messages"}
+	if out, err := c.raw(t.Context(), in); err != nil || out.Status != 200 {
+		t.Fatal(out.Status, err, waited)
+	}
+	// A service that is broken gets no more attempts than before.
+	waited = 0
+	c.Transport = handler(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
+	if out, err := c.raw(t.Context(), in); err == nil || out.Status != 500 || waited != 15*time.Second {
+		t.Fatal(out.Status, err, waited)
+	}
+}

@@ -1,9 +1,11 @@
 package connectors
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -106,7 +108,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) open(t *testing.T) {
 	t.Helper()
-	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Rest: 3 * time.Second, Items: 50})
+	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Items: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,45 +281,63 @@ func TestTokenConnectionIsCheckedIndexedAndRemoved(t *testing.T) {
 	}
 }
 
-// Two syncs run at a time. An account that has to wait gives its place away and
-// comes back when a limit per minute has passed.
-func TestBusyAccountsLetOthersThrough(t *testing.T) {
-	f := newFixture(t)
-	busy := map[string]bool{"Bearer one": true, "Bearer two": true}
-	tasks := []map[string]any{{"id": "1", "content": "Renew passport"}}
-	f.web.set(func(w http.ResponseWriter, r *http.Request) {
-		if sign := r.Header.Get("Authorization"); busy[sign] && r.URL.Path != "/api/v1/user" {
-			w.Header().Set("Retry-After", "60")
-			w.WriteHeader(429)
-			return
-		}
-		r.Header.Set("Authorization", "Bearer good")
-		todo(&tasks)(w, r)
-	})
-	began := time.Now()
-	ids := []string{}
-	for _, token := range []string{"one", "two", "good"} {
-		c, err := f.Add(t.Context(), Input{Service: "todoist", Values: map[string]string{"token": token}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, c.ID)
+// A sync outlasts a limit and a short outage. Starting again would cost the pages
+// that it has read, and the next regular sync is far away.
+func TestASyncOutlastsLimitsAndShortOutages(t *testing.T) {
+	for name, down := range map[string]func(sent int, since time.Duration) int{
+		"two requests per window": func(sent int, _ time.Duration) int {
+			if sent > 2 {
+				return 429
+			}
+			return 200
+		},
+		"six seconds of outage": func(_ int, since time.Duration) int {
+			if since < 6*time.Second {
+				return 503
+			}
+			return 200
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			pages := []string{`"next_cursor":"b"`, `"next_cursor":"c"`, `"next_cursor":null`}
+			var first, window time.Time
+			sent := 0
+			f.web.set(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/user" {
+					_, _ = io.WriteString(w, `{"email":"ada@example.com"}`)
+					return
+				}
+				now := time.Now()
+				if first.IsZero() {
+					first = now
+				}
+				if now.Sub(window) > 4*time.Second {
+					window, sent = now, 0
+				}
+				sent++
+				if status := down(sent, now.Sub(first)); status != 200 {
+					w.WriteHeader(status)
+					return
+				}
+				page := strings.Index("abc", cmp.Or(r.URL.Query().Get("cursor"), "a"))
+				if strings.HasSuffix(r.URL.Path, "/tasks") {
+					fmt.Fprintf(w, `{"results":[{"id":"%d","content":"Task %d"}],%s}`, page, page, pages[page])
+				} else {
+					_, _ = io.WriteString(w, `{"results":[]}`)
+				}
+			})
+			c, err := f.Add(t.Context(), Input{Service: "todoist", Values: map[string]string{"token": "good"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			until(t, "all three pages", func() bool {
+				c, _ := f.get(t, c.ID)
+				return len(c.Indexed) > 0 && c.Indexed[0].Items == 3
+			})
+		})
 	}
-	items := func(id string) int {
-		c, _ := f.get(t, id)
-		if len(c.Indexed) == 0 {
-			return 0
-		}
-		return c.Indexed[0].Items
-	}
-	until(t, "the third account", func() bool { return items(ids[2]) == 1 })
-	if took := time.Since(began); took > 5*time.Second {
-		t.Error("two busy accounts kept a third waiting for", took)
-	}
-	f.web.mu.Lock()
-	clear(busy)
-	f.web.mu.Unlock()
-	until(t, "the busy ones, long before the next regular sync", func() bool { return items(ids[0]) == 1 && items(ids[1]) == 1 })
 }
 
 func TestIndexKeepsWhatAnIncompleteListingDidNotReach(t *testing.T) {
@@ -350,7 +370,7 @@ func TestIndexKeepsWhatAnIncompleteListingDidNotReach(t *testing.T) {
 	}
 	for run, want := range []error{nil, errors.New("x"), nil} {
 		fail = want != nil
-		err := f.syncSource(&live{ctx: t.Context()}, client, "g", service.Sources[0], int64(run+1))
+		err := f.syncSource(t.Context(), client, "g", service.Sources[0], int64(run+1))
 		if (err != nil) != (want != nil) {
 			t.Fatal(run, err)
 		}

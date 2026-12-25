@@ -15,7 +15,10 @@ class AppViewModule : Module() {
     Name("KamiAppView")
     AsyncFunction("deleteData") { appId: String ->
       AppPage.deleteData(requireNotNull(AppAddress.of(appId, emptyList())) { "Not an app ID" })
+      openApps?.allow(appId)
     }.runOnQueue(Queues.MAIN)
+    OnActivityEntersBackground { openApps?.background() }
+    OnActivityEntersForeground { openApps?.foreground() }
     View(AppView::class) {
       Events("onReady", "onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { view: AppView, value: String -> view.wanted = view.wanted.copy(appId = value) }
@@ -36,6 +39,9 @@ class AppViewModule : Module() {
   }
 }
 
+// One for all of Kami, made with the first view. The apps left open by the last run are read only once.
+private var openApps: OpenApps? = null
+
 class AppView(context: Context, appContext: AppContext) : ExpoView(context, appContext), AppPage.Events {
   data class Wanted(val appId: String = "", val folder: String = "", val allowed: List<String> = emptyList())
 
@@ -47,6 +53,7 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
       field = value
       page?.isPaused = value
     }
+  private val apps = openApps ?: OpenApps(File(context.noBackupFilesDir, "open-apps")).also { openApps = it }
   private var shown: Wanted? = null
   var page: AppPage? = null
     private set
@@ -68,6 +75,9 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     val address = AppAddress.of(wanted.appId, wanted.allowed) ?: return notStarted("invalid")
     if (AppFiles(folder).find("/") == null) return notStarted("missing")
     if (!AppPage.isSupported()) return notStarted("unsupported")
+    if (again) apps.allow(address.id)
+    if (!apps.mayOpen(address.id)) return notStarted("closedKami")
+    apps.opened(address.id)
     val page = AppPage(context, address, folder, startScript, this)
     addView(page.webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     page.isPaused = paused
@@ -79,6 +89,7 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     page = null
     removeView(old.webView)
     old.close()
+    apps.closed(old.address.id)
   }
 
   /**
@@ -96,8 +107,7 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
 
   override fun stopped(page: AppPage, reason: String) {
     // The app may have been started again in the meantime. That page has nothing to do with this one's end.
-    if (page !== this.page) return
-    close()
+    post { close() }
     onStopped(event(page, "reason" to reason))
   }
 }

@@ -23,7 +23,7 @@ test('Apple app view serves an app from its folder and keeps a hostile page insi
     execFileSync('xcrun', ['swiftc', '-swift-version', '5', '-parse-as-library', '-I', libraries, '-L', libraries,
       '-F', frameworks, '-Xlinker', '-rpath', '-Xlinker', frameworks, '-Xlinker', '-rpath', '-Xlinker', libraries,
       '-Xlinker', '-rpath', '-Xlinker', privateFrameworks,
-      ...['AppFiles', 'AppAddress', 'AppFileHandler', 'AppPage', 'MessageAllowance'].map(name => path.join(module, name + '.swift')),
+      ...['AppFiles', 'AppAddress', 'AppFileHandler', 'AppPage', 'MessageAllowance', 'OpenApps'].map(name => path.join(module, name + '.swift')),
       path.join(__dirname, 'native/AppViewTests.swift'), '-o', binary], { timeout: 120000, stdio: 'pipe' })
 
     // Pages here stand for apps, and the listener for everything outside the phone.
@@ -43,7 +43,7 @@ test('Apple app view serves an app from its folder and keeps a hostile page insi
     if (process.env.KAMI_APP_VIEW_LOG) console.log(output)
     assert.equal(code, 0, output)
     assert.match(output, /Stored data is kept per app and can be deleted/)
-    assert.match(output, /All 18 tests passed/)
+    assert.match(output, /All 19 tests passed/)
     assert.deepEqual(heard, { 'heard with WebRTC': ['webrtc'], 'heard in Lockdown Mode': [] })
   } finally {
     tests?.kill('SIGKILL')

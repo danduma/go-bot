@@ -41,10 +41,8 @@ type Builder struct {
 	// BrowserRoot holds the browser sockets of every Session. It is empty in the
 	// image, where only one Host uses the usual place.
 	BrowserRoot string
-	// Within limits every tool that takes a path to one folder and turns the
-	// shell off. Only a simulation sets it: it runs without the container that
-	// is the boundary otherwise.
-	Within string
+	// Limit is for every tool that takes a path. With one there is no shell.
+	Limit agentfs.Limit
 }
 
 // NewVerifiedBuilder performs the Host-wide mount and file-semantics check
@@ -71,8 +69,8 @@ func (b Builder) BuildNative(ctx context.Context, identity assembly.NativeRuntim
 	if !filepath.IsAbs(cwd) || len(cwd) > 4096 {
 		return assembly.Resources{}, errors.New("native container Agent cwd must be absolute")
 	}
-	if b.Within != "" {
-		if err := agentfs.Inside(b.Within, cwd); err != nil {
+	if b.Limit != nil {
+		if _, err := b.Limit(cwd); err != nil {
 			return assembly.Resources{}, err
 		}
 	}
@@ -108,7 +106,7 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		bounds = b.Bounds(sessionID)
 	}
 	resources := assembly.Resources{
-		Files:           agentfs.ContainerView{DefaultWorkdir: cwd, Within: b.Within},
+		Files:           agentfs.ContainerView{DefaultWorkdir: cwd, Limit: b.Limit},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
 		Shell:           Executor{verified: true, home: home, environment: environment, bounds: bounds},
@@ -122,7 +120,7 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 			return jobsErr
 		},
 	}
-	if b.Within != "" {
+	if b.Limit != nil {
 		resources.Shell = noShell{}
 	}
 	if b.WebFetcher != nil {
@@ -132,8 +130,8 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		resources.ExtraTools = append(resources.ExtraTools, tools.WebSearch{Searcher: b.WebSearcher, SpillWorkdir: cwd})
 	}
 	resources.ExtraTools = append(resources.ExtraTools,
-		tools.RipgrepSearch{Name: "glob", Workdir: cwd, Within: b.Within},
-		tools.RipgrepSearch{Name: "grep", Workdir: cwd, Within: b.Within},
+		tools.RipgrepSearch{Name: "glob", Workdir: cwd, Limit: b.Limit},
+		tools.RipgrepSearch{Name: "grep", Workdir: cwd, Limit: b.Limit},
 	)
 	if b.ImageAttachments != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.ReadImage{View: resources.Files, Attachments: b.ImageAttachments, ImageInputEnabled: b.ImageInputEnabled})

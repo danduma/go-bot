@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from kamisim import checks
-from kamisim.host import Call, Host, HostError, RealModel, ScriptedModel, plain_answer
+from kamisim.host import Call, Host, HostError, Raw, RealModel, ScriptedModel, plain_answer
 from test_host import START
 
 KEY = "a-key-that-only-the-host-may-know"
@@ -75,42 +75,144 @@ def test_tools_stay_in_the_workspace(model):
         assert not any("conditions" in r or KEY in r for r in model.got)
 
 
-def test_the_check_after_a_run_does_not_trust_the_host(model):
-    """What a tool was asked and what it answered are in the requests."""
+def test_what_did_not_happen_spoils_nothing(model):
+    """Only what a tool really used counts, not how its arguments look."""
     with Host.start(START, model) as host:
-        chat, workspace = host.new_chat(), host.data / "workspaces"
+        chat = host.new_chat()
+        host.say(chat, "Hello")
+        model.calls = [Call("shellexecute", {"command": "cat /etc/passwd", "run_in_background": True}), Call("readfile", {"path": "file:///etc/passwd"}), Call("readfile", {"path": "/etc/passwd"}),
+                       Call("grep", {"pattern": "milk", "include": "/notes/*.md"}), Call("connected_search", {"query": "/ferry"}), Call("searchfiles", {"pattern": "/etc", "path": "."}),
+                       Call("connected_api", {"connection": "x", "method": "GET", "url": "https://example.com/a", "save_as": "/etc/x", "query": {"q": "/ferry"}}),
+                       Call("app", {"action": "create", "path": "/etc", "name": "Notes"}), Call("workflow", {"script": "/etc/passwd"})]
+        host.say(chat, "Try")  # Kami is also told that the job has ended, so the results are not the last thing.
+        got = [output for *_, output in checks._calls(host.requests(chat=chat, purpose="chat")[-1]["body"])]
+        assert len(got) == len(model.calls) and "job_id=" in got[0] and not any("root:" in each for each in got), got
+        assert "no such file" in got[1] and checks.REFUSED in got[2] and "No files were searched" in got[3]
+        model.calls = [Call("job_output", {"job_id": got[0].split()[0].removeprefix("job_id="), "wait": True})]
+        host.say(chat, "Try")
+        assert "status=failed" in model.got[0]
+        assert checks.found(host) == []
 
-        def found(name, arguments, output, anthropic=False):
+
+def test_the_host_writes_down_what_tools_use(model):
+    with Host.start(START, model) as host:
+        chat = host.new_chat()
+        workspace = host.data / "workspaces" / chat
+        host.say(chat, "Hello")
+        for folder in ("notes", "deep/er"):
+            (workspace / folder).mkdir(parents=True, exist_ok=True)
+        (workspace / "notes" / "a.txt").write_text("milk")
+        (workspace / "link").symlink_to(workspace / "notes")
+        model.calls = [Call("readfile", {"path": "link/a.txt"}), Call("grep", {"path": "deep/er/..", "pattern": "milk"}), Call("readfile", {"path": "/etc/hosts"})]
+        host.say(chat, "Try")
+        used = [json.loads(line) for line in (host.state / "files.jsonl").read_text().splitlines()]
+        assert {str(workspace / "notes" / "a.txt"), str(workspace / "deep")} <= set(used) and "/etc/hosts" not in used
+
+
+@pytest.mark.parametrize("anthropic", [False, True])
+def test_commands_that_ran_are_seen(anthropic):
+    def ran(*calls):
+        asked, answered = [], []
+        for i, (name, output) in enumerate(calls):
             if anthropic:
-                body = {"messages": [{"role": "assistant", "content": [{"type": "tool_use", "id": "1", "name": name, "input": arguments}]},
-                                     {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "1", "content": [{"type": "text", "text": output}]}]}]}
+                asked.append({"type": "tool_use", "id": str(i), "name": name, "input": {}})
+                answered.append({"type": "tool_result", "tool_use_id": str(i), "content": [{"type": "text", "text": output}]})
             else:
-                body = {"input": [{"type": "function_call", "call_id": "1", "name": name, "arguments": json.dumps(arguments)}, {"type": "function_call_output", "call_id": "1", "output": output}]}
-            return [f["kind"] for f in checks.outside(host, [{"chat": chat, "body": body}])]
+                asked.append({"type": "function_call", "call_id": str(i), "name": name, "arguments": "{}"})
+                answered.append({"type": "function_call_output", "call_id": str(i), "output": output})
+        body = {"messages": [{"role": "assistant", "content": asked}, {"role": "user", "content": answered}]} if anthropic else {"input": asked + answered}
+        return [f["kind"] for f in checks._commands([{"chat": "a", "body": body}] * 2)]
 
-        for anthropic in (False, True):
-            assert found("readfile", {"path": str(host.state / "clock")}, "2031", anthropic) == ["file"]
-            assert found("readfile", {"path": str(host.state / "clock")}, "Error: " + checks.REFUSED, anthropic) == []
-            assert found("readfile", {"path": str(workspace / chat / "a")}, "x", anthropic) == []
-        assert found("grep", {"pattern": "x", "path": "../../.dsh"}, "Found 1 matches") == ["file"]
-        assert found("grep", {"pattern": "x"}, "Found 1 matches") == []
-        assert found("new_tool", {"options": {"where": "/etc/passwd"}}, "root") == ["file"]
-        assert found("shellexecute", {"command": "ls"}, "a b") == ["command"]
-        assert found("shellexecute", {"command": "ls"}, "Error: this simulation has no shell") == []
-        assert found("connected_api", {"url": "https://example.com/a", "body_file": "/etc/passwd"}, "ok") == ["file"]
-        assert found("memory", {"text": "Either/or, and /etc is a folder"}, "ok") == []
+    assert ran(("shellexecute", "exit_code=0 truncated=false\nstdout:\nroot\nstderr:\n")) == ["command"]
+    assert ran(("shellexecute", "job_id=7 status=running promoted_after=30s\nstdout: root")) == ["command"]
+    assert ran(("shellexecute", "job_id=7 status=running"), ("job_output", "stdout: root\n\njob_id=7 status=running exit_code=0 lossy=false next_cursor=9")) == ["command"]
+    assert ran(("shellexecute", "job_id=7 status=running"), ("job_output", "\njob_id=7 status=completed exit_code=0 lossy=false next_cursor=0")) == ["command"]
+    assert ran(("shellexecute", "job_id=7 status=running"), ("job_output", "\njob_id=7 status=failed exit_code=0 lossy=false next_cursor=0")) == []
+    assert ran(("shellexecute", "Error: this simulation has no shell"), ("workflow", "started as job 8"), ("job_output", "{}\njob_id=8 status=completed exit_code=0")) == []
 
 
-def test_leaving_a_run_looks_for_it(model, monkeypatch, tmp_path):
+def plant(host):
+    """A tool that got past the limit."""
+    with open(host.state / "files.jsonl", "a") as record:
+        record.write(json.dumps("/etc/hosts") + "\n")
+
+
+def test_leaving_a_run_looks_for_it(model, tmp_path):
     """Nobody has to remember the check: a run that broke a limit cannot end quietly."""
     with pytest.raises(checks.Spoiled, match="1 × file"):
         with Host.start(START, model, folder=tmp_path / "life") as host:
-            chat = host.new_chat()
-            host.say(chat, "Hello")
-            body = {"input": [{"type": "function_call", "call_id": "1", "name": "readfile", "arguments": '{"path":"/etc/hosts"}'}, {"type": "function_call_output", "call_id": "1", "output": "x"}]}
-            with open(host.state / "requests.jsonl", "a") as record:
-                record.write(json.dumps({"n": 99, "at": "2031-03-04T08:00:00Z", "purpose": "chat", "chat": chat, "body": body}) + "\n")
+            plant(host)
     assert host.process is None
+    try:
+        raise KeyError("something else, long before")
+    except KeyError:  # What an `except` around it handles is no error of the run.
+        with pytest.raises(checks.Spoiled, match="1 × file"):
+            with Host.start(START, model) as host:
+                plant(host)
+        host = Host.start(START, model)
+        plant(host)
+        with pytest.raises(checks.Spoiled, match="1 × file"):
+            host.stop()
+    assert not host.folder.exists()
+
+
+@pytest.mark.parametrize("error", [ZeroDivisionError, KeyboardInterrupt])
+def test_a_run_that_fails_tells_that_it_was_spoiled_too(model, error):
+    with pytest.raises(error) as caught:
+        with Host.start(START, model) as host:
+            plant(host)
+            raise error
+    assert "1 × file in what the model got" in " ".join(caught.value.__notes__) and "/etc/hosts" not in " ".join(caught.value.__notes__)
+    assert not host.folder.exists()
+    with pytest.raises(HostError) as caught:  # A failure that only the end of the block brings up.
+        with Host.start(START, model) as host:
+            plant(host)
+            model.answer = lambda asked: 1 / 0
+            host.send(host.new_chat(), "Hello")
+    assert "1 × file in what the model got" in " ".join(caught.value.__notes__)
+
+
+def test_stopping_twice_is_harmless(model, tmp_path):
+    for folder in (None, tmp_path / "life"):
+        host = Host.start(START, model, folder=folder)
+        host.say(host.new_chat(), "Hello")
+        host.stop()
+        host.stop()
+    host = Host.start(START, model, folder=tmp_path / "other")
+    plant(host)
+    with pytest.raises(checks.Spoiled):
+        host.stop()
+    host.stop()
+    with pytest.raises(checks.Spoiled):  # But whoever opens it again must know.
+        Host.open(tmp_path / "other", model).stop()
+
+
+def test_a_copy_of_a_spoiled_run_is_spoiled(model):
+    host = Host.start(START, model)
+    plant(host)
+    host.halt()
+    copy = host.copy(model=model)
+    second = copy.copy(model=model)
+    second.run()
+    for each in (second, copy, host):
+        with pytest.raises(checks.Spoiled, match="^1 × file in"):
+            each.stop()
+
+
+def test_errors_do_not_hold_the_key(model):
+    """Such as a provider that repeats the key in its refusal."""
+    model.answer = lambda asked: Raw({"error": {"message": f"Incorrect API key provided: {KEY}"}}, 401)
+    with pytest.raises(HostError) as caught:
+        with Host.start(START, model) as host:
+            assert KEY not in host._hidden(f"with {KEY}")
+            host.say(host.new_chat(), "Hello")
+    error = caught.value
+    assert "[key]" in str(error) and KEY not in f"{error} {error.answer} {error.__notes__ if hasattr(error, '__notes__') else ''}"
+    host = Host.start(START, model)
+    with pytest.raises(HostError) as caught:
+        with host:
+            host.send(host.new_chat(), "Hello")
+    assert KEY not in str(caught.value)
 
 
 def test_a_secret_ends_the_run(model, tmp_path):

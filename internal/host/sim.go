@@ -26,6 +26,7 @@ import (
 	"kami/harness/sessiontitle"
 	"kami/harness/skills"
 	"kami/internal/accountsettings"
+	"kami/internal/connectors/asof"
 	"kami/internal/durablefs"
 	"kami/internal/executor"
 	"kami/internal/modelsettings"
@@ -39,6 +40,9 @@ const (
 	simState = "KAMI_SIM_STATE" // what belongs to the simulation and not to the account
 	simTime  = "KAMI_SIM_TIME"  // when a new simulation begins
 	simPort  = "KAMI_SIM_PORT"  // 0 or nothing for a free one
+	// simKnown names a saved account. The program then only prints what its
+	// calendar shows and since when, for the check after a run.
+	simKnown = "KAMI_SIM_KNOWN"
 )
 
 // simulation is the connection between a Host and the program that drives it.
@@ -50,6 +54,7 @@ type simulation struct {
 	model     simModel
 	present   *present
 	guard     *guard
+	files     *openedFiles
 	inbox     *simInbox // nil without the owner's saved account
 
 	// moving holds one item while time moves or the Host is waited for.
@@ -69,6 +74,12 @@ type simulation struct {
 
 // openSimulation stops the clock, so it comes before everything that uses one.
 func openSimulation() (*simulation, error) {
+	if archive := os.Getenv(simKnown); archive != "" {
+		if err := asof.Known(archive, os.Stdout); err != nil {
+			return nil, err
+		}
+		os.Exit(0)
+	}
 	data, state := os.Getenv(simData), os.Getenv(simState)
 	if !filepath.IsAbs(data) || !filepath.IsAbs(state) {
 		return nil, fmt.Errorf("this Host was built for simulations and needs absolute paths in %s and %s", simData, simState)
@@ -112,6 +123,9 @@ func openSimulation() (*simulation, error) {
 		return nil, errors.New("with the owner's saved account, today's internet must be off")
 	}
 	s.guard = &guard{known: s.secrets}
+	if s.files, err = recordFiles(filepath.Join(state, "files.jsonl"), filepath.Join(data, "workspaces")); err != nil {
+		return nil, err
+	}
 	clock.Start(now)
 	sessiontitle.BeforeAnswer.Store(true)
 	failed := s.failures.add
@@ -225,7 +239,7 @@ func (s *simulation) useModel(ctx context.Context, account *accountsettings.Stor
 // builder does without the image's checks of its Linux container. On a Mac the
 // shell and changes to files therefore answer that they need one.
 func (s *simulation) builder(string) (executor.Builder, error) {
-	return executor.Builder{Within: filepath.Join(s.where.data, "workspaces"), BrowserRoot: filepath.Join(os.TempDir(), "agent-browser"), Skills: &skills.Registry{DSHHome: filepath.Join(s.where.data, skills.UserDSHHomeDir), AgentsHome: s.where.agentsHome}}, nil
+	return executor.Builder{Limit: s.files.limit, BrowserRoot: filepath.Join(os.TempDir(), "agent-browser"), Skills: &skills.Registry{DSHHome: filepath.Join(s.where.data, skills.UserDSHHomeDir), AgentsHome: s.where.agentsHome}}, nil
 }
 
 // homes are made without the image's Python. openPersistentHomes would tell

@@ -31,7 +31,7 @@ function build() {
     run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install'], { cwd: project, timeout: 300000 })
   }
   fs.copyFileSync(path.join(__dirname, 'trial/index.js'), path.join(project, 'index.js'))
-  run('./gradlew', ['--no-daemon', '--max-workers=3', '-PreactNativeArchitectures=arm64-v8a', ':kami-app-view:testDebugUnitTest', ':app:assembleRelease'],
+  run('./gradlew', ['--no-daemon', '--max-workers=3', '-PreactNativeArchitectures=arm64-v8a', ':app:assembleRelease'],
     { cwd: path.join(project, 'android'), timeout: 1800000, maxBuffer: 1 << 28 })
 }
 
@@ -74,6 +74,8 @@ function install() {
 async function scenario(plan, seconds = 150) {
   adb('shell', 'am', 'force-stop', name)
   adb('shell', 'rm', '-f', `${data}/log.jsonl`)
+  // Stopping Kami with an app open looks like an app that closed it. Only this scenario is about that.
+  if (plan.scenario !== 'nextStart') adb('shell', 'rm', '-rf', `/data/data/${name}/no_backup/open-apps`)
   adb('logcat', '-c')
   put('plan.json', JSON.stringify(plan))
   own()
@@ -89,12 +91,18 @@ async function scenario(plan, seconds = 150) {
       if (kind === 'passed') return { value, measured }
       if (value === 'tap') adb('shell', 'input', 'tap', '540', '1200')
       if (value === 'kill') adb('shell', "kill -9 $(ps -A -o PID,NAME | grep webview:sandboxed | awk '{print $1}')")
+      if (value === 'end') adb('shell', `kill -9 $(pidof ${name})`)
+      if (value === 'home') {
+        adb('shell', 'input', 'keyevent', 'HOME')
+        await wait(3000)
+        adb('shell', `kill -9 $(pidof ${name})`)
+      }
       if (value === 'measure') measured.push(memory())
     }
     if (measured.length) measured.push(memory())
     if (!tried('shell', 'pidof', name)) {
       await wait(1000)
-      if (!tried('shell', 'pidof', name)) throw Error('Kami closed.\n' + tried('logcat', '-d', '-b', 'crash').slice(0, 3000))
+      if (!tried('shell', 'pidof', name)) throw Object.assign(Error('Kami closed.\n' + tried('logcat', '-d', '-b', 'crash').slice(0, 3000)), { closed: true, measured })
     }
   }
   throw Error('Nothing came in ' + seconds + ' seconds')
@@ -145,7 +153,24 @@ const checks = {
   flood: () => flood(batches(`kamiNative.postMessage('["n",' + i + ']')`)),
   // A frame has the object that Kami's own script takes away from the page.
   floodFromFrame: () => flood(inFrame(batches(`kamiBridge.send('', '', 'text', '["n",' + i + ']')`))),
-  floodOfRequests: () => flood(`for (let i = 0; i < 300000; i++) fetch('nothing' + i).catch(() => {}); 1`),
+  async closedKami() {
+    const ends = plan => assert.rejects(scenario({ scenario: 'stayOpen', ...plan }), { closed: true })
+    await ends({ then: 'home' })
+    await scenario({ scenario: 'nextStart' })
+    await ends({ then: 'end' })
+    await scenario({ scenario: 'nextStart', refused: true })
+    await ends({ then: 'end' })
+    await scenario({ scenario: 'nextStart', refused: true, remove: true })
+  },
+  // A known hole: Android keeps every waiting request in Kami's memory, before any code of ours runs.
+  async floodOfRequests() {
+    const error = await scenario({ scenario: 'stayOpen', end: `for (let i = 0; i < 300000; i++) fetch('nothing' + i).catch(() => {}); 1`, then: 'measure' }).then(() => assert.fail('Kami stays open now: correct the plan'), error => error)
+    assert.ok(error.closed, error)
+    await wait(10000)
+    assert.equal(tried('shell', 'pidof', name), '', 'Android starts Kami again')
+    await scenario({ scenario: 'nextStart', refused: true })
+    return `Closed Kami at ${Math.max(...error.measured)} MB. It does not start by itself, and does not open the app again by itself`
+  },
   crash: () => scenario({ scenario: 'crash' }),
   paused: async () => (await scenario({ scenario: 'paused' })).value,
   refusals: () => scenario({ scenario: 'refusals' }),

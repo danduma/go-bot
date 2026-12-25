@@ -2,7 +2,7 @@ import { registerRootComponent } from 'expo'
 import { File, Paths } from 'expo-file-system'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { AppView } from './modules/app-view'
+import { AppView, deleteAppData } from './modules/app-view'
 
 // Stands in for Kami: runs the scenario that android.cjs asks for, in a release build, against the real view.
 const plan = JSON.parse(new File(Paths.document, 'plan.json').textSync())
@@ -124,16 +124,52 @@ const scenarios = {
     equal(await run('typeof kamiBridge'), 'undefined', 'the way around our script')
     tell('do', 'measure')
     await wait(2000)
+    const began = Date.now()
     await send(plan.flood)
     await until('the end of the app', () => last('stopped'), 60)
     equal(last('stopped').reason, 'flood', 'the reason')
-    const received = of('message').length
-    if (received > 20000) throw Error('Received ' + received)
+    const received = of('message').length, seconds = (Date.now() - began) / 1000
+    // What may come at once, and a thousand for each second it took.
+    if (received > 10000 + 1000 * seconds) throw Error(`Received ${received} in ${seconds} seconds`)
     await wait(3000)
     equal(of('message').length, received, 'messages after the end')
     await view.current.reload()
     await until('the app again', () => last('ready').start > last('stopped').start)
     return received
+  },
+
+  /** Leaves an app open for android.cjs to end Kami with. */
+  async stayOpen() {
+    await open(app('driven'))
+    await run("localStorage.before = 'kept'; 1")
+    // Android writes the first things a new app stores a few seconds late.
+    await wait(5000)
+    if (plan.end) await send(plan.end)
+    tell('do', plan.then)
+    await wait(60000)
+  },
+
+  /** The next start of Kami. */
+  async nextStart() {
+    events = []
+    show(app('driven'))
+    if (plan.refused) {
+      await until('the refusal', () => last('stopped'))
+      equal([last('stopped').reason, last('stopped').start], ['closedKami', 0], 'the reason')
+      await wait(2000)
+      equal([of('ready').length, of('message').length], [0, 0], 'nothing ran')
+      await open(app('driven', 2))
+      events = []
+      show(app('driven'))
+      await until('the refusal again', () => last('stopped'))
+      if (plan.remove) {
+        await deleteAppData(app('').appId)
+        events = []
+      }
+      await view.current.reload()
+    }
+    await until('the app', () => said('loaded'))
+    equal(await run("localStorage.before ?? 'gone'"), plan.remove ? 'gone' : 'kept', 'what it stored')
   },
 
   async crash() {

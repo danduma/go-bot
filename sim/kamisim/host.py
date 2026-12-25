@@ -413,7 +413,8 @@ def _despite(error, step):
     try:
         step()
     except Exception as another:
-        error.add_note(f"Stopping the Host failed too: {another}")
+        for each in another.exceptions if isinstance(another, ExceptionGroup) else [another]:
+            error.add_note(f"The run was spoiled too: {each}" if isinstance(each, checks.Spoiled) else f"Stopping the Host failed too: {each}")
 
 
 class Host:
@@ -436,7 +437,8 @@ class Host:
         self.token = secrets.token_hex(16)
         self.process: subprocess.Popen | None = None
         self.port = 0
-        self._checked = 0  # how much of the record
+        self._checked = 0  # how much of the records
+        self._told = False  # that the run is spoiled
         self._not_copied = ""  # Why a copy would lack something of this Host.
         _open.add(self)
 
@@ -472,7 +474,7 @@ class Host:
         try:
             self.run(*arguments)
         except BaseException as error:
-            _despite(error, self.stop)
+            _despite(error, self._stop_after_failure)
             raise
         return self
 
@@ -565,9 +567,9 @@ class Host:
             if found := re.search(r"^Host ready: 127\.0\.0\.1:(\d+) ", log, re.M):
                 return int(found[1])
             if ended:
-                raise RuntimeError(f"the Host did not start:\n{log[-3000:]}")
+                raise RuntimeError(f"the Host did not start:\n{self._hidden(log[-3000:])}")
             time.sleep(0.01)
-        raise TimeoutError(f"the Host did not get ready:\n{log[-3000:]}")
+        raise TimeoutError(f"the Host did not get ready:\n{self._hidden(log[-3000:])}")
 
     def _give_model(self):
         """The Host reads this before anything in it can act, and deletes it."""
@@ -592,8 +594,11 @@ class Host:
 
         Raises Spoiled if the model got something that it could not have had.
         """
-        failing = sys.exc_info()[0] is not None  # Then the reader has a better error than the script's.
-        _all([self.halt, self._close_model] + ([] if failing else [self._check_run]) + [self._delete] + ([] if failing else [self._check_script]))
+        _all([self.halt, self._close_model, self._check_run, self._delete, self._check_script])
+
+    def _stop_after_failure(self):
+        """The same without the script's error, because the reader has a better one."""
+        _all([self.halt, self._close_model, self._check_run, self._delete])
 
     def _close_model(self):
         if self._own_model:
@@ -608,11 +613,28 @@ class Host:
         _open.discard(self)
 
     def _check_run(self):
-        record = self.state / "requests.jsonl"
-        size = record.stat().st_size if record.exists() else 0
-        if size != self._checked:
-            self._checked = size
-            checks.check(self)
+        self._look()
+        if not self._told and (details := checks.earlier(self)):
+            self._told = True
+            raise checks.Spoiled(details)
+
+    def _look(self):
+        """Checks what is new, and leaves what it finds in the folder, for copies and `open`."""
+        records = [path for name in ("requests.jsonl", "files.jsonl") if (path := self.state / name).exists()]
+        size = sum(path.stat().st_size for path in records)
+        if records and size != self._checked:
+            details = checks.found(self)
+            self._checked, self._told = size, False
+            if details:
+                path = self.state / checks.SPOILED
+                path.touch(0o600)
+                path.write_text(json.dumps(details))
+
+    def _hidden(self, text: str) -> str:
+        """A text for an error, without the keys of this run."""
+        for secret in checks.secrets(self):
+            text = text.replace(secret, "[key]")
+        return text
 
     def _check_script(self):
         if self.model.errors:
@@ -666,24 +688,23 @@ class Host:
             raise error
         for each in untold:
             error.add_note(f"The Host had failed before: {each}")
-        _despite(error, self.stop)
+        _despite(error, self._stop_after_failure)
 
     def _untold(self, wait: bool) -> list[str]:
         """The failures that nobody has been told yet. A turn that still runs is one at the end."""
         if self.process:
-            return self._sim("GET", "failures", query=f"?within={120 if wait else 0}s", within=130 if wait else 5)["failures"]
-        path = self.state / "failures.json"
-        return (json.loads(path.read_text()) or []) if path.exists() else []
-
-    def _stop_after_failure(self):
-        _all([self.halt, self._close_model, self._delete])  # The script's error is told already.
+            failures = self._sim("GET", "failures", query=f"?within={120 if wait else 0}s", within=130 if wait else 5)["failures"]
+        else:
+            path = self.state / "failures.json"
+            failures = (json.loads(path.read_text()) or []) if path.exists() else []
+        return [self._hidden(each) for each in failures]
 
     def copy(self, folder: Path | None = None, model=None) -> Host:
         """A stopped Host of the same account at the same moment. `run` starts it.
 
         This Host must be stopped too (`halt`), and no question may have been open in it then: a
         stopped Host has no open questions, so the copy could not have it either. The copy starts
-        with an empty record of requests.
+        with an empty record of requests. A copy of a spoiled run is spoiled too.
         """
         if self.process:
             raise RuntimeError("halt the Host first; a running one changes its files")
@@ -691,6 +712,7 @@ class Host:
             raise RuntimeError(f"a copy would not be like this Host: {self._not_copied}")
         lock = self._lock()  # Another program may run a Host in this folder.
         try:
+            self._look()
             return self._copy(folder, model)
         finally:
             os.close(lock)
@@ -703,12 +725,12 @@ class Host:
             new.folder.chmod(0o700)
             _clone(self.data, new.data)
             new.state.mkdir()
-            for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json"):
+            for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json", checks.SPOILED):
                 if name in ("clock", "zone") or (self.state / name).exists():
                     shutil.copy2(self.state / name, new.state / name)
             _move(new.data, str(self.data), str(new.data))
-        except BaseException:
-            new.stop()
+        except BaseException as error:
+            _despite(error, new._stop_after_failure)
             raise
         return new
 
@@ -724,6 +746,8 @@ class Host:
             raw = response.read()
         finally:
             connection.close()
+        if response.status >= 300:
+            raw = self._hidden(raw.decode(errors="replace")).encode()
         try:
             answer = json.loads(raw) if raw else {}
         except ValueError:

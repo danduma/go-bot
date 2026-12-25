@@ -7,7 +7,10 @@ public final class AppViewModule: Module {
     AsyncFunction("deleteData") { (appId: String) in
       guard let address = AppAddress(id: appId, allowed: []) else { throw CocoaError(.coderInvalidValue) }
       try await AppPage.deleteData(of: address)
+      await MainActor.run { AppView.apps.allow(appId) }
     }
+    OnAppEntersBackground { MainActor.assumeIsolated { AppView.apps.background() } }
+    OnAppEntersForeground { MainActor.assumeIsolated { AppView.apps.foreground() } }
     View(AppView.self) {
       Events("onReady", "onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { (view: AppView, value: String) in view.wanted.appId = value }
@@ -36,6 +39,8 @@ final class AppView: ExpoView {
   var paused = false { didSet { MainActor.assumeIsolated { page?.isPaused = paused } } }
   private var shown: Wanted?
   private(set) var page: AppPage?
+  // One for all of Kami. The apps left open by the last run are read only once.
+  static let apps = OpenApps(folder: URL.applicationSupportDirectory.appendingPathComponent("open-apps"))
   private let onReady = EventDispatcher(), onMessage = EventDispatcher(), onRefused = EventDispatcher()
   private let onCanGoBack = EventDispatcher(), onStopped = EventDispatcher()
 
@@ -43,10 +48,11 @@ final class AppView: ExpoView {
   func show(again: Bool = false) {
     if !again && shown == wanted { return }
     shown = wanted
-    page?.close()
-    page = nil
+    leave()
     let folder = URL(string: wanted.folder).flatMap { $0.isFileURL ? $0.path : nil } ?? wanted.folder
     guard let address = AppAddress(id: wanted.appId, allowed: wanted.allowed) else { return onStopped(event(nil, ["reason": "invalid"])) }
+    if again { AppView.apps.allow(address.id) }
+    if !AppView.apps.mayOpen(address.id) { return onStopped(event(nil, ["reason": "closedKami"])) }
     guard let page = AppPage(address: address, folder: folder, startScript: startScript, lockdown: wanted.lockdown) else {
       return onStopped(event(nil, ["reason": "missing"]))
     }
@@ -60,7 +66,7 @@ final class AppView: ExpoView {
     page.onStopped = { [weak self] in
       tell(\.onStopped, ["reason": $0.rawValue])
       // Only without its web view does what the page has already sent leave Kami's memory.
-      self?.page = nil
+      self?.leave()
     }
     // Kami's own background shows until the app has drawn something: no white flash in the dark.
     page.webView.isOpaque = false
@@ -71,6 +77,19 @@ final class AppView: ExpoView {
     addSubview(page.webView)
     page.isPaused = paused
     self.page = page
+    AppView.apps.opened(address.id)
+  }
+
+  private func leave() {
+    guard let page else { return }
+    page.close()
+    self.page = nil
+    AppView.apps.closed(page.address.id)
+  }
+
+  deinit {
+    guard let id = page?.address.id else { return }
+    MainActor.assumeIsolated { AppView.apps.closed(id) }
   }
 
   /// Every event says which app and which start of it is speaking: by the time it is read, another may be shown.
