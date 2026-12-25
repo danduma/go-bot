@@ -42,6 +42,8 @@ type Options struct {
 	// Approvals holds posts for the owner. Open registers what it needs there, so
 	// call its Start afterwards.
 	Approvals *approvals.Service
+	// CheckTopic says why a channel cannot be put in one of the owner's topics.
+	CheckTopic func(slug string) error
 	// ReadFile returns a file that the agent presented.
 	ReadFile func(path string, limit int64) ([]byte, error)
 	// Adapter builds a service connection. Tests replace it.
@@ -575,9 +577,9 @@ func (s *Service) ensure(c Connection, in Incoming, owner bool) (Channel, error)
 	if in.Chat.Private {
 		name = in.From.Name
 	}
-	topic := clip(strings.TrimSpace(in.Chat.Topic), 1000)
+	about := clip(strings.TrimSpace(in.Chat.Topic), 1000)
 	if errors.Is(err, ErrNotFound) {
-		ch = Channel{ID: uuid.NewString(), ConnectionID: c.ID, Chat: in.Chat.ID, Kind: group, Name: name, Topic: topic, Status: Pending, Reply: Mentions, Grants: Grants{Connectors: []string{}}, CreatedAt: clock.Now().UTC()}
+		ch = Channel{ID: uuid.NewString(), ConnectionID: c.ID, Chat: in.Chat.ID, Kind: group, Name: name, About: about, Status: Pending, Reply: Mentions, Grants: Grants{Connectors: []string{}}, CreatedAt: clock.Now().UTC()}
 		if ch.Name == "" {
 			ch.Name = "Unnamed chat"
 		}
@@ -590,13 +592,13 @@ func (s *Service) ensure(c Connection, in Incoming, owner bool) (Channel, error)
 		return ch, err
 	}
 	rejoined := in.Joined && ch.Status == Muted && ch.Left // The owner's own mute stays.
-	if name != "" && name != ch.Name || topic != "" && topic != ch.Topic || rejoined {
+	if name != "" && name != ch.Name || about != "" && about != ch.About || rejoined {
 		return s.store.updateChannel(ch.ID, func(_ *sql.Tx, c *Channel) error {
 			if name != "" {
 				c.Name = name
 			}
-			if topic != "" {
-				c.Topic = topic
+			if about != "" {
+				c.About = about
 			}
 			if rejoined {
 				// The owner's earlier instructions still stand.

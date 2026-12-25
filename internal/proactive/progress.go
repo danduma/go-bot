@@ -23,6 +23,7 @@ func (p Progress) UnixMilli() int64 { t, _ := time.Parse(time.RFC3339Nano, p.At)
 type Message struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	Task string `json:"task,omitempty"` // the task whose news it is
 }
 
 func (s *Service) saveLocked(next State) error {

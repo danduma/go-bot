@@ -54,7 +54,27 @@ type Service struct {
 type entry struct {
 	task  Task
 	ready chan struct{} // closed when starting it is over, well or not
+	// giving is held while the task is given work, or is given to another agent. So no
+	// message goes to a session that is about to be removed.
+	giving chan struct{}
+	moved  chan struct{} // while task.Replaced; closed when that is over
+	next   string        // the task that took over
 }
+
+func newEntry(task Task) *entry {
+	return &entry{task: task, ready: make(chan struct{}), giving: make(chan struct{}, 1)}
+}
+
+func (e *entry) hold(ctx context.Context) error {
+	select {
+	case e.giving <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (e *entry) release() { <-e.giving }
 
 // Open reads the saved tasks. Notice works at once, and everything else after Attach.
 func Open(o Options) (*Service, error) {
@@ -64,9 +84,9 @@ func Open(o Options) (*Service, error) {
 		return nil, err
 	}
 	for _, task := range saved {
-		ready := make(chan struct{})
-		close(ready)
-		s.tasks[task.ID] = &entry{task: task, ready: ready}
+		e := newEntry(task)
+		close(e.ready)
+		s.tasks[task.ID] = e
 	}
 	return s, nil
 }
@@ -153,26 +173,85 @@ func (s *Service) change(id string, edit func(*Task)) error {
 	return nil
 }
 
-// find returns a task that the caller may direct, once it has started. An empty caller is
-// the Host itself.
-func (s *Service) find(ctx context.Context, caller, id string) (Task, error) {
+// Task returns what is saved of a task. It works before Attach.
+func (s *Service) Task(id string) (Task, bool) {
 	s.mu.Lock()
-	e := s.tasks[id]
-	s.mu.Unlock()
-	if e != nil {
+	defer s.mu.Unlock()
+	if e := s.tasks[id]; e != nil {
+		return e.task.clone(), true
+	}
+	return Task{}, false
+}
+
+// find returns a task that the caller may direct, once it has started. An empty caller is
+// the Host itself. While another agent takes over an app, it waits and returns the one
+// that has the app then.
+func (s *Service) find(ctx context.Context, caller, id string) (Task, error) {
+	asked := id
+	for {
+		s.mu.Lock()
+		e := s.tasks[id]
+		s.mu.Unlock()
+		if e == nil {
+			break
+		}
 		select {
 		case <-e.ready:
 		case <-ctx.Done():
 			return Task{}, ctx.Err()
 		}
 		s.mu.Lock()
-		task, current := e.task.clone(), s.tasks[id] == e
+		task, current, moved := e.task.clone(), s.tasks[id] == e, e.moved
 		s.mu.Unlock()
-		if current && !task.Deleting && (caller == "" || task.belongs(caller)) {
-			return task, nil
+		if caller != "" && !task.belongs(caller) {
+			break
 		}
+		if moved != nil {
+			select {
+			case <-moved:
+			case <-ctx.Done():
+				return Task{}, ctx.Err()
+			}
+			s.mu.Lock()
+			if e.next != "" {
+				id = e.next
+			}
+			s.mu.Unlock()
+			continue
+		}
+		if !current || task.Deleting {
+			break
+		}
+		return task, nil
 	}
-	return Task{}, invalid("this chat has no task %q; list_agents shows its tasks", id)
+	return Task{}, invalid("this chat has no task %q; list_agents shows its tasks", asked)
+}
+
+// give is find for a caller that gives the task work. Nobody else does, and no other agent
+// takes over, until release is called.
+func (s *Service) give(ctx context.Context, caller, id string) (task Task, release func(), err error) {
+	for {
+		if task, err = s.find(ctx, caller, id); err != nil {
+			return Task{}, nil, err
+		}
+		s.mu.Lock()
+		e := s.tasks[task.ID]
+		s.mu.Unlock()
+		if e == nil {
+			continue
+		}
+		if err := e.hold(ctx); err != nil {
+			return Task{}, nil, err
+		}
+		s.mu.Lock()
+		usable := s.tasks[task.ID] == e && !e.task.Replaced && !e.task.Deleting
+		task = e.task.clone()
+		s.mu.Unlock()
+		if usable {
+			return task, e.release, nil
+		}
+		e.release()
+	}
 }
 
 func (s *Service) publish(name string, task Task, failure *enginebridge.Error) {
@@ -217,6 +296,7 @@ func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) er
 type Message struct {
 	Caller, ID, Text string
 	Question         string // the id of the question that Text answers
+	Approval                // of the turn that sends it
 }
 
 // Send joins the running turn, or continues the session of a task that waits or has ended.
@@ -228,8 +308,12 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 	if strings.TrimSpace(m.Text) == "" {
 		return invalid("a message is required")
 	}
-	task, err := s.find(ctx, m.Caller, m.ID)
+	task, release, err := s.give(ctx, m.Caller, m.ID)
 	if err != nil {
+		return err
+	}
+	defer release()
+	if err := s.approve(task, m.Approval); err != nil {
 		return err
 	}
 	if m.Question == "" {
@@ -245,6 +329,14 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 	}
 	s.publish("steered", task, nil)
 	return nil
+}
+
+// approve saves what a duty asks for before the agent can act on its work.
+func (s *Service) approve(task Task, more Approval) error {
+	if len(more.Duties) == 0 && !more.AskFirst {
+		return nil
+	}
+	return s.change(task.ID, func(t *Task) { t.Add(more) })
 }
 
 // deliver returns once the message is in the engine's journal.
@@ -401,6 +493,10 @@ func (s *Service) remove(ctx context.Context, engine *cliagent.Engine, id string
 	}
 	if err := s.withdraw(task, "The task was deleted."); err != nil {
 		return nil, err
+	}
+	// The engine knows only the session's own folder, not the temporary one outside it.
+	if err := (cliagents.Environments{Folders: s.Folders}).Remove(id); err != nil {
+		slog.Warn("remove the files of a task", "task", id, "error", err)
 	}
 	if task.Worktree != nil {
 		stays, err := s.dropWorktree(ctx, task)

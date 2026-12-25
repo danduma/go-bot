@@ -76,6 +76,7 @@ type ownerArgs struct {
 	Instructions *string `json:"instructions"`
 	Reply        *string `json:"reply"`
 	Status       *string `json:"status"`
+	Topic        *string `json:"topic"`
 	Before       int64   `json:"before"`
 }
 
@@ -83,10 +84,10 @@ func (ownerTool) Spec() agent.ToolSpec {
 	return agent.ToolSpec{Name: "channels", Description: `Manage the group chats on Telegram, Slack and Discord in which you represent the user.
 list: every connection and channel, with its status and instructions. A pending channel waits for the user to say what you should do there.
 read: recent messages of one channel, or those that contain text; before pages back by seq.
-configure: save the user's instructions for a channel in their words, choose whom you answer (reply: mentions = anyone who addresses you, all = read everything and decide, owner = only the user) or mute it (status: active, muted). Saving instructions activates a pending channel.
+configure: save the user's instructions for a channel in their words, choose whom you answer (reply: mentions = anyone who addresses you, all = read everything and decide, owner = only the user) or mute it (status: active, muted). topic files it under one of the user's topics, by its slug from the topics tool; empty takes it out. It changes nothing about what you may access there. Saving instructions activates a pending channel.
 post: write a message in a channel, visible to everyone there. Only when the user asked for it. If the answer is that it waits for the owner, do not post it again.
 What you may access in a channel, and connecting new services, is set by the user under Channels in Kami.`,
-		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["list","read","configure","post"]},"channel":{"type":"string","description":"Channel id from list"},"text":{"type":"string","description":"The message to post, or text to find"},"instructions":{"type":"string"},"reply":{"type":"string","enum":["mentions","all","owner"]},"status":{"type":"string","enum":["active","muted"]},"before":{"type":"integer","minimum":1}}}`)}
+		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["list","read","configure","post"]},"channel":{"type":"string","description":"Channel id from list"},"text":{"type":"string","description":"The message to post, or text to find"},"instructions":{"type":"string"},"reply":{"type":"string","enum":["mentions","all","owner"]},"status":{"type":"string","enum":["active","muted"]},"topic":{"type":"string"},"before":{"type":"integer","minimum":1}}}`)}
 }
 
 func (ownerTool) Validate(raw json.RawMessage) error {
@@ -99,8 +100,8 @@ func (ownerTool) Validate(raw json.RawMessage) error {
 		return errors.New("unknown action")
 	case a.Action != "list" && a.Channel == "":
 		return errors.New("name the channel by its id")
-	case a.Action == "configure" && a.Instructions == nil && a.Reply == nil && a.Status == nil:
-		return errors.New("configure needs instructions, reply or status")
+	case a.Action == "configure" && a.Instructions == nil && a.Reply == nil && a.Status == nil && a.Topic == nil:
+		return errors.New("configure needs instructions, reply, status or topic")
 	case a.Action == "post" && strings.TrimSpace(a.Text) == "":
 		return errors.New("post needs text")
 	}
@@ -131,7 +132,7 @@ func (t ownerTool) Execute(_ context.Context, raw json.RawMessage) (string, erro
 		}
 		return transcript(rows), nil
 	case "configure":
-		ch, err := t.service.UpdateChannel(a.Channel, ChannelInput{Instructions: a.Instructions, Reply: a.Reply, Status: a.Status})
+		ch, err := t.service.UpdateChannel(a.Channel, ChannelInput{Instructions: a.Instructions, Reply: a.Reply, Status: a.Status, Topic: a.Topic})
 		if err != nil {
 			return "", err
 		}

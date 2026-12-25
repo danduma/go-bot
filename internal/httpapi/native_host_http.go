@@ -105,6 +105,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 				return
 			}
 			for i := range listed.Sessions {
+				listed.Sessions[i].ChatUnread = listedUnread(r.Context(), options, listed.Sessions[i].SessionID)
 				listed.Sessions[i].IsMain = host.IsMainSession(listed.Sessions[i].SessionID)
 				if options.Topics != nil {
 					slug, e := options.Topics.ChatTopic(listed.Sessions[i].SessionID)
@@ -338,6 +339,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		}
 		if messageID, ok := outcomeMessage(suffix); ok && r.Method == http.MethodPut {
 			serveMessageOutcome(w, r, options, id, messageID)
+			return
+		}
+		if r.Method == http.MethodPut && suffix == "read" && uuid.Validate(id) == nil {
+			serveMarkRead(w, r, host, options, id)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && id != "" {

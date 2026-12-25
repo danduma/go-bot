@@ -236,17 +236,17 @@ func (s *Service) Notify(event PluginEvent) (EventReceipt, error) {
 
 // TaskNews saves what a task of this Agent asks or reports, and wakes the Agent. The
 // news is safe when it returns nil. While proactive work is off, it waits.
-func (s *Service) TaskNews(id, text string) error {
+func (s *Service) TaskNews(news Message) error {
 	if s.hooks.AcceptNews == nil {
 		return errors.New("background work cannot take news of tasks")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if slices.ContainsFunc(s.state.News, func(m Message) bool { return m.ID == id }) {
+	if slices.ContainsFunc(s.state.News, func(m Message) bool { return m.ID == news.ID }) {
 		return nil
 	}
 	next := s.snapshotLocked()
-	next.News, next.LastError = append(next.News, Message{ID: id, Text: text}), ""
+	next.News, next.LastError = append(next.News, news), ""
 	if err := s.saveLocked(next); err != nil {
 		return err
 	}

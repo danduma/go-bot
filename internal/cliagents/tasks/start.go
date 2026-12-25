@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +32,7 @@ type Start struct {
 	Environment map[string]string
 	ReadOnly    bool
 	OneOff      bool
+	Approval    // of the turn that asks
 	// Conversation is the chat as the model sees it, for an agent that needs all of it.
 	Conversation string
 
@@ -88,53 +90,78 @@ func (s *Service) Start(ctx context.Context, in Start) (Started, error) {
 		in.Job = "General assistant"
 	}
 	task := Task{ID: uuid.NewString(), Job: in.Job, Description: in.Description, Parent: in.Parent, Place: in.Place,
-		Channel: in.Channel, ReadOnly: in.ReadOnly, OneOff: in.OneOff, CreatedAt: clock.Now().UTC()}
+		Channel: in.Channel, ReadOnly: in.ReadOnly, OneOff: in.OneOff, CreatedAt: clock.Now().UTC(), Approval: in.Approval}
 	if in.Asker != in.Parent {
 		task.Askers = []string{in.Asker}
 	}
-	replaces := ""
 	for {
 		e, existing, err := s.claim(task)
 		if err != nil {
 			return Started{}, err
 		}
 		if !existing {
-			return s.begin(ctx, engine, e, task.ID, replaces, in)
+			return s.begin(ctx, engine, e, task.ID, nil, in)
 		}
 		select {
 		case <-e.ready:
 		case <-ctx.Done():
 			return Started{}, ctx.Err()
 		}
-		s.mu.Lock()
-		lasting, usable := e.task.clone(), s.tasks[e.task.ID] == e && !e.task.Deleting && !e.task.Replaced
-		s.mu.Unlock()
-		if !usable {
-			continue // The other start did not work, so this one makes the app's session.
-		}
-		status, view, err := s.status(ctx, engine, lasting, everyMessage)
-		if err != nil {
-			return Started{}, err
-		}
-		if !s.needsOther(ctx, status, in) {
-			started, err := s.join(ctx, engine, lasting, status, in)
-			if err == nil && replaces != "" { // Another request has replaced it meanwhile.
-				if _, problem := s.remove(ctx, engine, replaces); problem != nil {
-					slog.Warn("remove the replaced session of an app", "task", replaces, "error", problem)
-				}
-			}
+		if started, done, err := s.more(ctx, engine, e, task, in); done || err != nil {
 			return started, err
 		}
-		// Another agent cannot open this one's conversation, so it gets Kami's record of it.
-		if err := s.change(lasting.ID, func(t *Task) { t.Replaced = true }); err != nil {
-			return Started{}, err
-		}
-		replaces = lasting.ID
-		if in.CWD == "" && lasting.Worktree == nil {
-			in.CWD = lasting.Workspace
-		}
-		in.Conversation = strings.TrimSpace("Earlier work on this app, by another agent:\n\n" + strings.Join(view.Messages, "\n\n") + "\n\n" + in.Conversation)
+		// The other start did not work, or another agent has the app now.
 	}
+}
+
+// more gives work to an app that has a session, or has another agent take over. It is not
+// done if that session is not there any more.
+func (s *Service) more(ctx context.Context, engine *cliagent.Engine, e *entry, task Task, in Start) (started Started, done bool, err error) {
+	if err := e.hold(ctx); err != nil {
+		return Started{}, false, err
+	}
+	release := sync.OnceFunc(e.release)
+	defer release()
+	s.mu.Lock()
+	lasting, usable := e.task.clone(), s.tasks[e.task.ID] == e && !e.task.Deleting && !e.task.Replaced
+	s.mu.Unlock()
+	if !usable {
+		return Started{}, false, nil
+	}
+	status, view, err := s.status(ctx, engine, lasting, everyMessage)
+	if err != nil {
+		return Started{}, false, err
+	}
+	if status.Agent != nil && in.Agent.Model != "" { // It can be asked for by another of its names.
+		if same, err := s.Pick(ctx, cliagents.Request{Account: status.Agent.Account, Model: in.Agent.Model, Channel: in.Channel != ""}); err == nil && same.Model == status.Agent.Model {
+			in.Agent.Model = ""
+		}
+	}
+	if !s.needsOther(ctx, status, in) {
+		started, err = s.join(ctx, engine, lasting, status, in)
+		return started, true, err
+	}
+	// Another agent cannot open this one's conversation, so it gets Kami's record of it. The
+	// chats that gave the app work, and what its duties ask for, stay with the app.
+	approval := lasting.Approval
+	approval.Add(task.Approval)
+	task.Approval = approval
+	for _, chat := range lasting.Askers {
+		if !task.belongs(chat) {
+			task.Askers = append(task.Askers, chat)
+		}
+	}
+	next, err := s.replace(e, task)
+	if err != nil {
+		return Started{}, false, err
+	}
+	release()
+	if in.CWD == "" && lasting.Worktree == nil {
+		in.CWD = lasting.Workspace
+	}
+	in.Conversation = strings.TrimSpace("Earlier work on this app, by another agent:\n\n" + strings.Join(view.Messages, "\n\n") + "\n\n" + in.Conversation)
+	started, err = s.begin(ctx, engine, next, task.ID, e, in)
+	return started, true, err
 }
 
 // needsOther tells whether the app's work has to go to another agent: because somebody
@@ -143,11 +170,6 @@ func (s *Service) Start(ctx context.Context, in Start) (Started, error) {
 func (s *Service) needsOther(ctx context.Context, status Status, in Start) bool {
 	if status.Agent == nil || !(enginebridge.RunState{Execution: status.State}).Terminal() {
 		return false
-	}
-	if in.Agent.Model != "" { // It can be asked for by another of its names.
-		if same, err := s.Pick(ctx, cliagents.Request{Account: status.Agent.Account, Model: in.Agent.Model, Channel: in.Channel != ""}); err == nil && same.Model == status.Agent.Model {
-			in.Agent.Model = ""
-		}
 	}
 	if in.asksForOther(*status.Agent) {
 		return true
@@ -178,7 +200,7 @@ func (s *Service) claim(task Task) (e *entry, existing bool, err error) {
 			return other, true, nil
 		}
 	}
-	e = &entry{task: task, ready: make(chan struct{})}
+	e = newEntry(task)
 	s.tasks[task.ID] = e
 	if err := writeTasks(s.path, s.allLocked()); err != nil {
 		delete(s.tasks, task.ID)
@@ -187,29 +209,64 @@ func (s *Service) claim(task Task) (e *entry, existing bool, err error) {
 	return e, false, nil
 }
 
-// begin starts a new task, which takes the place of another if replaces names one.
-func (s *Service) begin(ctx context.Context, engine *cliagent.Engine, e *entry, id, replaces string, in Start) (Started, error) {
+// replace saves in one step that a new task takes over an app, so that the app always has
+// one that work can go to.
+func (s *Service) replace(old *entry, task Task) (*entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := newEntry(task)
+	old.task.Replaced, s.tasks[task.ID] = true, e
+	if err := writeTasks(s.path, s.allLocked()); err != nil {
+		old.task.Replaced = false
+		delete(s.tasks, task.ID)
+		return nil, err
+	}
+	old.moved = make(chan struct{})
+	return e, nil
+}
+
+// settle ends a takeover and lets those go on who wait for it. next is empty if it failed.
+func (s *Service) settle(old *entry, next string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old.next = next
+	if next == "" {
+		old.task.Replaced = false
+		if err := writeTasks(s.path, s.allLocked()); err != nil { // Attach finds it out by itself.
+			slog.Warn("keep the session of an app", "task", old.task.ID, "error", err)
+		}
+	}
+	close(old.moved)
+	if next == "" {
+		old.moved = nil
+	}
+}
+
+// begin starts a new task, which takes the place of another if replaces is one.
+func (s *Service) begin(ctx context.Context, engine *cliagent.Engine, e *entry, id string, replaces *entry, in Start) (Started, error) {
 	defer close(e.ready)
 	started, err := s.launch(ctx, engine, id, in)
+	if replaces != nil {
+		next := id
+		if err != nil {
+			next = ""
+		}
+		s.settle(replaces, next)
+	}
 	tidy, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanup)
 	defer cancel()
 	if err == nil {
-		if replaces != "" {
+		if replaces != nil {
 			started.Note = "Another agent has taken over this app, with a record of the work so far."
-			kept, problem := s.remove(tidy, engine, replaces)
+			kept, problem := s.remove(tidy, engine, replaces.task.ID)
 			if problem != nil {
-				slog.Warn("remove the replaced session of an app", "task", replaces, "error", problem)
+				slog.Warn("remove the replaced session of an app", "task", replaces.task.ID, "error", problem)
 			}
 			if kept != nil {
 				started.Note += " The unmerged work of the one before stays on the branch " + kept.Branch + ", in " + kept.Path + "."
 			}
 		}
 		return started, nil
-	}
-	if replaces != "" {
-		if problem := s.change(replaces, func(t *Task) { t.Replaced = false }); problem != nil {
-			slog.Warn("keep the session of an app", "task", replaces, "error", problem)
-		}
 	}
 	if _, problem := s.remove(tidy, engine, id); problem != nil {
 		slog.Warn("undo the start of a task", "task", id, "error", problem) // Attach tries again.
@@ -273,6 +330,7 @@ func (s *Service) join(ctx context.Context, engine *cliagent.Engine, task Task, 
 	}
 	if err := s.change(task.ID, func(t *Task) {
 		t.Description = in.Description
+		t.Add(in.Approval)
 		if !t.belongs(in.Asker) {
 			t.Askers = append(t.Askers, in.Asker)
 		}

@@ -24,13 +24,17 @@ type accounts struct {
 	t          *testing.T
 	mu         sync.Mutex
 	recordings map[string][]string
-	out        map[string]bool // cannot sign in any more
+	out        map[string]bool   // cannot sign in any more
+	names      map[string]string // other names of models
 	opened     []cliagents.OpenSession
 }
 
 func (a *accounts) Pick(_ context.Context, r cliagents.Request) (cliagents.Picked, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if model := a.names[r.Model]; model != "" {
+		r.Model = model
+	}
 	for _, id := range []string{"first", "second"} {
 		if (r.Account == "" || r.Account == id) && !a.out[id] && !slices.Contains(r.Tried, id) && (r.CLI == "" || r.CLI == cliagents.Codex) {
 			return cliagents.Picked{Account: cliagents.Account{ID: id, Name: strings.ToUpper(id), CLI: cliagents.Codex, Enabled: true}, Model: r.Model}, nil

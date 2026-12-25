@@ -9,8 +9,9 @@ import (
 )
 
 // DeliverProactive is a Go-owned, same-account delivery boundary. It is not a
-// child-agent operation or a public route and never steers the user's turn.
-func (h *NativeHost) DeliverProactive(ctx context.Context, mainID, senderID, messageID, text string) error {
+// child-agent operation or a public route and never steers the user's turn. approval is for
+// the Host, which finds it in the message's source; it can be nil.
+func (h *NativeHost) DeliverProactive(ctx context.Context, mainID, senderID, messageID, text string, approval json.RawMessage) error {
 	if !h.IsMainSession(mainID) || uuid.Validate(senderID) != nil || uuid.Validate(messageID) != nil || senderID == mainID || text == "" {
 		return errors.New("invalid proactive delivery target")
 	}
@@ -18,9 +19,12 @@ func (h *NativeHost) DeliverProactive(ctx context.Context, mainID, senderID, mes
 	if err != nil {
 		return err
 	}
+	source := map[string]any{"kind": "agent-message", "form": "relay", "senderSessionId": senderID}
+	if approval != nil {
+		source["approval"] = approval
+	}
 	message, err := json.Marshal(map[string]any{
-		"id": messageID, "role": "user",
-		"source":  map[string]string{"kind": "agent-message", "form": "relay", "senderSessionId": senderID},
+		"id": messageID, "role": "user", "source": source,
 		"content": []map[string]string{{"type": "text", "text": text}},
 	})
 	if err != nil {

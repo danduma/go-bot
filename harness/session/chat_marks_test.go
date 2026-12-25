@@ -422,3 +422,28 @@ func TestLongQuoteIsShortened(t *testing.T) {
 		t.Fatalf("quote = %d bytes, %v", len(quote.Text), err)
 	}
 }
+
+func TestRepliesAreWhatTheOwnerCanRead(t *testing.T) {
+	c := newChatMarksChat(t)
+	last := func() uint64 { return uint64(len(c.live.Events()) - 1) }
+	var want []uint64
+	c.start()
+	c.input("u1", "user", "Where to?", nil)
+	c.answer("a1", "Let me look.")
+	c.nextStep()
+	c.answer("a2", "Lisbon.") // The same bubble goes on.
+	want = append(want, last())
+	c.end()
+	c.exchange("u2", "Thanks", nil, "a3", "[[react:🎉]]") // Nothing to read.
+	c.start()
+	c.input("s1", "schedule", "Reminder", nil)
+	c.answer("a4", "Your flight is at nine.")
+	want = append(want, last())
+	c.end()
+	for range 2 {
+		if got := c.marks(); !reflect.DeepEqual(got.Replies, want) || got.LastMessageAt == 0 {
+			t.Fatalf("%+v, want %v", got, want)
+		}
+		c.restart()
+	}
+}

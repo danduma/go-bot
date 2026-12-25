@@ -20,7 +20,7 @@ export type ChannelConnection = {
 }
 export type ChannelGrants = { memory: boolean; computer: boolean; connectors: string[] | null }
 export type Channel = {
-  id: string; connectionId: string; kind: 'private' | 'group'; name: string; topic?: string; owner?: boolean; status: 'pending' | 'active' | 'muted'
+  id: string; connectionId: string; kind: 'private' | 'group'; name: string; about?: string; topic?: string; owner?: boolean; status: 'pending' | 'active' | 'muted'
   instructions: string; reply: 'mentions' | 'all' | 'owner'; grants: ChannelGrants; lastAt?: string
 }
 export type Channels = { services: ChannelService[]; connections: ChannelConnection[]; channels: Channel[] }

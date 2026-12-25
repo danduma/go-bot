@@ -38,6 +38,7 @@ type ListedUserSession struct {
 	Mode      string    `json:"mode"`
 	Title     string    `json:"title,omitempty"`
 	CWD       string    `json:"cwd,omitempty"`
+	ChatUnread
 }
 
 func listedUserPage(page sessionformat.SessionListPage, titleFor func(string) string) (UserSessionPage, error) {

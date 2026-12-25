@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -165,7 +166,7 @@ func TestWhatCannotBeUndoneWaitsInTheChatThatAsked(t *testing.T) {
 			before := len(d.sent())
 			r := d.ask(t, Scope{All: true, Origin: origin, Unattended: name != "chat"}, deleteTask)
 			origin.Connection = "todoist"
-			if r.Origin != origin || r.Reason != "It is done" || !strings.Contains(r.Title, "Todoist") || !strings.Contains(r.Title, "me@example.com") || !strings.Contains(r.Detail, "DELETE https://api.todoist.com/api/v1/tasks/1") {
+			if !reflect.DeepEqual(r.Origin, origin) || r.Reason != "It is done" || !strings.Contains(r.Title, "Todoist") || !strings.Contains(r.Title, "me@example.com") || !strings.Contains(r.Detail, "DELETE https://api.todoist.com/api/v1/tasks/1") {
 				t.Fatalf("%+v", r)
 			}
 			// Two devices answer at once.

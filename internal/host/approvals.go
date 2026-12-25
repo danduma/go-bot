@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"kami/harness/agent"
 	sessionformat "kami/harness/session"
 	"kami/internal/approvals"
@@ -91,7 +93,11 @@ func waitingChanged(native *hostruntime.NativeHost) {
 // report tells the chat what came of a request. Nothing has to be done about a
 // withdrawn one, so it does not start a turn, least of all after a stop.
 func (d *approvalDesk) report(ctx context.Context, r approvals.Request) error {
-	return d.native.DeliverOutcome(ctx, r.Chat, r.ID, outcomeText(r), r.AnsweredBy == approvals.ByWithdrawal)
+	quiet := r.AnsweredBy == approvals.ByWithdrawal
+	if uuid.Validate(r.Task) == nil { // A CLI agent's task, and not a turn of the chat.
+		return d.native.DeliverTaskOutcome(ctx, r.Chat, r.Task, r.ID, outcomeText(r), quiet)
+	}
+	return d.native.DeliverOutcome(ctx, r.Chat, r.ID, outcomeText(r), quiet)
 }
 
 func outcomeText(r approvals.Request) string {
@@ -145,11 +151,11 @@ func (d *approvalDesk) withdrawStopped(chat string, events []sessionformat.Event
 	}
 }
 
-// guard decides about the tools of tool servers for one chat. origin is asked at
+// guard decides about the tools of tool servers for one chat. scope is asked at
 // every call, because it names the running turn.
-func (d *approvalDesk) guard(servers *mcpclient.Manager, accounts *connectors.Service, scope func() connectors.Scope) mcpclient.Guard {
+func (d *approvalDesk) guard(servers *mcpclient.Manager, accounts *connectors.Service, scope func(context.Context) connectors.Scope) mcpclient.Guard {
 	return func(ctx context.Context, server string, tool mcpclient.ToolDefinition, args json.RawMessage) error {
-		scope := scope()
+		scope := scope(ctx)
 		return servers.Guard(scope.Origin, accounts.Guard(scope))(ctx, server, tool, args)
 	}
 }
@@ -276,10 +282,36 @@ func (d *approvalDesk) handler() http.Handler {
 }
 
 // heldTools are the tools for channels and accounts of one of the owner's chats.
-func heldTools(hosts *channelHosts, accounts *connectors.Service, scope connectors.Scope) []agent.Tool {
-	var tools []agent.Tool
-	if hosts != nil {
-		tools = hosts.service.HeldOwnerTools(scope.Origin, scope.Unattended)
+func heldTools(hosts *channelHosts, accounts *connectors.Service, scope func() connectors.Scope) []agent.Tool {
+	now := func() []agent.Tool {
+		scope := scope()
+		var tools []agent.Tool
+		if hosts != nil {
+			tools = hosts.service.HeldOwnerTools(scope.Origin, scope.Unattended)
+		}
+		return append(tools, accounts.Tools(scope)...)
 	}
-	return append(tools, accounts.Tools(scope)...)
+	tools := now()
+	for i, tool := range tools {
+		tools[i] = toolAtCall{tool, now}
+	}
+	return tools
+}
+
+// toolAtCall works out what holds for a tool when it is called. The first step of a turn
+// gets its tools before the message that started the turn is in the chat, and that message
+// says which duty the turn is for.
+type toolAtCall struct {
+	agent.Tool
+	now func() []agent.Tool
+}
+
+func (t toolAtCall) Execute(ctx context.Context, arguments json.RawMessage) (string, error) {
+	name := t.Spec().Name
+	for _, tool := range t.now() {
+		if tool.Spec().Name == name {
+			return tool.Execute(ctx, arguments)
+		}
+	}
+	return t.Tool.Execute(ctx, arguments)
 }

@@ -3,6 +3,7 @@ package hostruntime
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -57,5 +58,28 @@ func TestAnOutcomeForADeletedChatIsDropped(t *testing.T) {
 	host.Archived = func(string) (bool, error) { return true, nil }
 	if err := host.DeliverOutcome(t.Context(), uuid.NewString(), uuid.NewString(), "It was made.", false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A turn asks for its own messages while it holds the Agent. An outcome that arrives then
+// holds the runtime and waits for the Agent, so asking must not wait for the runtime.
+func TestATurnReadsItselfWhileAMessageArrives(t *testing.T) {
+	host, _ := lifecycleFileHost(t)
+	runtime, err := host.Activate(t.Context(), uuid.NewString(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	read := make(chan struct{})
+	go func() {
+		runtime.OpenTurn()
+		runtime.OpenTurnEvents()
+		close(read)
+	}()
+	select {
+	case <-read:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the turn waits for the message")
 	}
 }

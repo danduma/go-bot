@@ -58,7 +58,7 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 			topicError(w, err)
 			return
 		}
-		writeSessionJSON(w, 200, map[string]any{"topics": rows})
+		writeSessionJSON(w, 200, map[string]any{"topics": listedTopics(r.Context(), options, rows)})
 		return
 	}
 	if r.URL.Path == "/v1/topics" && r.Method == http.MethodPost {

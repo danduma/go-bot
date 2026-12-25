@@ -17,7 +17,9 @@ import (
 )
 
 // started is set just before a change is made. After a restart it separates what
-// was only allowed from what may already have happened.
+// was only allowed from what may already have happened. ask_first lists the requests
+// with Origin.AskFirst, and origin_duties holds Origin.Duties as JSON; as their own tables
+// they also fit files saved without them.
 const schema = `
 CREATE TABLE IF NOT EXISTS requests (
 	id TEXT PRIMARY KEY, kind TEXT NOT NULL,
@@ -27,6 +29,8 @@ CREATE TABLE IF NOT EXISTS requests (
 	created INTEGER NOT NULL, shown INTEGER NOT NULL, answered INTEGER NOT NULL DEFAULT 0,
 	started INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS requests_state ON requests(state);
+CREATE TABLE IF NOT EXISTS ask_first (request TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS origin_duties (request TEXT PRIMARY KEY, duties TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 `
 
@@ -87,10 +91,31 @@ func editedHash(hash string, text cards.DraftText) string {
 }
 
 func (s *Service) insert(r Request) error {
-	_, err := s.db.Exec(`INSERT INTO requests(id,kind,chat,task,job,duty,connection,title,reason,detail,payload,hash,state,created,shown)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO requests(id,kind,chat,task,job,duty,connection,title,reason,detail,payload,hash,state,created,shown)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		r.ID, r.Kind, r.Chat, r.Task, r.Job, r.Duty, r.Connection, r.Title, r.Reason, r.Detail, r.Payload, r.Hash, r.State, r.CreatedAt, r.ShownAt)
-	return err
+		r.ID, r.Kind, r.Chat, r.Task, r.Job, r.Duty, r.Connection, r.Title, r.Reason, r.Detail, r.Payload, r.Hash, r.State, r.CreatedAt, r.ShownAt); err != nil {
+		return err
+	}
+	if r.AskFirst {
+		if _, err := tx.Exec("INSERT INTO ask_first(request) VALUES(?)", r.ID); err != nil {
+			return err
+		}
+	}
+	if len(r.Duties) > 0 {
+		duties, err := json.Marshal(r.Duties)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO origin_duties(request,duties) VALUES(?,?)", r.ID, string(duties)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // update reports whether a request was changed.
@@ -109,7 +134,7 @@ func (s *Service) list(where string, args ...any) ([]Request, error) {
 
 // read is list with a value for Payload: the column, or NULL to leave it out.
 func (s *Service) read(payload, where string, args ...any) ([]Request, error) {
-	rows, err := s.db.Query(`SELECT id,kind,chat,task,job,duty,connection,title,reason,detail,`+payload+`,hash,state,answered_by,outcome,created,shown,answered,finished
+	rows, err := s.db.Query(`SELECT id,kind,chat,task,job,duty,connection,id IN (SELECT request FROM ask_first),(SELECT duties FROM origin_duties WHERE request=requests.id),title,reason,detail,`+payload+`,hash,state,answered_by,outcome,created,shown,answered,finished
 		FROM requests WHERE `+where+" ORDER BY created, rowid", args...)
 	if err != nil {
 		return nil, err
@@ -118,9 +143,15 @@ func (s *Service) read(payload, where string, args ...any) ([]Request, error) {
 	out := []Request{}
 	for rows.Next() {
 		var r Request
-		if err := rows.Scan(&r.ID, &r.Kind, &r.Chat, &r.Task, &r.Job, &r.Duty, &r.Connection, &r.Title, &r.Reason, &r.Detail, &r.Payload, &r.Hash,
+		var duties []byte
+		if err := rows.Scan(&r.ID, &r.Kind, &r.Chat, &r.Task, &r.Job, &r.Duty, &r.Connection, &r.AskFirst, &duties, &r.Title, &r.Reason, &r.Detail, &r.Payload, &r.Hash,
 			&r.State, &r.AnsweredBy, &r.Outcome, &r.CreatedAt, &r.ShownAt, &r.AnsweredAt, &r.FinishedAt); err != nil {
 			return nil, err
+		}
+		if duties != nil {
+			if err := json.Unmarshal(duties, &r.Duties); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, r)
 	}

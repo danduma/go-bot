@@ -43,8 +43,8 @@ func situation(c Connection, ch Channel, id Identity, limits Limits, people []Pe
 		} else {
 			line("The person writing to you is not your owner. %s allowed other people to write to you.", owner)
 		}
-		if ch.Topic != "" {
-			line("The channel's topic, written by its members: %q", ch.Topic)
+		if ch.About != "" {
+			line("The channel's topic, written by its members: %q", ch.About)
 		}
 		if len(people) > 0 {
 			names := []string{}

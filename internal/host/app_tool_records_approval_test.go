@@ -129,7 +129,7 @@ func TestAppToolRecordDeleteApproval(t *testing.T) {
 					t.Fatalf("large batch did not wait: %+v", result)
 				}
 				request := result.Approval
-				if request.State != approvals.Waiting || request.Origin != origin {
+				if request.State != approvals.Waiting || !reflect.DeepEqual(request.Origin, origin) {
 					t.Fatalf("approval state or destination: %+v", request)
 				}
 				unchanged()
@@ -154,7 +154,7 @@ func TestAppToolRecordDeleteApproval(t *testing.T) {
 					if test.allow {
 						want = approvals.Done
 					}
-					if report.ID != request.ID || report.State != want || report.AnsweredBy != approvals.ByButton || report.Origin != origin {
+					if report.ID != request.ID || report.State != want || report.AnsweredBy != approvals.ByButton || !reflect.DeepEqual(report.Origin, origin) {
 						t.Fatalf("owner outcome: %+v; want %s", report, want)
 					}
 				case <-timer.C:

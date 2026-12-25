@@ -830,3 +830,51 @@ func TestLongApprovalsAreShownInFull(t *testing.T) {
 }
 
 type sqlTx = sql.Tx
+
+func TestATopicIsOnlyALabel(t *testing.T) {
+	f := newFixture(t)
+	about := Chat{ID: team.ID, Name: team.Name, Topic: "Builds"}
+	before := f.activate()
+	f.chat.write(t, Incoming{ID: "1", Chat: about, From: bob, Text: "@kami a", ToMe: true})
+	f.expect("-5", "@kami a")
+	f.idle("-5")
+	for _, slug := range []string{"support", "nowhere"} {
+		if _, err := f.service.UpdateChannel(before.ID, ChannelInput{Topic: &slug}); !errors.Is(err, ErrInvalid) {
+			t.Fatal("a topic was taken without a check:", err)
+		}
+	}
+	f.service.options.CheckTopic = func(slug string) error {
+		if slug != "support" {
+			return errors.New("no such topic")
+		}
+		return nil
+	}
+	tool := f.service.OwnerTools(false)[0]
+	configure := func(topic string) error {
+		_, err := tool.Execute(t.Context(), []byte(`{"action":"configure","channel":"`+before.ID+`","topic":"`+topic+`"}`))
+		return err
+	}
+	if err := configure("nowhere"); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if err := configure("support"); err != nil {
+		t.Fatal(err)
+	}
+	f.chat.write(t, Incoming{ID: "2", Chat: about, From: bob, Text: "@kami b", ToMe: true})
+	f.expect("-5", "@kami b")
+	f.idle("-5")
+	ch := f.channel("-5")
+	if ch.Topic != "support" || ch.About != "Builds" || ch.Status != before.Status || ch.Reply != before.Reply || marshal(ch.Grants) != marshal(before.Grants) || f.agent.sessions != 1 {
+		t.Fatalf("%+v, %d sessions", ch, f.agent.sessions)
+	}
+	if told := strings.Join(f.agent.told(), "\n"); strings.Contains(told, "support") || !strings.Contains(told, "Builds") {
+		t.Fatal("people in the channel must not learn where the owner files it:", told)
+	}
+	owner, topic := f.channel("1"), "support" // The owner's own chat can have one too.
+	if ch, err := f.service.UpdateChannel(owner.ID, ChannelInput{Topic: &topic}); err != nil || ch.Topic != topic {
+		t.Fatal(ch, err)
+	}
+	if err := configure(""); err != nil || f.channel("-5").Topic != "" {
+		t.Fatal(f.channel("-5"), err)
+	}
+}

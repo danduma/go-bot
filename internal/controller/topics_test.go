@@ -45,6 +45,7 @@ func TestTopicRoutesUseTheSignedInOwnersHost(t *testing.T) {
 		{"remove duty", "DELETE", "/v1/topics/travel/duties/%E6%AF%8F%E5%91%A8", ""},
 		{"promote", "POST", "/v1/topics", `{"title":"Travel","sessionId":"00000000-0000-4000-8000-000000000001"}`},
 		{"move", "PATCH", "/v1/sessions/00000000-0000-4000-8000-000000000001", `{"topic":"travel"}`},
+		{"read", "PUT", "/v1/sessions/00000000-0000-4000-8000-000000000001/read", `{"seq":4}`},
 	} {
 		t.Run(route.name, func(t *testing.T) {
 			for _, owner := range []string{"alice", "bob"} {

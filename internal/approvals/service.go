@@ -70,6 +70,12 @@ type Origin struct {
 	Job        string `json:"job,omitempty"`
 	Duty       string `json:"duty,omitempty"`
 	Connection string `json:"connection,omitempty"`
+	// AskFirst: a duty behind this work wants the owner asked before every change. The
+	// Host keeps that for the work that goes on after the outcome.
+	AskFirst bool `json:"-"`
+	// Duties are all duties behind this work, with their notes' paths. Duty is the one
+	// that the owner is told of.
+	Duties []string `json:"-"`
 }
 
 // Card is one version of what the owner is asked.

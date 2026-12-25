@@ -43,6 +43,7 @@ type Goal struct {
 	ID          string `json:"id"`
 	Title       string `json:"title"`
 	Category    string `json:"category"`
+	Topic       string `json:"topic,omitempty"`    // Slug of the topic it belongs to.
 	Detail      string `json:"detail,omitempty"`   // What the user wants.
 	Progress    string `json:"progress,omitempty"` // Latest state, one or two sentences.
 	Due         string `json:"due,omitempty"`      // YYYY-MM-DD
@@ -148,6 +149,8 @@ type Store struct {
 	mu    sync.Mutex
 	state State
 	now   func() time.Time
+	// CheckTopic says why a goal cannot be put in a topic. Set it before the first change.
+	CheckTopic func(slug string) error
 }
 
 // ErrStorage reports a change that could not be written.
@@ -246,13 +249,14 @@ func validDue(value string) error {
 type GoalChange struct {
 	Title    *string `json:"title,omitempty"`
 	Category *string `json:"category,omitempty"`
+	Topic    *string `json:"topic,omitempty"` // Empty takes the goal out of its topic.
 	Detail   *string `json:"detail,omitempty"`
 	Progress *string `json:"progress,omitempty"`
 	Due      *string `json:"due,omitempty"`
 	Done     *bool   `json:"done,omitempty"`
 }
 
-func (c GoalChange) apply(goal *Goal, now int64) error {
+func (c GoalChange) apply(goal *Goal, now int64, checkTopic func(string) error) error {
 	if c.Title != nil {
 		goal.Title = clean(*c.Title, 120)
 	}
@@ -261,6 +265,18 @@ func (c GoalChange) apply(goal *Goal, now int64) error {
 	}
 	if c.Category != nil {
 		goal.Category = category(*c.Category)
+	}
+	// A goal can stay in a topic that was archived since.
+	if c.Topic != nil && *c.Topic != goal.Topic {
+		if *c.Topic != "" {
+			if checkTopic == nil {
+				return errors.New("topics are not available here")
+			}
+			if err := checkTopic(*c.Topic); err != nil {
+				return err
+			}
+		}
+		goal.Topic = *c.Topic
 	}
 	if c.Detail != nil {
 		goal.Detail = clean(*c.Detail, 2000)
@@ -287,7 +303,7 @@ func (c GoalChange) apply(goal *Goal, now int64) error {
 func (s *Store) CreateGoal(change GoalChange) (Goal, error) {
 	now := s.now().UnixMilli()
 	goal := Goal{ID: uuid.NewString(), Category: "other", CreatedAt: now}
-	if err := change.apply(&goal, now); err != nil {
+	if err := change.apply(&goal, now, s.CheckTopic); err != nil {
 		return Goal{}, err
 	}
 	return goal, s.change(func(state *State) error {
@@ -311,7 +327,7 @@ func (s *Store) UpdateGoal(id string, change GoalChange) (Goal, error) {
 		if i < 0 {
 			return ErrNotFound
 		}
-		if err := change.apply(&state.Goals[i], s.now().UnixMilli()); err != nil {
+		if err := change.apply(&state.Goals[i], s.now().UnixMilli(), s.CheckTopic); err != nil {
 			return err
 		}
 		result = state.Goals[i]

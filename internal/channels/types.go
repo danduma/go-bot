@@ -78,9 +78,13 @@ type Channel struct {
 	Chat         string `json:"chat"`
 	Kind         string `json:"kind"`
 	Name         string `json:"name"`
-	Topic        string `json:"topic,omitempty"`
-	Owner        bool   `json:"owner,omitempty"`
-	Status       string `json:"status"`
+	// About is what the members of the chat wrote about it there.
+	About string `json:"about,omitempty"`
+	// Topic is the slug of the owner's topic it belongs to. It is a label for
+	// the owner and opens nothing: what the agent may use is in Grants.
+	Topic  string `json:"topic,omitempty"`
+	Owner  bool   `json:"owner,omitempty"`
+	Status string `json:"status"`
 	// Left tells a mute because Kami was removed from one the owner chose.
 	Left         bool      `json:"left,omitempty"`
 	Instructions string    `json:"instructions"`

@@ -41,6 +41,7 @@ type cliToolSource struct {
 	// in the main chat.
 	background func(string) bool
 	mainOrigin func() approvals.Origin
+	approvals  taskApprovals
 	mu         sync.Mutex
 	scopes     map[string]*mcpclient.Scope
 }
@@ -50,6 +51,7 @@ func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (c
 	scope := connectors.Scope{All: true, Workspace: options.Workspace, ReadOnly: options.ReadOnly, Unattended: true,
 		Origin: approvals.Origin{Chat: options.Parent, Task: task.Session.Handle}}
 	var selection agentpreset.Selection
+	approval := s.approvals.ofTask(task.Session.Handle)
 	if options.Channel != "" {
 		ch, err := s.channels.Channel(options.Channel)
 		if err != nil {
@@ -70,7 +72,8 @@ func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (c
 		}
 	} else if s.background != nil && s.background(options.Parent) {
 		scope.Origin = s.mainOrigin()
-		scope.Origin.Task, scope.Origin.Duty = task.Session.Handle, "background"
+		scope.Origin.Task, scope.Origin.Duty = task.Session.Handle, backgroundDuty
+		s.approvals.holdBackground(&scope, approval)
 		binding, err := s.presets.Resolve(ctx, agentpreset.Standard)
 		if err != nil {
 			return scope, selection, err
@@ -87,6 +90,7 @@ func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (c
 		}
 		selection = binding.Definition().Tools
 	}
+	s.approvals.hold(&scope, approval)
 	return scope, selection, nil
 }
 

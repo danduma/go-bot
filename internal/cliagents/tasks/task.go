@@ -37,6 +37,24 @@ type Place struct {
 	App   string `json:"app,omitempty"`   // its id, for work on that app
 }
 
+// Approval is what the duties behind some work ask of whoever does it.
+type Approval struct {
+	Duties []string `json:"duties,omitempty"` // the paths of their notes, the first one first
+	// AskFirst tells whether one of them wanted the owner asked before every change when
+	// it gave the work.
+	AskFirst bool `json:"askFirst,omitempty"`
+}
+
+// Add keeps what was there: later work in a session can build on what a duty asked for.
+func (a *Approval) Add(more Approval) {
+	for _, duty := range more.Duties {
+		if !slices.Contains(a.Duties, duty) {
+			a.Duties = append(a.Duties, duty)
+		}
+	}
+	a.AskFirst = a.AskFirst || more.AskFirst
+}
+
 // Task is one job, led by one CLI agent.
 type Task struct {
 	// ID is also the engine's handle of the session that leads the task.
@@ -45,7 +63,8 @@ type Task struct {
 	Description string `json:"description"`
 	Parent      string `json:"parent,omitempty"` // the chat that hears of questions and outcomes
 	// Askers are other chats that gave it work, as when an app is changed from a topic.
-	Askers    []string  `json:"askers,omitempty"`
+	Askers []string `json:"askers,omitempty"`
+	Approval
 	Place     Place     `json:"place"`
 	Channel   string    `json:"channel,omitempty"` // the folder of a channel with other people
 	ReadOnly  bool      `json:"readOnly,omitempty"`
@@ -95,7 +114,7 @@ func (t Task) sameApp(other Task) bool {
 }
 
 func (t Task) clone() Task {
-	t.Askers = slices.Clone(t.Askers)
+	t.Askers, t.Duties = slices.Clone(t.Askers), slices.Clone(t.Duties)
 	if t.Worktree != nil {
 		worktree := *t.Worktree
 		t.Worktree = &worktree

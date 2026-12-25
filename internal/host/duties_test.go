@@ -191,11 +191,11 @@ func TestTheTopicsToolSetsDutiesOnlyForTheOwner(t *testing.T) {
 		return out
 	}
 	call(string(set))
-	if section := newsDuties(duties); !strings.Contains(section.Text, "Tell me when fares fall.") {
+	if section, _ := newsDuties(duties); !strings.Contains(section.Text, "Tell me when fares fall.") {
 		t.Fatal(section.Text)
 	}
 	call(`{"action":"pause_duty","slug":"travel","duty":"fares"}`)
-	if section := newsDuties(duties); strings.Contains(section.Text, "fares fall") {
+	if section, _ := newsDuties(duties); strings.Contains(section.Text, "fares fall") {
 		t.Fatal("a paused duty reached the background Agent")
 	}
 	if out := call(`{"action":"list"}`); !strings.Contains(out, `"paused":true`) {

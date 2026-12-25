@@ -54,7 +54,10 @@ type NativeRuntime struct {
 	// at a time. Nothing waits for it. Its context ends with this runtime.
 	EventsSaved    func(context.Context, []sessionformat.Event)
 	TitleGenerator sessiontitle.Generate
-	titles         *sessiontitle.Service
+	// JobApproval is asked when a background job starts. The notice of its end takes the
+	// answer along in its source, for the Host. May be nil.
+	JobApproval func() json.RawMessage
+	titles      *sessiontitle.Service
 
 	approvalAudience func() bool
 	// admission orders accepted input. It is taken before mu and held while a
@@ -270,6 +273,9 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 	runCtx, r.cancel = context.WithCancel(context.Background())
 	r.startCancel = nil // Publication detaches the creation-only signal.
 	r.written.Store(live.Session)
+	if live.Resource.Jobs != nil {
+		live.Resource.Jobs.SetApproval(r.JobApproval) // before a turn can start one
+	}
 	go r.drive(runCtx)
 	go r.watchJournal(live.Session)
 	if r.EventsSaved != nil {
@@ -377,9 +383,12 @@ func nativeJobNoticeMessage(job jobs.Snapshot) ([]byte, error) {
 	status := fmt.Sprintf("[status: %s]", job.Status)
 	content := fmt.Sprintf("background job %s (%s: %s) finished %s. Read its output with job_output.", job.ID, job.Kind, job.Label, status)
 	summary := nativeBoundContextSummary(fmt.Sprintf("%s %s %s", job.Kind, job.Label, status))
+	source := map[string]any{"kind": "tool-jobs", "form": "notice", "summary": summary}
+	if job.Approval != nil {
+		source["approval"] = job.Approval
+	}
 	return json.Marshal(map[string]any{
-		"id": uuid.NewString(), "role": "user",
-		"source":  map[string]any{"kind": "tool-jobs", "form": "notice", "summary": summary},
+		"id": uuid.NewString(), "role": "user", "source": source,
 		"content": []map[string]any{{"type": "text", "text": content}},
 	})
 }

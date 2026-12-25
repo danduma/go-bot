@@ -2,11 +2,14 @@ package approvals
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -326,7 +329,7 @@ func TestRequestWaitsThroughARestart(t *testing.T) {
 	d = d.reopen()
 	d.start()
 	list, err := d.Waiting()
-	if err != nil || len(list) != 1 || list[0].ID != r.ID || list[0].Hash != r.Hash || list[0].Detail != r.Detail || list[0].Origin != r.Origin {
+	if err != nil || len(list) != 1 || list[0].ID != r.ID || list[0].Hash != r.Hash || list[0].Detail != r.Detail || !reflect.DeepEqual(list[0].Origin, r.Origin) {
 		t.Fatalf("after a restart: %+v %v", list, err)
 	}
 	if info, err := os.Stat(d.path); err != nil || info.Mode().Perm() != 0o600 {
@@ -336,6 +339,66 @@ func TestRequestWaitsThroughARestart(t *testing.T) {
 	d.reported(Done)
 	if list, err = d.Waiting(); err != nil || len(list) != 0 || d.sent() != "Hello" {
 		t.Fatalf("%+v %v %q", list, err, d.sent())
+	}
+}
+
+// savedBefore is the file of a Host from before requests said AskFirst, with one that
+// waits for the owner and one that was allowed but not begun.
+const savedBefore = `
+CREATE TABLE requests (
+	id TEXT PRIMARY KEY, kind TEXT NOT NULL,
+	chat TEXT NOT NULL, task TEXT NOT NULL, job TEXT NOT NULL, duty TEXT NOT NULL, connection TEXT NOT NULL,
+	title TEXT NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL, payload BLOB, hash TEXT NOT NULL,
+	state TEXT NOT NULL, answered_by TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL DEFAULT '',
+	created INTEGER NOT NULL, shown INTEGER NOT NULL, answered INTEGER NOT NULL DEFAULT 0,
+	started INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, reported INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX requests_state ON requests(state);
+CREATE TABLE settings (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+INSERT INTO requests(id,kind,chat,task,job,duty,connection,title,reason,detail,payload,hash,state,created,shown) VALUES
+	('waits','send','work','','','posts.md','','Send the first','','To: a@example.com',CAST('first' AS BLOB),'h1','waiting',1,1),
+	('allowed','send','work','','','','','Send the second','','To: b@example.com',CAST('second' AS BLOB),'h2','allowed',2,2);
+INSERT INTO settings VALUES('typed_yes',1);
+`
+
+func TestRequestsSavedBeforeAskFirstAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "approvals.sqlite")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(savedBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d := openDesk(t, path, nil)
+	d.start()
+	if r := d.reported(Done); r.ID != "allowed" || d.sent() != "second" {
+		t.Fatalf("reported %+v, sent %q", r, d.sent())
+	}
+	if on, err := d.TypedYes(); err != nil || !on {
+		t.Fatalf("typed yes = %v, %v", on, err)
+	}
+	waiting, err := d.Waiting()
+	if err != nil || len(waiting) != 1 || waiting[0].ID != "waits" || waiting[0].Duty != "posts.md" || waiting[0].AskFirst {
+		t.Fatalf("waiting = %+v, %v", waiting, err)
+	}
+	asked := d.ask(with(mail("work", "third"), Origin{Chat: "work", Duty: "posts.md", AskFirst: true, Duties: []string{"news.md", "posts.md"}}))
+	d.allow(waiting[0])
+	if r := d.reported(Done); r.ID != "waits" || d.sent() != "second\nfirst" {
+		t.Fatalf("reported %+v, sent %q", r, d.sent())
+	}
+
+	d = d.reopen()
+	d.start()
+	if r := d.state(asked.ID); r.State != Waiting || !r.AskFirst || !slices.Equal(r.Duties, []string{"news.md", "posts.md"}) {
+		t.Fatalf("after a restart: %+v", r)
+	}
+	d.allow(asked)
+	if r := d.reported(Done); r.ID != asked.ID || !r.AskFirst {
+		t.Fatalf("reported %+v", r)
 	}
 }
 

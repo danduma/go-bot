@@ -12,7 +12,7 @@ func TestTitlesAreReadAgainOnlyAfterTheJournalChanges(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var cache titleCache
+	var cache journalCache[string]
 	reads := 0
 	read := func(title string, fail error) (string, error) {
 		return cache.read(path, func() (string, error) { reads++; return title, fail })

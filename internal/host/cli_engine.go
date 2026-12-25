@@ -22,6 +22,7 @@ import (
 	"kami/internal/engineadapters/cliagent"
 	"kami/internal/hostruntime"
 	"kami/internal/inputattachments"
+	"kami/internal/proactive"
 )
 
 // hostCLIAgents owns the engine before the accounts and installs it borrows.
@@ -42,6 +43,8 @@ type taskHooks struct {
 	Deliver  func(context.Context, tasks.Task, cliagent.Notice) error
 	Context  func(context.Context, tasks.Task) (string, error)
 	Withdraw func(task, why string) error
+	// Opened gets the service before the engine goes on with the tasks of an earlier Host.
+	Opened func(*tasks.Service)
 }
 
 // openTasks opens the engine and the service of its tasks. The engine delivers what an
@@ -51,6 +54,9 @@ func openTasks(ctx context.Context, chat cliagent.Options, o tasks.Options, hook
 	service, err := tasks.Open(o)
 	if err != nil {
 		return nil, nil, err
+	}
+	if hooks.Opened != nil {
+		hooks.Opened(service)
 	}
 	deliver := hooks.Deliver
 	if notify := chat.Notify; deliver == nil && notify != nil {
@@ -146,10 +152,10 @@ func deliverTaskNews(native *hostruntime.NativeHost, background func() *backgrou
 				if quiet {
 					return nil // The Agent stopped it itself.
 				}
-				return b.service.TaskNews(id, text)
+				return b.service.TaskNews(proactive.Message{ID: id, Text: text, Task: n.Session.Handle})
 			}
 		}
-		return native.DeliverOutcome(ctx, n.Parent, id, text, quiet)
+		return native.DeliverTaskOutcome(ctx, n.Parent, n.Session.Handle, id, text, quiet)
 	}
 }
 

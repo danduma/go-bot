@@ -249,6 +249,15 @@ func (s *Service) Get(slug string) (Topic, error) {
 	defer s.mu.Unlock()
 	return s.get(slug)
 }
+
+// Active is the topic that something can be put in now.
+func (s *Service) Active(slug string) (Topic, error) {
+	topic, err := s.Get(slug)
+	if err == nil && topic.Archived {
+		err = fmt.Errorf("the topic %q is archived", topic.Title)
+	}
+	return topic, err
+}
 func (s *Service) Create(ctx context.Context, title string) (Topic, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

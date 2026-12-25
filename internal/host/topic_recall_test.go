@@ -13,6 +13,7 @@ import (
 	"kami/harness/recall"
 	sessionformat "kami/harness/session"
 	"kami/harness/tools"
+	"kami/internal/board"
 )
 
 func TestTopicRecallMemberMovesAndCurrentTopics(t *testing.T) {
@@ -172,5 +173,36 @@ func TestTopicRecallMainChatFilesBySubject(t *testing.T) {
 	turn := recallPlace(folder, "main", true, nil, recall.Turn{}, service)
 	if turn.Topic != "" {
 		t.Fatal("main chat acquired a current topic")
+	}
+}
+
+func TestAGoalComesUpInItsTopic(t *testing.T) {
+	root, service := topicFixture(t)
+	folder := memory.NewFolder(filepath.Join(root, "memory"))
+	pages, err := board.Open(filepath.Join(root, "board.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages.CheckTopic = func(slug string) error { _, err := service.Active(slug); return err }
+	title, slug := "Learn to sail", "travel"
+	if _, err := pages.CreateGoal(board.GoalChange{Title: &title, Topic: &slug}); err != nil {
+		t.Fatal(err)
+	}
+	for _, place := range []string{"travel", "work"} {
+		topic, err := service.Get(place)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := (recall.Engine{Folder: folder}).Recall(t.Context(), "folder", recallPlace(folder, topic.SessionID, false, pages, recall.Turn{Message: "Hello"}, service))
+		if err != nil || strings.Contains(got.Always, title) != (place == slug) {
+			t.Fatalf("%s: %q %v", place, got.Always, err)
+		}
+	}
+	if _, err := service.Archive(t.Context(), slug, true); err != nil {
+		t.Fatal(err)
+	}
+	other := "Sail again"
+	if _, err := pages.CreateGoal(board.GoalChange{Title: &other, Topic: &slug}); err == nil {
+		t.Fatal("a goal was put in an archived topic")
 	}
 }

@@ -100,14 +100,8 @@ func NewDuties(service *Service, schedules *schedule.Service, statePath string, 
 	}
 	service.folder.Changed = d.changed
 	schedules.SetTopics(func(_ context.Context, slug string) (string, error) {
-		topic, err := service.Get(slug)
-		if err != nil {
-			return "", err
-		}
-		if topic.Archived {
-			return "", fmt.Errorf("the topic %q is archived", topic.Title)
-		}
-		return topic.SessionID, nil
+		topic, err := service.Active(slug)
+		return topic.SessionID, err
 	}, schedule.DutyHooks{
 		Before: func(ctx context.Context) {
 			if err := d.Sync(ctx); err != nil && ctx.Err() == nil {
@@ -617,6 +611,24 @@ func (d *Duties) AskFirst(paths []string) bool {
 		duty, _ := dutyOf(note)
 		return err == nil && duty.AskFirst
 	})
+}
+
+// Chat is the chat of the topic that all of these duties are in. It is empty if they are
+// in several, or if their topic is gone.
+func (d *Duties) Chat(paths []string) string {
+	var slug string
+	for _, path := range paths {
+		topic, _, _ := dutyPath(path)
+		if slug != "" && topic != slug {
+			return ""
+		}
+		slug = topic
+	}
+	topic, err := d.topics.Get(slug)
+	if err != nil {
+		return ""
+	}
+	return topic.SessionID
 }
 
 const maxDutyResult = 2000

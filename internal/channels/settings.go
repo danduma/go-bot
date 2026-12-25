@@ -215,6 +215,7 @@ type ChannelInput struct {
 	Status       *string `json:"status"`
 	Reply        *string `json:"reply"`
 	Grants       *Grants `json:"grants"`
+	Topic        *string `json:"topic"` // Empty takes it out of its topic.
 }
 
 func (s *Service) UpdateChannel(id string, in ChannelInput) (Channel, error) {
@@ -241,6 +242,18 @@ func (s *Service) UpdateChannel(id string, in ChannelInput) (Channel, error) {
 				return fmt.Errorf("%w: unknown reply mode", ErrInvalid)
 			}
 			c.Reply = *in.Reply
+		}
+		// A channel can stay in a topic that was archived since.
+		if in.Topic != nil && *in.Topic != c.Topic {
+			if *in.Topic != "" {
+				if s.options.CheckTopic == nil {
+					return fmt.Errorf("%w: topics are not available here", ErrInvalid)
+				}
+				if err := s.options.CheckTopic(*in.Topic); err != nil {
+					return fmt.Errorf("%w: %w", ErrInvalid, err)
+				}
+			}
+			c.Topic = *in.Topic
 		}
 		if in.Grants != nil {
 			next := *in.Grants

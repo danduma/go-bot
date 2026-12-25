@@ -44,6 +44,8 @@ type taskDesk struct {
 	files        agent.NativeFilePathResolver
 	approve      *approvals.Service
 	origin       func() approvals.Origin
+	// approval is what the duties behind the running turn ask for. May be nil.
+	approval func() tasks.Approval
 }
 
 var _ tools.AgentDesk = taskDesk{}
@@ -241,7 +243,7 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 	}
 	start := tasks.Start{Asker: d.chat, Workspace: d.workspace, Job: task.Job, Description: task.Description, Prompt: task.Prompt,
 		Agent: enginebridge.AgentChoice{CLI: task.Agent, Account: task.Account, Model: task.Model, Effort: task.Effort},
-		CWD:   task.CWD, AlsoWrite: task.AlsoWrite, Worktree: task.Worktree}
+		CWD:   task.CWD, AlsoWrite: task.AlsoWrite, Worktree: task.Worktree, Approval: d.asks()}
 	if d.topic != nil {
 		start.Place.Topic = d.topic()
 	}
@@ -266,6 +268,13 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 		Continued bool        `json:"continued,omitempty"`
 		Note      string      `json:"note,omitempty"`
 	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, started.Note}, nil
+}
+
+func (d taskDesk) asks() tasks.Approval {
+	if d.approval == nil {
+		return tasks.Approval{}
+	}
+	return d.approval()
 }
 
 // appIn names the app whose project a folder is in. An app keeps one session.
@@ -326,7 +335,7 @@ func (d taskDesk) Send(ctx context.Context, id, message, question string) (any, 
 	if err != nil {
 		return nil, err
 	}
-	if err := host.Tasks.Send(ctx, tasks.Message{Caller: d.chat, ID: id, Text: message, Question: question}); err != nil {
+	if err := host.Tasks.Send(ctx, tasks.Message{Caller: d.chat, ID: id, Text: message, Question: question, Approval: d.asks()}); err != nil {
 		return nil, err
 	}
 	return map[string]any{"delivered": true, "message": "The agent has the message. What comes of it arrives as a message."}, nil

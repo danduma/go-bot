@@ -37,9 +37,9 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | GET /v1/clients | Clients reported by this account, with connection status and lastSeenAt |
 | GET /v1/capabilities | Current model protocol/search capabilities |
 | POST /v1/sessions | Create, returning sessionId |
-| GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions, newest first by creation time, with an optional derived title. Chats of archived topics are left out |
+| GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions, newest first by creation time, with an optional derived title. Chats of archived topics are left out. `unread` counts Kami's messages that no device has read |
 | GET /v1/sessions?latest=true | Return only the newest unarchived top-level session by creation time, or an empty list |
-| GET /v1/topics?archived=true | List topics with their `duties`; archived ones only with `archived=true` |
+| GET /v1/topics?archived=true | List topics with their `duties` and the `unread` count of their lasting chat; archived ones only with `archived=true` |
 | POST /v1/topics | Create a topic from `{"title":"…"}`; add `sessionId` to turn that chat into the topic |
 | GET /v1/topics/{slug} | One topic |
 | PATCH /v1/topics/{slug} | Rename with `{"title":"…"}`, or archive or restore with `{"archived":true}` or `false`. The slug never changes |
@@ -49,6 +49,7 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | PATCH /v1/sessions/{id} | Move a chat into a topic with `{"topic":"slug"}`, or out of it with an empty string |
 | GET /v1/sessions/{id} | Active session state |
 | PUT /v1/sessions/{id}/title | Rename an ordinary chat with `{"title":"…"}`; returns the normalized title |
+| PUT /v1/sessions/{id}/read | Report reading up to an event with `{"seq":12}`. The highest of all devices counts; `chat.read` on the Host stream tells the others |
 | DELETE /v1/sessions/{id} | Archive a top-level session and retain its data on disk. A topic's main chat returns `409 topic_chat_fixed`; archive the topic instead |
 | POST /v1/sessions/{id}/messages?id= | JSON content or multipart content/files/images. The optional `id` is a lowercase UUID chosen by the client; repeating it does not add a second message |
 | GET /v1/sessions/{id}/events?after=&limit= | Durable events and nextCursor for active or cold sessions |
@@ -214,7 +215,7 @@ tokens or other secrets.
 | POST /v1/channels/connections | Connect a bot with `{service, tokens}` |
 | PATCH /v1/channels/connections/{id} | Change `name`, `persona`, `enabled`, `guests` or `tokens`; `{"unpair":true}` issues a new pairing code |
 | DELETE /v1/channels/connections/{id} | Remove a bot with its chats and files |
-| PATCH /v1/channels/{id} | Change `instructions`, `status`, `reply` or `grants` of one chat |
+| PATCH /v1/channels/{id} | Change `instructions`, `status`, `reply`, `grants` or `topic` of one chat. A topic is only a label and opens nothing |
 | DELETE /v1/channels/{id} | Delete one chat's messages, instructions and files |
 | GET /v1/channels/{id}/messages?before= | Up to 50 stored messages before a sequence number |
 | GET /v1/connectors | Available services, the OAuth redirect address and connected accounts |
@@ -595,7 +596,7 @@ ordinary assistant reply then streams through the existing protocol.
 `/v1/board` holds the pages that the assistant keeps for the account. `GET
 /v1/board` returns goals, ideas, feed posts, created pictures, the feed brief,
 personality and check-in level, and whether background work is `running`. Goals,
-ideas and posts have their own routes for changes. `GET
+ideas and posts have their own routes for changes. A goal can carry the slug of a `topic`. `GET
 /v1/board/media/{id}?size=thumb` returns a small copy of a picture.
 
 `GET` and `PATCH /v1/board/settings` hold what the user chose for the assistant: `name`,

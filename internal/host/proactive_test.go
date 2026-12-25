@@ -412,7 +412,7 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 	if relayID == "" {
 		t.Fatal("no main message")
 	}
-	if err := f.native.DeliverProactive(f.ctx, main, state.SessionID, relayID, "Repeated delivery"); err != nil {
+	if err := f.native.DeliverProactive(f.ctx, main, state.SessionID, relayID, "Repeated delivery", nil); err != nil {
 		t.Fatal(err)
 	}
 	events, _ = runtime.DurableSessionEvents()

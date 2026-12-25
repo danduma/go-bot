@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -42,6 +43,8 @@ type Snapshot struct {
 	Detail       string    `json:"detail,omitempty"`
 	RetainedFrom int64     `json:"retainedFrom"`
 	OutputEnd    int64     `json:"outputEnd"`
+	// Approval is what held for the work that started it. It is for the Host, not the model.
+	Approval json.RawMessage `json:"-"`
 }
 
 type Output struct {
@@ -52,6 +55,15 @@ type Output struct {
 }
 
 type Runner func(context.Context, func([]byte)) (int, error)
+
+type approvalKey struct{}
+
+// Approval is the Snapshot's Approval of the job that ctx belongs to. ok tells whether it
+// belongs to one.
+func Approval(ctx context.Context) (approval json.RawMessage, ok bool) {
+	approval, ok = ctx.Value(approvalKey{}).(json.RawMessage)
+	return approval, ok
+}
 
 type record struct {
 	snapshot Snapshot
@@ -78,6 +90,7 @@ type Registry struct {
 	onSettle func(Snapshot)
 	settled  []Snapshot
 	wake     chan struct{}
+	approval func() json.RawMessage
 }
 
 func New(parent context.Context, maxConcurrent, retainBytes int, onSettle func(Snapshot)) (*Registry, error) {
@@ -89,6 +102,13 @@ func New(parent context.Context, maxConcurrent, retainBytes int, onSettle func(S
 }
 
 func terminal(status Status) bool { return status == Completed || status == Failed || status == Killed }
+
+// SetApproval has every job that starts from now on keep what approval gives then.
+func (r *Registry) SetApproval(approval func() json.RawMessage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.approval = approval
+}
 
 // OutputLimit captures the visible producer buffer budget before a Job tool
 // starts waiting or consumes output. It remains usable if the Job disappears.
@@ -106,6 +126,13 @@ func (r *Registry) Start(kind, label string, run Runner) (Snapshot, error) {
 		return Snapshot{}, errors.New("invalid background job")
 	}
 	r.mu.Lock()
+	ask := r.approval
+	r.mu.Unlock()
+	var approval json.RawMessage
+	if ask != nil {
+		approval = ask() // It reads the Session, so not under the lock.
+	}
+	r.mu.Lock()
 	if r.closed || r.ctx.Err() != nil {
 		r.mu.Unlock()
 		return Snapshot{}, errors.New("Job Registry is closed")
@@ -120,8 +147,8 @@ func (r *Registry) Start(kind, label string, run Runner) (Snapshot, error) {
 		r.mu.Unlock()
 		return Snapshot{}, fmt.Errorf("%w: background job limit %d reached; wait for or kill an unneeded job", ErrCapacity, r.max)
 	}
-	ctx, cancel := context.WithCancelCause(r.ctx)
-	rec := &record{snapshot: Snapshot{ID: uuid.NewString(), Kind: kind, Label: label, Status: Running, StartedAt: clock.Now().UTC()}, cancel: cancel, done: make(chan struct{})}
+	ctx, cancel := context.WithCancelCause(context.WithValue(r.ctx, approvalKey{}, approval))
+	rec := &record{snapshot: Snapshot{ID: uuid.NewString(), Kind: kind, Label: label, Status: Running, StartedAt: clock.Now().UTC(), Approval: approval}, cancel: cancel, done: make(chan struct{})}
 	r.jobs[rec.snapshot.ID] = rec
 	snapshot := rec.snapshot
 	r.mu.Unlock()

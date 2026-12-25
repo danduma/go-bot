@@ -67,6 +67,11 @@ type ChatMarks struct {
 	// Asked is the owner's message that the open turn answers. A reaction Kami
 	// is writing now goes there.
 	Asked string `json:"asked,omitempty"`
+	// Replies are Kami's messages with something to read, each by the event that
+	// last added to it. The later ones than the owner has read are unread.
+	Replies []uint64 `json:"replies"`
+	// LastMessageAt is when either side last wrote, in Unix milliseconds.
+	LastMessageAt int64 `json:"lastMessageAt,omitempty"`
 }
 
 // ChatReaction is the saved data of a ChatReactionEvent. A nonempty emoji is
@@ -90,6 +95,7 @@ type chatMarksState struct {
 	marks   ChatMarks           // Asked stays empty here
 	bubble  string              // the answer being written
 	asked   string              // the owner's message it answers
+	replied string              // the answer that the last of marks.Replies is about
 	offer   string              // the latest answer, whose options the next message can pick
 	bubbles map[string]string   // each step of an answer, to its bubble
 	options map[string][]string // by bubble
@@ -122,6 +128,14 @@ func (c chatContent) visible() bool {
 		}
 	}
 	return false
+}
+
+// readable leaves out a step that only uses tools or reacts with an emoji.
+func (c chatContent) readable() bool {
+	return strings.TrimSpace(SplitReply(c.text()).Text) != "" ||
+		slices.ContainsFunc(c, func(block struct{ Type, Text, Name string }) bool {
+			return block.Type == "image" || block.Type == "file"
+		})
 }
 
 type chatInput struct {
@@ -179,7 +193,8 @@ var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksVie
 // view is detached from the state.
 func (s chatMarksState) view() ChatMarks {
 	return ChatMarks{Reactions: append([]MessageReaction{}, s.marks.Reactions...), Choices: append([]MessageChoice{}, s.marks.Choices...),
-		Changed: maps.Clone(s.marks.Changed), Asked: s.asked}
+		Changed: maps.Clone(s.marks.Changed), Asked: s.asked,
+		Replies: append([]uint64{}, s.marks.Replies...), LastMessageAt: s.marks.LastMessageAt}
 }
 
 func (s *chatMarksState) input(e Event, input chatInput) {
@@ -195,6 +210,7 @@ func (s *chatMarksState) input(e Event, input chatInput) {
 	default:
 		return
 	}
+	s.marks.LastMessageAt = e.Time
 	text := strings.TrimSpace(input.Content.text())
 	target := s.offer
 	if quote := input.Source.ReplyTo; quote != nil {
@@ -219,6 +235,12 @@ func (s *chatMarksState) answer(e Event, answer chatAnswer) {
 	}
 	s.bubbles[message.ID] = s.bubble
 	text := message.Content.text()
+	if message.Content.readable() {
+		if s.replied != s.bubble {
+			s.marks.Replies = append(s.marks.Replies, 0)
+		}
+		s.replied, s.marks.Replies[len(s.marks.Replies)-1], s.marks.LastMessageAt = s.bubble, e.Seq, e.Time
+	}
 	if strings.TrimSpace(text) == "" {
 		return
 	}

@@ -81,16 +81,17 @@ func recordDuties(duties *topics.Duties, sessionID string, events []sessionforma
 	}
 }
 
-// newsDuties tells the background Agent what the owner wants done when something comes in.
-func newsDuties(duties *topics.Duties) agent.RuntimeContextSection {
+// newsDuties tells the background Agent what the owner wants done when something comes in,
+// and gives the duties that it told of.
+func newsDuties(duties *topics.Duties) (agent.RuntimeContextSection, []topics.Duty) {
 	section := agent.RuntimeContextSection{Name: "proactive:duties"}
 	rows, err := duties.News()
 	if err != nil {
 		slog.Error("read the duties for background work", "error", err)
 		section.Text = "The owner's standing duties could not be read in this run."
-		return section
+		return section, nil
 	}
 	data, _ := json.Marshal(rows)
 	section.Text = "Standing duties that the owner set up in their topics, to be done when news fits them. This list replaces earlier ones. For each new mail, event or other item in this run, decide whether it fits a duty; if so do what its instructions say, now, and tell the user what came of it. Do nothing for a duty that nothing fits. Whatever its instructions say needs approval must not be done without it. lastResult is what came of it before: " + string(data)
-	return section
+	return section, rows
 }

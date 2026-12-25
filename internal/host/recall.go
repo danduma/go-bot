@@ -66,7 +66,7 @@ func recallPlace(folder *memory.Folder, id string, main bool, pages *board.Store
 				continue
 			}
 			raw, _ := json.Marshal(g)
-			turn.Goals = append(turn.Goals, recall.Goal{Path: "goal:" + g.ID, Text: string(raw)})
+			turn.Goals = append(turn.Goals, recall.Goal{Path: "goal:" + g.ID, Topic: g.Topic, Text: string(raw)})
 		}
 	}
 	return turn

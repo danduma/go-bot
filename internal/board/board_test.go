@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"math/rand/v2"
@@ -330,6 +331,56 @@ func TestThePromptExplainsTheMarkersThatClientsDraw(t *testing.T) {
 	for _, want := range []string{"language is replies", "[[react:🎉]]"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing from %q", want, text)
+		}
+	}
+}
+
+func TestAGoalBelongsToATopic(t *testing.T) {
+	store, path := open(t)
+	if _, err := run(t, store, "goals", `{"operation":"create","title":"Early","topic":"travel"}`); err == nil {
+		t.Fatal("a topic was taken without a check")
+	}
+	archived := false
+	store.CheckTopic = func(slug string) error {
+		if slug != "travel" || archived {
+			return errors.New("no such topic")
+		}
+		return nil
+	}
+	if _, err := run(t, store, "goals", `{"operation":"create","title":"See Lisbon","topic":"nowhere"}`); err == nil {
+		t.Fatal("an unknown topic was accepted")
+	}
+	out, err := run(t, store, "goals", `{"operation":"create","title":"See Lisbon","topic":"travel"}`)
+	if err != nil || !strings.Contains(out, `"topic":"travel"`) {
+		t.Fatal(out, err)
+	}
+	if _, err := run(t, store, "feed", `{"operation":"post","title":"News","body":"Text","topic":"Trains and boats"}`); err != nil {
+		t.Fatal(err) // What a post is about is free text.
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := store.Snapshot()
+	if len(state.Goals) != 1 || state.Goals[0].Topic != "travel" || state.Feed[0].Topic != "Trains and boats" {
+		t.Fatalf("%+v", state)
+	}
+	archived = true
+	store.CheckTopic = func(string) error { return errors.New("archived") }
+	handler := NewHandler(Handler{Store: store})
+	for _, step := range []struct {
+		body, topic string
+		code        int
+	}{
+		{`{"topic":"travel","progress":"Booked"}`, "travel", 200}, // It stays where it is.
+		{`{"topic":"work"}`, "travel", 400},
+		{`{"progress":"Packed"}`, "travel", 200},
+		{`{"topic":""}`, "", 200},
+	} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest("PATCH", Path+"/goals/"+state.Goals[0].ID, strings.NewReader(step.body)))
+		if goal := store.Snapshot().Goals[0]; recorder.Code != step.code || goal.Topic != step.topic {
+			t.Fatalf("%s: %d %s %+v", step.body, recorder.Code, recorder.Body, goal)
 		}
 	}
 }

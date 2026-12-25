@@ -112,7 +112,7 @@ paths:
           application/json:
             schema:
               type: object
-              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}}
+              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}, topic: {type: string, description: Slug of an active topic it belongs to. An empty string takes it out.}}
       responses:
         '201': {description: The goal}
         '400': {description: Invalid request}
@@ -132,7 +132,7 @@ paths:
           application/json:
             schema:
               type: object
-              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}}
+              properties: {title: {type: string}, category: {type: string, enum: [health, relationships, finance, career, interests, productivity, other]}, detail: {type: string}, progress: {type: string}, due: {type: string, format: date}, done: {type: boolean}, topic: {type: string, description: Slug of an active topic it belongs to. An empty string takes it out.}}
       responses:
         '200': {description: The goal}
         '400': {description: Invalid request}
@@ -2187,7 +2187,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. chat.read carries the sessionId of a chat and a ChatRead after a message of either side was saved or a device reported reading further. It replaces the count before it. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again. Nor is chat.read; the counts are in /v1/sessions and /v1/topics."
           content:
             text/event-stream:
               schema: {type: string}
@@ -2804,7 +2804,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [sessionId, createdAt, mode]
+                      required: [sessionId, createdAt, mode, unread]
                       properties:
                         sessionId:
                           type: string
@@ -2827,6 +2827,8 @@ paths:
                         isMain:
                           type: boolean
                           description: True for the account main chat
+                        unread: {type: integer, minimum: 0, description: 'Messages of Kami that no device has reported as read. An answer in several steps counts once, and one that only used tools or reacted does not count.'}
+                        lastMessageAt: {type: string, format: date-time, description: When either side last wrote. Absent in an empty chat.}
                   nextCursor:
                     type: string
         '400':
@@ -3059,6 +3061,35 @@ paths:
         '400': {description: Not one emoji (invalid_reaction)}
         '404': {description: Session not found or the message is not one of Kami's in this chat}
         '503': {description: Session unavailable or the reaction could not be saved}
+  /v1/sessions/{id}/read:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    put:
+      summary: Report how far the user has read
+      description: The Host keeps the highest event sequence for all devices, so a lower one changes nothing. One beyond the end counts as the end. Works for cold sessions and does not start the chat.
+      operationId: markChatRead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq]
+              properties:
+                seq: {type: integer, minimum: 0, description: Sequence of the last event that was on the screen.}
+      responses:
+        '200':
+          description: What all devices now show
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatRead'}
+        '400': {description: No valid seq (invalid_read_position)}
+        '404': {description: Session not found}
+        '503': {description: The position could not be saved}
   /v1/sessions/{id}/messages/{messageId}/outcome:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -4033,9 +4064,18 @@ components:
       allOf:
       - $ref: '#/components/schemas/Topic'
       - type: object
-        required: [duties]
+        required: [duties, unread]
         properties:
           duties: {type: array, items: {$ref: '#/components/schemas/Duty'}}
+          unread: {type: integer, minimum: 0, description: 'Unread messages in the topic''s lasting chat, as in /v1/sessions. Other chats in the topic have their own.'}
+          lastMessageAt: {type: string, format: date-time}
+    ChatRead:
+      type: object
+      required: [unread]
+      properties:
+        readSeq: {type: integer, minimum: 0, description: How far the user has read on any device. Absent until one has reported it.}
+        unread: {type: integer, minimum: 0}
+        lastMessageAt: {type: string, format: date-time}
     Duty:
       type: object
       description: Work that Kami does in a topic without being asked each time. Its note is the truth.
@@ -4232,7 +4272,8 @@ components:
         chat: {type: string}
         kind: {type: string, enum: [private, group]}
         name: {type: string}
-        topic: {type: string}
+        about: {type: string, description: What the members of the chat wrote about it there}
+        topic: {type: string, description: Slug of the topic that the account owner filed it under. It gives the channel no access to that topic.}
         owner: {type: boolean}
         status: {type: string, enum: [pending, active, muted]}
         left: {type: boolean, description: Muted because the bot was removed from the chat}
@@ -4250,6 +4291,7 @@ components:
         status: {type: string, enum: [active, muted]}
         reply: {type: string, enum: [mentions, all, owner]}
         grants: {$ref: '#/components/schemas/ChannelGrants'}
+        topic: {type: string, description: Slug of an active topic. An empty string takes the channel out of its topic.}
     ChatConnectorFlow:
       type: object
       required: [service, status]

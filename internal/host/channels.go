@@ -318,6 +318,6 @@ func notifyMain(native *hostruntime.NativeHost, mainSession func() string) func(
 		if strings.TrimSpace(session) == "" {
 			return errors.New("the main chat does not exist yet")
 		}
-		return native.DeliverProactive(ctx, session, sender, id, text)
+		return native.DeliverProactive(ctx, session, sender, id, text, nil)
 	}
 }

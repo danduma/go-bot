@@ -22,8 +22,8 @@ import (
 	sessionformat "kami/harness/session"
 )
 
-// scriptedModel answers like a model and keeps the time that each request told it.
-type scriptedModel struct {
+// datedModel answers like a model and keeps the time that each request told it.
+type datedModel struct {
 	t        *testing.T
 	arrange  time.Time // when the background Agent asks to continue
 	mu       sync.Mutex
@@ -35,7 +35,7 @@ var collectedTime = regexp.MustCompile(`collectedAt\\*":\\*"([^"\\]+)`)
 
 var sampledTime = regexp.MustCompile(`Time sampled while preparing turn \d+, step \d+: ([0-9T:-]{19}[+-]\d\d:\d\d)`)
 
-func (m *scriptedModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (m *datedModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	if strings.Contains(string(body), "Summarize the conversation ABOVE as historical evidence") {
 		w.Header().Set("Content-Type", "application/json")
@@ -73,7 +73,7 @@ func (m *scriptedModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	backgroundResponse(w, backgroundText("Understood."))
 }
 
-func (m *scriptedModel) wasTold(who string, at time.Time) bool {
+func (m *datedModel) wasTold(who string, at time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return slices.ContainsFunc(m.told[who], at.Equal)
@@ -84,7 +84,7 @@ func TestEverythingShowsTheSimulatedDate(t *testing.T) {
 	t.Cleanup(clock.Start(start))
 	wrote, continues, reminded, end := start.Add(24*time.Hour), start.Add(49*time.Hour+30*time.Minute), start.Add(54*time.Hour), start.Add(72*time.Hour)
 
-	model := &scriptedModel{t: t, arrange: continues, told: map[string][]time.Time{}}
+	model := &datedModel{t: t, arrange: continues, told: map[string][]time.Time{}}
 	backend := httptest.NewServer(model)
 	defer backend.Close()
 	main := uuid.NewString()

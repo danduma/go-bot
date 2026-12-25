@@ -5,39 +5,40 @@ import (
 	"sync"
 )
 
-// titleCache keeps the title of a stored chat until its journal changes, so
-// listing chats does not read every journal again.
-type titleCache struct {
+// journalCache keeps what was read from a stored chat, such as its title, until
+// its journal changes, so listing chats does not read every journal again.
+type journalCache[T any] struct {
 	mu   sync.Mutex
-	rows map[string]titleRow
+	rows map[string]journalRow[T]
 }
 
-type titleRow struct {
+type journalRow[T any] struct {
 	info  os.FileInfo
-	title string
+	value T
 }
 
-func (c *titleCache) read(path string, load func() (string, error)) (string, error) {
+func (c *journalCache[T]) read(path string, load func() (T, error)) (T, error) {
+	var none T
 	// Taken before loading: a change made meanwhile leads to another read.
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", err
+		return none, err
 	}
 	c.mu.Lock()
 	row, found := c.rows[path]
 	c.mu.Unlock()
 	if found && os.SameFile(row.info, info) && row.info.Size() == info.Size() && row.info.ModTime().Equal(info.ModTime()) {
-		return row.title, nil
+		return row.value, nil
 	}
-	title, err := load()
+	value, err := load()
 	if err != nil {
-		return "", err
+		return none, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.rows == nil {
-		c.rows = map[string]titleRow{}
+		c.rows = map[string]journalRow[T]{}
 	}
-	c.rows[path] = titleRow{info, title}
-	return title, nil
+	c.rows[path] = journalRow[T]{info, value}
+	return value, nil
 }

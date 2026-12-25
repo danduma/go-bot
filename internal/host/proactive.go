@@ -43,11 +43,13 @@ type backgroundService struct {
 	// signal the service; they never enter the Agent or collect model context.
 	live              *assembly.NativeLive
 	sections          []agent.RuntimeContextSection
+	newsDuties        []topics.Duty // those that sections tells of
 	filePath          agent.NativeFilePathResolver
 	settings          atomic.Pointer[backgroundSettings]
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
 	pages             *board.Store
 	duties            *topics.Duties
+	approvals         taskApprovals // set together with duties
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
 	forgotten         *sessionformat.ForgottenStore
@@ -82,7 +84,11 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
 		DeliverMessage: func(ctx context.Context, state proactive.State, message proactive.Message) error {
 			text := proactiveDeliveryInstruction + message.Text
-			return b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, message.ID, text)
+			var approval json.RawMessage // The main chat goes on with what this run found.
+			if b.duties != nil {
+				approval = carried(b.asks())
+			}
+			return b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, message.ID, text, approval)
 		},
 		AcceptPlugin: func(ctx context.Context, _ proactive.State, event proactive.PluginEvent) error {
 			_, err := b.live.Agent.AcceptMessage(ctx, event.Message())
@@ -304,7 +310,9 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
 	if b.duties != nil {
-		b.sections = append(b.sections, newsDuties(b.duties))
+		var section agent.RuntimeContextSection
+		section, b.newsDuties = newsDuties(b.duties)
+		b.sections = append(b.sections, section)
 	}
 	if b.pages != nil {
 		b.sections = append(b.sections, b.pages.BackgroundSection())
@@ -369,7 +377,7 @@ func (b *backgroundService) deliverLegacyNotification(ctx context.Context, state
 	for _, item := range completed.LegacyResult.Notify.Evidence {
 		fmt.Fprintf(&text, "\n- %s: %s", item.Title, item.Reference)
 	}
-	if err := b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, id, text.String()); err != nil {
+	if err := b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, id, text.String(), nil); err != nil {
 		return errors.New("main_conversation_delivery_failed")
 	}
 	return nil

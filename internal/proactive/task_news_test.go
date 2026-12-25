@@ -26,8 +26,8 @@ func TestTaskNewsWaitsForTheAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, news := range []Message{{"one", "first"}, {"one", "first"}, {"two", "second"}} {
-		if err := service.TaskNews(news.ID, news.Text); err != nil {
+	for _, news := range []Message{{ID: "one", Text: "first"}, {ID: "one", Text: "first"}, {ID: "two", Text: "second"}} {
+		if err := service.TaskNews(news); err != nil {
 			t.Fatal(err)
 		}
 	}
