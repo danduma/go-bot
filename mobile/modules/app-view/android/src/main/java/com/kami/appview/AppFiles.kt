@@ -2,6 +2,7 @@ package com.kami.appview
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 
@@ -15,13 +16,15 @@ class AppFiles(folder: File) {
   /** The file for a path as it stands in the address, still percent-encoded. */
   fun find(encodedPath: String): File? {
     val file = File(root, (parts(encodedPath) ?: return null).joinToString("/"))
-    // Different only if some part of the path is a link. A build has none, so none is followed.
-    return if (file.canonicalPath == file.path && file.isFile) file else null
+    // Different only if some part of the path is a link. A build has none, so none is followed, and what
+    // is left lies inside the folder. The system throws where a name is longer than it takes.
+    return try { if (file.canonicalPath == file.path && file.isFile) file else null } catch (_: IOException) { null }
   }
 
   sealed interface Range {
     data object Whole : Range
     data class Part(val from: Long, val to: Long) : Range
+    /** Past the end of the file, or not to be understood. Answered with 416. */
     data object Impossible : Range
   }
 
@@ -63,18 +66,14 @@ class AppFiles(folder: File) {
 
     /** Reads a Range header. Video players ask for one range; several at once get the whole file. */
     fun range(header: String?, size: Long): Range {
-      if (header == null || !header.startsWith("bytes=", ignoreCase = true)) return Range.Whole
+      if (header == null || !header.startsWith("bytes=", ignoreCase = true) || ',' in header) return Range.Whole
       val ends = header.substring(6).split("-").map { it.trim() }
-      if (ends.size != 2 || !ends.all { end -> end.all { it in '0'..'9' } }) return Range.Whole
-      if (ends[0] == "") {
-        val last = ends[1].toLongOrNull() ?: return Range.Whole
-        return if (last == 0L || size == 0L) Range.Impossible else Range.Part(maxOf(0, size - last), size - 1)
-      }
-      val from = ends[0].toLongOrNull() ?: return Range.Whole
-      if (ends[1] != "" && ends[1].toLongOrNull() == null) return Range.Whole
-      val to = ends[1].toLongOrNull() ?: (size - 1)
-      if (ends[1] != "" && to < from) return Range.Whole
-      return if (from >= size) Range.Impossible else Range.Part(from, minOf(to, size - 1))
+      if (ends.size != 2 || ends.all { it == "" } || !ends.all { end -> end.all { it in '0'..'9' } }) return Range.Impossible
+      // A number too long to read is past the end of any file.
+      val from = ends[0].toLongOrNull() ?: Long.MAX_VALUE
+      val to = ends[1].toLongOrNull() ?: Long.MAX_VALUE
+      if (ends[0] == "") return if (to == 0L || size == 0L) Range.Impossible else Range.Part(maxOf(0, size - to), size - 1)
+      return if (from >= size || to < from) Range.Impossible else Range.Part(from, minOf(to, size - 1))
     }
 
     /** Kept the same as in AppFiles.swift. A module script or a WebAssembly file with the wrong type does not run. */

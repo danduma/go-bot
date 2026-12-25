@@ -33,6 +33,7 @@ class AppAddress private constructor(val id: String, private val allowed: List<S
 
     /** Null if the ID or an address could be read as something else inside an address or a policy. */
     fun of(id: String, allowed: List<String>): AppAddress? =
-      if (name.matches(id) && allowed.all { outside.matches(it) }) AppAddress(id, allowed) else null
+      // The all-zero ID is refused because WebKit cannot keep data for it.
+      if (name.matches(id) && id.any { it != '0' && it != '-' } && allowed.all { outside.matches(it) }) AppAddress(id, allowed) else null
   }
 }

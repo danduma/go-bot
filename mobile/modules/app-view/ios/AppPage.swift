@@ -1,39 +1,63 @@
 import WebKit
+#if os(iOS)
+typealias PlatformView = UIView
+#else
+typealias PlatformView = NSView
+#endif
 
 /// One running app: a web view that can load the app's own files and nothing else.
 /// It has no part of Expo or UIKit's views in it, so the tests can run it on a Mac.
 @MainActor
 final class AppPage: NSObject {
-  enum Refusal: String { case navigation, popup, download, message }
+  enum Refusal: String { case navigation, download, message }
+  enum Stop: String { case crashed, flood }
 
-  /// Longer messages are refused. Files and photos have their own way in.
+  /// Longer messages are refused. Kept the same as in AppPage.kt.
   static let longestMessage = 3 * 1024 * 1024
+  /// The app chooses the address in a refusal, and it goes to Kami's own code.
+  static let longestAddress = 8 * 1024
   private static let channel = "kamiNative"
-  // An empty message says the page can now be spoken to; it is not passed on.
+  // Each loaded page names itself, so that text meant for the page before it is not given to it.
+  // A page that comes back from WebKit's cache of recent pages runs no scripts again, only `pageshow`.
   private static let channelScript = """
     (() => {
-      const native = window.webkit.messageHandlers.\(channel)
+      const native = window.webkit.messageHandlers.\(channel), page = crypto.randomUUID()
       const channel = { onmessage: null, postMessage(text) { native.postMessage(String(text)) } }
+      Object.defineProperty(channel, 'page', { value: page })
       Object.defineProperty(window, '\(channel)', { value: channel })
-      native.postMessage('')
+      addEventListener('pageshow', event => { if (event.persisted) native.postMessage({ page }) })
+      native.postMessage({ page })
     })()
     """
 
-  // No web view setting turns WebRTC off, and neither the policy nor the network rules reach it.
+  // Outside Lockdown Mode nothing turns WebRTC off, and neither the policy nor the network rules reach it.
   // A frame still loading has its first moment before this runs: see "What the trial found" in docs/kami-apps-plan.md.
   private static let withoutWebRTC = "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection"
 
+  // One count for all apps, so that no two pages ever have the same number.
+  private static var starts = 0
+  private static func nextStart() -> Int { starts += 1; return starts }
+
   let webView: WKWebView
   let address: AppAddress
+  /// A new number for each page that loads. What was said to or by an earlier page can be told by it.
+  private(set) var start = AppPage.nextStart()
+  var onReady: () -> Void = {}
   var onMessage: (String) -> Void = { _ in }
-  var onRefused: (Refusal, URL?) -> Void = { _, _ in }
+  var onRefused: (Refusal, String) -> Void = { _, _ in }
   var onCanGoBack: (Bool) -> Void = { _ in }
-  var onCrashed: () -> Void = {}
-  private(set) var isListening = false
+  var onStopped: (Stop) -> Void = { _ in }
+  // The name the loaded page gave itself. Nil while there is no page to hear anything.
+  private var listener: String?
+  private var allowance = MessageAllowance(now: ProcessInfo.processInfo.systemUptime)
+  private var isClosed = false
   private var back: NSKeyValueObservation?
+  private weak var place: PlatformView?
 
   /// Nil if the folder cannot be opened or has no index.html.
-  init?(address: AppAddress, folder: String, startScript: String) {
+  /// `lockdown` is Apple's Lockdown Mode for this page alone. It takes away WebRTC, and also WebAssembly,
+  /// WebGL and more: see docs/kami-apps-plan.md.
+  init?(address: AppAddress, folder: String, startScript: String, lockdown: Bool = false) {
     guard let files = AppFiles(folder: folder), files.open("/") != nil else { return nil }
     self.address = address
     let settings = WKWebViewConfiguration()
@@ -44,6 +68,8 @@ final class AppPage: NSObject {
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
     // As in Safari: sound waits for a tap, silent video does not. With .all a video does not even load before one.
     settings.mediaTypesRequiringUserActionForPlayback = .audio
+    // Only ever turned on: turning it off for someone who has it on in Settings raises an exception.
+    if lockdown { settings.defaultWebpagePreferences.isLockdownModeEnabled = true }
     #if os(iOS)
     settings.allowsInlineMediaPlayback = true
     settings.dataDetectorTypes = []
@@ -53,7 +79,7 @@ final class AppPage: NSObject {
     let scripts = settings.userContentController
     scripts.add(Messages(self), name: AppPage.channel)
     scripts.addUserScript(WKUserScript(source: AppPage.withoutWebRTC, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-    for source in [AppPage.channelScript, startScript] where !source.isEmpty {
+    for source in [AppPage.channelScript, "(() => {\n\(startScript)\n})()"] {
       scripts.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
     webView.navigationDelegate = self
@@ -62,22 +88,44 @@ final class AppPage: NSObject {
     // A preview would load the outside page of a link that was only held down.
     webView.allowsLinkPreview = false
     back = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
-      MainActor.assumeIsolated { self?.onCanGoBack(webView.canGoBack) }
+      MainActor.assumeIsolated { if let self, !self.isClosed { self.onCanGoBack(webView.canGoBack) } }
     }
     // Nothing loads before the rules are in place.
     WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "kami-app-view", encodedContentRuleList: address.networkRules) { [weak self] rules, error in
-      guard let self else { return }
-      guard let rules else { NSLog("Kami app view: %@", String(describing: error)); return self.onCrashed() }
+      guard let self, !self.isClosed else { return }
+      guard let rules else { NSLog("Kami app view: %@", String(describing: error)); return self.stop(.crashed) }
       scripts.add(rules)
       self.webView.load(URLRequest(url: address.home))
     }
   }
 
-  /// False if the page is not there to hear it.
-  func post(_ text: String) -> Bool {
-    guard isListening else { return false }
-    webView.callAsyncJavaScript("window.\(AppPage.channel).onmessage?.({ data })", arguments: ["data": text], in: nil, in: .page)
+  /// False if that page is not there to hear it.
+  func post(_ text: String, start: Int) -> Bool {
+    guard let listener, start == self.start, !isPaused else { return false }
+    // The page may be replaced while this is on its way, so its name is checked again on arrival.
+    webView.callAsyncJavaScript("const channel = window.\(AppPage.channel); if (channel.page === page) channel.onmessage?.({ data })",
+                                arguments: ["data": text, "page": listener], in: nil, in: .page)
     return true
+  }
+
+  /// Stops sound and, from iOS 17, scripts. Up to iOS 16 scripts only slow down.
+  var isPaused = false {
+    didSet {
+      if isPaused == oldValue { return }
+      webView.setAllMediaPlaybackSuspended(isPaused)
+      if isPaused {
+        #if os(iOS)
+        // In the background iOS stops all of Kami, and the picture it keeps of it should show the app.
+        if UIApplication.shared.applicationState != .active { return }
+        #endif
+        // WebKit suspends a page that is in no window.
+        place = webView.superview
+        webView.removeFromSuperview()
+      } else if let place, webView.superview == nil {
+        webView.frame = place.bounds
+        place.addSubview(webView)
+      }
+    }
   }
 
   func goBack() -> Bool { webView.goBack() != nil }
@@ -91,17 +139,45 @@ final class AppPage: NSObject {
   }
 
   func close() {
+    isClosed = true
+    listener = nil
     webView.stopLoading()
     webView.configuration.userContentController.removeAllScriptMessageHandlers()
+    webView.removeFromSuperview()
+  }
+
+  private func stop(_ reason: Stop) {
+    if isClosed { return }
+    close()
+    onStopped(reason)
+  }
+
+  /// False if the page is closed or has just been closed for sending too much.
+  private func mayHandle(_ length: Int) -> Bool {
+    if isClosed { return false }
+    if allowance.take(length, now: ProcessInfo.processInfo.systemUptime) { return true }
+    stop(.flood)
+    return false
+  }
+
+  private func refuse(_ what: Refusal, _ url: URL?) {
+    let address = url?.absoluteString ?? ""
+    if mayHandle(address.utf16.count) { onRefused(what, address.utf16.count > AppPage.longestAddress ? "" : address) }
   }
 
   fileprivate func received(_ message: WKScriptMessage) {
+    guard mayHandle((message.body as? NSString)?.length ?? 0) else { return }
     // The handler can be reached from every frame. Only the app's own page may use it.
     guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == AppAddress.scheme,
-          message.frameInfo.securityOrigin.host == address.id, let text = message.body as? String else { return }
-    if text.isEmpty { isListening = true; return }
-    if text.utf16.count > AppPage.longestMessage { return onRefused(.message, nil) }
-    onMessage(text)
+          message.frameInfo.securityOrigin.host == address.id else { return }
+    if let hello = message.body as? [String: Any], let page = hello["page"] as? String, listener == nil {
+      listener = page
+      start = AppPage.nextStart()
+      onReady()
+      onCanGoBack(webView.canGoBack)
+    }
+    guard listener != nil, let text = message.body as? String, !text.isEmpty else { return }
+    text.utf16.count > AppPage.longestMessage ? onRefused(.message, "") : onMessage(text)
   }
 }
 
@@ -116,27 +192,28 @@ extension AppPage: WKNavigationDelegate {
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     let url = action.request.url
     if action.shouldPerformDownload {
-      onRefused(.download, url)
-    } else if action.targetFrame == nil {
-      onRefused(.popup, url)
+      refuse(.download, url)
+    } else if action.targetFrame == nil && address.owns(url) {
+      // A link to the app's own page that asks for a new window opens in this one, as on Android.
+      webView.load(action.request)
     } else if address.owns(url) || action.targetFrame?.isMainFrame == false && url?.scheme == "about" {
       return decisionHandler(.allow)
     } else {
-      onRefused(.navigation, url)
+      refuse(.navigation, url)
     }
     decisionHandler(.cancel)
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
     if response.canShowMIMEType { return decisionHandler(.allow) }
-    onRefused(.download, response.response.url)
+    refuse(.download, response.response.url)
     decisionHandler(.cancel)
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    isListening = false
-    onCrashed()
-  }
+  // The page before this one has gone. The new one says hello next.
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { listener = nil }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { stop(.crashed) }
 }
 
 /// alert, confirm and prompt are left out on purpose: WebKit then answers them with "no",

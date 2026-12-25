@@ -17,14 +17,19 @@ class AppViewModule : Module() {
       AppPage.deleteData(requireNotNull(AppAddress.of(appId, emptyList())) { "Not an app ID" })
     }.runOnQueue(Queues.MAIN)
     View(AppView::class) {
-      Events("onMessage", "onRefused", "onCanGoBack", "onStopped")
+      Events("onReady", "onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { view: AppView, value: String -> view.wanted = view.wanted.copy(appId = value) }
       Prop("folder") { view: AppView, value: String -> view.wanted = view.wanted.copy(folder = value) }
       Prop("allowed") { view: AppView, value: List<String> -> view.wanted = view.wanted.copy(allowed = value) }
+      // Apple's Lockdown Mode. Android has nothing like it for one page.
+      Prop("lockdown") { _: AppView, _: Boolean -> }
+      Prop("paused") { view: AppView, value: Boolean -> view.paused = value }
       Prop("startScript") { view: AppView, value: String -> view.startScript = value }
       OnViewDidUpdateProps { view: AppView -> view.show() }
       OnViewDestroys { view: AppView -> view.close() }
-      AsyncFunction("postMessage") { view: AppView, text: String -> view.page?.post(text) ?: false }
+      AsyncFunction("postMessage") { view: AppView, appId: String, start: Int, text: String ->
+        view.page?.let { it.address.id == appId && it.post(text, start) } ?: false
+      }
       AsyncFunction("goBack") { view: AppView -> view.page?.goBack() ?: false }
       AsyncFunction("reload") { view: AppView -> view.show(again = true) }
     }
@@ -37,9 +42,15 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
   var wanted = Wanted()
   // Not part of what is wanted: a new theme changes this script, and must not restart a running app.
   var startScript = ""
+  var paused = false
+    set(value) {
+      field = value
+      page?.isPaused = value
+    }
   private var shown: Wanted? = null
   var page: AppPage? = null
     private set
+  private val onReady by EventDispatcher()
   private val onMessage by EventDispatcher()
   private val onRefused by EventDispatcher()
   private val onCanGoBack by EventDispatcher()
@@ -54,11 +65,12 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     shown = wanted
     close()
     val folder = File(if (wanted.folder.startsWith("file:")) Uri.parse(wanted.folder).path ?: "" else wanted.folder)
-    val address = AppAddress.of(wanted.appId, wanted.allowed) ?: return stopped("invalid")
-    if (AppFiles(folder).find("/") == null) return stopped("missing")
-    if (!AppPage.isSupported()) return stopped("unsupported")
+    val address = AppAddress.of(wanted.appId, wanted.allowed) ?: return notStarted("invalid")
+    if (AppFiles(folder).find("/") == null) return notStarted("missing")
+    if (!AppPage.isSupported()) return notStarted("unsupported")
     val page = AppPage(context, address, folder, startScript, this)
     addView(page.webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    page.isPaused = paused
     this.page = page
   }
 
@@ -67,13 +79,25 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     page = null
     removeView(old.webView)
     old.close()
-    canGoBack(false)
   }
 
-  private fun stopped(reason: String) { onStopped(mapOf("reason" to reason)) }
-  override fun message(text: String) { onMessage(mapOf("data" to text)) }
-  override fun refused(what: String, url: String) { onRefused(mapOf("what" to what, "url" to url)) }
-  override fun canGoBack(value: Boolean) { onCanGoBack(mapOf("canGoBack" to value)) }
-  // A web view whose process is gone cannot be used again.
-  override fun crashed() { post { close() }; stopped("crashed") }
+  /**
+   * Every event says which app and which start of it is speaking: by the time it is read, another may
+   * be shown. An app that never started has the number 0.
+   */
+  private fun event(page: AppPage?, vararg more: Pair<String, Any>) =
+    mapOf("appId" to (page?.address?.id ?: wanted.appId), "start" to (page?.start ?: 0), *more)
+
+  private fun notStarted(reason: String) { onStopped(event(null, "reason" to reason)) }
+  override fun ready(page: AppPage) { onReady(event(page)) }
+  override fun message(page: AppPage, text: String) { onMessage(event(page, "data" to text)) }
+  override fun refused(page: AppPage, what: String, url: String) { onRefused(event(page, "what" to what, "url" to url)) }
+  override fun canGoBack(page: AppPage, value: Boolean) { onCanGoBack(event(page, "canGoBack" to value)) }
+
+  override fun stopped(page: AppPage, reason: String) {
+    // The app may have been started again in the meantime. That page has nothing to do with this one's end.
+    if (page !== this.page) return
+    close()
+    onStopped(event(page, "reason" to reason))
+  }
 }

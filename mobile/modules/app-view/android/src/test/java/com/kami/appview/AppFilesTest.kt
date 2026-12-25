@@ -19,6 +19,7 @@ class AppFilesTest {
   init {
     File(folder, "assets").mkdirs()
     File(base, "secret.txt").writeText("secret")
+    File(base, "\u0301secret.txt").writeText("secret")
     File(folder, "index.html").writeText("<!doctype html>")
     File(folder, "assets/ten.bin").writeText("0123456789")
     File(folder, "caf\u00e9 100%.txt").writeText("x")
@@ -43,7 +44,11 @@ class AppFilesTest {
   @Test fun nothingOutsideTheFolderOpens() {
     for (path in listOf("/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/../../secret.txt", "/assets/%2E%2E/%2E%2E/secret.txt",
       "/%252e%252e/secret.txt", "/..%5csecret.txt", "/link.txt", "/up/secret.txt", "/up/app/index.html", "/assets", "/assets/",
-      "//secret.txt", "/./index.html", "/index.html%00.png", "/%ff", "/%2", "/%zz", "index.html", "/$folder/index.html", "$base/secret.txt")) {
+      "//secret.txt", "/./index.html", "/index.html%00.png", "/%ff", "/%2", "/%zz", "index.html", "/$folder/index.html", "$base/secret.txt",
+      // An accent after an encoded slash hid it from the check in Swift.
+      "/..%2F%CC%81secret.txt", "/assets%2F%CC%81ten.bin", "/assets%2F%CC%81", "/%CC%81", "/index.html%00%CC%81",
+      // Longer than the file system takes, which it answers with an exception.
+      "/" + "a".repeat(300), "/" + "a/".repeat(3000))) {
       assertNull(path, files.find(path))
     }
   }
@@ -57,9 +62,13 @@ class AppFilesTest {
     assertEquals(AppFiles.Range.Part(8, 9), AppFiles.range("bytes=8-99", 10))
     assertEquals(AppFiles.Range.Impossible, AppFiles.range("bytes=10-", 10))
     assertEquals(AppFiles.Range.Impossible, AppFiles.range("bytes=0-", 0))
-    for (header in listOf("bytes=5-2", "bytes=0-1,4-5", "bytes=-", "bytes=a-b", "lines=0-1", "bytes=99999999999999999999-")) {
-      assertEquals(header, AppFiles.Range.Whole, AppFiles.range(header, 10))
+    assertEquals(AppFiles.Range.Part(2, 9), AppFiles.range("bytes=2-99999999999999999999", 10))
+    assertEquals(AppFiles.Range.Part(0, 9), AppFiles.range("bytes=-99999999999999999999", 10))
+    for (header in listOf("bytes=-0", "bytes=99999999999999999999-", "bytes=5-2", "bytes=", "bytes=-", "bytes=5", "bytes=a-b", "bytes=1-2-3", "bytes=--1", "bytes=+1-2", "bytes=\u0661-2", "bytes=1\u0301-2")) {
+      assertEquals(header, AppFiles.Range.Impossible, AppFiles.range(header, 10))
     }
+    // Other units and several ranges at once may be ignored, and are.
+    for (header in listOf("lines=0-1", "bytes=0-1,4-5")) assertEquals(header, AppFiles.Range.Whole, AppFiles.range(header, 10))
   }
 
   @Test fun aStreamEndsWhereTheRangeDoes() {
@@ -73,7 +82,9 @@ class AppFilesTest {
 
   @Test fun addresses() {
     val id = "018f6d2e-0000-7000-8000-000000000001"
-    for (bad in listOf("", "a", id.uppercase(), "$id\n", "$id/", "{$id}", id.replace("-", ""), "$id@b", "$id:1")) assertNull(bad, AppAddress.of(bad, emptyList()))
+    for (bad in listOf("", "a", id.uppercase(), "$id\n", "$id/", "{$id}", id.replace("-", ""), "$id@b", "$id:1",
+      // iOS cannot keep data for this one.
+      "00000000-0000-0000-0000-000000000000")) assertNull(bad, AppAddress.of(bad, emptyList()))
     for (outside in listOf("http://a.com", "https://a.com/", "https://a.com; script-src *", "https://*", "https:", "*", "https://a.com\n", "https://me@a.com", "file://a")) {
       assertNull(outside, AppAddress.of(id, listOf(outside)))
     }

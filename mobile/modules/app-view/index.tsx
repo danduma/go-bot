@@ -2,36 +2,66 @@ import { requireNativeModule, requireNativeView } from 'expo'
 import type { Ref } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 
+/**
+ * Which app is speaking, and which start of it. `start` is a new number each time a page loads: after
+ * `reload`, a crash, a new build or a link to another page of the app. Drop an event whose `appId` or
+ * `start` is not the one you are working with. An app that never started has the number 0.
+ */
+export type AppStart = { appId: string; start: number }
+
 export type AppViewHandle = {
-  /** Gives text to the page's `kamiNative.onmessage`. False if no page is there to hear it. */
-  postMessage(text: string): Promise<boolean>
+  /**
+   * Gives text to the page's `kamiNative.onmessage`. Take `appId` and `start` from the event you answer,
+   * or from the last `onReady`. If that page is gone, or the app is paused, nobody gets the text and this is false.
+   */
+  postMessage(appId: string, start: number, text: string): Promise<boolean>
   /** Goes back inside the app. False if the app is at its first screen. */
   goBack(): Promise<boolean>
   /** Starts the app again, also after it stopped. */
   reload(): Promise<void>
 }
 
+type Event<T = {}> = { nativeEvent: AppStart & T }
+
 export type AppViewProps = {
   ref?: Ref<AppViewHandle>
   style?: StyleProp<ViewStyle>
-  /** The app's UUID in lower case. What the page stores belongs to this ID and survives new builds. */
+  /** The app's UUID in lower case, not all zeros. What the page stores belongs to this ID and survives new builds. */
   appId: string
   /** The build to show, as a path or a file:// address, with an index.html in it. A new folder restarts the app. */
   folder: string
   /** Outside addresses the app may get data from, such as `https://api.example.com`. Only https and wss. */
   allowed: string[]
-  /** Runs in the page before the app's own code. A change is used at the next start and does not restart the app. */
+  /**
+   * iPhone only: opens the app in Apple's Lockdown Mode, which closes the one known way around `allowed` there.
+   * WebAssembly, WebGL, IndexedDB, Web Audio and more are missing in it. A change restarts the app.
+   */
+  lockdown: boolean
+  /**
+   * For an app that is open but not on the screen. Sound and video stop. Scripts stop too, except on iOS 16 and,
+   * while another app is still running, on Android; there they slow down. What the page still sends, such as a
+   * last save, arrives. Nothing can be sent to it.
+   */
+  paused: boolean
+  /** Runs in the page before the app's own code, in a function of its own. A change is used at the next start and does not restart the app. */
   startScript: string
-  /** Text the page sent with `kamiNative.postMessage`. The app wrote it: check it before use. */
-  onMessage?(event: { nativeEvent: { data: string } }): void
-  /** Something the app tried and may not do. For a link, ask the person before opening `url`: the app chose it. */
-  onRefused?(event: { nativeEvent: { what: 'navigation' | 'popup' | 'download' | 'message'; url: string } }): void
-  onCanGoBack?(event: { nativeEvent: { canGoBack: boolean } }): void
+  /** A page has loaded and can be spoken to. */
+  onReady?(event: Event): void
+  /** Text the page sent with `kamiNative.postMessage`, never empty. The app wrote it: check it before use. */
+  onMessage?(event: Event<{ data: string }>): void
+  /**
+   * Something the app tried and may not do. `navigation` is any link or script that leads out of the app. The app chose
+   * `url`, which can have any scheme: open only https, and only after asking the person. It is empty for a `message`,
+   * which was over 3 MB, and for an address over 8 KB.
+   */
+  onRefused?(event: Event<{ what: 'navigation' | 'download' | 'message'; url: string }>): void
+  onCanGoBack?(event: Event<{ canGoBack: boolean }>): void
   /**
    * The app is not running. `missing`: no such folder or no index.html. `invalid`: a bad ID or address.
-   * `crashed`: it used too much memory, for example. `unsupported`: Android's WebView needs an update.
+   * `crashed`: it used too much memory, for example. `flood`: it sent more than 10,000 messages or 32 MB at
+   * once, or for long more than 1,000 messages or 8 MB a second. `unsupported`: Android's WebView needs an update.
    */
-  onStopped?(event: { nativeEvent: { reason: 'missing' | 'invalid' | 'crashed' | 'unsupported' } }): void
+  onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' }>): void
 }
 
 /** Shows one app from its folder on the phone. Nothing is fetched except from `allowed`. */

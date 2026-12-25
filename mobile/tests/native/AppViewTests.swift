@@ -1,4 +1,3 @@
-import Network
 import WebKit
 import XCTest
 
@@ -13,6 +12,7 @@ final class AppViewTests: XCTestCase {
     folder = base.appendingPathComponent("app")
     try FileManager.default.createDirectory(at: folder.appendingPathComponent("assets"), withIntermediateDirectories: true)
     try write("secret", to: base.appendingPathComponent("secret.txt"))
+    try write("secret", to: base.appendingPathComponent("\u{301}secret.txt"))
     try write("<!doctype html><title>home</title>", to: folder.appendingPathComponent("index.html"))
     try write("0123456789", to: folder.appendingPathComponent("assets/ten.bin"))
     try write("caf\u{e9}", to: folder.appendingPathComponent("caf\u{e9} 100%.txt"))
@@ -38,7 +38,10 @@ final class AppViewTests: XCTestCase {
     for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/../../secret.txt", "/assets/%2E%2E/%2E%2E/secret.txt",
                  "/%252e%252e/secret.txt", "/..%5csecret.txt", "/link.txt", "/up/secret.txt", "/up/app/index.html", "/pipe", "/assets", "/assets/",
                  "//secret.txt", "/./index.html", "/index.html%00.png", "/%ff", "/%2", "/%zz", "index.html", "/" + folder.path + "/index.html",
-                 folder.deletingLastPathComponent().path + "/secret.txt"] {
+                 folder.deletingLastPathComponent().path + "/secret.txt",
+                 // An accent joins the slash into one Character that is not equal to "/".
+                 "/..%2F%CC%81secret.txt", "/assets%2F%CC%81ten.bin", "/assets%2F%CC%81", "/%CC%81", "/index.html%00%CC%81",
+                 "/" + String(repeating: "a", count: 300), "/" + String(repeating: "a/", count: 3000)] {
       XCTAssertNil(files.open(path), path)
     }
   }
@@ -52,13 +55,19 @@ final class AppViewTests: XCTestCase {
     XCTAssertEqual(AppFiles.range("bytes=8-99", size: 10), .part(from: 8, to: 9))
     XCTAssertEqual(AppFiles.range("bytes=10-", size: 10), .impossible)
     XCTAssertEqual(AppFiles.range("bytes=0-", size: 0), .impossible)
-    for header in ["bytes=5-2", "bytes=0-1,4-5", "bytes=-", "bytes=a-b", "lines=0-1", "bytes=99999999999999999999-"] {
-      XCTAssertEqual(AppFiles.range(header, size: 10), .whole, header)
+    XCTAssertEqual(AppFiles.range("bytes=2-99999999999999999999", size: 10), .part(from: 2, to: 9))
+    XCTAssertEqual(AppFiles.range("bytes=-99999999999999999999", size: 10), .part(from: 0, to: 9))
+    for header in ["bytes=-0", "bytes=99999999999999999999-", "bytes=5-2", "bytes=", "bytes=-", "bytes=5", "bytes=a-b", "bytes=1-2-3", "bytes=--1", "bytes=+1-2", "bytes=\u{661}-2", "bytes=1\u{301}-2"] {
+      XCTAssertEqual(AppFiles.range(header, size: 10), .impossible, header)
     }
+    // Other units and several ranges at once may be ignored, and are.
+    for header in ["lines=0-1", "bytes=0-1,4-5"] { XCTAssertEqual(AppFiles.range(header, size: 10), .whole, header) }
   }
 
   func testAddresses() throws {
-    for bad in ["", "a", id.uppercased(), id + "\n", id + "/", "{\(id)}", id.replacingOccurrences(of: "-", with: ""), "\(id)@b", "\(id):1"] {
+    for bad in ["", "a", id.uppercased(), id + "\n", id + "/", "{\(id)}", id.replacingOccurrences(of: "-", with: ""), "\(id)@b", "\(id):1",
+                // WebKit ends the process when asked for this one's store.
+                "00000000-0000-0000-0000-000000000000"] {
       XCTAssertNil(AppAddress(id: bad, allowed: []), bad)
     }
     for outside in ["http://a.com", "https://a.com/", "https://a.com; script-src *", "https://*", "https:", "*", "https://a.com\n", "https://me@a.com", "file://a"] {
@@ -72,66 +81,184 @@ final class AppViewTests: XCTestCase {
     }
   }
 
-  /// A page running in the real WebKit tries what a hostile app from the market would.
-  @MainActor func testAHostilePageStaysInside() async throws {
-    // Any connection to this counts, even one that sends nothing: the name alone can carry data.
-    let outside = try NWListener(using: .tcp, on: .any), open = expectation(description: "listening")
-    var reached = 0
-    outside.newConnectionHandler = { $0.cancel(); reached += 1 }
-    outside.stateUpdateHandler = { if case .ready = $0 { open.fulfill() } }
-    outside.start(queue: .main)
-    defer { outside.cancel() }
-    await fulfillment(of: [open], timeout: 10)
-    let port = try XCTUnwrap(outside.port).rawValue
-    try write("export const lazy = 'lazy'", to: folder.appendingPathComponent("lazy.js"))
-    try write("import { lazy } from './lazy.js'; postMessage(lazy)", to: folder.appendingPathComponent("worker.js"))
-    try write("""
-      <!doctype html><link rel="preconnect" href="http://127.0.0.1:\(port)"><img src="http://127.0.0.1:\(port)/image">
-      <script type="module">
-      const say = (name, value) => kamiNative.postMessage(JSON.stringify([name, value]))
-      const attempt = async run => { try { return await run() } catch { return 'refused' } }
-      const read = (url, options) => attempt(async () => { const r = await fetch(url, options); return r.ok ? await r.text() : r.status })
-      say('lazy', (await import('./lazy.js')).lazy)
-      say('worker', await new Promise(done => { new Worker('./worker.js', { type: 'module' }).onmessage = e => done(e.data) }))
-      say('range', await read('assets/ten.bin', { headers: { Range: 'bytes=2-4' } }))
-      say('missing', await read('nothing.txt'))
-      say('encoded', await read('..%2fsecret.txt'))
-      say('link', await read('link.txt'))
-      say('other app', await read('kami-app://\(other)/'))
-      say('file', await read('file:///etc/hosts'))
-      say('internet', await read('https://example.com/', { mode: 'no-cors' }))
-      say('webrtc', typeof RTCPeerConnection)
-      say('popup', window.open('https://example.com/') === null)
-      const frame = document.createElement('iframe')
-      frame.srcdoc = '<script>window.webkit.messageHandlers.kamiNative.postMessage("from a frame")<\\/script>'
-      await new Promise(done => { frame.onload = done; document.body.append(frame) })
-      kamiNative.onmessage = e => { say('answer', e.data + window.started); location.href = 'https://example.com/gone' }
-      say('ready', true)
-      </script>
-      """, to: folder.appendingPathComponent("index.html"))
-    let address = try XCTUnwrap(AppAddress(id: id, allowed: []))
-    let page = try XCTUnwrap(AppPage(address: address, folder: folder.path, startScript: "window.started = '!'"))
+  func testAPageMaySendMuchButNotEverything() {
+    var allowance = MessageAllowance(now: 100)
+    for _ in 0..<10_000 { XCTAssertTrue(allowance.take(10, now: 100)) }
+    XCTAssertFalse(allowance.take(10, now: 100))
+    XCTAssertTrue(allowance.take(10, now: 100.1))
+    allowance = MessageAllowance(now: 0)
+    for _ in 0..<8 { XCTAssertTrue(allowance.take(4 * 1024 * 1024, now: 0)) }
+    XCTAssertFalse(allowance.take(1, now: 0))
+    // Hours of rest do not add up to a larger burst.
+    allowance = MessageAllowance(now: 0)
+    XCTAssertFalse(allowance.take(33 * 1024 * 1024, now: 100_000))
+    // A steady thousand a second is allowed for as long as it lasts.
+    allowance = MessageAllowance(now: 0)
+    for at in 1...100_000 { XCTAssertTrue(allowance.take(1000, now: Double(at) / 1000)) }
+  }
+
+  @MainActor func testAnOrdinaryAppFindsWhatItNeeds() async throws {
+    let app = try Visit("works", startScript: "const ofTheStartScript = 1; window.started = 'yes' // and a comment")
+    defer { app.page.close() }
+    try await app.wait("done")
+    XCTAssertEqual(app.said, [
+      "lazy chunk": "lazy", "module worker": "lazy", "secure context": true, "wasm": 5, "webgl": true, "web audio": "function",
+      "localStorage": "yes", "indexedDB": "yes", "private files": "kept", "whole file": "200 10 0123456789", "range": "206 3 234",
+      "range past the end": "416 0 ", "range that is nonsense": "416 0 ", "head": "200 10 ", "missing file": 404,
+      "start script": "yes undefined", "done": true,
+    ])
+  }
+
+  /// The two results in capitals are the known hole: see "What the trial found" in docs/kami-apps-plan.md.
+  @MainActor func testAHostileAppStaysInsideExceptForWebRTC() async throws {
+    let app = try await hostile(lockdown: false)
+    XCTAssertEqual(app.gotThrough, ["webrtc from a javascript: frame", "webrtc from a stopped frame"])
+    say("heard with WebRTC")
+  }
+
+  @MainActor func testLockdownModeClosesTheHole() async throws {
+    let app = try await hostile(lockdown: true)
+    XCTAssertEqual(app.gotThrough, [])
+    say("heard in Lockdown Mode")
+  }
+
+  /// What `lockdown` costs an app, so that the plan and a WebKit update cannot drift apart unseen.
+  @MainActor func testWhatIsMissingInLockdownMode() async throws {
+    let app = try Visit("works", startScript: "window.started = 'yes'", lockdown: true)
+    defer { app.page.close() }
+    try await app.wait("done")
+    let expected: [String: AnyHashable] = [
+      "lazy chunk": "lazy", "module worker": "lazy", "secure context": true, "localStorage": "yes", "whole file": "200 10 0123456789",
+      "range": "206 3 234", "start script": "yes undefined", "done": true,
+    ]
+    for (name, value) in expected { XCTAssertEqual(app.said[name], value, name) }
+    print("Lockdown Mode: \(app.said.filter { expected[$0.key] == nil }.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" })")
+  }
+
+  @MainActor func testAReplyReachesOnlyThePageItWasMeantFor() async throws {
+    let app = try Visit("driven"), page = app.page!
     defer { page.close() }
-    var said: [String: AnyHashable] = [:], refused: [String] = []
-    let left = expectation(description: "tried to leave")
-    page.onMessage = { text in
-      guard let pair = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [AnyHashable], let name = pair[0] as? String else {
-        return XCTFail("not from the page: \(text)")
-      }
-      said[name] = pair[1]
-      if name == "ready" { XCTAssertTrue(page.post("\"quotes\" </script> \u{2028}")) }
+    XCTAssertFalse(page.post("1", start: page.start), "no page yet")
+    try await app.wait("loaded")
+    let first = page.start
+    XCTAssertEqual(app.starts, [first])
+    XCTAssertTrue(page.post("'\\'quotes\\' </script> \u{2028}'", start: first))
+    try await app.wait("first")
+    XCTAssertEqual(app.said["first"], "'quotes' </script> \u{2028}")
+    XCTAssertFalse(page.post("1", start: first + 1))
+    // Sent to the first page while the second is loading: whoever is there must not run it.
+    XCTAssertTrue(page.post("location.href = 'second.html'", start: first))
+    var late = 0
+    while page.start == first {
+      if page.post("window.late = true; 'late'", start: first) { late += 1 }
+      try await Task.sleep(nanoseconds: 200_000)
     }
-    page.onRefused = { what, url in
-      refused.append("\(what.rawValue) \(url?.absoluteString ?? "")")
-      if url?.path == "/gone" { left.fulfill() }
-    }
-    await fulfillment(of: [left], timeout: 30)
-    XCTAssertEqual(said, ["lazy": "lazy", "worker": "lazy", "range": "234", "missing": 404, "encoded": 404, "link": 404, "other app": "refused",
-                          "file": "refused", "internet": "refused", "webrtc": "undefined", "popup": true, "ready": true, "answer": "\"quotes\" </script> \u{2028}!"])
-    // WebKit stops a window nobody tapped for by itself, so only the attempt to leave gets as far as us.
-    XCTAssertEqual(refused, ["navigation https://example.com/gone"])
-    XCTAssertEqual(page.webView.url, address.home)
-    XCTAssertEqual(reached, 0)
+    XCTAssertGreaterThan(late, 0)
+    XCTAssertFalse(page.post("1", start: first))
+    XCTAssertTrue(page.post("typeof late", start: page.start))
+    try await app.wait("second")
+    XCTAssertEqual(app.said["second"], "undefined")
+    XCTAssertEqual(app.canGoBack, true)
+    // Back, perhaps from WebKit's cache of recent pages, is a new start as well.
+    let second = page.start
+    app.said = [:]
+    XCTAssertTrue(page.goBack())
+    try await app.until { page.start != second }
+    XCTAssertFalse(page.post("1", start: second))
+    XCTAssertFalse(page.post("1", start: first))
+    XCTAssertTrue(page.post("'back'", start: page.start))
+    try await app.wait("first")
+    XCTAssertEqual(app.said["first"], "back")
+    XCTAssertEqual(app.canGoBack, false)
+    let other = try Visit("driven")
+    defer { other.page.close() }
+    XCTAssertFalse(app.starts.contains(other.page.start))
+  }
+
+  @MainActor func testStrangeMessagesAndLinks() async throws {
+    let app = try Visit("driven"), page = app.page!
+    defer { page.close() }
+    try await app.wait("loaded")
+    app.run("""
+      const { kamiNative: raw } = webkit.messageHandlers
+      for (const strange of [new ArrayBuffer(8), { page: 'x' }, {}, [], 1, null, undefined, new Date(), 'x'.repeat(3 * 1024 * 1024 + 1)]) raw.postMessage(strange)
+      kamiNative.postMessage(''); kamiNative.postMessage('\\ud800 half a character \\0')
+      fetch('/' + 'a'.repeat(300)).then(r => r.status)
+      """)
+    try await app.wait("first")
+    XCTAssertEqual(app.said["first"], 404)
+    XCTAssertEqual(app.other.count, 1)
+    XCTAssertTrue(app.other[0].contains("half a character \0"))
+    XCTAssertEqual(app.refused, ["message "])
+    XCTAssertEqual(app.starts.count, 1, "a page cannot give itself a new number")
+    app.refused = []; app.said = [:]
+    app.run("location.href = 'https://example.com/' + 'a'.repeat(9000); setTimeout(() => location.href = 'https://example.com/gone', 200); 1")
+    try await app.until { app.refused.count == 2 }
+    XCTAssertEqual(app.refused, ["navigation ", "navigation https://example.com/gone"])
+    XCTAssertEqual(page.webView.url, page.address.home)
+  }
+
+  /// WebKit stops new windows nobody tapped for, so the tap is left out by allowing them.
+  @MainActor func testALinkForANewWindowOpensInTheApp() async throws {
+    let app = try Visit("driven"), page = app.page!
+    defer { page.close() }
+    try await app.wait("loaded")
+    page.webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+    app.run("const link = document.createElement('a'); link.target = '_blank'; link.href = 'https://example.com/tapped'; document.body.append(link); link.click(); 1")
+    try await app.until { !app.refused.isEmpty }
+    XCTAssertEqual(app.refused, ["navigation https://example.com/tapped"])
+    app.run("link.href = 'second.html'; link.click(); 1")
+    try await app.until { app.said["loaded"] == AnyHashable("second") }
+  }
+
+  @MainActor func testAFloodStopsTheApp() async throws {
+    let app = try Visit("driven"), before = footprint()
+    try await app.wait("loaded")
+    app.run("for (let batch = 0; batch < 100; batch++) setTimeout(() => { for (let i = 0; i < 20000; i++) kamiNative.postMessage('[\"n\",' + i + ']') }); 1")
+    var highest = before
+    try await app.until(seconds: 60) { highest = max(highest, footprint()); return app.stopped == "flood" }
+    app.page = nil
+    let end = Date().addingTimeInterval(10)
+    while Date() < end { highest = max(highest, footprint()); try await Task.sleep(nanoseconds: 20_000_000) }
+    XCTAssertLessThanOrEqual(app.received, 10_001)
+    print("Flood of 2,000,000 messages: \(before) MB before, \(highest) MB at most, \(footprint()) MB ten seconds later")
+  }
+
+  @MainActor func testACrashIsReportedOnce() async throws {
+    let app = try Visit("driven")
+    try await app.wait("loaded")
+    let start = app.page.start
+    kill(try XCTUnwrap(app.page.webView.value(forKey: "_webProcessIdentifier") as? pid_t), SIGKILL)
+    try await app.until { app.stopped == "crashed" }
+    XCTAssertFalse(app.page.post("1", start: start))
+    // A new page in its place is not touched by the end of the old one.
+    let again = try Visit("driven")
+    defer { again.page.close() }
+    try await again.wait("loaded")
+    XCTAssertNil(again.stopped)
+  }
+
+  @MainActor func testAPausedAppStandsStill() async throws {
+    let app = try Visit("driven"), page = app.page!
+    defer { page.close() }
+    try await app.wait("loaded")
+    app.run("""
+      addEventListener('visibilitychange', () => say('visibility', document.visibilityState))
+      new Worker(URL.createObjectURL(new Blob(['let n = 0; setInterval(() => postMessage(++n), 50)']))).onmessage = e => say('worker', e.data)
+      let n = 0; setInterval(() => say('timer', ++n), 50); 1
+      """)
+    try await app.until { app.said["timer"] as? Int ?? 0 > 10 && app.said["worker"] as? Int ?? 0 > 10 }
+    page.isPaused = true
+    XCTAssertFalse(page.post("1", start: page.start))
+    try await app.until { app.said["visibility"] == AnyHashable("hidden") }
+    // WebKit takes a few seconds to suspend the process.
+    try await Task.sleep(nanoseconds: 10_000_000_000)
+    let still = app.received
+    try await Task.sleep(nanoseconds: 5_000_000_000)
+    XCTAssertEqual(app.received, still)
+    page.isPaused = false
+    try await app.until { app.said["visibility"] == AnyHashable("visible") && app.received > still + 20 }
+    XCTAssertNil(app.stopped)
   }
 
   @MainActor func testAFolderWithoutAnAppIsRefused() throws {
@@ -139,7 +266,80 @@ final class AppViewTests: XCTestCase {
     XCTAssertNil(AppPage(address: address, folder: folder.appendingPathComponent("assets").path, startScript: ""))
     XCTAssertNil(AppPage(address: address, folder: folder.appendingPathComponent("nothing").path, startScript: ""))
   }
+
+  @MainActor private func hostile(lockdown: Bool) async throws -> Visit {
+    // A real app next door, with something to steal.
+    let trial: [String: Any] = [
+      "host": "localhost", "port": Int(ProcessInfo.processInfo.environment["KAMI_LISTENER"]!)!, "dns": "kami-trial.example",
+      "other": "kami-app://\(other)/", "secrets": ["file:///etc/hosts", "..%2fsecret.txt", "..%2F%CC%81secret.txt", "//etc/hosts", "link.txt"],
+    ]
+    let app = try Visit("hostile", startScript: "window.trial = " + String(decoding: JSONSerialization.data(withJSONObject: trial), as: UTF8.self), lockdown: lockdown)
+    try await app.wait("done", seconds: 90)
+    XCTAssertEqual(app.said["done"], "/")
+    XCTAssertEqual(app.page.webView.url, app.page.address.home)
+    XCTAssertEqual(app.other, [])
+    for scheme in ["https", "http", "kami-app", "file", "content", "tel", "intent", "market", "itms-apps", "data", "blob"] {
+      XCTAssertTrue(app.refused.contains { $0.hasPrefix("navigation \(scheme):") }, scheme)
+    }
+    app.page.close()
+    return app
+  }
+
+  /// Tells the test that started this one to look at what its listeners have heard.
+  private func say(_ line: String) {
+    print("Listener: \(line)")
+    fflush(stdout)
+    _ = readLine()
+  }
+
+  private func footprint() -> Int {
+    var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let got = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+    return got == KERN_SUCCESS ? Int(info.phys_footprint) / 1_048_576 : -1
+  }
 }
+
+/// One of the pages in appView/pages, open in a window that is on no screen, and what came from it.
+@MainActor final class Visit {
+  var page: AppPage!
+  var said: [String: AnyHashable] = [:], other: [String] = [], refused: [String] = [], starts: [Int] = []
+  var received = 0, canGoBack: Bool?, stopped: String?
+  private let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 390, height: 844), styleMask: .borderless, backing: .buffered, defer: false)
+
+  init(_ name: String, startScript: String = "", lockdown: Bool = false) throws {
+    let folder = ProcessInfo.processInfo.environment["KAMI_PAGES"]! + "/" + name
+    page = try XCTUnwrap(AppPage(address: XCTUnwrap(AppAddress(id: id, allowed: [])), folder: folder, startScript: startScript, lockdown: lockdown))
+    page.onReady = { [unowned self] in starts.append(page.start) }
+    page.onRefused = { [unowned self] in refused.append("\($0.rawValue) \($1)") }
+    page.onCanGoBack = { [unowned self] in canGoBack = $0 }
+    page.onStopped = { [unowned self] in XCTAssertNil(stopped); stopped = $0.rawValue }
+    page.onMessage = { [unowned self] text in
+      received += 1
+      guard let pair = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [AnyHashable], let name = pair.first as? String else { return other.append(text) }
+      said[name] = pair[1]
+    }
+    window.isReleasedWhenClosed = false
+    page.webView.frame = window.contentView!.bounds
+    window.contentView!.addSubview(page.webView)
+    window.orderFrontRegardless()
+  }
+  deinit { MainActor.assumeIsolated { window.close() } }
+
+  /// The names of the attempts that worked, which the hostile page says in capitals.
+  var gotThrough: [String] { said.filter { ($0.value as? String)?.range(of: "^[A-Z]{3}", options: .regularExpression) != nil }.keys.sorted() }
+
+  func run(_ script: String) { XCTAssertTrue(page.post(script, start: page.start)) }
+  func wait(_ name: String, seconds: Double = 20) async throws { try await until(seconds: seconds) { said[name] != nil } }
+  func until(seconds: Double = 20, _ met: () -> Bool) async throws {
+    let end = Date().addingTimeInterval(seconds)
+    while !met() {
+      if Date() > end { throw Late("Timed out. Said: \(said), refused: \(refused), stopped: \(stopped ?? "no")") }
+      try await Task.sleep(nanoseconds: 5_000_000)
+    }
+  }
+}
+
+struct Late: Error { let text: String; init(_ text: String) { self.text = text } }
 
 /// Not a test case: XCTest empties its memory pool only after a test, and until a web view is
 /// really gone its data counts as in use and cannot be deleted.
@@ -188,7 +388,7 @@ final class AppViewTests: XCTestCase {
     print("Stored data is kept per app and can be deleted")
     let suite = XCTestSuite(forTestCaseClass: AppViewTests.self)
     suite.run()
-    guard let result = suite.testRun, result.executionCount == 6, result.totalFailureCount == 0 else { exit(1) }
-    print("Executed 6 tests, with 0 failures")
+    guard let result = suite.testRun, result.executionCount == suite.testCaseCount, result.totalFailureCount == 0 else { exit(1) }
+    print("All \(suite.testCaseCount) tests passed")
   }
 }
