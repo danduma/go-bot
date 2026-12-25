@@ -45,7 +45,8 @@ type playedModel struct {
 
 func playModel(t testing.TB, answer func(question) reply) *playedModel {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	// A port that nobody chose at random: tasks from channels can reach no other.
+	listener, err := net.Listen("tcp", "127.0.0.1:18431")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func readQuestion(body []byte) question {
 	_ = json.Unmarshal(body, &request)
 	q := question{body: string(body)}
 	// A helper cannot start helpers.
-	q.helper = !slices.ContainsFunc(request.Tools, func(tool struct{ Name string }) bool { return tool.Name == "Task" })
+	q.helper = !slices.ContainsFunc(request.Tools, func(tool struct{ Name string }) bool { return tool.Name == "Agent" || tool.Name == "Task" })
 	for _, message := range slices.Backward(request.Messages) {
 		if message.Role == "assistant" {
 			break

@@ -249,7 +249,9 @@ one way out of the folder on iPhone, a slash followed by an accent. It is closed
   page, but a page written to do so gets it back through a frame. This was measured on both systems.
 - **iPhone: Lockdown Mode closes that hole.** WebKit can turn it on for one web view (`lockdown`), and in the
   Mac's WebKit WebRTC was then gone, frame tricks included. Also gone are WebAssembly, WebGL, IndexedDB,
-  the private file system, Web Audio, `FileReader`, gamepads and speech, and a simple loop ran four times slower.
+  the private file system, Web Audio, `FileReader`, gamepads, speech, Web Locks and notifications, and a simple loop ran
+  four times slower. The second review also found that an app's own web fonts do not load, so icons made with a font
+  disappear, and that work on number arrays is about eight times slower.
 - **Android has no such setting.** There `<link rel="preconnect">` also opens an empty connection and
   `<link rel="dns-prefetch">` asks for a host name, and a host name can carry data. In the
   Mac's WebKit neither asked for a name: the network rules stop the first, and WebKit does not act on the second.
@@ -259,22 +261,30 @@ one way out of the folder on iPhone, a slash followed by an accent. It is closed
   On iPhone a message's size is checked inside the page's own process, and the requests took 40 MB.
 
 **What the owner sees then.** Kami disappears without a message and does not start again by itself. At the next start it works
-as before; the trial app kept what it had stored more than five seconds earlier. The app that was open is not
+as before; the trial app kept what it had stored more than five seconds earlier. The app that was in front is not
 opened again by itself: the view reports `closedKami` until `reload` is called, so Kami can say what happened and offer "Open
-anyway" and "Remove". Removing it with its data works right away. Kami being ended in the background does not count. The same
-rule holds on iPhone. A dead battery while an app is open also looks like this, and costs one extra tap.
+anyway" and "Remove". Removing it with its data works right away. The same rule holds on iPhone.
+
+This is a help, not proof. Only an app that is on the screen and not paused, while Kami is in front, is
+remembered. If two such apps are open, both are asked about. A fault in Kami itself or an empty battery looks the same and costs one
+extra tap, so the text must not blame the app: "Kami closed while this app was open." An app that means harm can avoid the
+question: it sends its requests when Kami goes to the background, where Kami being ended is normal.
 
 So the list of addresses in `kami.json` stops honest mistakes, not an author who means harm. What such an app can
-send is what it holds itself: its own records and what is typed into it. Searching a build for `RTCPeerConnection` or
+send is what it holds itself: its own records, what is typed into it, and any photo or file it is given. With WebRTC it can also
+try to reach devices on the home network. Searching a build for `RTCPeerConnection` or
 `preconnect` finds honest mistakes only, because a page can put the names together while it runs.
 
-**Limits on messages.** Over 10,000 messages or 32 MB at once, or for long over 1,000 messages or
-8 MB a second, the view closes the app and reports `flood`. One message may have 3 MB. With two million messages Kami's memory
-grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android closed Kami.
+**Limits on messages.** Above 20,000 messages or 32 MB at once, or for long 1,000 messages or 8 MB a second, a message is
+refused: `kamiNative.postMessage` returns `false`, and the page can send it again a little later. Only a page that goes on
+regardless, for 50,000 refused messages, is closed with `flood`. One message may have 3 MB. Three honest apps that an earlier limit
+closed are now tests on both systems: a drawing saved whole after each of 300 strokes, a 250 KB record saved 60 times a
+second, and 12,000 small records at the first start. @FLOOD@
 
 **For the next steps:**
 
-- **APP 2.** The view takes the app's ID and a folder; another folder restarts the app. Links inside a build
+- **APP 2.** Give a build's folder its final name before opening it: after a rename a running app no longer finds its files.
+  The view takes the app's ID and a folder; another folder restarts the app. Links inside a build
   are refused, so copy unchanged files into the new build or hard-link them. It needs Android's
   WebView from about 2024 and otherwise reports `unsupported`. If iOS cannot set up the network rules, as on a full
   phone, the app does not open and `unprotected` is reported. Offer a choice after `closedKami`. Set `paused` for an app that is open but hidden. What a page
@@ -282,6 +292,10 @@ grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android cl
   and try again. On iOS 16 it cannot be deleted.
 - **APP 3, messages.** Every event carries the app's ID and a start number, new for each page that loads. A reply needs both
   and is dropped if that page is gone. The app speaks first: what is sent before it listens is lost.
+  A reply to a paused app is refused (`postMessage` gives `false`), so Kami keeps it until the app resumes.
+- **APP 3, saving.** `kami.records` must look at what `postMessage` returns and send a refused message again after about a
+  tenth of a second. It combines quick saves of one record and sends only the newest, for example at most a few a second,
+  and it sends a large import in batches of many records per message.
 - **APP 3, storage.** Page storage is a convenience, not a safe place: on Android what an app stores in its first seconds can be
   lost if Kami is killed. Records must not depend on it.
 - **APP 3, photos.** There is no way yet for an app to show an uploaded photo or video. Today the page gets the Host's address
@@ -295,10 +309,18 @@ grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android cl
   and full-screen video are not built. Pages may not contain frames, as on the web today.
 - **APP 7, proposal.** On iPhone, open market apps with `lockdown` unless their `kami.json` says that they need
   WebAssembly, 3D, sound effects or IndexedDB, and show that need before installing. The install screen says for every
-  market app: "This app was made by someone else. It can send what you type into it, and its own records, to its
-  author. Kami can't prevent that. It can't see your other apps, chats or accounts."
+  market app: "This app was made by someone else. It can send what you type into it, its own records, and any photo or file
+  you give it to its author. It can also try to reach devices on your home network. Kami can't prevent that. It can't
+  see your other apps, chats or accounts."
+- **APP 7, Android, the real remedy for closing Kami.** Not built. Open each market app in an Android activity
+  that runs in a process of its own (`android:process`). The large message and the many requests then fill that
+  process's memory, and when Android ends it only the app closes; Kami stays and can say which app it was. It needs a small native
+  screen without React Native, a way to pass records between the two processes, and one web view data folder for each process
+  (`WebView.setDataDirectorySuffix`).
 
-**Still needs a real phone.** iPhone: the edge swipe, 3D speed and memory, silent and
+**Still needs a real phone.** iPhone, first of all: open an app, swipe Kami away in the app switcher, and start it again. The app
+must open without a question. The switcher should make Kami inactive before the swipe, which removes the mark, and
+`applicationWillTerminate` removes it too, but no iPhone has shown this yet. Then: the edge swipe, 3D speed and memory, silent and
 background behaviour of video, that `paused` stops scripts, `lockdown`, and the 300 ms target. Android: 3D speed, a phone whose
 WebView is old, and the 300 ms target. Both: pages can see `webkitSpeechRecognition`, and Kami itself may use the
 microphone, so check that an app cannot listen with it.

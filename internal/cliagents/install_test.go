@@ -254,26 +254,32 @@ func TestABrokenDownloadLeavesTheVersionInUseAlone(t *testing.T) {
 	both(t, func(t *testing.T, c *computer, cli CLI, publish func(string, string), good string) {
 		publish("1.0.0", good)
 		i := c.open()
-		i.timing.stall = 500 * time.Millisecond
 		c.install(i, cli, "1.0.0")
 		publish("1.1.0", good)
-		for _, fault := range []clifixture.Fault{clifixture.Down, clifixture.Gone, clifixture.Half, clifixture.Wrong, clifixture.Stall} {
+		for _, fault := range []clifixture.Fault{clifixture.Down, clifixture.Gone, clifixture.Half, clifixture.Stall, clifixture.Slow, clifixture.Wrong} {
 			c.names()
 			c.registry.Fail(fault)
+			i.timing.stall, i.timing.pace = usualTiming.stall, usualTiming.pace
+			if fault == clifixture.Stall || fault == clifixture.Slow {
+				i.timing.stall, i.timing.pace = 500*time.Millisecond, 1<<10
+			}
 			version, err := i.Update(t.Context(), cli)
 			if err == nil || version != "1.0.0" {
 				t.Fatalf("%s: %s %v", fault, version, err)
 			}
-			if !errors.As(err, new(passing)) {
+			want := Installed{Version: "1.0.0"}
+			if fault == clifixture.Wrong {
+				want.Trial = &Trial{Version: "1.1.0", Failures: 1} // Perhaps the vendor's mistake.
+			} else if !errors.As(err, new(passing)) {
 				t.Errorf("%s is taken for a fault of the version: %v", fault, err)
 			}
-			same(t, string(fault), c.installed(i, cli), Installed{Version: "1.0.0"})
+			same(t, string(fault), c.installed(i, cli), want)
 			same(t, string(fault)+": versions on disk", c.versions(cli), []string{"1.0.0"})
-			want := []string{"update.found 1.1.0", "update.started 1.1.0", "update.failed 1.1.0"}
+			events := []string{"update.found 1.1.0", "update.started 1.1.0", "update.failed 1.1.0"}
 			if fault == clifixture.Down {
-				want = nil
+				events = nil
 			}
-			same(t, string(fault)+": events", c.names(), want)
+			same(t, string(fault)+": events", c.names(), events)
 			c.using(i, cli, "1.0.0")
 		}
 		c.registry.Fail(clifixture.Fine)
@@ -291,7 +297,7 @@ func TestAnArchiveWithAnotherSumIsRefused(t *testing.T) {
 	if _, err := i.Install(t.Context(), Agy); err == nil || !strings.Contains(err.Error(), "sha512") {
 		t.Fatal(err)
 	}
-	same(t, "state", c.installed(i, Agy), Installed{})
+	same(t, "state", c.installed(i, Agy), Installed{Trial: &Trial{Version: "1.0.0", Failures: 1}})
 	same(t, "versions on disk", c.versions(Agy), nil)
 
 	c.agy("1.0.0", goodAgy)
@@ -314,7 +320,7 @@ func TestAnArchiveStaysInItsFolder(t *testing.T) {
 	folder := t.TempDir()
 	for _, name := range []string{"../out", "/out", "a/../../out"} {
 		must(t, os.MkdirAll(folder+"/in", 0o755))
-		err := unpack(strings.NewReader(string(clifixture.Archive(map[string]clifixture.File{name: {Content: "x"}}, ""))), folder+"/in")
+		err := unpack(strings.NewReader(string(clifixture.Archive(map[string]clifixture.File{name: {Content: "x"}}, ""))), folder+"/in", &allowance{left: 1 << 20})
 		if _, found := os.Lstat(folder + "/out"); err == nil || found == nil {
 			t.Errorf("%s: %v, written outside: %t", name, err, found == nil)
 		}
@@ -363,7 +369,15 @@ func TestAFirstVersionThatDoesNotStart(t *testing.T) {
 	if version, err := i.Install(t.Context(), Agy); err == nil || version != "" || !strings.Contains(err.Error(), "needs a newer Linux") {
 		t.Fatalf("%q %v", version, err)
 	}
-	same(t, "events", c.names(), []string{"install.started 1.0.0", "install.failed 1.0.0", "update.held 1.0.0"})
+	same(t, "events", c.names(), []string{"install.started 1.0.0", "install.failed 1.0.0"})
+	// There is no other version to compare it with, so the computer may be the reason.
+	for range attempts - 1 {
+		same(t, "held", c.installed(i, Agy).Held, nil)
+		if version, err := i.Update(t.Context(), Agy); err == nil || version != "" {
+			t.Errorf("the loop: %q %v", version, err)
+		}
+	}
+	same(t, "held", c.installed(i, Agy).Held, []string{"1.0.0"})
 	before := c.registry.Downloads()
 	if version, err := i.Update(t.Context(), Agy); err == nil || version != "" {
 		t.Errorf("the loop: %q %v", version, err)
@@ -719,7 +733,7 @@ func TestTheLoop(t *testing.T) {
 	c.agy("1.0.0", goodAgy)
 	c.codex("1.0.0", goodCodex)
 	i := c.open()
-	i.timing.first, i.timing.every, i.timing.retry = 10*time.Millisecond, 100*time.Millisecond, 20*time.Millisecond
+	i.timing.look, i.timing.every, i.timing.retry = 10*time.Millisecond, 100*time.Millisecond, 20*time.Millisecond
 	account := NewAccount(Agy, "mine", SignedIn)
 	_, err := i.Store.Update(func(s *State) error { s.Accounts = append(s.Accounts, account); return nil })
 	must(t, err)

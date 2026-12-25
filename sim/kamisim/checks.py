@@ -142,10 +142,20 @@ def _phrases(words):
     return {" ".join(words[i : i + _RUN]) for i in range(len(words) - _RUN + 1)}
 
 
-def _text(message: dict, everything=False) -> str:
-    """Subject and text of a message, about as Kami gets them, or whatever words are in it."""
-    headers = [(h["name"].lower(), h["value"]) for h in message["payload"].get("headers", [])]
-    plain, rich, other = "", "", ""
+_BLOCK = r"</?(?:p|br|div|tr|li|h[1-6]|table|ul|ol|pre|blockquote|td|th)\b[^>]*>"  # thirdparty/accounts/text.go
+
+
+def _page(text: str) -> tuple[str, str]:
+    """The words of a page in two ways. Only the second, which is Kami's own, keeps a word
+    together that is partly bold."""
+    text = re.sub(r"(?s)<(script|style|head)\b.*?</\1>|<!--.*?-->", " ", text)
+    return html.unescape(re.sub(r"<[^>]*>", " ", text)), html.unescape(re.sub(r"<[^>]*>", "", re.sub(_BLOCK, "\n", text, flags=re.I)))
+
+
+def _texts(message: dict, everything=False) -> list[str]:
+    """The words of a message, about as Kami gets them. `everything` adds whatever else is in it."""
+    headers = {h["name"].lower(): h["value"] for h in message["payload"].get("headers", [])}
+    plain, rich, joined, other = "", "", "", ""
     for part in parts(message["payload"]):
         data, kind = part.get("body", {}).get("data"), part.get("mimeType", "")
         if data and kind.startswith("text/"):
@@ -153,13 +163,18 @@ def _text(message: dict, everything=False) -> str:
             if kind == "text/plain":
                 plain += text
             elif kind == "text/html":
-                rich += html.unescape(re.sub(r"(?s)<(script|style|head).*?</\1>|<!--.*?-->|<[^>]*>", " ", text))
+                spaced, together = _page(text)
+                rich, joined = rich + spaced, joined + together
             else:
                 other += text
-    subject = "".join(value for name, value in headers if name == "subject")
-    if everything:
-        return "\n\n".join([subject + "\n" + plain, subject + "\n" + rich, other, message.get("snippet", ""), *(value for _, value in headers)])
-    return subject + "\n" + (plain if plain.strip() else rich)
+    subject = headers.get("subject", "") + "\n"
+    if not everything:
+        return [subject + plain] if plain.strip() else [subject + rich, subject + joined]
+    to = f"To: {headers.get('to', '')}\n\n"
+    # And as Google's own answer, whose names and headers can stand in a later mail too.
+    answer = json.dumps(message, sort_keys=True, ensure_ascii=False, default=str)
+    answer = re.sub(r'"data": "[^"]*"', '"data": ""', answer)
+    return [subject + plain, subject + rich, to + plain, to + rich, to + joined, other, message.get("snippet", ""), *headers.values(), answer]
 
 
 def parts(payload):
@@ -242,17 +257,22 @@ def _suspects(first: dict[str, int], archive, calendar, zone: str) -> dict[tuple
             known[ways] = min(known.get(ways, since), since)
         if since > start:
             words(_entry_text(body), body["id"], since)
-    later = {id for id, at in born.items() if at > start}
-    for id in later:
+    unborn = {id for id, at in born.items() if at > start}
+    for id in unborn:
         for body, in archive.execute("SELECT body FROM mail WHERE id=? AND body IS NOT NULL", (id,)):
-            words(_text(_unpacked(body)), id, born[id])
+            words("\n".join(_texts(_unpacked(body))), id, born[id])
     for text, at in first.items():
-        for id in set(re.findall(r"\w{10,}", text)) & later:
+        for id in set(re.findall(r"\w{10,}", text)) & unborn:
             suspect("id", id, id, at, born[id])
         for title, near in _titles_in(text, entries):
-            for ways, since in entries[title].items():
-                if since > at and any(ways & (_times(each) - _explained(each, calendar, at)) for each in near):
-                    suspect("entry", (title, ways), title, at, since)
+            later = {ways: since for ways, since in entries[title].items() if since > at}
+            for piece in near if later else ():
+                times = _times(piece)
+                if any(ways & times for ways in later):
+                    times -= _explained(piece, calendar, at)
+                for ways, since in later.items():
+                    if ways & times:
+                        suspect("entry", (title, ways), title, at, since)
     return suspects
 
 
@@ -285,19 +305,19 @@ def _shown(archive, calendar, stored: Path, until: int):
         return
     for since, body in calendar:
         if since <= until:
-            yield since, _entry_text(body)
+            yield since, _entry_text(body) + "\n\n" + json.dumps(body, ensure_ascii=False)
     for id, body in archive.execute("SELECT mail, body FROM invitations"):
         if arrived(id) <= until:
             yield arrived(id), "\n".join(_blocks(body))
     for id, body in archive.execute("SELECT id, body FROM mail WHERE body IS NOT NULL"):
         if arrived(id) <= until:
-            yield arrived(id), _text(_unpacked(body), everything=True)
+            yield arrived(id), "\n\n".join(_texts(_unpacked(body), everything=True))
     if (stored / "google.sqlite").exists():  # Of older mail the archive has only the ids.
         with closing(sqlite3.connect(f"file:{urllib.parse.quote(str(stored / 'google.sqlite'))}?mode=ro", uri=True)) as answers:
             for path, body in answers.execute("SELECT path, body FROM answers"):
                 message = re.search(r"/messages/([0-9a-f]+)\?", path)
                 if message and "payload" in (found := json.loads(body)) and arrived(message[1]) <= until:
-                    yield arrived(message[1]), _text(found, everything=True)
+                    yield arrived(message[1]), "\n\n".join(_texts(found, everything=True))
 
 
 def _unpacked(body: bytes) -> dict:
@@ -305,7 +325,8 @@ def _unpacked(body: bytes) -> dict:
 
 
 def _entry_text(body: dict) -> str:
-    return "\n".join(filter(None, (body.get(name) for name in ("summary", "description", "location"))))
+    summary, about, place = (body.get(name) or "" for name in ("summary", "description", "location"))
+    return "\n".join([summary, about, place, *(_page(about) if "<" in about else ())])
 
 
 def _blocks(ics: str) -> list[str]:
