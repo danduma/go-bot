@@ -274,12 +274,19 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 		}
 		awaitNative(t, s, r)
 	}
-	assertContext := func(want string, count int) {
+	// The journal keeps every snapshot, but a request carries only the newest.
+	assertContext := func(durable ...string) {
 		t.Helper()
+		want := durable[len(durable)-1]
 		model.mu.Lock()
 		defer model.mu.Unlock()
 		contexts, latest := 0, ""
 		for _, message := range model.calls[len(model.calls)-1] {
+			for _, stale := range durable[:len(durable)-1] {
+				if strings.Contains(message.Content, stale) {
+					t.Fatalf("request still contains stale identity %s: %q", stale, message.Content)
+				}
+			}
 			if strings.HasPrefix(message.Content, "Current runtime context.") {
 				contexts++
 				latest = message.Content
@@ -291,7 +298,7 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		durableContexts := 0
+		var durableContexts []string
 		for _, event := range events {
 			var message struct {
 				Source struct {
@@ -299,24 +306,29 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 				} `json:"source"`
 			}
 			if json.Unmarshal(event.Data, &message) == nil && message.Source.Kind == "runtime-context" {
-				durableContexts++
+				durableContexts = append(durableContexts, string(event.Data))
 			}
 		}
-		if durableContexts != count {
-			t.Fatalf("startup instructions were not durable runtime-context: %d", durableContexts)
+		if len(durableContexts) != len(durable) {
+			t.Fatalf("startup instructions were not durable runtime-context: %d", len(durableContexts))
 		}
-		if contexts != count || !strings.Contains(latest, want) || !strings.Contains(latest, "Read the application collaboration skill") {
+		for i, identity := range durable {
+			if !strings.Contains(durableContexts[i], identity) {
+				t.Fatalf("durable context %d lost %s: %s", i, identity, durableContexts[i])
+			}
+		}
+		if contexts != 1 || !strings.Contains(latest, want) || !strings.Contains(latest, "Read the application collaboration skill") {
 			t.Fatalf("wrong standing context: count=%d latest=%q", contexts, latest)
 		}
 	}
 	submit(s, "first ordinary request")
 	submit(s, "second ordinary request")
-	assertContext("IDENTITY_FIRST", 1)
+	assertContext("IDENTITY_FIRST")
 	if err = s.UpdateContext(ctx, enginebridge.SessionContext{Text: "IDENTITY_SECOND\n\nRead the application collaboration skill"}); err != nil {
 		t.Fatal(err)
 	}
 	submit(s, "third ordinary request")
-	assertContext("IDENTITY_SECOND", 2)
+	assertContext("IDENTITY_FIRST", "IDENTITY_SECOND")
 	ref := s.Ref()
 	if err = e.Host.Close(ctx); err != nil {
 		t.Fatal(err)
@@ -327,7 +339,7 @@ func TestStandingIdentityIsContextNotRepeatedUserInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	submit(s, "continue after restart")
-	assertContext("IDENTITY_SECOND", 2)
+	assertContext("IDENTITY_FIRST", "IDENTITY_SECOND")
 	model.mu.Lock()
 	defer model.mu.Unlock()
 	found := false
