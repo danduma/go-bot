@@ -150,17 +150,19 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 		if saved, create, err = f.place(root, &n); err != nil {
 			return err
 		}
-		if n.Starts != "" || n.Ends != "" {
-			if _, _, err := (Note{Starts: cmp.Or(n.Starts, n.Ends), Ends: n.Ends}).span(); err != nil {
-				return err
-			}
-		}
 		changed, err := f.edit(ctx, root, saved, func(note *Note, exists bool) (bool, error) {
 			if create && exists {
 				return false, errRaced
 			}
 			if n.Revision != "" && n.Revision != note.Revision {
 				return false, ErrChanged
+			}
+			if n.Starts != "" || n.Ends != "" {
+				// A change may give only one of the dates, and the other one stays.
+				ends := cmp.Or(n.Ends, note.Ends)
+				if _, _, err := (Note{Starts: cmp.Or(n.Starts, note.Starts, ends), Ends: ends}).span(); err != nil {
+					return false, err
+				}
 			}
 			if !exists && n.Title == "" {
 				n.Title = nameOf(saved)
@@ -223,6 +225,9 @@ func (f *Folder) place(root *os.Root, n *Note) (name string, create bool, err er
 	case n.Type == "Preference":
 		// All rules of a place are in one note, which is always read there.
 		text := strings.TrimSpace(n.Body)
+		if text == "" && strings.TrimSpace(n.Add) == "" {
+			text = strings.TrimSpace(n.Description) // The rule may be given only there.
+		}
 		if n.Title != "" && text != "" && !strings.HasPrefix(text, "#") {
 			text = "## " + n.Title + "\n\n" + text
 		}

@@ -416,6 +416,45 @@ func TestSaveTellsOfClashes(t *testing.T) {
 	}
 }
 
+func TestAChangeOfOneDateIsCheckedAgainstTheOther(t *testing.T) {
+	f := newFolder(t)
+	trip := save(t, f, Note{Type: "Commitment", Title: "Lisbon", Kind: "away", Starts: "2027-03-12", Ends: "2027-03-16", Body: "Trip."})
+	client := save(t, f, Note{Type: "Commitment", Title: "Client", Kind: "meeting", Starts: "2027-04-02", Body: "x"})
+	before := contents(t, f, trip)
+	for _, n := range []Note{{Path: trip, Starts: "2027-04-01"}, {Path: trip, Ends: "2027-03-11"}} {
+		if _, _, err := f.Save(t.Context(), n, said); err == nil || !strings.Contains(err.Error(), "before it starts on") {
+			t.Errorf("%+v: %v", n, err)
+		}
+	}
+	if after := contents(t, f, trip); after != before {
+		t.Errorf("a refused change was written:\n%s", after)
+	}
+	for _, n := range []Note{{Path: trip, Ends: "2027-04-02"}, {Path: trip, Starts: "2027-04-01"}, {Path: trip, Starts: "2027-04-02", Ends: "2027-04-05"}} {
+		if _, clashes, err := f.Save(t.Context(), n, said); err != nil || len(clashes) != 1 || clashes[0].B != client {
+			t.Errorf("%+v: %+v %v", n, clashes, err)
+		}
+	}
+}
+
+func TestAPreferenceGivenOnlyAsADescriptionIsKept(t *testing.T) {
+	for _, c := range []struct {
+		note Note
+		want string
+	}{
+		{Note{Description: "Never send fare updates."}, "Never send fare updates."},
+		{Note{Title: "Fares", Description: "Never send fare updates."}, "## Fares\n\nNever send fare updates."},
+		{Note{Description: "About fares.", Body: "Never send fare updates."}, "Never send fare updates."},
+		{Note{Description: "About fares.", Add: "Never send fare updates."}, "Never send fare updates."},
+	} {
+		f := newFolder(t)
+		c.note.Place, c.note.Type = "me", "Preference"
+		save(t, f, c.note)
+		if note, err := f.Read(PreferencesPath); err != nil || note.Text() != c.want {
+			t.Errorf("%+v became %q %v", c.note, note.Text(), err)
+		}
+	}
+}
+
 func TestSectionsAreSplitAndNothingIsLeftOutInSilence(t *testing.T) {
 	f := newFolder(t)
 	save(t, f, Note{Path: "me/core.md", Body: "CORE_FACT"})
