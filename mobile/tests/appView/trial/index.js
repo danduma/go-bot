@@ -166,8 +166,8 @@ const scenarios = {
   /** Leaves an app open for android.cjs to end Kami with. */
   async stayOpen() {
     await open({ ...app('driven'), second: plan.second && { ...app('driven', 2), ...plan.second } })
-    // The next build of the app arrives as soon as Kami is in the background.
-    if (plan.newBuild) AppState.addEventListener('change', state => { if (state === 'background') show(app('works')) })
+    // As for a new build. React Native changes nothing on the screen in the background, but this it does do.
+    if (plan.startAgain) AppState.addEventListener('change', state => { if (state === 'background') view.current.reload() })
     await run("localStorage.before = 'kept'; 1")
     // Android writes the first things a new app stores a few seconds late.
     await wait(5000)

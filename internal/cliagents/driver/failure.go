@@ -74,6 +74,14 @@ func (s secrets) hide(text string) string {
 	return text
 }
 
+// shortened hides first, or a part of a secret could stay at the cut.
+func (s secrets) shortened(text string) string { return shortened([]byte(s.hide(text))) }
+
+func (s secrets) hideInExit(exit Exit) Exit {
+	exit.Stderr = s.hide(exit.Stderr)
+	return exit
+}
+
 func (s secrets) hideIn(event Event) Event {
 	event.Text, event.Label = s.hide(event.Text), s.hide(event.Label)
 	if event.Failure != nil {

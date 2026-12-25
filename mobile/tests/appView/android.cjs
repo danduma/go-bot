@@ -165,7 +165,7 @@ const checks = {
   honest: () => scenario({ scenario: 'honest' }, 300),
   async closedKami() {
     const ends = plan => closes({ scenario: 'stayOpen', ...plan })
-    await ends({ then: 'home', newBuild: true })
+    await ends({ then: 'home', startAgain: true })
     await scenario({ scenario: 'nextStart' })
     // The other app is hidden, so it is not the one to ask about.
     await ends({ then: 'end', second: { paused: true } })

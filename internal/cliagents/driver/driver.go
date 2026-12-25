@@ -132,19 +132,22 @@ type Kind string
 const (
 	SessionOpened Kind = "session" // Text is the CLI's id of the session, which can change until a message is applied
 	Applied       Kind = "applied" // the message is now in the conversation
-	Refused       Kind = "refused" // the message did not and will not arrive
-	Text          Kind = "text"    // a piece of a message that is being written
-	Said          Kind = "message" // a whole message
-	Reasoning     Kind = "reasoning"
-	ToolStarted   Kind = "tool.started"
-	ToolEnded     Kind = "tool.ended"
-	Background    Kind = "background"
-	UsageChanged  Kind = "usage"
-	QuotaChanged  Kind = "quota"
-	Notice        Kind = "notice" // the CLI goes on, but people may want to know: it tries again, or uses another model
-	TurnStarted   Kind = "turn.started"
-	TurnEnded     Kind = "turn.ended"
-	Exited        Kind = "exited" // always the last event
+	// Refused means that the message is not in the conversation and will not be. If the CLI
+	// died before it had recorded a message that it was already working on, the event has
+	// the turn's id: tools may have run, so think before sending the message again.
+	Refused      Kind = "refused"
+	Text         Kind = "text"    // a piece of a message that is being written
+	Said         Kind = "message" // a whole message
+	Reasoning    Kind = "reasoning"
+	ToolStarted  Kind = "tool.started"
+	ToolEnded    Kind = "tool.ended"
+	Background   Kind = "background"
+	UsageChanged Kind = "usage"
+	QuotaChanged Kind = "quota"
+	Notice       Kind = "notice" // the CLI goes on, but people may want to know: it tries again, or uses another model
+	TurnStarted  Kind = "turn.started"
+	TurnEnded    Kind = "turn.ended"
+	Exited       Kind = "exited" // always the last event
 )
 
 type Outcome string

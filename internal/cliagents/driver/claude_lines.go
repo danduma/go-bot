@@ -259,6 +259,9 @@ func (p *claudeProcess) refuse(m *claudeWaiting) {
 		p.waiting = slices.Delete(p.waiting, at, at+1)
 		p.withdrawn[m.id] = true
 		event := Event{Kind: Refused, MessageID: m.id}
+		if m.missing {
+			event.TurnID = p.turnID()
+		}
 		if m.interrupted {
 			event.Outcome = Cancelled
 		}

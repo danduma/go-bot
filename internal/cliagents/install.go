@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"kami/harness/clock"
 	"kami/internal/cliagents/driver"
 	"kami/internal/durablefs"
 )
@@ -53,12 +54,15 @@ type Installs struct {
 	timing timing
 	checks map[CLI]func(context.Context, driver.Environment) error
 
-	mu       sync.Mutex
-	closed   bool
-	jobs     map[CLI]*job
-	working  sync.WaitGroup
-	running  map[release]int // processes of each version
-	doubtful map[release]int // how often a version failed for a reason that may be ours
+	mu      sync.Mutex
+	closed  bool
+	jobs    map[CLI]*job
+	working sync.WaitGroup
+	running map[release]int // processes of each version
+	pacing  map[CLI]pacing  // of the update loop
+
+	// trying lets one version be tried at a time. Each may take much memory.
+	trying sync.Mutex
 }
 
 type release struct {
@@ -75,18 +79,27 @@ type job struct {
 
 // timing holds waits for real downloads and programs, so it is in real time.
 type timing struct {
-	first, every, retry time.Duration // of the update loop
-	stall               time.Duration // of a download, without a byte
-	check               time.Duration // for a program to start and answer
-	room                uint64        // bytes that must be free
+	look, every, retry time.Duration // of the update loop
+	stall              time.Duration // in which a download must get on by pace bytes
+	pace               int64
+	check              time.Duration // for a program to start and answer
+	crash              time.Duration // before a version is tried again during which the Host ended
+	room               uint64        // bytes that must be free
 }
 
 var usualTiming = timing{
-	first: time.Minute, every: 6 * time.Hour, retry: 15 * time.Minute,
-	stall: time.Minute, check: time.Minute,
+	look: time.Minute, every: 6 * time.Hour, retry: 15 * time.Minute,
+	// 1 MB in a minute is a seventh of a slow line of 1 Mbit/s. The largest download
+	// takes less than three hours at that pace.
+	stall: time.Minute, pace: 1 << 20,
+	check: time.Minute, crash: 6 * time.Hour,
 	// The largest CLI takes 417 MB and its download 158 MB; see docs/agents.md.
 	room: 1 << 30,
 }
+
+// keptFree is the part of timing.room that stays free while an archive is unpacked and
+// while a version is tried.
+const keptFree = 4
 
 // attempts is how often a version may fail for a reason that may be ours.
 const attempts = 3
@@ -99,7 +112,19 @@ func OpenInstalls(ctx context.Context, o InstallOptions) (*Installs, error) {
 	if o.Tell == nil {
 		o.Tell = func(Event) {}
 	}
-	i := &Installs{InstallOptions: o, timing: usualTiming, jobs: map[CLI]*job{}, running: map[release]int{}, doubtful: map[release]int{},
+	// What a vendor sends over plain http, anybody on the way can change.
+	client := *o.Client
+	client.CheckRedirect = func(request *http.Request, before []*http.Request) error {
+		if request.URL.Scheme != "https" {
+			return fmt.Errorf("the vendor leads to %s, which is not safe", request.URL.Redacted())
+		}
+		if len(before) >= 10 {
+			return errors.New("the vendor leads to more than 10 other addresses")
+		}
+		return nil
+	}
+	o.Client = &client
+	i := &Installs{InstallOptions: o, timing: usualTiming, jobs: map[CLI]*job{}, running: map[release]int{}, pacing: map[CLI]pacing{},
 		checks: map[CLI]func(context.Context, driver.Environment) error{
 			Codex: driver.CheckCodex, Claude: driver.CheckClaude, Agy: driver.CheckACP, OpenCode: driver.CheckOpenCode,
 		}}
@@ -161,34 +186,43 @@ func (i *Installs) Update(ctx context.Context, cli CLI) (string, error) {
 // renew does the work once for all who ask meanwhile. asked tells whether it was done
 // for somebody who has no version at all and asked for one.
 func (i *Installs) renew(ctx context.Context, cli CLI, asked bool) (string, bool, error) {
-	spec, err := SpecOf(cli)
+	j, err := i.start(cli, asked)
 	if err != nil {
 		return "", asked, err
 	}
-	i.mu.Lock()
-	j := i.jobs[cli]
-	if i.closed {
-		i.mu.Unlock()
-		return "", asked, context.Canceled
-	}
-	if j == nil {
-		j = &job{asked: asked, done: make(chan struct{})}
-		i.jobs[cli] = j
-		i.working.Go(func() {
-			j.version, j.err = i.install(i.life, spec, asked)
-			i.mu.Lock()
-			delete(i.jobs, cli)
-			i.mu.Unlock()
-			close(j.done)
-		})
-	}
-	i.mu.Unlock()
 	select {
 	case <-j.done:
 		return j.version, j.asked, j.err
 	case <-ctx.Done():
 		return "", asked, ctx.Err()
 	}
+}
+
+// start begins the work, or returns what is under way.
+func (i *Installs) start(cli CLI, asked bool) (*job, error) {
+	spec, err := SpecOf(cli)
+	if err != nil {
+		return nil, err
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.closed {
+		return nil, context.Canceled
+	}
+	if j := i.jobs[cli]; j != nil {
+		return j, nil
+	}
+	j := &job{asked: asked, done: make(chan struct{})}
+	i.jobs[cli] = j
+	i.working.Go(func() {
+		j.version, j.err = i.install(i.life, spec, asked)
+		i.mu.Lock()
+		i.paceLocked(cli, j.err)
+		delete(i.jobs, cli)
+		i.mu.Unlock()
+		close(j.done)
+	})
+	return j, nil
 }
 
 // install brings a CLI to its latest version and returns the one in use.
@@ -243,23 +277,39 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 		slog.Info(event.Name, "cli", event.CLI, "version", event.Version, "previous", event.Previous, "failure", event.Failure)
 		i.Tell(event)
 	}
+	if trial := installed.Trial; trial != nil && trial.Version == latest.Version && trial.Begun != nil && i.damaged(spec, latest.Version) {
+		// The Host ended while it tried this version, which may be why.
+		err := fmt.Errorf("Kami ended while it tried %s %s", spec.Name, latest.Version)
+		if trial.Failures >= attempts {
+			if err := i.hold(spec.ID, latest.Version); err != nil {
+				return installed.Version, err
+			}
+			tell("held", err.Error())
+			return installed.Version, err
+		}
+		if since := clock.Now().Sub(*trial.Begun); !asked && since >= 0 && since < i.timing.crash {
+			return installed.Version, passing{fmt.Errorf("%w; it tries again in %s", err, (i.timing.crash - since).Round(time.Minute))}
+		}
+	}
 	if !first {
 		tell("found", "")
 	}
 	tell("started", "")
-	err = i.fetch(ctx, spec, latest, s)
+	err = i.fetch(ctx, spec, latest, installed.Version, s)
 	if err == nil {
 		err = i.adopt(spec, latest.Version, installed.Version)
 	}
 	if ctx.Err() != nil {
+		_, _ = i.settle(spec.ID, latest.Version, passing{ctx.Err()})
 		return installed.Version, ctx.Err() // It says nothing about the version.
 	}
 	if err != nil {
 		tell("failed", err.Error())
-		if i.toBlame(release{spec.ID, latest.Version}, err) {
-			if holdErr := i.hold(spec.ID, latest.Version); holdErr != nil {
-				return installed.Version, errors.Join(err, holdErr)
-			}
+		held, settleErr := i.settle(spec.ID, latest.Version, err)
+		if settleErr != nil {
+			return installed.Version, errors.Join(err, settleErr)
+		}
+		if held {
 			tell("held", err.Error())
 		}
 		_ = errors.Join(os.RemoveAll(s.new), os.RemoveAll(s.work))
@@ -271,10 +321,13 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 }
 
 // fetch makes installs/<cli>/<version>, unless it is there.
-func (i *Installs) fetch(ctx context.Context, spec Spec, latest latest, s staging) error {
+func (i *Installs) fetch(ctx context.Context, spec Spec, latest latest, inUse string, s staging) error {
 	final := i.Folders.Install(spec.ID, latest.Version)
-	if i.works(spec, latest.Version) {
+	switch err := i.runnable(spec, latest.Version); {
+	case err == nil:
 		return nil // The power failed before it was put to use, or the vendor went back to it.
+	case !errors.As(err, new(damage)):
+		return passing{err}
 	}
 	if err := i.enoughRoom(i.timing.room); err != nil {
 		return err
@@ -294,7 +347,7 @@ func (i *Installs) fetch(ctx context.Context, spec Spec, latest latest, s stagin
 	}
 	err := runnable(spec, s.new)
 	if err == nil {
-		err = i.try(ctx, spec, s)
+		err = i.try(ctx, spec, latest, inUse, s)
 	}
 	if err != nil {
 		// A program that finds no room for its own files can fail in any way.
@@ -322,7 +375,7 @@ func (i *Installs) adopt(spec Spec, version, before string) error {
 		if installed.Version != before {
 			return fmt.Errorf("%s changed to version %s meanwhile", spec.Name, installed.Version)
 		}
-		installed.Version, installed.Previous = version, before
+		installed.Version, installed.Previous, installed.Trial = version, before, nil
 		installed.Held = slices.DeleteFunc(slices.Clone(installed.Held), func(held string) bool { return held == version })
 		state.Installed[spec.ID] = installed
 		return nil
@@ -337,10 +390,11 @@ func (i *Installs) adopt(spec Spec, version, before string) error {
 // ErrNoOther means that there is no other version to go back to.
 var ErrNoOther = errors.New("there is no other working version to go back to")
 
-// Hold is for a version that installed but fails at work. It goes back to the one
-// before and keeps the updates from coming back to this one. If version is not the
-// one in use, nothing changes: an old process says nothing about a newer version.
-// Hold returns the version in use afterwards.
+// Hold is for a version that installed but fails at work. It goes back to the last one
+// that completed a run or, if there is none, to the one before, and keeps the updates
+// from coming back to this one. If version is not the one in use, nothing changes: an
+// old process says nothing about a newer version. Hold returns the version in use
+// afterwards.
 func (i *Installs) Hold(cli CLI, version string) (string, error) {
 	spec, err := SpecOf(cli)
 	if err != nil {
@@ -352,11 +406,12 @@ func (i *Installs) Hold(cli CLI, version string) (string, error) {
 		if installed.Version != version {
 			return nil
 		}
-		if installed.Previous == "" || slices.Contains(installed.Held, installed.Previous) || !i.works(spec, installed.Previous) {
+		other := i.other(spec, installed)
+		if other == "" || slices.Contains(installed.Held, other) {
 			return ErrNoOther
 		}
 		// Previous keeps this one on disk, for Release.
-		installed.Version, installed.Previous = installed.Previous, version
+		installed.Version, installed.Previous = other, version
 		installed.Held = held(installed.Held, version)
 		state.Installed[cli] = installed
 		changed = true
@@ -390,7 +445,7 @@ func (i *Installs) Release(cli CLI, version string) (string, error) {
 			return nil
 		}
 		installed.Held = slices.DeleteFunc(slices.Clone(installed.Held), func(held string) bool { return held == version })
-		if installed.Previous == version && i.works(spec, version) {
+		if installed.Previous == version && !i.damaged(spec, version) {
 			before = installed.Version
 			installed.Version, installed.Previous = version, installed.Version
 		}
@@ -413,15 +468,87 @@ func (i *Installs) report(event Event) {
 	i.Tell(event)
 }
 
+// other is the version to go back to: one that completed a run, if there is one.
+// A held one is the last choice.
+func (i *Installs) other(spec Spec, installed Installed) string {
+	held := ""
+	for _, version := range []string{installed.Worked, installed.Previous} {
+		switch {
+		case version == "" || version == installed.Version || i.damaged(spec, version):
+		case !slices.Contains(installed.Held, version):
+			return version
+		case held == "":
+			held = version
+		}
+	}
+	return held
+}
+
 // hold only marks a version that was never put to use.
 func (i *Installs) hold(cli CLI, version string) error {
 	_, err := i.Store.Update(func(state *State) error {
 		installed := state.Installed[cli]
-		installed.Held = held(installed.Held, version)
+		installed.Held, installed.Trial = held(installed.Held, version), nil
 		state.Installed[cli] = installed
 		return nil
 	})
 	return err
+}
+
+// begin saves that a version is about to be tried. That counts as a failure until it
+// is known to be none.
+func (i *Installs) begin(cli CLI, version string) error {
+	_, err := i.Store.Update(func(state *State) error {
+		installed := state.Installed[cli]
+		trial, now := trialOf(installed, version), clock.Now().UTC()
+		trial.Failures++
+		trial.Begun = &now
+		installed.Trial = &trial
+		state.Installed[cli] = installed
+		return nil
+	})
+	return err
+}
+
+func trialOf(installed Installed, version string) Trial {
+	if installed.Trial != nil && installed.Trial.Version == version {
+		return *installed.Trial
+	}
+	return Trial{Version: version}
+}
+
+// settle saves what a failure says about a version, and whether it is held for it.
+func (i *Installs) settle(cli CLI, version string, failure error) (bool, error) {
+	hold := false
+	_, err := i.Store.Update(func(state *State) error {
+		installed := state.Installed[cli]
+		trial := trialOf(installed, version)
+		counted := trial.Begun != nil
+		trial.Begun = nil
+		switch {
+		case errors.As(failure, new(passing)):
+			if counted {
+				trial.Failures--
+			}
+		case errors.As(failure, new(doubt)):
+			if !counted {
+				trial.Failures++
+			}
+			hold = trial.Failures >= attempts
+		default:
+			hold = true
+		}
+		installed.Trial = &trial
+		if hold {
+			installed.Held = held(installed.Held, version)
+		}
+		if hold || trial.Failures == 0 {
+			installed.Trial = nil
+		}
+		state.Installed[cli] = installed
+		return nil
+	})
+	return hold, err
 }
 
 // held adds a version. Only the last few can ever be offered again.
@@ -451,6 +578,25 @@ func (i *Installs) Use(cli CLI) (*Use, error) {
 	}
 	i.running[release{cli, installed.Version}]++
 	return &Use{Version: installed.Version, cli: cli, from: i}, nil
+}
+
+// Completed says that a run was completed with this version. Until then only its check
+// speaks for it, and the version that last completed a run is kept as well.
+func (u *Use) Completed() error {
+	state, err := u.from.Store.Read()
+	if err != nil || state.Installed[u.cli].Worked == u.Version {
+		return err
+	}
+	_, err = u.from.Store.Update(func(state *State) error {
+		installed := state.Installed[u.cli]
+		// A process of an old version must not take the place of the one in use.
+		if installed.Worked == "" || installed.Worked != installed.Version {
+			installed.Worked = u.Version
+			state.Installed[u.cli] = installed
+		}
+		return nil
+	})
+	return err
 }
 
 // Outdated reports whether another version is in use by now. A process should then be
@@ -486,8 +632,8 @@ func (u *Use) Done() {
 	})
 }
 
-// prune removes all versions but the one in use, the one before and those that a
-// process still runs from.
+// prune removes all versions but the one in use, the one before, the last one that
+// completed a run, and those that a process still runs from.
 func (i *Installs) prune(cli CLI, old string) error {
 	i.mu.Lock()
 	state, err := i.Store.Read()
@@ -499,7 +645,7 @@ func (i *Installs) prune(cli CLI, old string) error {
 	entries, err := os.ReadDir(i.Folders.Install(cli, ""))
 	for _, entry := range entries {
 		version := entry.Name()
-		if !entry.IsDir() || version == installed.Version || version == installed.Previous || i.running[release{cli, version}] > 0 {
+		if !entry.IsDir() || version == installed.Version || version == installed.Previous || version == installed.Worked || i.running[release{cli, version}] > 0 {
 			continue
 		}
 		err = errors.Join(err, i.setAside(cli, version, old))
@@ -526,8 +672,8 @@ func (i *Installs) setAside(cli CLI, version, old string) error {
 }
 
 // settled returns what is installed. If the version in use is not there, as in a
-// backup from a computer of another kind, it goes back to the one before or to none,
-// and then the next update installs it again.
+// backup from a computer of another kind, it goes back to another one or to none, and
+// then the next update installs it again.
 func (i *Installs) settled(cli CLI) (Installed, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -544,16 +690,14 @@ func (i *Installs) settledLocked(cli CLI) (Installed, error) {
 		return Installed{}, err
 	}
 	installed := state.Installed[cli]
-	if installed.Version != "" && !i.works(spec, installed.Version) {
+	if installed.Version != "" && i.damaged(spec, installed.Version) {
 		slog.Error("an installed agent is damaged", "cli", cli, "version", installed.Version)
 		state, err = i.Store.Update(func(state *State) error {
 			damaged := state.Installed[cli]
-			if damaged.Version == "" || i.works(spec, damaged.Version) {
+			if damaged.Version == "" || !i.damaged(spec, damaged.Version) {
 				return nil // Another Host has put something else to use meanwhile.
 			}
-			if damaged.Version, damaged.Previous = damaged.Previous, ""; damaged.Version != "" && !i.works(spec, damaged.Version) {
-				damaged.Version = ""
-			}
+			damaged.Version, damaged.Previous = i.other(spec, damaged), ""
 			state.Installed[cli] = damaged
 			return nil
 		})
@@ -582,9 +726,18 @@ func (i *Installs) point(cli CLI, version string) {
 	}
 }
 
-// works reports whether a version is on disk and can run on this computer.
-func (i *Installs) works(spec Spec, version string) bool {
-	return runnable(spec, i.Folders.Install(spec.ID, version)) == nil
+// damage means that a version can never run here as it is on the disk. A file that
+// cannot be read at the moment is not damaged.
+type damage struct{ error }
+
+func (d damage) Unwrap() error { return d.error }
+
+func (i *Installs) damaged(spec Spec, version string) bool {
+	return errors.As(i.runnable(spec, version), new(damage))
+}
+
+func (i *Installs) runnable(spec Spec, version string) error {
+	return runnable(spec, i.Folders.Install(spec.ID, version))
 }
 
 var machines = map[string]elf.Machine{"amd64": elf.EM_X86_64, "arm64": elf.EM_AARCH64}
@@ -594,17 +747,23 @@ func runnable(spec Spec, folder string) error {
 	if err != nil {
 		return err
 	}
+	missing := func(err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return damage{fmt.Errorf("the program is missing: %w", err)}
+		}
+		return err
+	}
 	root, err := os.OpenRoot(folder)
 	if err != nil {
-		return err
+		return missing(err)
 	}
 	defer root.Close()
 	info, err := root.Stat(program) // follows no link that leads out
 	if err != nil {
-		return fmt.Errorf("the program is missing: %w", err)
+		return missing(err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a program", program)
+		return damage{fmt.Errorf("%s is not a program", program)}
 	}
 	// An owner's task can change modes, though not what is in the files.
 	if mode := info.Mode().Perm(); mode&0o555 != 0o555 {
@@ -614,11 +773,11 @@ func runnable(spec Spec, folder string) error {
 	}
 	file, err := root.Open(program)
 	if err != nil {
-		return err
+		return missing(err)
 	}
 	defer file.Close()
 	if binary, err := elf.NewFile(file); err == nil && binary.Machine != machines[runtime.GOARCH] {
-		return fmt.Errorf("%s is for another kind of computer (%s)", program, binary.Machine)
+		return damage{fmt.Errorf("%s is for another kind of computer (%s)", program, binary.Machine)}
 	}
 	return nil
 }
@@ -632,6 +791,11 @@ func (i *Installs) enoughRoom(needed uint64) error {
 		return passing{fmt.Errorf("the disk is too full: %d MB are free and %d MB are needed", free>>20, needed>>20)}
 	}
 	return nil
+}
+
+// enoughRoomToWrite keeps a part of the disk free for everything else in Kami.
+func (i *Installs) enoughRoomToWrite(size int64) error {
+	return i.enoughRoom(i.timing.room/keptFree + uint64(size))
 }
 
 // passing is a failure that says nothing about the version: the network, the disk.
@@ -652,24 +816,11 @@ func passed(err error) error {
 }
 
 // doubt is a failure that may be the version's or ours: a program that took too long
-// on a busy computer, or one that the kernel ended for its memory.
+// on a busy computer, one that the kernel ended for its memory, a download that arrives
+// whole and wrong, or a first version, which no other can be compared with.
 type doubt struct{ error }
 
 func (d doubt) Unwrap() error { return d.error }
-
-// toBlame decides whether a version is held.
-func (i *Installs) toBlame(r release, err error) bool {
-	if errors.As(err, new(passing)) {
-		return false
-	}
-	if !errors.As(err, new(doubt)) {
-		return true
-	}
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	i.doubtful[r]++
-	return i.doubtful[r] >= attempts
-}
 
 // wanted lists the CLIs that somebody uses.
 func (i *Installs) wanted() ([]CLI, error) {

@@ -1,5 +1,8 @@
 package com.kami.appview
 
+import com.kami.appview.MessageAllowance.Answer.FLOOD
+import com.kami.appview.MessageAllowance.Answer.LATER
+import com.kami.appview.MessageAllowance.Answer.YES
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -102,18 +105,23 @@ class AppFilesTest {
 
   @Test fun aPageMaySendMuchButNotEverything() {
     var allowance = MessageAllowance(100.0)
-    repeat(10_000) { assertTrue(allowance.take(10, 100.0)) }
-    assertFalse(allowance.take(10, 100.0))
-    assertTrue(allowance.take(10, 100.1))
+    repeat(20_000) { assertEquals(YES, allowance.take(10, 100.0)) }
+    assertEquals(LATER, allowance.take(10, 100.0))
+    assertEquals(YES, allowance.take(10, 100.1))
     allowance = MessageAllowance(0.0)
-    repeat(8) { assertTrue(allowance.take(4 * 1024 * 1024, 0.0)) }
-    assertFalse(allowance.take(1, 0.0))
-    // Hours of rest do not add up to a larger burst.
+    repeat(8) { assertEquals(YES, allowance.take(4 * 1024 * 1024, 0.0)) }
+    assertEquals(LATER, allowance.take(1, 0.0))
+    // A message that was refused costs nothing, so a smaller one still gets through.
     allowance = MessageAllowance(0.0)
-    assertFalse(allowance.take(33 * 1024 * 1024, 100_000.0))
+    assertEquals(LATER, allowance.take(33 * 1024 * 1024, 100_000.0))
+    assertEquals(YES, allowance.take(32 * 1024 * 1024, 100_000.0))
     // A steady thousand a second is allowed for as long as it lasts.
     allowance = MessageAllowance(0.0)
-    for (at in 1..100_000) assertTrue(allowance.take(1000, at / 1000.0))
+    for (at in 1..100_000) assertEquals(YES, allowance.take(1000, at / 1000.0))
+    // Asking again with every frame is no flood either, however long it takes.
+    for (frame in 1..100_000) assertTrue(allowance.take(4 * 1024 * 1024, 100 + frame / 60.0) != FLOOD)
+    allowance = MessageAllowance(0.0)
+    assertEquals(70_000, (0..70_000).indexOfFirst { allowance.take(1, 0.0) == FLOOD })
   }
 
   @Test fun headHasASizeAndNoBody() {
@@ -123,27 +131,43 @@ class AppFilesTest {
 
   @Test fun anAppThatClosedKamiIsNotOpenedByItself() {
     val marks = File(base, "open")
-    var apps = OpenApps(marks)
+    val (one, two, three) = List(3) { Any() }
+    var apps = OpenApps(marks, isInFront = true)
     assertTrue(apps.mayOpen("a"))
-    apps.opened("a"); apps.opened("a"); apps.opened("b"); apps.opened("c")
+    apps.show("a", one); apps.show("a", two); apps.show("b", three)
     // Opened again in the same run, as for a new build.
     assertTrue(apps.mayOpen("a"))
-    apps.closed("a"); apps.closed("b")
-    // Kami ends here, with "a" and "c" open.
-    apps = OpenApps(marks)
+    apps.show(null, two)
+    apps.show("c", three)
+    // Kami ends here, with "a" and "c" in front.
+    apps = OpenApps(marks, isInFront = true)
     assertEquals(listOf(false, true, false), listOf("a", "b", "c").map(apps::mayOpen))
     // Not at the start after that either, until the person says so.
-    apps.background(); apps.foreground()
-    apps = OpenApps(marks)
+    apps.isInFront = false; apps.isInFront = true
+    apps = OpenApps(marks, isInFront = true)
     assertFalse(apps.mayOpen("a"))
     apps.allow("a")
     assertTrue(apps.mayOpen("a"))
-    apps.opened("a")
+    apps.show("a", one)
     // Kami ending in the background is what phones do all day, and no app's fault.
-    apps.background()
-    apps = OpenApps(marks)
+    apps.isInFront = false
+    assertTrue(OpenApps(marks, isInFront = true).mayOpen("a"))
+    // Nor is it the fault of an app that gets a new build there.
+    apps.show(null, one); apps.show("a", one)
+    apps = OpenApps(marks, isInFront = false)
     assertEquals(listOf(true, false), listOf("a", "c").map(apps::mayOpen))
-    apps.opened("a"); apps.background(); apps.foreground()
-    assertFalse(OpenApps(marks).mayOpen("a"))
+    apps.show("a", one)
+    assertTrue(OpenApps(marks, isInFront = true).mayOpen("a"))
+    apps.isInFront = true
+    assertFalse(OpenApps(marks, isInFront = true).mayOpen("a"))
+    // While Android ends Kami it also says that Kami leaves the front.
+    apps.isEnding = true
+    apps.isInFront = false
+    apps.show(null, one)
+    assertFalse(OpenApps(marks, isInFront = true).mayOpen("a"))
+    // Hidden or paused.
+    apps.isEnding = false
+    apps.isInFront = true
+    assertTrue(OpenApps(marks, isInFront = true).mayOpen("a"))
   }
 }

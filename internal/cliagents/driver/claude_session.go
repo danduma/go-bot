@@ -85,7 +85,7 @@ type claudeWaiting struct {
 	started     bool
 	recorded    bool
 	sought      bool // in vain, though Claude had the time to record it
-	missing     bool // from the record of a process that is gone
+	missing     bool // from the record of a process that had begun with it and is gone
 	interrupted bool // Kami asked for the end of all that was sent up to here
 }
 

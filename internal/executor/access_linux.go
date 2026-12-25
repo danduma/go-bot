@@ -64,8 +64,16 @@ func confinedProgram(access Access, environment []string, path string, arguments
 	if err != nil {
 		return nil, err
 	}
+	program := &Program{Cmd: cmd, setup: setup, report: report}
 	cmd.ExtraFiles = []*os.File{report}
-	return &Program{Cmd: cmd, setup: setup, report: report}, nil
+	if access.Trial != nil {
+		if program.trial, err = newSupervisor(access); err != nil {
+			program.Discard()
+			return nil, err
+		}
+		cmd.ExtraFiles = append(cmd.ExtraFiles, program.trial.theirs)
+	}
+	return program, nil
 }
 
 // SandboxSupport reports why confined programs cannot run on this computer.

@@ -2,6 +2,8 @@ package com.kami.appview
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -15,10 +17,10 @@ class AppViewModule : Module() {
     Name("KamiAppView")
     AsyncFunction("deleteData") { appId: String ->
       AppPage.deleteData(requireNotNull(AppAddress.of(appId, emptyList())) { "Not an app ID" })
-      openApps?.allow(appId)
+      appContext.openApps().allow(appId)
     }.runOnQueue(Queues.MAIN)
-    OnActivityEntersBackground { openApps?.background() }
-    OnActivityEntersForeground { openApps?.foreground() }
+    OnActivityEntersBackground { openApps?.isInFront = false }
+    OnActivityEntersForeground { openApps?.isInFront = true }
     View(AppView::class) {
       Events("onReady", "onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { view: AppView, value: String -> view.wanted = view.wanted.copy(appId = value) }
@@ -39,8 +41,21 @@ class AppViewModule : Module() {
   }
 }
 
-// One for all of Kami, made with the first view. The apps left open by the last run are read only once.
+// One for all of Kami, made when first needed. The apps left open by the last run are read only once.
 private var openApps: OpenApps? = null
+
+private fun AppContext.openApps() = openApps ?: run {
+  val isInFront = (currentActivity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+  val apps = OpenApps(File(requireNotNull(reactContext).noBackupFilesDir, "open-apps"), isInFront)
+  val next = Thread.getDefaultUncaughtExceptionHandler()
+  Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+    // Nothing more than this: there may be no memory left.
+    apps.isEnding = true
+    next?.uncaughtException(thread, error)
+  }
+  openApps = apps
+  apps
+}
 
 class AppView(context: Context, appContext: AppContext) : ExpoView(context, appContext), AppPage.Events {
   data class Wanted(val appId: String = "", val folder: String = "", val allowed: List<String> = emptyList())
@@ -52,8 +67,10 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     set(value) {
       field = value
       page?.isPaused = value
+      tellApps()
     }
-  private val apps = openApps ?: OpenApps(File(context.noBackupFilesDir, "open-apps")).also { openApps = it }
+  private val apps = appContext.openApps()
+  private var isOnScreen = false
   private var shown: Wanted? = null
   var page: AppPage? = null
     private set
@@ -77,19 +94,27 @@ class AppView(context: Context, appContext: AppContext) : ExpoView(context, appC
     if (!AppPage.isSupported()) return notStarted("unsupported")
     if (again) apps.allow(address.id)
     if (!apps.mayOpen(address.id)) return notStarted("closedKami")
-    apps.opened(address.id)
     val page = AppPage(context, address, folder, startScript, this)
     addView(page.webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     page.isPaused = paused
     this.page = page
+    tellApps()
   }
+
+  override fun onVisibilityAggregated(isVisible: Boolean) {
+    super.onVisibilityAggregated(isVisible)
+    isOnScreen = isVisible
+    tellApps()
+  }
+
+  private fun tellApps() = apps.show(if (isOnScreen && !paused) page?.address?.id else null, this)
 
   fun close() {
     val old = page ?: return
     page = null
     removeView(old.webView)
     old.close()
-    apps.closed(old.address.id)
+    tellApps()
   }
 
   /**

@@ -211,7 +211,7 @@ def _done(r: Results):
     yield ""
     yield from _table(["", "Runs"], [
         ["Planned", f"{len(r.runs):,}"], ["Lived through to the end", f"{counted:,}"], ["Broken on the way (count as failures)", f"{broken:,}"], ["Never done (count as failures)", f"{r.missing():,}"],
-        ["Waiting for the judge (count as failures)", f"{r.unjudged():,}"], ["Tried again after a short outage at the provider", f"{len(m.attempts("outage")):,}"], ["Under way when the runner was stopped, and done again", f"{m.interrupted():,}"],
+        ["Waiting for the judge (count as failures)", f"{r.unjudged():,}"], ["Tried again after a short outage at the provider", f"{len(m.attempts('outage')):,}"], ["Under way when the runner was stopped, and done again", f"{m.interrupted():,}"],
         ["Done again after the provider had refused the key", f"{len(m.attempts('sign-in')):,}"], ["Done again because the case was changed", f"{len(m.outdated()):,}"],
     ])
     yield f"Kami's build: {m.plan['build']['name']} (`{m.plan['build']['binary']}`). Its model: {model['name']}{', effort ' + model['effort'] if model.get('effort') else ''}. Tokens used in all, also by what does not count: {m.spent():,}. Version of the test programs: {played_by()} for the runs, {scored_by()} for the score."

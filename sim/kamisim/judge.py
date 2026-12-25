@@ -131,7 +131,7 @@ def _one(rows, each: Item, ask: str) -> Answer:
 def _is_there(quote: str, each: Item, ask: str) -> bool:
     """Whether these are words of the texts that the question is about. The situation is not one."""
     def bare(text):
-        return f" {re.sub(r'\W+', ' ', cases.plain(text)).strip()} "
+        return " " + re.sub(r"\W+", " ", cases.plain(text)).strip() + " "
     texts = [text for name, text in each.texts if (name == "new notes") == ask.startswith(NOTES)]
     parts = [part for part in re.split(r"\.\.\.|…", quote) if part.strip(" []\"'“”‘’.,;:!?-\n")]
     # An emoji has no letters, but can be all there is to quote.

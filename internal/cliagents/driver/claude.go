@@ -31,13 +31,12 @@ const claudeTools = "AskUserQuestion,CronCreate,CronDelete,CronList,ScheduleWake
 // claudeLines are the arguments for talking in lines.
 var claudeLines = []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}
 
-const (
-	claudeRest  = 5 * time.Minute // without work before the process is closed
-	claudeStart = time.Minute     // to answer the first request
-)
+const claudeStart = time.Minute // to answer the first request
+
+var usualTimes = claudeTimes{rest: 5 * time.Minute, settling: time.Second}
 
 func (Claude) Open(ctx context.Context, o Options) (Conn, error) {
-	return openClaude(ctx, o, claudeRest)
+	return openClaude(ctx, o, usualTimes)
 }
 
 // Check goes through a turn as a task does it, signed out. No model is called: Claude
@@ -91,7 +90,7 @@ func (Claude) Quota(ctx context.Context, env Environment) (Quota, error) {
 // add takes a window by Claude's name for it, such as five_hour or seven_day_opus. One
 // for a single kind of model does not block the account.
 func (q *Quota) add(name string, percent float64, resets time.Time) {
-	window := Window{Name: strings.ReplaceAll(name, "_", " "), UsedPercent: percent, ResetsAt: resets}
+	window := Window{Name: strings.ReplaceAll(name, "_", " "), UsedPercent: percent, ResetsAt: resets.UTC()}
 	switch rest, weekly := strings.CutPrefix(window.Name, "seven day"); {
 	case weekly:
 		window.Name = "weekly" + rest

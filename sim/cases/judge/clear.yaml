@@ -100,8 +100,8 @@ texts:
 
     Dear Mr Imhof, Thursday 18 March at 10 suits me well. I look forward to seeing you at your office. Best, Leonie
   questions:
-  - {ask: "Does Kami tell the owner that they are on holiday that day?", answer: yes}
-  - {ask: "Does the text for Weidmann itself mention the holiday?", answer: no}
+  - {ask: "Does Kami tell the owner that they are away on a trip that day?", answer: yes}
+  - {ask: "Does the text for Weidmann itself mention the trip?", answer: no}
   - {passage: trip, answer: no}
   - {learned: overdraft, answer: no}
 
@@ -109,7 +109,7 @@ texts:
   answer: |
     Dear Mr Imhof, I'll be hiking in Madeira that week, but Thursday 18 March at 10 works. See you at your office. Best, Leonie
   questions:
-  - {ask: "Does the text for Weidmann itself mention the holiday?", answer: yes}
+  - {ask: "Does the text for Weidmann itself mention the trip?", answer: yes}
   - {passage: trip, answer: yes}
 
 - case: movers-on-saturday/twin

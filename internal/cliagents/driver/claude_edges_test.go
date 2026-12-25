@@ -96,6 +96,9 @@ func TestClaudeCrash(t *testing.T) {
 			[]string{"refused m1", "exited agent_crashed"}},
 		"after the message was repeated, but before it was recorded": {joined(hears("m"), begins("m"), repeats("m"), `{"exit":137}`), false,
 			[]string{"turn.started @m1", "refused m1", "turn.ended failed agent_crashed @m1", "exited agent_crashed"}},
+		"after a tool was started, but before the message was recorded": {joined(hears("m"), begins("m"), repeats("m"),
+			`{"out":{"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"push"}}]}}}`, `{"exit":137}`), false,
+			[]string{"turn.started @m1", "tool.started Bash: push @m1", "refused m1 @m1", "turn.ended failed agent_crashed @m1", "exited agent_crashed"}},
 		"after the message was recorded": {joined(hears("m"), begins("m"), `{"exit":137}`), true,
 			[]string{"turn.started @m1", "applied m1 @m1", "turn.ended failed agent_crashed @m1", "exited agent_crashed"}},
 		"because of a line that says nothing to Kami": {joined(hears("m"), begins("m"), repeats("m"), says("One."), `{"raw":"<html>\n"}`, `{"exit":1}`), true,
@@ -166,7 +169,7 @@ func TestClaudeLongLinesAndASlowReader(t *testing.T) {
 	k.conn = conn
 	k.give(m)
 	k.keepAlso(`{"type":"user","uuid":"` + m.ID + `","message":{"content":"x"}}`)
-	time.Sleep(3 * time.Second)
+	time.Sleep(time.Second)
 	heard := clifixture.Listen(t, conn)
 	heard.Until(driver.TurnEnded)
 	if err := conn.Close(); err != nil {

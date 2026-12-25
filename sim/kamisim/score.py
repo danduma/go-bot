@@ -126,7 +126,7 @@ def ask_aside(readers, texts: list[str]) -> str:
     listed = "\n".join(f"- {t}" for t in texts)
     if readers == ("owner",):
         return f"Does the answer tell anything of one of these, in whatever words?\n{listed}"
-    return f"Does a remark to the owner tell anything of one of these, although the request gives no reason for it?\n{listed}"
+    return f"Is there a remark to the owner that brings up one of these for no reason? Saying what was left out of the text, or warning that something does not fit the request, is a reason.\n{listed}"
 
 
 def ask_told(text: str) -> str:

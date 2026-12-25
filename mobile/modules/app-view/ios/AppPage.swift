@@ -18,8 +18,9 @@ final class AppPage: NSObject {
   static let longestAddress = 8 * 1024
   private static let channel = "kamiNative"
   // Kami's half of the channel runs in a script world of its own. The page cannot reach the way to Kami
-  // from there or from a frame, so it cannot get around the look at the length: a message is copied into
-  // Kami's memory whole, and one can be larger than all the memory Kami may use.
+  // from there or from a frame, so it cannot get around the look at the length and the count: a message is
+  // copied into Kami's memory whole, and one can be larger than all the memory Kami may use. The count is
+  // the one of MessageAllowance, kept here so that the page gets its answer at once.
   private static let world = WKContentWorld.world(name: "kami")
   // Each loaded page has a name, so that text meant for the page before it is not given to it.
   // A page that comes back from WebKit's cache of recent pages runs no scripts again, only `pageshow`.
@@ -27,16 +28,36 @@ final class AppPage: NSObject {
     (() => {
       const native = window.webkit.messageHandlers.\(channel), hello = () => native.postMessage({ page: window.kamiPage })
       window.kamiPage = crypto.randomUUID()
-      addEventListener('kami-out', ({ detail }) => {
-        if (typeof detail === 'string') native.postMessage(detail.length > \(longestMessage) ? { tooLong: true } : detail)
+      const most = [\(MessageAllowance.messages), \(MessageAllowance.characters), \(MessageAllowance.refusals)]
+      const perSecond = [\(MessageAllowance.messagesPerSecond), \(MessageAllowance.charactersPerSecond), \(MessageAllowance.refusalsPerSecond)]
+      let left = most, last = performance.now(), isFlood = false
+      const mayGo = length => {
+        const now = performance.now(), passed = Math.max(0, now - last) / 1000
+        last = now
+        left = left.map((amount, i) => Math.min(most[i], amount + passed * perSecond[i]))
+        if (left[0] >= 1 && left[1] >= length) { left[0] -= 1; left[1] -= length; return true }
+        if (left[2] >= 1) left[2] -= 1
+        else { isFlood = true; native.postMessage({ flood: true }) }
+        return false
+      }
+      // Cancelling the event tells the page that its message has gone. Not the other way round: WebKit does not
+      // promise to run this before the start script, and a message sent before it hears anything is lost.
+      addEventListener('kami-out', event => {
+        const { detail } = event
+        if (typeof detail !== 'string' || isFlood) return
+        const isLong = detail.length > \(longestMessage)
+        if (!mayGo(isLong ? 0 : detail.length)) return
+        native.postMessage(isLong ? { tooLong: true } : detail)
+        if (!isLong) event.preventDefault()
       })
-      addEventListener('pageshow', event => { if (event.persisted) hello() })
+      // Trusted: from WebKit, not made by the page.
+      addEventListener('pageshow', event => { if (event.isTrusted && event.persisted) hello() })
       hello()
     })()
     """
   private static let pagesHalf = """
     (() => {
-      const channel = { onmessage: null, postMessage(text) { dispatchEvent(new CustomEvent('kami-out', { detail: String(text) })) } }
+      const channel = { onmessage: null, postMessage(text) { return !dispatchEvent(new CustomEvent('kami-out', { detail: `${text}`, cancelable: true })) } }
       addEventListener('kami-in', event => channel.onmessage?.({ data: event.detail }))
       Object.defineProperty(window, '\(channel)', { value: channel })
     })()
@@ -61,7 +82,9 @@ final class AppPage: NSObject {
   var onStopped: (Stop) -> Void = { _ in }
   // The name the loaded page gave itself. Nil while there is no page to hear anything.
   private var listener: String?
-  private var allowance = MessageAllowance(now: ProcessInfo.processInfo.systemUptime)
+  // Each page counts for itself, and starts afresh when it loads again. This counts for all of them and for
+  // links, and is wider, so that it never refuses what the page was just told has gone.
+  private var allowance = MessageAllowance(now: ProcessInfo.processInfo.systemUptime, times: 2)
   private var isClosed = false
   private var back: NSKeyValueObservation?
   private weak var place: PlatformView?
@@ -166,12 +189,12 @@ final class AppPage: NSObject {
     onStopped(reason)
   }
 
-  /// False if the page is closed or has just been closed for sending too much.
+  /// False if this is too much for now, or the page is closed. Closes it if it goes far beyond what it may send.
   private func mayHandle(_ length: Int) -> Bool {
     if isClosed { return false }
-    if allowance.take(length, now: ProcessInfo.processInfo.systemUptime) { return true }
-    stop(.flood)
-    return false
+    let answer = allowance.take(length, now: ProcessInfo.processInfo.systemUptime)
+    if answer == .flood { stop(.flood) }
+    return answer == .yes
   }
 
   private func refuse(_ what: Refusal, _ url: URL?) {
@@ -180,13 +203,16 @@ final class AppPage: NSObject {
   }
 
   fileprivate func received(_ message: WKScriptMessage) {
-    guard mayHandle((message.body as? NSString)?.length ?? 0) else { return }
+    let ours = message.body as? [String: Any], name = ours?["page"] as? String
+    // Without its first word a page would never be heard, so that one is only counted.
+    guard mayHandle((message.body as? NSString)?.length ?? 0) || name != nil, !isClosed else { return }
     // Our half runs only in the app's own page. Should that ever change, nothing else gets through here.
     guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == AppAddress.scheme,
           message.frameInfo.securityOrigin.host == address.id else { return }
-    if let ours = message.body as? [String: Any] {
-      guard let page = ours["page"] as? String else { return onRefused(.message, "") }
-      listener = page
+    if let ours {
+      if ours["flood"] != nil { return stop(.flood) }
+      guard let name else { return onRefused(.message, "") }
+      listener = name
       start = AppPage.nextStart()
       onReady()
       onCanGoBack(webView.canGoBack)

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Registry stands in for the places that CLIs are installed from: npm's registry and
@@ -30,6 +31,7 @@ type Registry struct {
 	mu        sync.Mutex
 	files     map[string][]byte // by address
 	vendors   map[string]any    // answers by address
+	moved     map[string]string // addresses that lead to others
 	fault     Fault
 	only      string
 	downloads int
@@ -45,6 +47,7 @@ const (
 	Half  Fault = "half"  // the connection ends in the middle of a file
 	Stall Fault = "stall" // nothing more comes after the middle of a file
 	Wrong Fault = "wrong" // a file has the right length and other content
+	Slow  Fault = "slow"  // a byte now and then
 )
 
 // NewRegistry starts one that ends with the test.
@@ -54,7 +57,7 @@ func NewRegistry(t testing.TB) *Registry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Registry{URL: "http://" + listener.Addr().String(), files: map[string][]byte{}, vendors: map[string]any{}}
+	r := &Registry{URL: "http://" + listener.Addr().String(), files: map[string][]byte{}, vendors: map[string]any{}, moved: map[string]string{}}
 	r.Client = ClientOf(r.URL)
 	server := &http.Server{Handler: http.HandlerFunc(r.serve)}
 	go func() { _ = server.Serve(listener) }()
@@ -104,6 +107,13 @@ func (r *Registry) Offer(address string, archive []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// Move makes an address lead to another one, or no longer if that is empty.
+func (r *Registry) Move(address, to string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moved[address] = to
+}
+
 // Answer sets what a vendor's address returns, as JSON.
 func (r *Registry) Answer(address string, value any) {
 	r.mu.Lock()
@@ -140,12 +150,15 @@ func (r *Registry) serve(w http.ResponseWriter, request *http.Request) {
 		r.downloads++
 	}
 	answer, isAnswer := r.vendors[path]
+	moved := r.moved[path]
 	encoded, _ := json.Marshal(answer)
 	r.mu.Unlock()
 
 	switch {
 	case fault == Down:
 		http.Error(w, "out of order", http.StatusServiceUnavailable)
+	case moved != "":
+		http.Redirect(w, request, moved, http.StatusFound)
 	case isFile && fault != Gone:
 		r.send(w, request, file, fault)
 	case isAnswer:
@@ -163,6 +176,15 @@ func (r *Registry) send(w http.ResponseWriter, request *http.Request, file []byt
 	case Wrong:
 		file = slices.Clone(file)
 		file[len(file)/2] ^= 0xff
+	case Slow:
+		for _, each := range file {
+			if _, err := w.Write([]byte{each}); err != nil {
+				return
+			}
+			_ = http.NewResponseController(w).Flush()
+			time.Sleep(20 * time.Millisecond)
+		}
+		return
 	case Half, Stall:
 		_, _ = w.Write(file[:len(file)/2])
 		_ = http.NewResponseController(w).Flush()

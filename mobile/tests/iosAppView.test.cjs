@@ -43,7 +43,7 @@ test('Apple app view serves an app from its folder and keeps a hostile page insi
     if (process.env.KAMI_APP_VIEW_LOG) console.log(output)
     assert.equal(code, 0, output)
     assert.match(output, /Stored data is kept per app and can be deleted/)
-    assert.match(output, /All 19 tests passed/)
+    assert.match(output, /All 21 tests passed/)
     assert.deepEqual(heard, { 'heard with WebRTC': ['webrtc'], 'heard in Lockdown Mode': [] })
   } finally {
     tests?.kill('SIGKILL')

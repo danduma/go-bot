@@ -56,9 +56,9 @@ ends the version when it goes beyond one of them:
 | Limit | | Most used by the four CLIs |
 | --- | --- | --- |
 | Processes and threads at once | 100 | 28 |
-| Memory, all processes together | 1 GB | 120 MB |
-| Output | 16 MB | under 1 MB |
-| Time for each start | 1 minute | a few seconds |
+| Memory, all processes together | 1 GB | 124 MB |
+| Output | 16 MB | |
+| Time for each start | 1 minute | 1.2 seconds |
 | Free disk that has to be left | 256 MB | |
 
 Linux has no limit on processes for root. The Host therefore decides about each new
@@ -155,9 +155,9 @@ anything. The most counted at once on arm64:
 
 | Program | Processes and threads |
 | --- | --- |
-| Codex on a task, for a channel and for the owner | 49 and 65 |
-| Claude Code on one, for a channel | 23 |
-| OpenCode on one, for a channel | 27 |
+| Codex on a task, for a channel and for the owner | 50 and 65 |
+| Claude Code on one, for a channel | 24 |
+| OpenCode on one, for a channel | 28 |
 | Chromium with no page, one page, five pages | 112, 129, 182 |
 | Chromium in another count, the most seen | 212 |
 | `npm install` | 11 |
@@ -170,7 +170,7 @@ The 1,024 are divided so that all of this fits at the same moment:
 
 | For | Processes and threads |
 | --- | --- |
-| Two tasks from channels, each with Codex and a full browser: 2 × (49 + 212) = 522, and 54 for a build | 576 |
+| Two tasks from channels, each with Codex and a full browser: 2 × (50 + 212) = 524, and 52 for a build | 576 |
 | One task of the owner's with a browser: 65 + 212 | 277 |
 | The Host | 70 |
 | A new version on trial, which has this room beside the 576 | 100 |

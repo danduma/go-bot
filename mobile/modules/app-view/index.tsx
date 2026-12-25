@@ -47,7 +47,12 @@ export type AppViewProps = {
   startScript: string
   /** A page starts, with this new number. What is sent before the app has set `kamiNative.onmessage` is lost, so let the app speak first. */
   onReady?(event: Event): void
-  /** Text the page sent with `kamiNative.postMessage`, never empty. The app wrote it: check it before use. */
+  /**
+   * Text the page sent with `kamiNative.postMessage`, never empty. The app wrote it: check it before use.
+   * In the page that call returns true if the message has gone. It returns false for a message over 3 MB, and above
+   * 20,000 messages or 32 MB at once, or for long 1,000 messages or 8 MB a second; that message is not kept,
+   * and the page can send it again a little later.
+   */
   onMessage?(event: Event<{ data: string }>): void
   /**
    * Something the app tried and may not do. `navigation` is any link or script that leads out of the app. The app chose
@@ -58,10 +63,11 @@ export type AppViewProps = {
   onCanGoBack?(event: Event<{ canGoBack: boolean }>): void
   /**
    * The app is not running. `missing`: no such folder or no index.html. `invalid`: a bad ID or address.
-   * `crashed`: it used too much memory, for example. `flood`: it sent more than 10,000 messages or 32 MB at
-   * once, or for long more than 1,000 messages or 8 MB a second. `unsupported`: Android's WebView needs an update.
-   * `closedKami`: Kami ended last time while this app was open on the screen, perhaps because of it. Only `reload`
-   * opens it then, so say what happened and let the person choose.
+   * `crashed`: it used too much memory, for example. `flood`: it went on sending long after its messages were
+   * refused. `unsupported`: Android's WebView needs an update.
+   * `closedKami`: last time Kami ended while the person had this app in front of them, not paused. The app may have
+   * done it, or it was only there: a fault in Kami, an update from the store or an empty battery look the same. Only
+   * `reload` opens it then, so say what happened without blaming it, and let the person choose.
    * `unprotected`: iOS could not set up the limits on what the app may reach, as on a full phone, so it was not opened.
    */
   onStopped?(event: Event<{ reason: 'missing' | 'invalid' | 'crashed' | 'flood' | 'unsupported' | 'unprotected' | 'closedKami' }>): void

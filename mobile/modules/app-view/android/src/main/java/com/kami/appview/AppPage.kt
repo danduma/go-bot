@@ -41,7 +41,9 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     private set
   val webView = WebView(context)
   private val files = AppFiles(folder)
-  // Known to our script in the app's own page and to nobody else, not even that page.
+  // Tells what the app's own page says from what its frames say, which have the same way to us. The page's own
+  // code should not find it, but nothing rests on that: a frame with the key can only say what the page can say
+  // itself, and all limits count for the whole web view.
   private val key = UUID.randomUUID().toString()
   // The names of the loaded page and of the one before it, whose last words may still be on their way.
   private var page: String? = null
@@ -80,11 +82,25 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     webView.loadUrl(address.home)
   }
 
-  /** Each loaded page has a name, so that text meant for the page before it is not given to it. */
+  /**
+   * Each loaded page has a name, so that text meant for the page before it is not given to it.
+   *
+   * It runs before the page and later uses nothing the page can replace. Strict, or the page could get these
+   * functions from the stack of an error. The key is in no function's source.
+   */
   private fun channelScript() = """
-    const bridge = window.$BRIDGE, page = crypto.randomUUID(), send = (kind, text) => bridge.send('$key', page, kind, text)
+    'use strict'
+    const key = '$key', bridge = window.$BRIDGE, page = crypto.randomUUID()
+    const send = (kind, text) => bridge.send(key, page, kind, text)
     delete window.$BRIDGE
-    const channel = { onmessage: null, postMessage(text) { text = String(text); text.length > $LONGEST_MESSAGE ? send('long', '') : send('text', text) } }
+    const channel = {
+      onmessage: null,
+      postMessage(text) {
+        // The page's own code may run here, to turn an object into text.
+        const plain = `${'$'}{text}`
+        return plain.length > $LONGEST_MESSAGE ? send('long', '') : send('text', plain)
+      },
+    }
     Object.defineProperty(channel, 'page', { value: page })
     Object.defineProperty(window, '$CHANNEL', { value: channel })
     send('hello', '')
@@ -93,12 +109,21 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
   /**
    * What the page calls, on a thread of its own. The page waits until a call returns, so a flood is counted
    * as it comes. With addWebMessageListener messages pile up in Kami's memory first, and two million close it.
-   * Frames can call this too, but do not have the key.
+   * Frames can call this too, and what they send counts as well. Android has copied the text into Kami's memory
+   * before this runs, so a message of hundreds of MB from a frame closes Kami.
+   *
+   * True if the message is on its way to Kami. If not, the page can send it again later, unless it is too long.
    */
   private inner class Bridge {
     @JavascriptInterface
-    fun send(key: String?, page: String?, kind: String?, text: String?) {
-      if (mayHandle(text?.length ?: 0) && key == this@AppPage.key && page != null && text != null) main.post { received(page, kind, text) }
+    fun send(key: String?, page: String?, kind: String?, text: String?): Boolean {
+      val isLong = kind == "long" || (text?.length ?: 0) > LONGEST_MESSAGE
+      val mayCome = mayHandle(if (isLong) 0 else text?.length ?: 0)
+      if (isStopped || key != this@AppPage.key || page == null || text == null) return false
+      // Without its first word a page would never be heard, so that one is only counted.
+      if (!mayCome && kind != "hello") return false
+      main.post { if (isLong) received(page, "long", "") else received(page, kind, text) }
+      return !isLong
     }
   }
 
@@ -115,12 +140,12 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     }
   }
 
-  /** False if the page has stopped or has just been stopped for sending too much. */
+  /** False if this is too much for now, or the page has stopped. Stops it if it goes far beyond what it may send. */
   @Synchronized private fun mayHandle(length: Int): Boolean {
     if (isStopped) return false
-    if (allowance.take(length, now())) return true
-    stop("flood")
-    return false
+    val answer = allowance.take(length, now())
+    if (answer == MessageAllowance.Answer.FLOOD) stop("flood")
+    return answer == MessageAllowance.Answer.YES
   }
 
   private fun refuse(what: String, url: String) {

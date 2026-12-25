@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +21,8 @@ const (
 	updaterVariable  = "KAMI_TEST_UPDATER" // the data folder
 	registryVariable = "KAMI_TEST_REGISTRY"
 	cliVariable      = "KAMI_TEST_CLI"
+	// With it, a version is tried again at once after a crash.
+	impatientVariable = "KAMI_TEST_IMPATIENT"
 )
 
 // beUpdater is a Host that starts and updates one CLI.
@@ -35,6 +38,9 @@ func beUpdater(root string) {
 		var i *Installs
 		if i, err = OpenInstalls(context.Background(), InstallOptions{Folders: folders, Store: store, Programs: programs, Client: clifixture.ClientOf(address)}); err == nil {
 			i.timing.room = 1
+			if os.Getenv(impatientVariable) != "" {
+				i.timing.crash = 0
+			}
 			_, err = i.Update(context.Background(), CLI(os.Getenv(cliVariable)))
 			i.Close()
 		}
@@ -65,6 +71,16 @@ func killAll(t *testing.T, pid int) {
 	for each := range below {
 		_ = syscall.Kill(each, syscall.SIGKILL)
 	}
+}
+
+// waits checks that a version during which the Host ended is not tried now.
+func (c *computer) waits(i *Installs, cli CLI, inUse string) {
+	c.t.Helper()
+	before := c.registry.Downloads()
+	if got, err := i.Update(c.t.Context(), cli); got != inUse || err == nil || !strings.Contains(err.Error(), "tries again in") {
+		c.t.Errorf("%q %v", got, err)
+	}
+	same(c.t, "downloads", c.registry.Downloads(), before)
 }
 
 // The Host ends at any moment of an update. Whatever is in use afterwards works, and
@@ -105,6 +121,10 @@ func TestPowerLoss(t *testing.T) {
 				t.Fatalf("version %q is in use, want %s or %s", now, last, version)
 			}
 			c.using(i, cli, now)
+			if trial := c.installed(i, cli).Trial; trial != nil && !slices.Contains(c.versions(cli), version) {
+				c.waits(i, cli, last)
+				i.timing.crash = 0
+			}
 			c.update(i, cli, version)
 			c.using(i, cli, version)
 			i.Close()

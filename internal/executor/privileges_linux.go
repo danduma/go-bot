@@ -47,6 +47,13 @@ func dropPrivileges(access Access) error {
 		}
 	}
 	kept := keptCapabilities
+	if access.Owner && access.Trial != nil {
+		// Its files then have a group that no other file has; see CleanSharedMemory.
+		group := uintptr(access.Groups[0])
+		if _, _, errno := unix.Syscall(unix.SYS_SETRESGID, group, group, group); errno != 0 {
+			return fmt.Errorf("change the group: %w", errno)
+		}
+	}
 	if !access.Owner {
 		kept = 0
 		// Without rights nobody can raise a limit again. The kernel counts by user, but
@@ -55,7 +62,12 @@ func dropPrivileges(access Access) error {
 		if err := unix.Getrlimit(unix.RLIMIT_NPROC, &limit); err != nil {
 			return fmt.Errorf("read the limit on processes: %w", err)
 		}
-		limit.Max = min(limit.Max, SharedProcesses)
+		most := uint64(SharedProcesses)
+		if access.Trial != nil {
+			// Room that no other program can take, because all of them stop before it.
+			most += uint64(access.Trial.Processes)
+		}
+		limit.Max = min(limit.Max, most)
 		limit.Cur = limit.Max
 		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &limit); err != nil {
 			return fmt.Errorf("limit processes: %w", err)
@@ -92,6 +104,26 @@ func dropPrivileges(access Access) error {
 func endFirst() error {
 	if err := os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0); err != nil {
 		return fmt.Errorf("give up memory first: %w", err)
+	}
+	return nil
+}
+
+// Channels work with what the Host and the owner leave over. The owner's own programs
+// give way to the Host a little, which is enough for it: a busy program at 5 gets a
+// third of the time of one at 0. None of them can go back, as that takes a capability.
+const (
+	ownerNice  = 5
+	sharedNice = 19
+)
+
+func giveWay(owner bool) error {
+	nice := sharedNice
+	if owner {
+		nice = ownerNice
+	}
+	// 0 is this thread, which becomes the program.
+	if err := unix.Setpriority(unix.PRIO_PROCESS, 0, nice); err != nil {
+		return fmt.Errorf("give way to the Host: %w", err)
 	}
 	return nil
 }

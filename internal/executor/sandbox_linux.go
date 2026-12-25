@@ -264,7 +264,7 @@ func init() {
 		fail(err)
 	}
 	if !limits.ReadAll {
-		if err := endFirst(); err != nil {
+		if err := errors.Join(endFirst(), giveWay(limits.Owner)); err != nil {
 			fail(err)
 		}
 	}
@@ -286,6 +286,11 @@ func init() {
 	case "program":
 		if len(arguments) == 0 {
 			os.Exit(125)
+		}
+		if limits.Trial != nil {
+			if err := handOverCreations(); err != nil {
+				fail(err)
+			}
 		}
 		err := unix.Exec(arguments[0], arguments, environment)
 		if errors.Is(err, unix.EAGAIN) && !limits.Owner {

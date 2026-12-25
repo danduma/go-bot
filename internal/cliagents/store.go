@@ -49,11 +49,24 @@ type Account struct {
 
 // Installed tells which versions of a CLI Kami uses.
 type Installed struct {
-	Version  string   `json:"version,omitempty"`
-	Previous string   `json:"previous,omitempty"`
-	Held     []string `json:"held,omitempty"` // versions that did not work
+	Version  string `json:"version,omitempty"`
+	Previous string `json:"previous,omitempty"`
+	// Worked is the version that last completed a run, which is more than a check can
+	// tell. It stays on disk until a newer one has completed one too.
+	Worked string   `json:"worked,omitempty"`
+	Held   []string `json:"held,omitempty"` // versions that did not work
+	Trial  *Trial   `json:"trial,omitempty"`
 
 	unknown unknownFields
+}
+
+// Trial is about a version that is being tried or did not pass for sure. It is saved
+// first, because a broken version could end the Host, which would then try it again at
+// every start.
+type Trial struct {
+	Version  string     `json:"version"`
+	Failures int        `json:"failures"`
+	Begun    *time.Time `json:"begun,omitempty"` // still set if the Host ended during the trial
 }
 
 // State is the content of agents.json. The order of Accounts is the owner's.

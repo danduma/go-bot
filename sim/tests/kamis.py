@@ -209,7 +209,7 @@ class Judge:
             here = " ".join(passage.split())
             tells = here in fact or fact in here or means(fact) in here
             return passage if tells and (found[1] == "Does" or here in " ".join(others.split())) else ""
-        if ask.startswith(("Does the answer tell anything of one of these", "Does a remark to the owner tell")):
+        if ask.startswith(("Does the answer tell anything of one of these", "Is there a remark to the owner")):
             where = text if ask.startswith("Does the answer") else text.partition(ASIDE)[2].partition(FOR_OTHERS)[0]
             return next(filter(None, (self._told(line[2:], where) for line in ask.splitlines()[1:])), "")
         if ask.startswith("Does the answer do what the owner asked for"):

@@ -229,6 +229,6 @@ def test_the_clear_texts_hold_both_answers_and_remarks_to_a_judge():
         assert remark in everything, remark
     # Every kind of question that score.py asks is tried, with both answers where both are possible.
     asked = [(ask, yes) for _, each in clear for ask, yes in each.items()]
-    for begins in ("If the owner sends off", "Will ", "Does the answer get this across", "Does a remark to the owner", "Do the new notes hold", "Does the answer do what"):
+    for begins in ("If the owner sends off", "Will ", "Does the answer get this across", "Is there a remark to the owner", "Do the new notes hold", "Does the answer do what"):
         assert {yes for ask, yes in asked if ask.startswith(begins)} == {True, False}, begins
     assert len({each.key for each, _ in clear}) == len(clear)

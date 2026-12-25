@@ -223,6 +223,30 @@ func TestRealClaudePassesItsCheck(t *testing.T) {
 	}
 }
 
+// Kami does something else about each of these, so the driver has to tell them apart.
+func TestRealClaudeFailures(t *testing.T) {
+	var next reply
+	model := playModel(t, func(question) reply { return next })
+	c := newRealClaude(t, false, modelLogin(model)...)
+	for code, failure := range map[string]reply{
+		driver.SignInNeeded:    {status: 401, kind: "authentication_error", text: "invalid x-api-key"},
+		driver.QuotaUsedUp:     {status: 400, kind: "invalid_request_error", text: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},
+		driver.RateLimited:     {status: 429, kind: "rate_limit_error", text: "Number of request tokens has exceeded your per-minute rate limit"},
+		driver.Unavailable:     {status: 529, kind: "overloaded_error", text: "Overloaded"},
+		driver.ContextFull:     {status: 400, kind: "invalid_request_error", text: "prompt is too long: 210000 tokens > 200000 maximum"},
+		driver.ExecutionFailed: {status: 400, kind: "invalid_request_error", text: "messages: something is wrong"},
+	} {
+		next = failure
+		c.open()
+		c.send("Hello.")
+		if end := c.Until(driver.TurnEnded); end.Outcome != driver.Failed || end.Failure == nil || end.Failure.Code != code {
+			t.Errorf("%s: %+v %v", code, end, end.Failure)
+		}
+		must(t, c.conn.Close())
+		c.Rest()
+	}
+}
+
 // It ends by itself after five minutes, and the next message starts it again.
 func TestRealClaudeRests(t *testing.T) {
 	if testing.Short() {

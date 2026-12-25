@@ -9,8 +9,6 @@ public final class AppViewModule: Module {
       try await AppPage.deleteData(of: address)
       await MainActor.run { AppView.apps.allow(appId) }
     }
-    OnAppEntersBackground { MainActor.assumeIsolated { AppView.apps.background() } }
-    OnAppEntersForeground { MainActor.assumeIsolated { AppView.apps.foreground() } }
     View(AppView.self) {
       Events("onReady", "onMessage", "onRefused", "onCanGoBack", "onStopped")
       Prop("appId") { (view: AppView, value: String) in view.wanted.appId = value }
@@ -36,11 +34,21 @@ final class AppView: ExpoView {
   var wanted = Wanted()
   // Not part of what is wanted: a new theme changes this script, and must not restart a running app.
   var startScript = ""
-  var paused = false { didSet { MainActor.assumeIsolated { page?.isPaused = paused } } }
+  var paused = false { didSet { MainActor.assumeIsolated { page?.isPaused = paused; tellApps() } } }
   private var shown: Wanted?
   private(set) var page: AppPage?
   // One for all of Kami. The apps left open by the last run are read only once.
-  static let apps = OpenApps(folder: URL.applicationSupportDirectory.appendingPathComponent("open-apps"))
+  // "Active" and not only "in the foreground": the person who swipes Kami away has the app switcher open first,
+  // and that already makes Kami inactive. So it does not look like an app that closed Kami.
+  static let apps: OpenApps = {
+    let apps = OpenApps(folder: URL.applicationSupportDirectory.appendingPathComponent("open-apps"),
+                        isInFront: UIApplication.shared.applicationState == .active)
+    for (name, isInFront) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.willResignActiveNotification, false),
+                              (UIApplication.willTerminateNotification, false)] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in apps.isInFront = isInFront }
+    }
+    return apps
+  }()
   private let onReady = EventDispatcher(), onMessage = EventDispatcher(), onRefused = EventDispatcher()
   private let onCanGoBack = EventDispatcher(), onStopped = EventDispatcher()
 
@@ -77,19 +85,25 @@ final class AppView: ExpoView {
     addSubview(page.webView)
     page.isPaused = paused
     self.page = page
-    AppView.apps.opened(address.id)
+    tellApps()
   }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    tellApps()
+  }
+
+  private func tellApps() { AppView.apps.show(window != nil && !paused ? page?.address.id : nil, in: self) }
 
   private func leave() {
     guard let page else { return }
     page.close()
     self.page = nil
-    AppView.apps.closed(page.address.id)
+    tellApps()
   }
 
   deinit {
-    guard let id = page?.address.id else { return }
-    MainActor.assumeIsolated { AppView.apps.closed(id) }
+    MainActor.assumeIsolated { AppView.apps.show(nil, in: self) }
   }
 
   /// Every event says which app and which start of it is speaking: by the time it is read, another may be shown.
