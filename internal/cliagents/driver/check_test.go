@@ -128,6 +128,19 @@ func TestCheckClaude(t *testing.T) {
 	}
 }
 
+// Claude Code can begin another turn by itself, and record it, before the check has read
+// that the first one ended. Only a message that Kami did not send is wrong there.
+func TestCheckClaudeWithAnotherTurnInTheRecord(t *testing.T) {
+	for origin, says := range map[string]string{"task_notification": "", "human": "did not record"} {
+		env := fakeEnvironment(t, 0)
+		env.Variables = append(env.Variables, followsVariable+"="+origin)
+		err := driver.CheckClaude(t.Context(), env)
+		if says == "" && err != nil || says != "" && (err == nil || !strings.Contains(err.Error(), says)) {
+			t.Errorf("a second turn from %q: %v, want %q", origin, err, says)
+		}
+	}
+}
+
 func TestACheckEndsInTime(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

@@ -111,6 +111,10 @@ a change to what a Host does by itself, run `go test -tags sim` on the packages 
 touched and `uv run pytest` in `sim/`. It needs no Docker and builds its own Host with
 the `sim` build tag. The ordinary build has no part of this. New dates and timers that
 a chat or the owner can see come from `harness/clock`, or simulated time passes them by.
+Real models in `sim/` are the signed-in `claude` and `codex` programs, as in
+`uv run python -m kamisim score NAME --cli claude:claude-opus-5-6 --limit-tokens N`.
+They use the subscription; API keys, model addresses and paid credits are not supported
+(`sim/kamisim/cli.py`). `--practice` needs neither.
 
 For bundled Skill Creator helper changes, also run
 `python3 -m unittest discover -s tests/skills -v` with PyYAML installed (the Host

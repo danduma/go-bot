@@ -26,6 +26,11 @@ import (
 // time. Its value is how often it dies, in thousandths of the steps.
 const fakeVariable = "KAMI_TEST_CLAUDE"
 
+// followsVariable makes another turn follow the first at once. What the program writes
+// from the end of the first turn on arrives only when the second is in the record, as if
+// it were read late. The value is the turnOrigin of the second turn.
+const followsVariable = "KAMI_TEST_CLAUDE_FOLLOWS"
+
 func fakeEnvironment(t *testing.T, deaths int) driver.Environment {
 	env := clifixture.Environment(t, "none")
 	env.Variables = slices.DeleteFunc(env.Variables, func(entry string) bool { return strings.HasPrefix(entry, clifixture.RecordingVariable) })
@@ -49,13 +54,21 @@ type fakeClaude struct {
 
 	unwritten []byte // of the record
 	writing   bool
+
+	follows bool // see followsVariable
+	origin  string
+	holding bool
+	held    []byte
 }
 
 type fields = map[string]any
 
 func beClaude(deaths string) {
-	f := &fakeClaude{had: map[string]bool{}, wake: make(chan struct{}, 1)}
+	f := &fakeClaude{had: map[string]bool{}, wake: make(chan struct{}, 1), origin: "task_notification"}
 	f.deaths, _ = strconv.Atoi(deaths)
+	if origin, found := os.LookupEnv(followsVariable); found {
+		f.follows, f.origin = true, origin
+	}
 	folder := filepath.Join(os.Getenv("HOME"), "projects", "-work")
 	_ = os.MkdirAll(folder, 0o700)
 	for index, argument := range os.Args {
@@ -143,6 +156,10 @@ func splitLines(data []byte) [][]byte {
 func (f *fakeClaude) say(line fields) {
 	data, _ := json.Marshal(line)
 	data = append(data, '\n')
+	if f.holding {
+		f.held = append(f.held, data...)
+		return
+	}
 	if f.dies() {
 		_, _ = os.Stdout.Write(data[:rand.IntN(len(data))])
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
@@ -280,7 +297,12 @@ func (f *fakeClaude) turn(messages []string, stop chan struct{}) {
 	f.mu.Lock()
 	switch len(messages) {
 	case 0:
-		f.keep(fields{"type": "user", "uuid": id, "turnOrigin": "task_notification", "message": fields{"content": "It ended."}})
+		f.keep(fields{"type": "user", "uuid": id, "turnOrigin": f.origin, "message": fields{"content": "It ended."}})
+		if f.holding {
+			f.write()
+			_, _ = os.Stdout.Write(f.held)
+			f.holding, f.held = false, nil
+		}
 	case 1:
 		f.keep(fields{"type": "user", "uuid": messages[0], "message": fields{"content": "x"}})
 		f.repeat(messages[0])
@@ -324,6 +346,10 @@ func (f *fakeClaude) turn(messages []string, stop chan struct{}) {
 		f.keep(fields{"type": "assistant", "uuid": uuid.NewString(), "message": fields{"id": id, "stop_reason": "end_turn", "content": []fields{{"type": "text", "text": "Done."}}}})
 		if len(messages) > 0 && rand.IntN(4) == 0 {
 			f.background()
+		}
+		if f.follows {
+			f.follows, f.holding = false, true
+			f.own++
 		}
 		f.say(fields{"type": "result", "subtype": "success", "terminal_reason": "completed", "result": "Done."})
 	} else {

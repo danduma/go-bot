@@ -318,6 +318,7 @@ Errors reach the client with their real text.
 - [x] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [x] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [x] Record every request the model receives, so scoring can see exactly what Kami saw.
+- [x] Real models only through `sim/kamisim/cli.py`: `claude` (Opus 5.6, medium), or `codex` (Sol 6.1, medium), on the subscription, for Kami's turns, the judge and the simulated owner. No API key, model address or paid credits anywhere. `--cli claude:claude-opus-5-6` stands beside `--practice`; a run that the quota cuts off is no result and is done again.
 - [ ] CLI workers use the real clock and their own connection to the model, so they could see past the simulated time. In `sim` builds a scripted worker, `clifixture` from the CLI plan, takes their place. What Kami sends to it is recorded and scored like a model request. In runs on the real days, moments that needed a worker are reported apart.
 - [x] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs. Add `uv` to its list of required tools and to `CONTRIBUTING.md`.
 

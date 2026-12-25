@@ -15,6 +15,7 @@ import kamis
 import pytest
 
 from kamisim import compare, judge, private
+from kamisim.cli import Spent
 from kamisim.host import Call, ScriptedModel, build, plain_answer
 from kamisim.report import comparison
 from kamisim.run import Refused
@@ -440,6 +441,17 @@ def test_a_failed_turn_does_not_end_the_days_and_a_broken_run_is_no_result(known
     folder = known.fresh()
     assert compare.run(folder, "short", known.inbox, build(), Kami, "muse", times=1, tokens=10, say=lambda _: None) == 1
     assert folder.runs("short", "days") == [] and folder.runs("short", "broken")[0]["broken"] == "it used more tokens than it may"
+
+
+@mac
+def test_days_that_the_quota_cut_off_are_no_result(known):
+    class UsedUp(Kami):
+        spent = "the plan is used up"
+
+    folder = known.fresh()
+    with pytest.raises(Spent, match="not finished: the plan is used up"):
+        compare.run(folder, "cut", known.inbox, build(), UsedUp, "muse", times=2, tokens=10**9, say=lambda _: None)
+    assert folder.runs("cut", "days") == [] and [seen["broken"] for seen in folder.runs("cut", "broken")] == ["the plan is used up"]
 
 
 @mac

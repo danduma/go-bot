@@ -74,8 +74,11 @@ func CheckClaude(ctx context.Context, env Environment) (err error) {
 			case event.Kind == TurnEnded && event.Failure != nil && event.Failure.Code == ProtocolError:
 				return failed{event.Failure, nil}
 			case event.Kind == TurnEnded:
-				// After a crash, only this tells which messages Claude has.
-				if turns, err := s.History(ctx); err != nil || len(turns) != 1 || turns[0].ID != message {
+				// After a crash, only this tells which messages Claude has. Turns that it began
+				// by itself may follow by now; they have no messages.
+				turns, err := s.History(ctx)
+				if err != nil || len(turns) == 0 || turns[0].ID != message ||
+					slices.ContainsFunc(turns[1:], func(turn Turn) bool { return len(turn.Messages) > 0 }) {
 					return fail(ProtocolError, "Claude Code did not record the message where Kami looks for it", err)
 				}
 				return nil
