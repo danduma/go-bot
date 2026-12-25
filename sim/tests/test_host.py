@@ -911,7 +911,7 @@ def test_the_ordinary_host_has_nothing_of_this(tmp_path):
     texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved", b"sign-in.json"]
     functions = ["kami/harness/clock.Start", "kami/harness/clock.Advance", "kami/internal/host.recordingTransport.RoundTrip",
                  "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated",
-                 "kami/internal/host.ownTools.RoundTrip", "kami/internal/host.guardedTransport.RoundTrip", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
+                 "kami/internal/host.ownTools.RoundTrip", "kami/internal/host.guardedTransport.RoundTrip", "kami/internal/host.(*openedFiles).limit", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
 
     def contents(program):
         raw = program.read_bytes()

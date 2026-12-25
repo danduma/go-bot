@@ -23,7 +23,8 @@ Three limits are always on, whoever starts the Host and whichever model it has:
 - Tools read and write only in the workspaces, and there is no shell. A request that holds a key
   or a sign-in is not sent, and ends the run.
 - `stop`, which a `with` block does by itself, goes through all that models got (checks.py) and
-  raises Spoiled if a limit did not hold. The result of such a run is worthless.
+  raises Spoiled if a limit did not hold. The result of such a run is worthless. If the block
+  itself fails, its error stays and a note on it says that the run was spoiled too.
 
 Kami goes on when a turn, a title, a summary, a reminder or its background work fails, so
 `run`, `idle`, `say` and `move` raise a HostError 502 for it. Each failure is told once, also
@@ -623,12 +624,13 @@ class Host:
         records = [path for name in ("requests.jsonl", "files.jsonl") if (path := self.state / name).exists()]
         size = sum(path.stat().st_size for path in records)
         if records and size != self._checked:
-            details = checks.found(self)
-            self._checked, self._told = size, False
-            if details:
+            try:
+                checks.check(self)
+            except checks.Spoiled as spoiled:
                 path = self.state / checks.SPOILED
                 path.touch(0o600)
-                path.write_text(json.dumps(details))
+                path.write_text(json.dumps(spoiled.found))
+            self._checked, self._told = size, False
 
     def _hidden(self, text: str) -> str:
         """A text for an error, without the keys of this run."""

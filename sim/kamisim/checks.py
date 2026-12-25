@@ -26,8 +26,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REFUSED = "this path is outside the workspace, and in this simulation tools can use only the workspace"  # internal/agentfs/within.go
-
-
 SPOILED = "spoiled.json"  # in the state folder
 
 

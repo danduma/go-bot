@@ -7,7 +7,7 @@ import (
 )
 
 // ErrOutside is the answer for a path outside the folder to which a simulation
-// limits its tools. sim/kamisim/checks.py looks for this text.
+// limits its tools. sim/kamisim/checks.py has this text too.
 var ErrOutside = errors.New("this path is outside the workspace, and in this simulation tools can use only the workspace")
 
 // Limit sees each path that a tool is about to use, as an absolute one. It

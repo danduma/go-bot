@@ -155,5 +155,4 @@ func (noShell) RunStreaming(context.Context, string, string, int, func(string, [
 	return tools.ShellResult{}, errNoShell
 }
 
-// sim/kamisim/checks.py looks for this text.
 var errNoShell = errors.New("this simulation has no shell")
