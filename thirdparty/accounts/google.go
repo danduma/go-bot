@@ -104,7 +104,7 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 	calendars := url.Values{"maxResults": {"250"}}
 	for {
 		var list struct {
-			Items []struct{ ID, Summary string }
+			Items []struct{ ID, Summary, AccessRole string }
 			Next  string `json:"nextPageToken"`
 		}
 		if err := c.get(ctx, api+"users/me/calendarList", calendars, &list); err != nil {
@@ -120,7 +120,11 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 						Link                                        string `json:"htmlLink"`
 						Start, End                                  calendarTime
 						Organizer                                   struct{ Email, DisplayName string }
-						Attendees                                   []struct{ Email, DisplayName string }
+						Transparency                                string
+						Attendees                                   []struct {
+							Email, DisplayName, ResponseStatus string
+							Self                               bool
+						}
 					}
 					Next string `json:"nextPageToken"`
 				}
@@ -128,12 +132,15 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 					return err
 				}
 				for _, e := range page.Items {
+					// Read permission says nothing about whether an event needs the owner.
+					free := e.Transparency == "transparent"
 					people := []string{}
 					for _, a := range e.Attendees {
+						free = free || a.Self && a.ResponseStatus == "declined"
 						people = append(people, strings.TrimSpace(a.DisplayName+" <"+a.Email+">"))
 					}
 					text := "Calendar: " + calendar.Summary + "\nWhen: " + e.Start.text() + " to " + e.End.text() + "\nWhere: " + e.Location + "\nWith: " + strings.Join(people, ", ") + "\n\n" + htmlText(e.Description)
-					if err := emit(Item{ID: calendar.ID + "/" + e.ID, Version: e.Updated, Title: e.Summary, URL: e.Link, Author: e.Organizer.Email, At: parseTime(e.Start.text()), Text: text}); err != nil {
+					if err := emit(Item{ID: calendar.ID + "/" + e.ID, Version: e.Updated, Title: e.Summary, URL: e.Link, Author: e.Organizer.Email, At: parseTime(e.Start.text()), Ends: parseTime(e.End.text()), WholeDay: e.Start.Date != "", Free: free, Text: text}); err != nil {
 						return err
 					}
 				}

@@ -19,7 +19,13 @@ import (
 type Item struct {
 	ID, Version, Title, URL, Author, Text string
 	At                                    time.Time
-	Fetch                                 func(context.Context, *Item) error
+	// Ends is the end of a calendar entry, whose start is At. Of a WholeDay entry only
+	// the dates count, and Ends is the day after the last.
+	Ends     time.Time
+	WholeDay bool
+	// Free says that a calendar entry takes none of the owner's time.
+	Free  bool
+	Fetch func(context.Context, *Item) error
 }
 
 // Source is one collection that can be searched, such as mail or files.

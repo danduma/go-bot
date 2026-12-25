@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"kami/harness/memory"
 )
@@ -118,6 +119,37 @@ func TestMemoryToolKeepsFindsMovesAndForgets(t *testing.T) {
 	call(`{"action":"forget","phrases":["Avenida"]}`)
 	if *changes != before+1 {
 		t.Errorf("%d changes were reported for one", *changes-before)
+	}
+}
+
+func TestMemoryToolTellsOfTheCalendarOnce(t *testing.T) {
+	tool, _, _ := memoryTool(t)
+	starts := time.Date(2027, 3, 13, 1, 0, 0, 0, time.UTC)
+	tool.Source = func(context.Context) memory.Source {
+		return memory.Source{By: "kami/m", Zone: time.FixedZone("Tokyo", 9*3600), Calendar: func(context.Context, time.Time, time.Time) ([]memory.Event, error) {
+			return []memory.Event{{Item: "work/e1", Title: "Dentist", Starts: starts, Ends: starts.Add(time.Hour)}}, nil
+		}}
+	}
+	save := func(arguments string) (out struct {
+		Path    string
+		Clashes []memory.Clash
+	}) {
+		t.Helper()
+		raw, err := tool.Execute(t.Context(), json.RawMessage(arguments))
+		if err == nil {
+			err = json.Unmarshal([]byte(raw), &out)
+		}
+		if err != nil {
+			t.Fatal(raw, err)
+		}
+		return out
+	}
+	first := save(`{"action":"save","type":"Commitment","title":"Client","body":"x","starts":"2027-03-13T10:30","kind":"meeting"}`)
+	if len(first.Clashes) != 1 || first.Clashes[0].B != "calendar:work/e1" || !strings.Contains(first.Clashes[0].Reason, "Dentist (2027-03-13T10:00 to 2027-03-13T11:00)") {
+		t.Errorf("%+v", first)
+	}
+	if again := save(`{"action":"save","path":"` + first.Path + `","add":"Room 4."}`); again.Clashes == nil || len(again.Clashes) != 0 {
+		t.Errorf("%+v", again)
 	}
 }
 

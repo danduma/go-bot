@@ -396,6 +396,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return latestHostSession(ctx, root)
 	}
 	accountMemory := memory.NewFolder(filepath.Join(root, "memory"))
+	accountMemory.State = filepath.Join(dshHome, "storages", "clashes.json")
 	if err := accountMemory.Prepare(); err != nil {
 		slog.Error("prepare the memory folder", "error", err)
 		failure.Report(runCtx, err, "preparing the memory folder")
@@ -479,7 +480,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
 					ContextWindowTokens: config.ModelContextWindow, ReservedOutputTokens: 16 * 1024, ContextHeadroomTokens: 8 * 1024},
-				Schedule: native.Schedule, FileAttachments: files, Memory: accountMemory, SessionSearch: history,
+				Schedule: native.Schedule, FileAttachments: files, Memory: accountMemory, MemoryCalendar: connectorService.Calendar(connectors.Scope{All: personal}), SessionSearch: history,
 				MemoryPlace: func(id string) string {
 					if native.IsMainSession(id) {
 						return "Main chat"
@@ -666,6 +667,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	channelAgents.tools = func(ch channels.Channel, workspace string) []agent.Tool {
 		return connectorService.Tools(ownScope(ch, workspace))
 	}
+	channelAgents.calendar = func(ch channels.Channel) memory.Calendar { return connectorService.Calendar(channelScope(ch, "")) }
 	channelAgents.extensions = func(ch channels.Channel) assembly.NativeExtensionScope {
 		return mcpManager.NewGuardedScope(desk.guard(mcpManager, connectorService, func() connectors.Scope { return ownScope(ch, "") }))
 	}

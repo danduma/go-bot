@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"unicode"
 
 	"kami/harness/clock"
+	"kami/harness/memory"
 	"kami/thirdparty/accounts"
 
 	_ "modernc.org/sqlite"
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS syncs (
 CREATE TABLE IF NOT EXISTS docs (
 	id INTEGER PRIMARY KEY, connection TEXT NOT NULL, source TEXT NOT NULL, item TEXT NOT NULL, version TEXT NOT NULL,
 	title TEXT NOT NULL, author TEXT NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, seen INTEGER NOT NULL,
+	ends INTEGER NOT NULL DEFAULT 0, whole_day INTEGER NOT NULL DEFAULT 0, free INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (connection, source, item));
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(title, author, body, content='docs', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER IF NOT EXISTS docs_added AFTER INSERT ON docs BEGIN
@@ -167,14 +170,54 @@ func (s *store) unchanged(connection, source string, item accounts.Item, run int
 }
 
 func (s *store) put(connection, source string, item accounts.Item, run int64) error {
-	at := int64(0)
-	if !item.At.IsZero() {
-		at = item.At.Unix()
+	unix := func(at time.Time) int64 {
+		if at.IsZero() {
+			return 0
+		}
+		return at.Unix()
 	}
-	_, err := s.db.Exec(`INSERT INTO docs(connection,source,item,version,title,author,url,at,body,seen) VALUES(?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(connection,source,item) DO UPDATE SET version=excluded.version,title=excluded.title,author=excluded.author,url=excluded.url,at=excluded.at,body=excluded.body,seen=excluded.seen`,
-		connection, source, item.ID, item.Version, clip(clean(item.Title), 500), clip(clean(item.Author), 300), item.URL, at, clip(clean(item.Text), maxBody), run)
+	_, err := s.db.Exec(`INSERT INTO docs(connection,source,item,version,title,author,url,at,body,seen,ends,whole_day,free) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(connection,source,item) DO UPDATE SET version=excluded.version,title=excluded.title,author=excluded.author,url=excluded.url,at=excluded.at,body=excluded.body,seen=excluded.seen,ends=excluded.ends,whole_day=excluded.whole_day,free=excluded.free`,
+		connection, source, item.ID, item.Version, clip(clean(item.Title), 500), clip(clean(item.Author), 300), item.URL, unix(item.At), clip(clean(item.Text), maxBody), run, unix(item.Ends), item.WholeDay, item.Free)
 	return err
+}
+
+// events lists the calendar entries that may be on between two times. A zero end asks
+// for all from the start on.
+func (s *store) events(ctx context.Context, connections []string, from, to time.Time) ([]memory.Event, error) {
+	if len(connections) == 0 {
+		return nil, nil
+	}
+	// A whole day is stored as one of UTC, and begins up to 14 hours away from there.
+	// An entry without an end lasts for a day at most.
+	first, last := from.AddDate(0, 0, -2).Unix(), int64(math.MaxInt64)
+	if !to.IsZero() {
+		last = to.Add(14 * time.Hour).Unix()
+	}
+	args := []any{}
+	for _, c := range connections {
+		args = append(args, c)
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(connections)), ",")
+	rows, err := s.db.QueryContext(ctx, "SELECT item,title,at,ends,whole_day,free FROM docs WHERE connection IN ("+marks+") AND source='calendar' AND at<>0 AND at<=? AND max(at,ends)>=? ORDER BY at,item", append(args, last, first)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []memory.Event
+	for rows.Next() {
+		var e memory.Event
+		var at, ends int64
+		if err := rows.Scan(&e.Item, &e.Title, &at, &ends, &e.WholeDay, &e.Free); err != nil {
+			return nil, err
+		}
+		e.Starts = time.Unix(at, 0).UTC()
+		if ends != 0 {
+			e.Ends = time.Unix(ends, 0).UTC()
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 func clean(text string) string {

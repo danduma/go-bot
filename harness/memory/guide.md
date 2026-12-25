@@ -50,6 +50,8 @@ Earlier: 5 to 9 March, until 2026-12-24.
 - `description` is one sentence with the fact itself. It is what the index shows.
 - `x-state` is idea, active, waiting, done or dropped. A cancelled trip is dropped. A duty is active or paused.
 - `x-kind` of a commitment is away, meeting, deadline or event.
+- `x-starts` and `x-ends` are dates, or times such as `2027-03-12T10:00`. A time that names no zone is
+  meant where the owner is. `x-ends` is the last day. Being away without `x-ends` goes on until there is one.
 - Your own keys begin with `x-`.
 - Link to other notes with ordinary relative links, not with double square brackets.
 

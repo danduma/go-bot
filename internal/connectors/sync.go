@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -172,7 +173,7 @@ func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id st
 			return errFull
 		}
 		if item.Version == "" && item.Fetch == nil {
-			digest := sha256.Sum256([]byte(item.Title + "\x00" + item.Text + "\x00" + item.At.String()))
+			digest := sha256.Sum256([]byte(item.Title + "\x00" + item.Text + "\x00" + item.At.String() + "\x00" + fmt.Sprint(item.Ends, item.WholeDay, item.Free)))
 			item.Version = hex.EncodeToString(digest[:])
 		}
 		same, err := s.store.unchanged(id, source.ID, item, run)

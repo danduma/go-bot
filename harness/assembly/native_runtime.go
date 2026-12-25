@@ -101,6 +101,8 @@ type NativeFactory struct {
 	FileAttachments attachments.FileStore
 	Memory          *memory.Folder
 	MemoryChanged   func(context.Context)
+	// MemoryCalendar is what this conversation may see of the owner's calendar.
+	MemoryCalendar memory.Calendar
 	// MemoryPlace names a conversation as the source of a note, such as "Main chat".
 	MemoryPlace   func(sessionID string) string
 	SessionSearch *sessionsearch.Index

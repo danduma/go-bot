@@ -18,6 +18,7 @@ import (
 	"kami/harness/agentpreset"
 	"kami/harness/assembly"
 	"kami/harness/attachments"
+	"kami/harness/memory"
 	"kami/harness/schedule"
 	"kami/harness/session"
 	"kami/internal/approvals"
@@ -83,6 +84,8 @@ type channelHosts struct {
 	tools func(ch channels.Channel, workspace string) []agent.Tool
 	// extensions gives a channel the tools of services with the same limits.
 	extensions func(ch channels.Channel) assembly.NativeExtensionScope
+	// calendar is what a channel may see of the owner's calendar when it saves a date.
+	calendar func(ch channels.Channel) memory.Calendar
 	// origin is where the owner decides about posts to other channels.
 	origin func() approvals.Origin
 }
@@ -147,6 +150,9 @@ func (h *channelHosts) engine(id, workspace string) *nativehost.Engine {
 			r.Factory.ExtensionScope = func() assembly.NativeExtensionScope { return h.extensions(ch) }
 		}
 		r.Factory.MemoryPlace = func(string) string { return ch.Name }
+		if h.calendar != nil {
+			r.Factory.MemoryCalendar = h.calendar(ch)
+		}
 		local := func() []agent.Tool {
 			if h.origin == nil {
 				return h.service.OwnerTools(false)

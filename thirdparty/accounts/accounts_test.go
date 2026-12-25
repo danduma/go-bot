@@ -239,6 +239,53 @@ func TestListings(t *testing.T) {
 	}
 }
 
+func TestCalendarEntriesKnowTheirEnd(t *testing.T) {
+	google := connect(t, "google", nil, map[string]string{
+		"GET www.googleapis.com/calendar/v3/users/me/calendarList?": `{"items":[{"id":"me","summary":"Work","accessRole":"owner"},{"id":"holidays","summary":"Holidays","accessRole":"reader"}]}`,
+		"GET www.googleapis.com/calendar/v3/calendars/me/events?": `{"items":[
+			{"id":"timed","start":{"dateTime":"2026-05-04T10:00:00+02:00"},"end":{"dateTime":"2026-05-04T11:00:00+02:00"},"attendees":[{"email":"bo@example.com","responseStatus":"declined"},{"email":"me@example.com","self":true,"responseStatus":"accepted"}]},
+			{"id":"days","start":{"date":"2026-06-01"},"end":{"date":"2026-06-03"}},
+			{"id":"birthday","transparency":"transparent","start":{"date":"2026-06-01"},"end":{"date":"2026-06-02"}},
+			{"id":"declined","start":{"dateTime":"2026-05-04T10:00:00Z"},"end":{"dateTime":"2026-05-04T11:00:00Z"},"attendees":[{"email":"me@example.com","self":true,"responseStatus":"declined"}]}]}`,
+		"GET www.googleapis.com/calendar/v3/calendars/holidays/events?": `{"items":[{"id":"may","start":{"date":"2026-05-01"},"end":{"date":"2026-05-02"}}]}`,
+	})
+	microsoft := connect(t, "microsoft", nil, map[string]string{
+		"GET graph.microsoft.com/v1.0/me/calendarView?": `{"value":[
+			{"id":"timed","showAs":"busy","start":{"dateTime":"2026-01-02T09:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-01-02T09:15:00.0000000","timeZone":"UTC"}},
+			{"id":"days","isAllDay":true,"showAs":"oof","start":{"dateTime":"2026-06-01T00:00:00.0000000"},"end":{"dateTime":"2026-06-03T00:00:00.0000000"}},
+			{"id":"free","showAs":"free","start":{"dateTime":"2026-01-02T09:00:00.0000000"},"end":{"dateTime":"2026-01-02T10:00:00.0000000"}},
+			{"id":"cancelled","isCancelled":true,"showAs":"busy","start":{"dateTime":"2026-01-02T09:00:00.0000000"},"end":{"dateTime":"2026-01-02T10:00:00.0000000"}},
+			{"id":"declined","showAs":"busy","responseStatus":{"response":"declined"},"start":{"dateTime":"2026-01-02T09:00:00.0000000"},"end":{"dateTime":"2026-01-02T10:00:00.0000000"}}]}`,
+	})
+	for _, test := range []struct {
+		client *Client
+		want   []string
+	}{
+		{google, []string{
+			"me/timed 2026-05-04T08:00:00Z 2026-05-04T09:00:00Z false false",
+			"me/days 2026-06-01T00:00:00Z 2026-06-03T00:00:00Z true false",
+			"me/birthday 2026-06-01T00:00:00Z 2026-06-02T00:00:00Z true true",
+			"me/declined 2026-05-04T10:00:00Z 2026-05-04T11:00:00Z false true",
+			"holidays/may 2026-05-01T00:00:00Z 2026-05-02T00:00:00Z true false",
+		}},
+		{microsoft, []string{
+			"timed 2026-01-02T09:00:00Z 2026-01-02T09:15:00Z false false",
+			"days 2026-06-01T00:00:00Z 2026-06-03T00:00:00Z true false",
+			"free 2026-01-02T09:00:00Z 2026-01-02T10:00:00Z false true",
+			"cancelled 2026-01-02T09:00:00Z 2026-01-02T10:00:00Z false true",
+			"declined 2026-01-02T09:00:00Z 2026-01-02T10:00:00Z false true",
+		}},
+	} {
+		got := []string{}
+		for _, item := range collect(t, test.client, "calendar") {
+			got = append(got, fmt.Sprint(item.ID, " ", item.At.UTC().Format(time.RFC3339), " ", item.Ends.UTC().Format(time.RFC3339), " ", item.WholeDay, " ", item.Free))
+		}
+		if strings.Join(got, "\n") != strings.Join(test.want, "\n") {
+			t.Errorf("%s:\n%s", test.client.Service.ID, strings.Join(got, "\n"))
+		}
+	}
+}
+
 func TestCatalogIsComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range Catalog {

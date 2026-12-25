@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"kami/harness/agent"
 	"kami/harness/memory"
@@ -176,5 +177,49 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 				t.Fatal("memory content was elevated to system", fact)
 			}
 		}
+	}
+}
+
+// commitModel saves a meeting whose time names no zone.
+type commitModel struct{ result string }
+
+func (m *commitModel) Complete(_ context.Context, messages []agent.Message, _ []agent.ToolSpec) (session.AssistantMessage, error) {
+	for _, message := range messages {
+		if message.Role == "tool" && message.ToolCallID == "commit" {
+			m.result = message.Content
+			return session.AssistantMessage{Content: "done"}, nil
+		}
+	}
+	return session.AssistantMessage{ToolCalls: []session.ToolRequest{{
+		ID: "commit", Name: "memory",
+		Arguments: `{"action":"save","type":"Commitment","title":"Client","body":"x","kind":"meeting","starts":"2027-03-13T10:30"}`,
+	}}}, nil
+}
+
+func TestASavedDateIsComparedWithTheCalendar(t *testing.T) {
+	model := &commitModel{}
+	starts := time.Date(2027, 3, 13, 1, 0, 0, 0, time.UTC)
+	factory := NativeFactory{
+		Storage: &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
+		Model: model, Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
+		Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4}, Memory: memory.NewFolder(t.TempDir()),
+		MemoryCalendar: func(context.Context, time.Time, time.Time) ([]memory.Event, error) {
+			return []memory.Event{{Item: "e1", Title: "Dentist", Starts: starts, Ends: starts.Add(time.Hour)}}, nil
+		},
+	}
+	live, err := factory.Activate(t.Context(), NativeRuntimeIdentity{UserID: "alice", SessionID: "native-calendar", Workspace: "/workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	message := json.RawMessage(`{"id":"m1","role":"user","source":{"kind":"user","rpcId":"m1","clientTimeZone":"Asia/Tokyo"},"content":[{"type":"text","text":"Meet the client on 13 March at 10:30."}]}`)
+	if _, err := live.Agent.AcceptMessage(t.Context(), message); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := live.Agent.RunNext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(model.result, "calendar:e1") {
+		t.Errorf("the clash in the owner's time zone was not told: %s", model.result)
 	}
 }

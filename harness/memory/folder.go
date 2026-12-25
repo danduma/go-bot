@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"kami/harness/clock"
+	"kami/harness/failure"
 	"kami/internal/durablefs"
 )
 
@@ -46,9 +47,14 @@ var errRaced = errors.New("the file changed meanwhile")
 
 // Folder is the memory of one account. The files are the truth.
 type Folder struct {
+	// State is the file for the clashes that were told already. Without it they are
+	// known until the program ends.
+	State string
+
 	root  string
 	mu    sync.Mutex
 	cache map[string]cached
+	state state // only without the file
 
 	beforeRename func() // for tests
 }
@@ -63,6 +69,10 @@ type Source struct {
 	By       string // such as kami/<model>
 	Resource string // such as kami-session:<uuid>#<message seq>
 	Title    string
+	// Zone is the owner's, for dates that name none. Without it the last known one holds.
+	Zone *time.Location
+	// Calendar is what this conversation may see of the owner's calendar.
+	Calendar Calendar
 }
 
 // ownerEdit is for what the owner writes in the settings.
@@ -145,6 +155,7 @@ func (f *Folder) Notes() (notes []Note, err error) {
 func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string, clashes []Clash, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	zone := f.zoneOf(source)
 	err = f.with(func(root *os.Root) error {
 		create := false
 		if saved, create, err = f.place(root, &n); err != nil {
@@ -160,7 +171,7 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 			if n.Starts != "" || n.Ends != "" {
 				// A change may give only one of the dates, and the other one stays.
 				ends := cmp.Or(n.Ends, note.Ends)
-				if _, _, err := (Note{Starts: cmp.Or(n.Starts, note.Starts, ends), Ends: ends}).span(); err != nil {
+				if _, _, err := (Note{Starts: cmp.Or(n.Starts, note.Starts, ends), Ends: ends}).span(zone); err != nil {
 					return false, err
 				}
 			}
@@ -187,7 +198,15 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 			slog.Warn("read the memory", "error", err)
 		}
 		if isCommitment(note) {
-			clashes = clashesOf(note, slices.DeleteFunc(notes, func(n Note) bool { return !isCommitment(n) }))
+			clashes, err = f.newClashes(ctx, note, notes, source.Calendar, zone)
+			if err != nil {
+				// The note is saved, so this is no reason to save it again.
+				slog.Error("look for clashes", "path", saved, "error", err)
+				failure.Report(ctx, err, "looking for clashes with %s", saved)
+			}
+			for _, clash := range clashes {
+				slog.Info("memory.clash.found", "a", clash.A, "b", clash.B)
+			}
 		}
 		return nil
 	})
@@ -465,6 +484,15 @@ func (f *Folder) Move(ctx context.Context, name, newPath string) error {
 		if note, readErr := readNote(root, newPath); readErr == nil {
 			f.record(root, "Moved "+noteLink(note))
 		}
+		err = errors.Join(err, f.changeState(func(s *state) {
+			for i := range s.Raised {
+				for _, side := range []*string{&s.Raised[i].A, &s.Raised[i].B} {
+					if *side == name {
+						*side = newPath
+					}
+				}
+			}
+		}))
 		_, scanErr := f.scan(root)
 		slog.Info("memory.moved", "from", name, "to", newPath)
 		return errors.Join(err, scanErr)
@@ -570,6 +598,11 @@ func (f *Folder) Forget(ctx context.Context, name string, phrases []string) (gon
 				}
 			}
 			return strings.Join(kept, "\n")
+		}))
+		err = errors.Join(err, f.changeState(func(s *state) {
+			s.Raised = slices.DeleteFunc(s.Raised, func(each raised) bool {
+				return slices.Contains(deleted, each.A) || slices.Contains(deleted, each.B)
+			})
 		}))
 		f.record(root, "Forgot something that the owner no longer wants kept")
 		_, scanErr := f.scan(root)

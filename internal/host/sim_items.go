@@ -54,14 +54,24 @@ func (in simItems) account() connectors.SimulatedAccount {
 		out.Mail = append(out.Mail, accounts.Item{ID: m.ID, Version: m.ID, Title: m.Subject, URL: "https://mail.google.com/mail/#all/" + m.ID, Author: m.From, At: m.At, Text: "To: " + m.To + "\n\n" + m.Text})
 	}
 	for _, e := range in.Calendar {
-		starts, _ := time.Parse(time.RFC3339, e.Starts)
-		if starts.IsZero() {
-			starts, _ = time.Parse(time.DateOnly, e.Starts)
+		starts, day := simItemTime(e.Starts)
+		ends, lastDay := simItemTime(e.Ends)
+		if lastDay {
+			ends = ends.AddDate(0, 0, 1)
 		}
 		text := "Calendar: " + in.Account + "\nWhen: " + e.Starts + " to " + e.Ends + "\nWhere: " + e.Location + "\nWith: " + strings.Join(e.With, ", ") + "\n\n" + e.Text
-		out.Calendar = append(out.Calendar, accounts.Item{ID: in.Account + "/" + e.ID, Title: e.Title, Author: in.Account, At: starts, Text: text})
+		out.Calendar = append(out.Calendar, accounts.Item{ID: in.Account + "/" + e.ID, Title: e.Title, Author: in.Account, At: starts, Ends: ends, WholeDay: day, Text: text})
 	}
 	return out
+}
+
+// simItemTime reads a time or a date, and is zero for anything else.
+func simItemTime(text string) (at time.Time, day bool) {
+	if at, err := time.Parse(time.RFC3339, text); err == nil {
+		return at, false
+	}
+	at, err := time.Parse(time.DateOnly, text)
+	return at, err == nil
 }
 
 var errChatExists = errors.New("this chat exists already")

@@ -21,6 +21,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/interaction"
+	"kami/harness/memory"
 	"kami/internal/approvals"
 	"kami/thirdparty/accounts"
 )
@@ -70,6 +71,21 @@ func (s *Service) reach(scope Scope) ([]Connection, error) {
 	return slices.DeleteFunc(list, func(c Connection) bool {
 		return c.Method == SignIn || !scope.All && !slices.Contains(scope.Connections, c.ID)
 	}), err
+}
+
+// Calendar gives the synced calendar entries of the connections that a scope includes,
+// or nil if the scope has no connections.
+func (s *Service) Calendar(scope Scope) memory.Calendar {
+	if !scope.All && len(scope.Connections) == 0 {
+		return nil
+	}
+	return func(ctx context.Context, from, to time.Time) ([]memory.Event, error) {
+		ids, err := tool{s, scope}.ids("")
+		if err != nil {
+			return nil, err
+		}
+		return s.store.events(ctx, ids, from, to)
+	}
 }
 
 type tool struct {
