@@ -2,7 +2,10 @@ import { useAppCache, useApps, useCachedApp, useOpenApp } from '../../frontend/s
 import { AppActionsSheet } from './AppActionsSheet'
 import { AppDocument } from './AppDocument'
 import { appIcon } from './appIcons'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { MobileAppCache } from './apps/cache'
+import { appBuildText } from './apps/strings'
+import { ChangeRequest } from './apps/ChangeRequest'
 import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ellipsis, Pin, Store } from 'lucide-react-native'
@@ -12,11 +15,12 @@ import type { AppRow } from '../../frontend/src/apps/bridge'
 
 type Props = {
   active: boolean; bottomInset: number; selectedId?: string
+  onChange: (id: string, text: string) => Promise<boolean>
   onExit: () => void; onOpen: (id: string) => void; onMarket: () => void; onCreate: () => void
 }
 
 /** The Apps tab: every app of the account, or the selected one. */
-export function Apps({ active, bottomInset, selectedId, onExit, onOpen, onMarket, onCreate }: Props) {
+export function Apps({ active, bottomInset, selectedId, onExit, onOpen, onMarket, onCreate, onChange }: Props) {
   const cache = useAppCache()
   const [, redraw] = useState(0)
   useEffect(() => {
@@ -82,7 +86,8 @@ export function Apps({ active, bottomInset, selectedId, onExit, onOpen, onMarket
       </View>
       <Hint error>{t(error)}</Hint>
       {!selected.published ? <Hint>{t('This app is waiting for its first publication.')}</Hint>
-        : active ? <CachedDocument id={selected.id} /> : <Hint>{t('Loading…')}</Hint>}
+        : <CachedDocument id={selected.id} paused={!active} />}
+      <ChangeRequest key={selected.id} send={text => onChange(selected.id, text)} />
     </> : <View style={{ paddingTop: inset.top + 74, paddingHorizontal: 20 }}><Hint error={!!error}>{t(error || 'Loading…')}</Hint></View>}
     {actions}
   </View>
@@ -104,10 +109,21 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: '#f1f1f1' },
 })
 
-function CachedDocument({ id }: { id: string }) {
-  const cache = useAppCache()
-  const entry = useCachedApp(id), { t } = useLocale()
+function CachedDocument({ id, paused }: { id: string; paused: boolean }) {
+  const cache = useAppCache() as MobileAppCache
+  const entry = useCachedApp(id), { t, language } = useLocale()
+  const subscribe = useCallback((fn: () => void) => cache.builds.subscribe(id, fn), [cache, id])
+  const local = useSyncExternalStore(subscribe, () => cache.builds.get(id))
   useOpenApp(id)
-  const request = useMemo(() => cache.pageRequest(id), [cache, id, entry.generation])
-  return entry.view?.html ? <AppDocument key={id + ':' + entry.generation} id={id} build={entry.view.app.build} html={entry.view.html} request={request} /> : <View><Hint error={entry.error}>{t(entry.error ? 'Could not open app.' : 'Loading…')}</Hint>{entry.error && <Button label={t('Retry')} onPress={() => void cache.refresh(id).catch(() => {})} />}</View>
+  useEffect(() => {
+    void cache.visit(id).catch(() => {})
+    return cache.builds.hold(id)
+  }, [cache, id])
+  const request = useMemo(() => cache.pageRequest(id), [cache, id, local.build])
+  return <View style={{ flex: 1 }}>
+    {local.progress && <Hint>{appBuildText(language, 'downloading') + ' ' + Math.min(100, Math.round(local.progress.loaded * 100 / Math.max(1, local.progress.total))) + '%'}</Hint>}
+    {local.ready && <Button label={appBuildText(language, 'ready')} onPress={() => void cache.builds.activate(id).catch(() => {})} />}
+    {local.folder && entry.view?.html ? <AppDocument key={id + ':' + local.build} id={id} build={local.build} folder={local.folder} paused={paused} html={entry.view.html} request={request} />
+      : <View><Hint error={entry.error || local.error}>{t(entry.error || local.error ? 'Could not open app.' : 'Loading…')}</Hint>{(entry.error || local.error) && <Button label={t('Retry')} onPress={() => void cache.visit(id).catch(() => {})} />}</View>}
+  </View>
 }

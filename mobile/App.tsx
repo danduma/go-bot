@@ -4,9 +4,9 @@ import { Introduction } from './src/Introduction'
 import { ChiefProvider, ChiefBit, onAppShown, useChief } from './src/Bit'
 import { useChiefAccount } from '../frontend/src/bots/chief'
 import { COLOURS } from '../frontend/src/bots/bits'
-import { AppCache } from '../frontend/src/apps/cache'
+import { mobileAppCache } from './src/apps/mobile'
 import { AppCacheContext } from '../frontend/src/apps/cacheContext'
-import { mobileAppStorage } from './src/appStorage'
+import { MessageIds } from '../frontend/src/chat/drafts'
 import { languages, LocaleProvider, useLocale } from './src/locale'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, BackHandler } from 'react-native'
@@ -217,10 +217,11 @@ function Main() {
 }
 
 function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () => void; onStopped: () => void }) {
-  const [appCache] = useState(() => new AppCache((path, options) => api.request(path, options), mobileAppStorage(api.profile.server + '/' + api.profile.account), new MobileAppMedia(api)))
+  const [appCache] = useState(() => mobileAppCache(api))
+  const changeMessageIds = useRef(new MessageIds()).current
   const [browserEvents] = useState(() => new BrowserEvents(input => api.request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })))
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void appCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
-  const { t } = useLocale()
+  const { t, language } = useLocale()
   if (appCache.media) appCache.media.translate = t
   const inset = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
@@ -380,6 +381,13 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     setOutgoing({ session: api.mainSessionId, text, send })
     showPane()
   }
+  function requestAppChange(id: string, text: string) {
+    return appCache.requestChange(id, text, async content => {
+      const key = 'app:' + id, messageId = changeMessageIds.next(key, content, [])
+      try { await api.send(api.mainSessionId, content, [], messageId) }
+      catch (error) { changeMessageIds.failed(key, messageId, content, []); throw error }
+    }, language)
+  }
   function openModelSettings() { activate('me'); setMePage('settings'); setSection('models'); setReturnToChat(true) }
   function openConnections() { activate('me'); setMePage('settings'); setSection('connections'); setReturnToChat(true) }
   function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
@@ -403,7 +411,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
         {appMarketOpen && <AppMarket active={tab === 'chat' && !navigationVisible} bottomInset={bottomInset} onExit={() => setAppMarketOpen(false)} />}
         {(appId || appsOpen && !appMarketOpen) && <Apps active={tab === 'chat'} selectedId={appId} bottomInset={compactApp ? Math.max(inset.bottom, 8) : bottomInset}
-          onExit={appId ? closeApp : closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onCreate={() => showPane()} />}
+          onExit={appId ? closeApp : closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onCreate={() => showPane()} onChange={requestAppChange} />}
       </View>
       <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
         section={section} open={setSection} close={() => setSection(null)} signOut={signOut} onStopped={onStopped} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}

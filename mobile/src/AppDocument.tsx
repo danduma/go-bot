@@ -7,8 +7,13 @@ import { useAppCache } from '../../frontend/src/apps/cacheContext'
 import type { MediaProgress } from '../../frontend/src/apps/media'
 import { Button, s } from './ui'
 import { useLocale } from './locale'
+import { NativeDocument } from './apps/NativeDocument'
 
-export function AppDocument({ id, build = '', html, request, readOnly = false }: { id: string; build?: string; html: string; request: AppRequest; readOnly?: boolean }) {
+export function AppDocument({ folder, paused = false, ...props }: { id: string; build?: string; html: string; request: AppRequest; readOnly?: boolean; folder?: string; paused?: boolean }) {
+  return folder && !props.readOnly ? <NativeDocument {...props} folder={folder} paused={paused} /> : <PreviewDocument {...props} />
+}
+
+function PreviewDocument({ id, build = '', html, request, readOnly = false }: { id: string; build?: string; html: string; request: AppRequest; readOnly?: boolean }) {
   const web = useRef<WebView<{}>>(null), inflight = useRef(0), transfers = useRef(new Set<AbortController>())
   const cache = useAppCache(), media = cache.media, { t } = useLocale()
   const [upload, setUpload] = useState<MediaProgress>()
