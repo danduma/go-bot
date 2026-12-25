@@ -1,6 +1,7 @@
 package cliagents
 
 import (
+	"cmp"
 	"context"
 	"debug/elf"
 	"errors"
@@ -31,7 +32,7 @@ type Event struct {
 	Name     string `json:"name"`
 	CLI      CLI    `json:"cli"`
 	Version  string `json:"version,omitempty"`
-	Previous string `json:"previous,omitempty"` // in use before
+	Previous string `json:"previous,omitempty"` // in use before, and still if Version failed
 	Failure  string `json:"failure,omitempty"`  // in the words of the program that failed
 }
 
@@ -40,19 +41,9 @@ type InstallOptions struct {
 	Folders  Folders
 	Store    *Store
 	Programs driver.Programs
-	Client   *http.Client // for versions and downloads
-	Registry string       // of npm
-	// NPM is the command that runs npm: Node and npm's main file, both by their full
-	// path. A program called npm or node in a home is not used.
-	NPM  []string
-	Tell func(Event) // may be nil
+	Client   *http.Client // for versions and downloads; nil is the usual one
+	Tell     func(Event)  // may be nil
 }
-
-// The image has these.
-var (
-	imageNPM     = []string{"/usr/local/bin/node", "/usr/local/lib/node_modules/npm/bin/npm-cli.js"}
-	npmsRegistry = "https://registry.npmjs.org"
-)
 
 // Installs keeps the CLIs installed and up to date.
 type Installs struct {
@@ -85,17 +76,16 @@ type job struct {
 // timing holds waits for real downloads and programs, so it is in real time.
 type timing struct {
 	first, every, retry time.Duration // of the update loop
-	install             time.Duration // for npm, which gives up by itself when nothing arrives
-	stall               time.Duration // without a byte of our own downloads
+	stall               time.Duration // of a download, without a byte
 	check               time.Duration // for a program to start and answer
 	room                uint64        // bytes that must be free
 }
 
 var usualTiming = timing{
 	first: time.Minute, every: 6 * time.Hour, retry: 15 * time.Minute,
-	install: 30 * time.Minute, stall: time.Minute, check: time.Minute,
-	// The largest CLI takes 500 MB and its download 290 MB; see docs/agents.md.
-	room: 1536 << 20,
+	stall: time.Minute, check: time.Minute,
+	// The largest CLI takes 417 MB and its download 182 MB; see docs/agents.md.
+	room: 1 << 30,
 }
 
 // attempts is how often a version may fail for a reason that may be ours.
@@ -103,12 +93,6 @@ const attempts = 3
 
 // OpenInstalls puts right what a crash left behind. Call Close to end its work.
 func OpenInstalls(ctx context.Context, o InstallOptions) (*Installs, error) {
-	if o.NPM == nil {
-		o.NPM = imageNPM
-	}
-	if o.Registry == "" {
-		o.Registry = npmsRegistry
-	}
 	if o.Client == nil {
 		o.Client = http.DefaultClient
 	}
@@ -224,7 +208,7 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 		return "", err
 	}
 	// What a crash left, which also takes up room.
-	s := staging{new: filepath.Join(stage, "new"), work: filepath.Join(stage, "work"), cache: filepath.Join(stage, "cache"), old: filepath.Join(stage, "old")}
+	s := staging{new: filepath.Join(stage, "new"), work: filepath.Join(stage, "work"), old: filepath.Join(stage, "old")}
 	if err := errors.Join(os.RemoveAll(s.new), os.RemoveAll(s.work), os.RemoveAll(s.old), os.RemoveAll(filepath.Join(stage, "gone"))); err != nil {
 		return installed.Version, err
 	}
@@ -269,15 +253,12 @@ func (i *Installs) install(ctx context.Context, spec Spec, asked bool) (string, 
 				return installed.Version, errors.Join(err, holdErr)
 			}
 			tell("held", err.Error())
-			err = errors.Join(err, os.RemoveAll(s.cache))
 		}
 		_ = errors.Join(os.RemoveAll(s.new), os.RemoveAll(s.work))
 		return installed.Version, fmt.Errorf("install %s %s: %w", spec.Name, latest.Version, err)
 	}
 	tell("completed", "")
-	// The cache only helps to go on after a failure, and is as large as the CLI. A
-	// later version also must not depend on what the scripts of this one left there.
-	if err := errors.Join(os.RemoveAll(s.cache), os.RemoveAll(s.work), i.prune(spec.ID, s.old)); err != nil {
+	if err := errors.Join(os.RemoveAll(s.work), i.prune(spec.ID, s.old)); err != nil {
 		slog.Warn("remove what an installation no longer needs", "cli", spec.ID, "error", err)
 	}
 	return latest.Version, nil
@@ -289,40 +270,29 @@ func (i *Installs) fetch(ctx context.Context, spec Spec, latest latest, s stagin
 	if i.works(spec, latest.Version) {
 		return nil // The power failed before it was put to use, or the vendor went back to it.
 	}
-	if err := i.enoughRoom(); err != nil {
+	if err := i.enoughRoom(i.timing.room); err != nil {
 		return err
 	}
-	if err := errors.Join(os.MkdirAll(s.new, 0o755), os.MkdirAll(s.work, 0o700), os.MkdirAll(s.cache, 0o700)); err != nil {
+	if err := errors.Join(os.MkdirAll(s.new, 0o755), os.MkdirAll(s.work, 0o700)); err != nil {
 		return passing{err}
 	}
-	var err error
-	if spec.Manifest != "" {
-		err = i.download(ctx, latest, s)
-	} else {
-		err = i.runNPM(ctx, spec, latest, s)
-	}
-	if err != nil {
+	if err := i.download(ctx, latest, s); err != nil {
 		return err
 	}
-	// From here on nothing may change it, not even what the scripts left running or
-	// another program of the same user.
 	if err := seal(s.new); err != nil {
 		return passing{fmt.Errorf("take over the files: %w", err)}
 	}
-	err = runnable(spec, s.new)
+	// It takes as much room as the CLI, which now has to start.
+	if err := os.Remove(filepath.Join(s.work, "download")); err != nil {
+		return passing{err}
+	}
+	err := runnable(spec, s.new)
 	if err == nil {
 		err = i.try(ctx, spec, s)
 	}
 	if err != nil {
-		if roomErr := i.enoughRoom(); roomErr != nil {
-			return roomErr
-		}
-		if part := spec.part[runtime.GOARCH]; part != "" && !exists(filepath.Join(s.new, "node_modules", part)) {
-			// The vendors publish it some minutes after the rest, and a broken
-			// download has the same effect.
-			return passing{fmt.Errorf("npm could not get %s %s yet: %w", part, latest.Version, err)}
-		}
-		return err
+		// A program that finds no room for its own files can fail in any way.
+		return cmp.Or(i.enoughRoom(i.timing.room/10), err)
 	}
 	// Something under this name that does not work can only be from another computer.
 	if err := i.setAside(spec.ID, latest.Version, s.old); err != nil {
@@ -370,8 +340,6 @@ func (i *Installs) Hold(cli CLI, version string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	i.mu.Lock()
-	defer i.mu.Unlock()
 	changed := false
 	state, err := i.Store.Update(func(state *State) error {
 		installed := state.Installed[cli]
@@ -409,8 +377,6 @@ func (i *Installs) Release(cli CLI, version string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	i.mu.Lock()
-	defer i.mu.Unlock()
 	before := ""
 	state, err := i.Store.Update(func(state *State) error {
 		installed := state.Installed[cli]
@@ -648,19 +614,18 @@ func runnable(spec Spec, folder string) error {
 	return nil
 }
 
-func (i *Installs) enoughRoom() error {
+func (i *Installs) enoughRoom(needed uint64) error {
 	var disk unix.Statfs_t
 	if err := unix.Statfs(i.Folders.staging(), &disk); err != nil {
 		return passing{err}
 	}
-	if free := disk.Bavail * uint64(disk.Bsize); free < i.timing.room {
-		return passing{fmt.Errorf("the disk is too full: %d MB are free and %d MB are needed", free>>20, i.timing.room>>20)}
+	if free := disk.Bavail * uint64(disk.Bsize); free < needed {
+		return passing{fmt.Errorf("the disk is too full: %d MB are free and %d MB are needed", free>>20, needed>>20)}
 	}
 	return nil
 }
 
-// passing is a failure that says nothing about the version: the network, the disk, or
-// npm, which gives the same answer for a broken line and a broken script.
+// passing is a failure that says nothing about the version: the network, the disk.
 type passing struct{ error }
 
 func (p passing) Unwrap() error { return p.error }

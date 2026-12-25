@@ -227,6 +227,7 @@ an Android 15 emulator with WebView 124. **The approach holds. No real phone has
 | Back | Kami's button works. **Edge swipe not proven:** test swipes do not trigger any iOS edge swipe, not even Apple's own | Back key and edge gesture work, and at the first screen Kami gets the press |
 | Dark mode | Follows, also while the app is open, without a restart | The same |
 | Page crashes | Kami is told and stays open (checked in the Mac's WebKit) | The same, and Reload brings the app back |
+| App that is open but hidden | Pictures and sound stop, and timers slow down (Mac's WebKit). An iPhone should stop scripts as well | Sound is off, and scripts stand still if no other app is running |
 | Not available | Service workers, the Cache API, cookies, shared memory for WebAssembly threads | Service workers, shared memory for WebAssembly threads |
 
 **Why a custom scheme on iOS, not a server on the phone.** Both gave workers, storage, video and a
@@ -234,43 +235,75 @@ secure context. The server lost on storage: the port is part of the origin, so a
 loses everything at each start, and on a fixed port all apps share one store.
 `<app>.localhost` did not load. A server can also be reached by other apps on the phone, and
 only a secret path protects it. The scheme handler is a public WebKit interface. Apple does not
-let it serve `https`, which costs only the Cache API and service workers. The fallback is
-not needed.
+let it serve `https`, which costs what the last row of the table lists. The fallback is not needed.
 
 **What a hostile app could not do:** read another app's files or storage, `file://`, `content://`,
-or anything outside its folder (`..`, encoded paths, links); open a window; leave its own address by link,
+or anything outside its folder (`..`, encoded paths, links in the build); open a window; leave its own address by link,
 script, form or refresh; use the message channel from a frame; use the camera, location or
-dialogs; or reach an address that is not on its list, also after a redirect, by the usual ways.
+dialogs; or reach an address that is not on its list, also after a redirect, by the usual ways. A review found
+one way out of the folder on iPhone, a slash followed by an accent. It is closed and tested on both systems.
 
 **What it still can do.** A web view cannot promise that nothing gets out:
 
-- **WebRTC** can reach any server. No setting or page policy turns it off. The view removes it from the
+- **WebRTC** can reach any server. The page policy and the network rules do not cover it. The view removes it from the
   page, but a page written to do so gets it back through a frame. This was measured on both systems.
-- **Android: `<link rel="preconnect">`** still opens an empty connection, and the host name can carry data.
-  iOS stops it.
+- **iPhone: Lockdown Mode closes that hole.** WebKit can turn it on for one web view (`lockdown`), and in the
+  Mac's WebKit WebRTC was then gone, frame tricks included. Also gone are WebAssembly, WebGL, IndexedDB,
+  the private file system, Web Audio, `FileReader`, gamepads and speech, and a simple loop ran four times slower.
+- **Android has no such setting.** There `<link rel="preconnect">` also opens an empty connection and
+  `<link rel="dns-prefetch">` asks for a host name, and a host name can carry data. In the
+  Mac's WebKit neither asked for a name: the network rules stop the first, and WebKit does not act on the second.
 - Android gives motion sensor events without asking.
+- **Android: close Kami.** Floods no longer do it (see below), but one message of about 200 MB sent through a frame does.
+  Android copies it into Kami's memory before any code of ours runs. On iPhone its size is checked inside the page's own process.
 
-So the list of addresses in `kami.json` stops honest mistakes and simple theft, not a determined
-author. What such an app can send is what it holds itself: its own records and what is typed into it.
-APP 7 should refuse market builds that contain `RTCPeerConnection` or `preconnect`, and the
-install screen should not promise more than this.
+So the list of addresses in `kami.json` stops honest mistakes, not an author who means harm. What such an app can
+send is what it holds itself: its own records and what is typed into it. Searching a build for `RTCPeerConnection` or
+`preconnect` finds honest mistakes only, because a page can put the names together while it runs.
+
+**Limits on what an app may send.** Over 10,000 messages or 32 MB at once, or for long over 1,000 messages or
+8 MB a second, the view closes the app and reports `flood`. One message may have 3 MB. With two million messages Kami's memory
+grew by about 30 MB on Android and 15 MB in the Mac's WebKit. Before, Android closed Kami.
 
 **For the next steps:**
 
-- **APP 2.** The view takes the app's ID and a folder; another folder restarts the app. It needs Android's
-  WebView from about 2023 and otherwise reports `unsupported`. What a page
+- **APP 2.** The view takes the app's ID and a folder; another folder restarts the app. Links inside a build
+  are refused, so copy unchanged files into the new build or hard-link them. It needs Android's
+  WebView from about 2024 and otherwise reports `unsupported`. If iOS cannot set up the network rules, as on a full
+  phone, the app does not open and `unprotected` is reported. Set `paused` for an app that is open but hidden. What a page
   stored is deleted with `deleteAppData`, which can refuse until Kami's next start, so remember the ID
   and try again. On iOS 16 it cannot be deleted.
-- **APP 3.** Page storage is a convenience, not a safe place: on Android what an app stores in its first seconds can be
+- **APP 3, messages.** Every event carries the app's ID and a start number, new for each page that loads. A reply needs both
+  and is dropped if that page is gone. The app speaks first: what is sent before it listens is lost.
+- **APP 3, storage.** Page storage is a convenience, not a safe place: on Android what an app stores in its first seconds can be
   lost if Kami is killed. Records must not depend on it.
+- **APP 3, photos.** There is no way yet for an app to show an uploaded photo or video. Today the page gets the Host's address
+  and an access token and loads them itself. The new view must not do that: the token would be in a stranger's
+  hands, and a home server on `http` cannot be on the list of addresses at all. What is needed: Kami picks and uploads the
+  file and gives the page only its ID; Kami downloads it with its own sign-in into a folder for that app, next to the
+  builds; and the view gets that folder as a second one and serves it under the app's own address, for example `/kami-files/<id>`.
+  Then ranges, and so video, work as for the build's own files, also offline, and the page sees neither Host nor token.
 - **APP 5.** `alert`, `confirm` and `prompt` do nothing and answer "no", so `kami.ui` must offer them. Outside links are
-  reported, not opened; ask first, because a script can press a link itself. File pickers on Android
+  reported, not opened; ask first, because a script can press a link itself, and open only `https`. File pickers on Android
   and full-screen video are not built. Pages may not contain frames, as on the web today.
+- **APP 7, proposal.** On iPhone, open market apps with `lockdown` unless their `kami.json` says that they need
+  WebAssembly, 3D, sound effects or IndexedDB, and show that need before installing. The install screen says for every
+  market app: "This app was made by someone else. It can send what you type into it, and its own records, to its
+  author. Kami can't prevent that. It can't see your other apps, chats or accounts."
 
 **Still needs a real phone.** iPhone: the edge swipe, 3D speed and memory, silent and
-background behaviour of video, and the 300 ms target. The last iOS build (a store per app, deleting
-it, crash and reload) ran only in the Mac's WebKit, because the simulator stopped
-opening any app. Android: 3D speed, a phone whose WebView is old, and the 300 ms target.
+background behaviour of video, that `paused` stops scripts, `lockdown`, and the 300 ms target. Android: 3D speed, a phone whose
+WebView is old, and the 300 ms target. Both: pages can see `webkitSpeechRecognition`, and Kami itself may use the
+microphone, so check that an app cannot listen with it.
+
+The simulator stopped opening any app, Apple's own included, before the last changes to the iPhone view, and
+a second attempt two hours later was no better. Everything since then ran only in the Mac's WebKit: a store per app and deleting it, crash
+and reload, start numbers, limits, `paused` and `lockdown`. The Expo half of the iPhone view has not been compiled since.
+
+**To repeat it**, with the hostile app and two small ones in `mobile/tests/appView/pages`:
+
+- Apple: `node --test mobile/tests/iosAppView.test.cjs`, about a minute in the Mac's WebKit. Also part of `npm test`.
+- Android: `node mobile/tests/appView/android.cjs`, about ten minutes. It builds a trial app and starts an emulator of its own.
 
 ## Not included
 

@@ -106,8 +106,8 @@ test('looks for new bots follow the job, stay the same for one id and leave the 
 
 test('only a turn that completed counts as done', () => {
   const end = (kind: string) => applySessionEvent({ ...emptyTranscript(), activeTurn: 3 }, { seq: 1, time: 1, type: 'turn/end', data: { turn: 3, reason: { kind } } } as unknown as Parameters<typeof applySessionEvent>[1])
-  assert.equal(end('completed').completedTurn, 3)
-  for (const kind of ['aborted', 'interrupted', 'error']) { assert.equal(end(kind).activeTurn, null); assert.equal(end(kind).completedTurn, undefined) }
+  assert.deepEqual(end('completed').completedTurns, [3])
+  for (const kind of ['aborted', 'interrupted', 'error']) { assert.equal(end(kind).activeTurn, null); assert.equal(end(kind).completedTurns, undefined) }
 })
 
 test('the introduction uses real looks and has words in every language', () => {

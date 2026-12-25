@@ -339,7 +339,7 @@ final class AppViewTests: XCTestCase {
   var received = 0, count: [String: Int] = [:], canGoBack: Bool?, stopped: String?
   private let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 390, height: 844), styleMask: .borderless, backing: .buffered, defer: false)
 
-  init(_ name: String, startScript: String = "", lockdown: Bool = false, rules: WKContentRuleListStore = .default()) throws {
+  init(_ name: String, startScript: String = "", lockdown: Bool = false, rules: WKContentRuleListStore? = nil) throws {
     let folder = ProcessInfo.processInfo.environment["KAMI_PAGES"]! + "/" + name
     page = try XCTUnwrap(AppPage(address: XCTUnwrap(AppAddress(id: id, allowed: [])), folder: folder, startScript: startScript, lockdown: lockdown, rules: rules))
     page.onReady = { [unowned self] in starts.append(page.start) }

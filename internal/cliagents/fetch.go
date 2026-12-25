@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha512"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,20 +30,19 @@ import (
 
 // staging is where one CLI is installed before it gets its place. Only new becomes
 // part of the installation.
-type staging struct{ new, work, cache, old string }
+type staging struct{ new, work, old string }
 
 // latest is the version that a vendor offers.
-type latest struct {
-	Version string
-	// For a CLI that is not on npm.
-	URL, SHA512 string
-}
+type latest struct{ Version, URL, SHA512 string }
+
+const npmRegistry = "https://registry.npmjs.org/"
 
 // numbered keeps a version from being called "current", or anything else that is not
 // a version.
 var numbered = regexp.MustCompile(`^[0-9]`)
 
-// latest asks the vendor.
+// latest asks the vendor. A version whose program is not published yet is an error:
+// for Codex that takes some minutes.
 func (i *Installs) latest(ctx context.Context, spec Spec) (latest, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -63,12 +63,36 @@ func (i *Installs) latest(ctx context.Context, spec Spec) (latest, error) {
 		}
 		found.Version = answer.Version
 	default:
-		err = i.getJSON(ctx, strings.TrimSuffix(i.Registry, "/")+"/"+spec.Package+"/latest", &found)
+		err = i.getJSON(ctx, npmRegistry+spec.Package+"/latest", &found)
 	}
 	if err == nil && (!versionName.MatchString(found.Version) || !numbered.MatchString(found.Version)) {
 		err = fmt.Errorf("%q is not a version", found.Version)
 	}
-	return found, err
+	if err != nil || spec.Manifest != "" {
+		return found, err
+	}
+	part, ok := spec.parts[runtime.GOARCH]
+	if !ok {
+		return found, fmt.Errorf("it does not run on this kind of computer (%s)", runtime.GOARCH)
+	}
+	var published struct {
+		Dist struct{ Tarball, Integrity string }
+	}
+	if err := i.getJSON(ctx, npmRegistry+strings.ReplaceAll(part, "{version}", found.Version), &published); err != nil {
+		return found, err
+	}
+	// npm writes sums in base64 and can list several.
+	for sum := range strings.FieldsSeq(published.Dist.Integrity) {
+		if encoded, isSHA512 := strings.CutPrefix(sum, "sha512-"); isSHA512 {
+			decoded, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil {
+				return found, fmt.Errorf("read the sha512 of %s: %w", part, err)
+			}
+			found.URL, found.SHA512 = published.Dist.Tarball, hex.EncodeToString(decoded)
+			return found, nil
+		}
+	}
+	return found, fmt.Errorf("%s has no sha512", part)
 }
 
 func (i *Installs) getJSON(ctx context.Context, address string, out any) error {
@@ -157,8 +181,8 @@ func cmpCause(ctx context.Context, err error) error {
 	return err
 }
 
-// unpack writes the files and folders of a .tar.gz. Links are refused: none of the
-// archives has any, and one could lead a later file somewhere else.
+// unpack writes the files and folders of a .tar.gz. Links are refused, because none of
+// the archives has any.
 func unpack(archive io.Reader, folder string) error {
 	root, err := os.OpenRoot(folder)
 	if err != nil {
@@ -203,34 +227,10 @@ func unpack(archive io.Reader, folder string) error {
 	}
 }
 
-// runNPM installs a package with its scripts, which are code from the internet. They
-// run as the user for other people, who has no rights, and see the system's files
-// and the staging folders and nothing of the owner's.
-func (i *Installs) runNPM(ctx context.Context, spec Spec, latest latest, s staging) error {
-	// npm 12 runs the scripts only of packages that are named here.
-	description, err := json.Marshal(map[string]any{"private": true, "allowScripts": map[string]bool{spec.Package: true}})
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(s.new, "package.json"), description, 0o644); err != nil {
-		return passing{err}
-	}
-	ctx, cancel := context.WithTimeout(ctx, i.timing.install)
-	defer cancel()
-	env := i.bounded(i.NPM[0], s.work, false, []string{s.new, s.cache}, nil)
-	env.Arguments = i.NPM[1:]
-	env.Variables = append(env.Variables, "npm_config_cache="+s.cache, "npm_config_registry="+i.Registry, "npm_config_update_notifier=false")
-	output, err := runToEnd(ctx, env, s.new, "install", "--prefix", s.new, "--no-audit", "--no-fund", spec.Package+"@"+latest.Version)
-	if err != nil {
-		return passing{errors.Join(ctx.Err(), fmt.Errorf("npm: %w\n%s", err, output))}
-	}
-	return nil
-}
-
-// bounded is the environment of a program that belongs to no account. It may change
-// work and own, and read read. The data folder is closed to it, with the sign-ins and
-// both homes. As the owner's, it runs with the owner's user, like the owner's tasks.
-func (i *Installs) bounded(program, work string, owner bool, own, read []string) driver.Environment {
+// bounded is the environment of a program that belongs to no account. It may read the
+// system and folder, and write only in work. The rest of the data folder is closed to
+// it, with the sign-ins and both homes. owner says with which rights it runs.
+func (i *Installs) bounded(program, work, folder string, owner bool) driver.Environment {
 	session := rand.Text()
 	variables := variableList{}
 	for _, name := range inherited {
@@ -238,15 +238,17 @@ func (i *Installs) bounded(program, work string, owner bool, own, read []string)
 			variables.set(name + "=" + value)
 		}
 	}
-	variables.set("PATH="+filepath.Dir(i.NPM[0])+":/usr/sbin:/usr/bin:/sbin:/bin", "HOME="+work, "TMPDIR="+work, "SHELL=/bin/bash", driver.SessionVariable+"="+session)
+	// Not the PATH of a home, in which anybody may have put a program.
+	variables.set("PATH=/usr/local/bin:/usr/bin:/bin", "HOME="+work, "TMPDIR="+work, "SHELL=/bin/bash", driver.SessionVariable+"="+session)
 	return driver.Environment{
 		Binary: program, Variables: variables, Private: work, Files: work, Programs: i.Programs,
-		Access: executor.Access{Own: append([]string{work}, own...), Read: read, Hidden: []string{i.Folders.Root}, Owner: owner, Groups: groupsOf(session)},
+		Access: executor.Access{Own: []string{work}, Read: []string{folder}, Hidden: []string{i.Folders.Root}, Owner: owner, Groups: groupsOf(session)},
 	}
 }
 
-// try starts a new version as it will be started later: for the owner, and for
-// channels if it can work for them. It has no account, so it is signed out.
+// try starts a new version as it will be started later: with the owner's user, and
+// with the one for channels if it can work for them. It has no account, so it is
+// signed out. This is the first time that something from the internet runs.
 func (i *Installs) try(ctx context.Context, spec Spec, s staging) error {
 	program, err := spec.Program(s.new, runtime.GOARCH)
 	if err != nil {
@@ -260,7 +262,7 @@ func (i *Installs) try(ctx context.Context, spec Spec, s staging) error {
 		if err != nil {
 			return passing{err}
 		}
-		env := i.bounded(program, work, owner, nil, []string{s.new})
+		env := i.bounded(program, work, s.new, owner)
 		variables := variableList(env.Variables)
 		variables.set(spec.Variables...)
 		if spec.Private != "" {

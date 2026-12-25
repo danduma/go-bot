@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Screen, Timing } from '../../frontend/src/chat/timing.ts'
+import { ChatTimings, type Screen, type Timing } from '../../frontend/src/chat/timing.ts'
 import { emptyTranscript, textMessage, type Transcript } from '../../frontend/src/chat/transcript.ts'
 import { phoneTimings, shownFrame } from '../src/timing.ts'
 
@@ -39,7 +39,7 @@ test('the phone keeps a timing in its file and sends it once, long after the ans
   timings.tap('chat', 'm', 0, base, true)
   look(base, { pending: 'm', sign: true })
   screen.draw(16); screen.draw(33)
-  const answered = { ...base, completedTurn: 1, messages: [{ ...textMessage('m', 'x'), turn: 1 }, { ...textMessage('a', 'Hi', 'assistant'), turn: 1, step: 1 }] }
+  const answered = { ...base, completedTurns: [1], messages: [{ ...textMessage('m', 'x'), turn: 1 }, { ...textMessage('a', 'Hi', 'assistant'), turn: 1, step: 1 }] }
   look(answered)
   screen.draw(900); screen.draw(916)
   assert.deepEqual([sent, file], [[], null])
@@ -65,5 +65,47 @@ test('the phone keeps a timing in its file and sends it once, long after the ans
   t.mock.timers.tick(1000)
   assert.deepEqual(other, [{ kind: 'plain', end: 'left', bubble: 33 }])
   assert.equal(sent.length, 1)
+
+  // In the background no timer runs, and the app can be ended.
+  timings.tap('chat', 'p', 80_000, base, false)
+  look(base, { pending: 'p' })
+  screen.draw(80_016); screen.draw(80_033)
+  timings.leave()
+  assert.deepEqual(other.at(-1), { kind: 'plain', end: 'left', bubble: 33 })
+  assert.equal(JSON.parse(file!).length, 3)
   await settled()
+})
+
+test('on the phone, what changes between preparing a frame and showing it is not mixed up', () => {
+  const screen = phone()
+  const saved: Timing[] = []
+  const timings = new ChatTimings(shownFrame, timing => saved.push(timing))
+  const base: Transcript = emptyTranscript()
+  const look = (transcript: Transcript, change: Partial<Screen> = {}) => timings.look('chat', () => ({
+    transcript, playback: { messages: transcript.messages, pending: false }, queue: [], sign: false, following: () => true, connecting: false, ...change }))
+  const own = { ...textMessage('m', 'x'), turn: 8 }, theirs = { ...textMessage('a', 'For them', 'assistant'), turn: 7, step: 1 }
+
+  timings.tap('chat', 'm', 0, base, false)
+  look({ ...base, activeTurn: 7, messages: [theirs] })
+  screen.draw(84)
+  look({ ...base, activeTurn: 8, completedTurns: [7], messages: [theirs, own] })
+  screen.draw(100); screen.draw(116)
+  look({ ...base, completedTurns: [7, 8], messages: [theirs, own, { ...textMessage('b', 'For us', 'assistant'), turn: 8, step: 1 }] })
+  screen.draw(884); screen.draw(900)
+  assert.deepEqual(saved, [{ kind: 'queued', end: 'finished', bubble: 116, sign: 900, text: 900, finished: 900 }])
+
+  // A complete answer that is still typed out: the row shows, though no turn runs.
+  timings.tap('chat', 'n', 1000, base, false)
+  const answered = { ...base, completedTurns: [9], messages: [{ ...textMessage('n', 'x'), turn: 9 }] }
+  look(answered, { sign: true, playback: { messages: answered.messages, pending: true, pendingTurn: 9 } })
+  screen.draw(1016); screen.draw(1033)
+  timings.leave('chat')
+  assert.deepEqual(saved[1], { kind: 'plain', end: 'left', bubble: 33, sign: 33 })
+
+  // The last answer is still typed out.
+  timings.tap('chat', 'o', 2000, answered, false)
+  look(answered, { pending: 'o', sign: true, playback: { messages: answered.messages, pending: true, pendingTurn: 9 } })
+  screen.draw(2016); screen.draw(2033)
+  timings.leave('chat')
+  assert.deepEqual(saved[2], { kind: 'queued', end: 'left', bubble: 33, sign: 33 })
 })

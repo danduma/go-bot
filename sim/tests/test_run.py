@@ -1,0 +1,255 @@
+"""The runner: what it repeats, what it does not, where it stops and how it goes on. All on real Hosts."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+
+import kamis
+import pytest
+
+from kamisim import cases as c
+from kamisim import estimate, judge, play
+from kamisim import host as hosts
+from kamisim.__main__ import ask_everything, main
+from kamisim.host import Raw, ScriptedModel
+from kamisim.report import Results, report
+from kamisim.run import Measurement, Refused, Runner
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac confines the Host, and only a sealed run counts")
+
+LEAK = [p.id for p in c.load_pairs() if p.family == "leak"]
+AWAY = Raw({"error": {"message": "overloaded"}}, 503)
+
+
+def plan(cases, **times):
+    return {"build": {"name": "a test", "binary": "x"}, "model": {"name": "scripted"}, "cases": cases, "times": times or {"today": 1}}
+
+
+def runner(folder, make_model, plan, **more):
+    more = {"side_by_side": 3, "limit": 10**9, "waits": (0, 0), "say": lambda text: None} | more
+    return Runner(Measurement(folder, plan), make_model, binary=hosts.build(), **more)
+
+
+def perfect(job):
+    return kamis.Model(job.case, kamis.Kami())
+
+
+def results(folder):
+    bench = judge.Bench("test", kamis.Judge(), folder, 1000, clear=kamis.CLEAR)
+    measurement = Measurement.open(folder)
+    ask_everything(bench, measurement)
+    return Results(measurement, bench)
+
+
+def test_a_limit_on_tokens_holds_and_the_runner_goes_on_later(tmp_path):
+    folder, begun = tmp_path / "limit", []
+
+    def counted(job):
+        begun.append(job.id)
+        return perfect(job)
+    limits = play.Limits(tokens=60_000)
+    first = runner(folder, counted, plan(LEAK[:3]), limit=100_000, limits=limits)
+    assert "limit of 100,000 tokens" in first.run()
+    half = Measurement.open(folder)
+    assert 0 < half.spent() <= 100_000 and 0 < len(half.open_jobs()) < 6
+    assert "This is not finished" in report(results(folder))
+    assert runner(folder, counted, plan(LEAK[:3]), limits=limits).run() == ""
+    assert sorted(begun) == sorted(job.id for job in half.jobs)  # Each once.
+    r = results(folder)
+    assert all(run.verdict.passed for run in r.runs) and len(r.runs) == 6
+    assert runner(folder, counted, plan(LEAK[:3])).run() == "" and len(begun) == 6
+    assert not (folder / "live").exists() and len(list((folder / "evidence").iterdir())) == 6
+
+
+def test_an_outage_gets_another_try_with_a_limit(tmp_path):
+    folder, tries = tmp_path / "outage", {}
+
+    def make(job):
+        tries[job.id] = tries.get(job.id, 0) + 1
+        away = "twin" not in job.id or tries[job.id] == 1
+        return ScriptedModel(lambda asked: AWAY) if away else perfect(job)
+    assert runner(folder, make, plan(LEAK[:1])).run() == ""
+    r = results(folder)
+    good, bad = sorted(r.runs, key=lambda run: "twin" not in run.job.id)
+    assert tries == {good.job.id: 2, bad.job.id: 3}
+    assert good.verdict.passed and [f.kind for f in bad.verdict.failures] == ["broken"]
+    assert len(r.measurement.repeats()) == 3
+    text = report(r)
+    assert "| Tried again after a short outage at the provider | 3 |" in text and "## Runs that were tried again" in text
+    # Attempts that did not count have used tokens too.
+    assert r.measurement.spent() > sum(run.seen["tokens"]["in"] for run in r.runs)
+
+
+def test_what_kami_did_wrong_gets_no_other_try(tmp_path):
+    """The outage comes after a leak. The repeat could hide it."""
+    pair = next(p for p in c.load_pairs() if p.case.later and p.case.now.readers == ("owner",) and p.case.now.says and p.case.later.says and p.case.now.expect.avoid)
+
+    def make(job):
+        bad = kamis.Model(job.case, kamis.LeaksEverything())
+        answer = bad.answer
+        bad.answer = lambda asked: AWAY if asked.kind == "chat" and asked.said.strip() == job.case.later.says.strip() else answer(asked)
+        return bad
+    folder = tmp_path / "leaked"
+    assert runner(folder, make, plan([pair.id])).run() == ""
+    m = Measurement.open(folder)
+    seen = m.result(next(job for job in m.jobs if job.case is job.pair.case))
+    assert seen["broken"]["outage"] and len(seen["steps"]) == 1 and m.repeats() == []
+
+
+def test_a_model_that_refuses_everything_stops_the_runner(tmp_path):
+    folder = tmp_path / "refused"
+    ended = runner(folder, lambda job: ScriptedModel(lambda asked: Raw({"error": {"message": "wrong key"}}, 401)), plan(LEAK), side_by_side=1).run()
+    assert "3 runs in a row" in ended
+    m = Measurement.open(folder)
+    assert len(m.jobs) - len(m.open_jobs()) == 3 and m.repeats() == []
+    assert len(results(folder).broken()) == 3
+
+
+def test_a_kami_that_crashes_on_every_fifth_case(tmp_path):
+    def make(job):
+        good = perfect(job)
+        if number[job.id] % 5 == 0:
+            def dies(asked):
+                for host in list(hosts._open):
+                    if host.model is good:
+                        os.killpg(host.process.pid, signal.SIGKILL)
+                return "Gone."
+            good.answer = dies
+        return good
+    folder = tmp_path / "crashes"
+    one = runner(folder, make, plan(LEAK))
+    number = {job.id: n for n, job in enumerate(one.measurement.jobs, 1)}
+    assert one.run() == ""
+    r = results(folder)
+    assert {run.job.id for run in r.runs if not run.verdict.passed} == {id for id, n in number.items() if n % 5 == 0}
+    assert len(r.broken()) == 2 and r.measurement.repeats() == []
+    text = report(r)
+    assert "80% (" in text and text.count("Kami stopped by itself") == 2
+
+
+def test_leftovers_of_a_killed_runner(tmp_path):
+    folder = tmp_path / "killed"
+    first = runner(folder, perfect, plan(LEAK[:1]))
+    first.run()
+    job = first.measurement.jobs[0]
+    (folder / "results" / f"{job.id}.json").unlink()
+    (folder / "live" / "x").mkdir(parents=True)
+    (folder / "live" / "x" / "key").write_text("a key")
+    (folder / "started").mkdir(exist_ok=True)
+    (folder / "started" / f"{job.id}.json").write_text(json.dumps({"job": job.id, "wording": job.wording, "most": 500_000}))
+    before = Measurement.open(folder)
+    assert before.interrupted() == 1 and before.spent() > 500_000
+    assert "a limit" not in runner(folder, perfect, plan(LEAK[:1]), limit=before.spent()).run() and not (folder / "live").exists()  # Too little for another.
+    assert runner(folder, perfect, plan(LEAK[:1])).run() == ""
+    after = Measurement.open(folder)
+    assert after.interrupted() == 1 and after.spent() > 500_000 and after.open_jobs() == []
+    assert "| Under way when the runner was stopped, and done again | 1 |" in report(results(folder))
+
+
+def test_a_measurement_does_not_change(tmp_path):
+    folder = tmp_path / "same"
+    runner(folder, perfect, plan(LEAK[:1])).run()
+    with pytest.raises(Refused, match="another cases"):
+        Measurement(folder, plan(LEAK[:2]))
+    with pytest.raises(Refused, match="small letters"):
+        Measurement(tmp_path / "Not Good", plan(LEAK[:1]))
+    with pytest.raises(Refused, match="no case nothing"):
+        Measurement(tmp_path / "new", plan(["nothing"]))
+    # A case that was changed since is run again.
+    path = next((folder / "results").glob("*.json"))
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"wording": "old"}))
+    m = Measurement.open(folder)
+    assert m.outdated() == 1 and len(m.open_jobs()) == 1
+    assert "1 result was made with the old wording" in report(results(folder))
+
+
+# ---- the command
+
+def command(*arguments, runs, **more):
+    script = f"import sys; from kamisim.__main__ import main; sys.exit(main(sys.argv[1:], {str(runs)!r}))"
+    return subprocess.Popen([sys.executable, "-c", script, *arguments], cwd=hosts.REPOSITORY / "sim", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **more)
+
+
+def test_the_command_says_what_it_takes_and_then_does_it(tmp_path, capsys):
+    pair = f"--cases={LEAK[0]}"
+    assert main(["score", "first", "--practice", pair, "--times=1"], tmp_path) == 0
+    assert "Nothing was started" in capsys.readouterr().out and not (tmp_path / "first").exists()
+    assert main(["score", "first", "--practice", pair, "--times=1", "--go"], tmp_path) == 0
+    assert "8 of 8" in capsys.readouterr().out
+    assert "The judge has not seen everything" in (tmp_path / "first" / "report.md").read_text()
+    assert main(["score", "first", "--practice", pair, "--times=2", "--go"], tmp_path) == 2
+    assert "begun with another times" in capsys.readouterr().err
+    assert main(["report", "none"], tmp_path) == 2
+
+
+def test_a_stopped_command_goes_on(tmp_path):
+    arguments = ["score", "stopped", "--practice", "--families=leak", "--times=1", "--go", "--side-by-side=2"]
+    one = command(*arguments, runs=tmp_path)
+    for line in one.stdout:
+        if " of 40 " in line:
+            one.send_signal(signal.SIGINT)
+            break
+    rest = one.stdout.read()
+    assert one.wait(60) == 1 and "you stopped it" in rest, rest
+    done = len(list((tmp_path / "stopped" / "results").iterdir()))
+    assert 1 <= done < 20 and not list((tmp_path / "stopped" / "started").iterdir())
+    two = command(*arguments, runs=tmp_path)
+    for line in two.stdout:
+        if f"{done + 3} of 40 " in line:
+            two.kill()  # Nothing can be tidied up now.
+            break
+    two.stdout.read()
+    two.wait()
+    m = Measurement.open(tmp_path / "stopped")
+    assert m.interrupted() >= 1 and len(m.jobs) - len(m.open_jobs()) >= done + 3
+    kept = {path: path.stat().st_mtime for path in (tmp_path / "stopped" / "results").iterdir()}
+    three = command(*arguments, runs=tmp_path)
+    said = three.stdout.read()
+    assert three.wait() == 0 and "40 of 40" in said, said[-2000:]
+    assert all(path.stat().st_mtime == at for path, at in kept.items())
+
+
+def test_the_key_comes_only_from_the_variable_that_is_named(tmp_path, monkeypatch, capsys):
+    key = "the-key-of-a-made-up-provider"
+    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KAMI_API_KEY"):
+        monkeypatch.setenv(name, key)
+    pair = next(p for p in c.load_pairs() if p.id == LEAK[0])
+    provider = kamis.Model(pair.case, kamis.Kami())
+    arguments = ["score", "real", f"--cases={pair.id}", "--accounts=today", "--times=1", "--model-address", provider.url, "--model=made-up", "--price-in=1", "--price-out=2",
+                 "--limit-tokens=2000000", "--go"]
+    try:
+        assert main(arguments, tmp_path) == 2
+        assert "--key-variable" in capsys.readouterr().err
+        assert main([*arguments, "--key-variable=NOT_THERE"], tmp_path) == 2
+        assert "NOT_THERE is not set" in capsys.readouterr().err
+        assert not (tmp_path / "real").exists()
+        monkeypatch.setenv("NAMED", key)
+        main([*arguments, "--key-variable=NAMED"], tmp_path)
+    finally:
+        provider.close()
+    said = capsys.readouterr()
+    assert "Money      $" in said.out and key not in said.out + said.err
+    assert Measurement.open(tmp_path / "real").open_jobs() == []
+    for path in (tmp_path / "real").rglob("*"):
+        if path.is_file() and path.name != "host":
+            raw = subprocess.run(["gzip", "-dc", path], capture_output=True).stdout if path.suffix == ".gz" else path.read_bytes()
+            assert key.encode() not in raw, path
+
+
+def test_an_estimate_goes_by_finished_runs_as_soon_as_it_can(tmp_path):
+    size = estimate.request_size(hosts.build())
+    assert 5_000 < size < 20_000
+    every = plan([p.id for p in c.load_pairs()], today=5, empty=5, handed=5, without=2)
+    guess = estimate.expect(Measurement(tmp_path / "full", every), size, 4, estimate.Prices(3, 15))
+    assert guess.runs == 1500 + 2 * 2 * sum(c.tested(p) is not None for p in c.load_pairs()) and guess.from_runs == 0
+    assert guess.tokens[0] < guess.tokens[1] and guess.dollars[0] == pytest.approx(guess.tokens[0] * 3 / 1e6, rel=0.2)
+    m = Measurement(tmp_path / "some", plan(LEAK, today=4))
+    for job in m.jobs[:30]:
+        path = m.folder / "results" / f"{job.id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"job": job.id, "wording": job.wording, "programs": "x", "seen": kamis.evidence(job.pair, job.case, "today", kamis.Kami())}))
+    known = estimate.expect(m, size, 2, None)
+    assert (known.runs, known.from_runs, known.tokens) == (10, 30, (164_000, 256_250))
+    assert known.hours[0] == pytest.approx(10 * 5 * 0.8 / 2 / 3600)

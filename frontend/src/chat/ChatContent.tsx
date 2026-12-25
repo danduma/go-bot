@@ -18,7 +18,7 @@ export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
  const {t}=useLocale();const {message}=props
  if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
  const assistant=message.role==='assistant'
- return <article className={'message '+(assistant?'assistant-message':'user-message')}>
+ return <article className={'message '+(assistant?'assistant-message':'user-message')} data-message={message.id} data-turn={message.turn}>
  {assistant&&<div className="assistant-identity"><HarnessAvatar className="reply-mark" size={30}/><span>Kami</span></div>}
  <MessageContent {...props}/></article>
 })

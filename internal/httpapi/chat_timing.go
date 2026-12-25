@@ -8,15 +8,21 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"golang.org/x/time/rate"
 )
 
 // chatTimingsPath takes how long one message took on the screen of a client.
 const chatTimingsPath = "/v1/host/chat-timings"
 
+// newChatTimingLimit lets through a line a second and a burst of 120. A client
+// sends one for each message a person types, so only a broken one gets there.
+func newChatTimingLimit() *rate.Limiter { return rate.NewLimiter(rate.Every(time.Second), 120) }
+
 // logChatTiming writes one timing to the Host log. It accepts only fixed words
 // and numbers, so the log cannot learn what a message was about, or which one
 // it was.
-func logChatTiming(w http.ResponseWriter, r *http.Request) {
+func logChatTiming(w http.ResponseWriter, r *http.Request, limit *rate.Limiter) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -51,6 +57,10 @@ func logChatTiming(w http.ResponseWriter, r *http.Request) {
 	}
 	if !valid || seen == 0 {
 		writeSessionJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_chat_timing"})
+		return
+	}
+	if !limit.Allow() {
+		writeSessionJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too_many_chat_timings"})
 		return
 	}
 	slog.Info("chat timing", line...)

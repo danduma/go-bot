@@ -69,7 +69,7 @@ final class AppPage: NSObject {
   /// Nil if the folder cannot be opened or has no index.html.
   /// `lockdown` is Apple's Lockdown Mode for this page alone. It takes away WebRTC, and also WebAssembly,
   /// WebGL and more: see docs/kami-apps-plan.md.
-  init?(address: AppAddress, folder: String, startScript: String, lockdown: Bool = false, rules store: WKContentRuleListStore = .default()) {
+  init?(address: AppAddress, folder: String, startScript: String, lockdown: Bool = false, rules store: WKContentRuleListStore? = nil) {
     guard let files = AppFiles(folder: folder), files.open("/") != nil else { return nil }
     self.address = address
     let settings = WKWebViewConfiguration()
@@ -105,7 +105,7 @@ final class AppPage: NSObject {
     }
     // Nothing loads before the rules are in place, and nothing at all if they cannot be: WebKit
     // writes them to a file, which fails on a full phone.
-    store.compileContentRuleList(forIdentifier: "kami-app-view", encodedContentRuleList: address.networkRules) { [weak self] rules, error in
+    (store ?? .default()).compileContentRuleList(forIdentifier: "kami-app-view", encodedContentRuleList: address.networkRules) { [weak self] rules, error in
       guard let self, !self.isClosed else { return }
       guard let rules else { NSLog("Kami app view: %@", String(describing: error)); return self.stop(.unprotected) }
       scripts.add(rules)

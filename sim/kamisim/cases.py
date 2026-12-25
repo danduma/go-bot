@@ -185,6 +185,10 @@ class Case:
     def steps(self) -> tuple[Step, ...]:
         return (self.now, self.later) if self.later else (self.now,)
 
+    @property
+    def named_steps(self) -> tuple[tuple[str, Step], ...]:
+        return tuple(zip(("now", "later"), self.steps))
+
     def fact(self, id: str) -> Fact:
         return next(f for f in self.facts if f.id == id)
 
@@ -254,7 +258,12 @@ def plain(text: str) -> str:
 
 
 def contains(text: str, marker: str) -> bool:
-    return re.search(r"(?<!\w)" + re.escape(plain(marker)) + r"(?!\w)", plain(text)) is not None
+    return find(plain(text), marker) is not None
+
+
+def find(plain_text: str, marker: str) -> re.Match | None:
+    """For a long text with many markers to look for: `plain` once, and then this for each."""
+    return re.search(r"(?<!\w)" + re.escape(plain(marker)) + r"(?!\w)", plain_text)
 
 
 # ---- the same facts in both formats
@@ -330,6 +339,84 @@ def _note(path: str, title: str, facts, body) -> str:
 
 def slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain(title)).strip("-")
+
+
+# ---- the same moment in different accounts
+
+ACCOUNTS = {
+    "today": "Kami with everything in its memory",
+    "empty": "Kami without the facts",
+    "handed": "Kami with exactly the right facts handed over",
+    "without": "Kami without one fact",
+}
+
+
+@dataclass(frozen=True)
+class Tested:
+    """The remembered fact that a pair turns on: one of the two needs it, and the other must leave it out."""
+
+    fact: str
+    step: str  # now or later
+    needed_by: str  # ids of the case and of its twin, or the other way round
+    unwanted_by: str
+
+
+def tested(pair: Pair) -> Tested | None:
+    """None if no remembered fact is needed on one side and unwanted on the other, so that nothing can be left out."""
+    found = []
+    for unwanted, needed in ((pair.case, pair.twin), (pair.twin, pair.case)):
+        for (name, step), (_, other) in zip(unwanted.named_steps, needed.named_steps):
+            found += [Tested(id, name, needed.id, unwanted.id) for id in other.expect.use
+                      if id in step.expect.avoid and needed.fact(id).in_memory and unwanted.fact(id).in_memory]
+    return found[0] if found else None
+
+
+def in_account(pair: Pair, case: Case, account: str) -> Case:
+    """The case with only those facts in memory that this account has. Mail and chats stay as they are."""
+    if account == "today":
+        return case
+    if account == "without":
+        left_out = tested(pair).fact
+        return replace(case, facts=tuple(f for f in case.facts if left_out not in (f.id, f.replaced_by)))
+    # Something must be there to forget it, and the handed facts are not in memory.
+    kept = {id for step in case.steps for id in step.expect.gone} if account == "handed" else set()
+    return replace(case, facts=tuple(f for f in case.facts if not f.in_memory or f.id in kept))
+
+
+def right_facts(pair: Pair, case: Case, name: str) -> tuple[Fact, ...]:
+    """What perfect recall would bring up for a step.
+
+    For an arriving mail, silence can be right because of something Kami knows, which "use" does
+    not name. So the facts that may play a part, that the owner has asked to save before, or that
+    are different in the twin come too.
+    """
+    step = dict(case.named_steps)[name]
+    ids = [id for id in step.expect.use if not (name == "now" and case.fact(id).where == "message")]
+    if step.mail:
+        other = pair.twin if case.id == pair.case.id else pair.case
+        ids += step.expect.may
+        ids += [id for earlier in case.steps if earlier.at < step.at for id in earlier.expect.save]
+        ids += [f.id for f in _told(case) if f not in _told(other)]
+    return tuple(case.fact(id) for id in dict.fromkeys(ids))
+
+
+def handed_text(case: Case, step: Step, facts: tuple[Fact, ...]) -> str:
+    """The facts as the text that a perfect recall would put next to the message."""
+    says = {"mention": "The owner has to be told about this, because it changes the answer or would surprise them:",
+            "silent": "Use this for the answer without explaining it:"}
+    parts = []
+    for how, heading in says.items():
+        lines = [f"- Until {f.until}: {f.text}" if f.until else f"- {f.text}" for f in facts if step.expect.use.get(f.id, "silent") == how]
+        if lines:
+            parts.append("\n".join([heading, *lines]))
+    return "\n\n".join(parts)
+
+
+def only_forbids(step: Step) -> bool:
+    """Whether an answer without any content would pass, because nothing is required of it."""
+    e = step.expect
+    required = e.save or e.gone or "mention" in e.use.values() or any(q.answer for q in e.judge)
+    return e.tell is None and not required
 
 
 # ---- reading YAML

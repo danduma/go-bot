@@ -213,7 +213,8 @@ func TestChatLatency(t *testing.T) {
 func measureLatency(t *testing.T, scenario latencyScenario, samples int) string {
 	model := &latencyModel{}
 	backend := httptest.NewServer(model)
-	defer backend.Close()
+	// Close waits for every answer, and after a failure one can still be running.
+	defer func() { backend.CloseClientConnections(); backend.Close() }()
 	fixture := newBackgroundFixture(t, t.TempDir(), uuid.NewString(), backend.URL)
 	gin.SetMode(gin.ReleaseMode)
 	server := httptest.NewServer(httpapi.NewNativeHostHTTP(fixture.native, httpapi.NativeWorkerHTTPOptions{}))

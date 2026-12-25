@@ -37,6 +37,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 	var mutationLocks sessionLocks
 	var historyCache coldHistoryCache
 	publicHandlers := make(map[string]cached)
+	chatTimingLimit := newChatTimingLimit()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") {
 			inputAttachmentsHTTP(w, r, options)
@@ -51,7 +52,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			return
 		}
 		if r.URL.Path == chatTimingsPath {
-			logChatTiming(w, r)
+			logChatTiming(w, r, chatTimingLimit)
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/files" {

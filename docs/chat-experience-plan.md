@@ -209,15 +209,20 @@ Its scripted model now takes no time of its own, so every figure from the tap on
 
 **On the screen.** Web, desktop and the phone time every message that is sent by hand, from
 the tap to the frame that shows its bubble, the first sign that Kami is working, the first
-text and the finished answer. A mark that something else than Kami held up is left out: after
-a question to the owner, a lost connection, or leaving the chat. The last 200 stay on the
-device, and each is one line in the Host log, without text or IDs:
+text and the finished answer. **Seen** has one meaning everywhere: the part is in the visible
+end of the chat, more than a tenth opaque with every fade around it, in a frame that is on the
+screen. So a bubble does not count while it is still transparent, or hidden behind the welcome
+page of a new chat. A mark that something else than Kami held up is left out: after a question
+to the owner, a lost connection, or leaving the chat. The last 200 stay on the device, and each
+is one line in the Host log, without text or IDs:
 
     chat timing client=ios kind=plain end=finished bubble=31 sign=31 text=840 finished=2100
 
-`kind` is `queued` when an earlier answer came first and `files` when an upload did; compare
-only `plain`. `end` says why there is no later mark. In a browser console, `kamiTimings()`
-shows the median and the slowest, and `kamiTimings.clear()` starts again. From a log:
+`kind` is `queued` when an earlier answer came first or was still being typed out, and `files`
+when an upload did; compare only `plain`. `end` says why there is no later mark; `left` also
+means that the page was closed, which keeps what was measured until then. In a browser console,
+`kamiTimings()` shows the median and the slowest, and `kamiTimings.clear()` starts again. From a
+log:
 
     grep 'chat timing client=ios kind=plain' LOG | grep -o ' text=[0-9]*' | cut -d= -f2 |
       sort -n | awk '{v[NR]=$1} END {print NR, v[int((NR+1)/2)], v[NR]}'

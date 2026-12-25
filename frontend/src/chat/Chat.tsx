@@ -9,6 +9,7 @@ import { HarnessAvatar } from '../HarnessAvatar'
 import { useChiefState } from '../bots/useChiefState'
 import { APIError, logChatTiming, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
 import { MessageBubble } from './ChatContent'
+import { partOpacity } from './partOpacity'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
 import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
@@ -279,7 +280,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   useLayoutEffect(() => {
     if (!id) return
     if (!inView) { timings.leave(id); return }
-    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: () => following.current, connecting }))
+    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: () => following.current, connecting,
+      opacity: part => partOpacity(scroll.current, part) }))
   })
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
 

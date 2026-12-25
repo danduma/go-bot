@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,7 +50,10 @@ func beOpenCode(without string) {
 	}
 	answer("/api/info", map[string]string{"version": "2.0.0"})
 	answer("/openapi.json", map[string]any{"paths": paths})
-	server := clifixture.Listen()
+	server, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println("a line before it\nserver listening on http://" + server.Addr().String())
 	_ = http.Serve(server, mux)
 	os.Exit(1)

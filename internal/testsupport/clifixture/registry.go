@@ -8,16 +8,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,22 +21,19 @@ import (
 )
 
 // Registry stands in for the places that CLIs are installed from: npm's registry and
-// the vendors' own addresses. The real npm installs from it.
+// the vendors' own addresses.
 type Registry struct {
 	URL string
-	// Client reaches the registry under every address, such as a vendor's.
+	// Client sends every request here, whatever its address.
 	Client *http.Client
 
 	mu        sync.Mutex
-	packages  map[string]map[string]object // by name and version, npm's description
-	files     map[string][]byte            // by path
-	vendors   map[string]any               // answers by the full address
+	files     map[string][]byte // by address
+	vendors   map[string]any    // answers by address
 	fault     Fault
 	only      string
 	downloads int
 }
-
-type object = map[string]any
 
 // Fault is how the server fails.
 type Fault string
@@ -57,27 +50,16 @@ const (
 // NewRegistry starts one that ends with the test.
 func NewRegistry(t testing.TB) *Registry {
 	t.Helper()
-	listener := Listen()
-	r := &Registry{URL: "http://" + listener.Addr().String(), packages: map[string]map[string]object{}, files: map[string][]byte{}, vendors: map[string]any{}}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Registry{URL: "http://" + listener.Addr().String(), files: map[string][]byte{}, vendors: map[string]any{}}
 	r.Client = ClientOf(r.URL)
 	server := &http.Server{Handler: http.HandlerFunc(r.serve)}
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 	return r
-}
-
-// Listen takes a port that programs for channels can reach, which are those that the
-// system does not hand out by itself.
-func Listen() net.Listener {
-	for tries := 1; ; tries++ {
-		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(10000)))
-		if err == nil {
-			return listener
-		}
-		if tries == 100 {
-			panic(err)
-		}
-	}
 }
 
 // ClientOf returns the Client of a registry in another process.
@@ -92,9 +74,7 @@ func (d redirect) RoundTrip(request *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	request = request.Clone(request.Context())
-	if request.URL.Host != target.Host {
-		request.Header.Set("X-Meant", request.URL.String())
-	}
+	request.Header.Set("X-Meant", request.URL.String())
 	request.URL.Scheme, request.URL.Host = target.Scheme, target.Host
 	return http.DefaultTransport.RoundTrip(request)
 }
@@ -105,31 +85,14 @@ type File struct {
 	Program bool
 }
 
-// Publish adds a version of an npm package. more goes into its package.json.
-func (r *Registry) Publish(name, version string, files map[string]File, more map[string]any) {
-	description := object{"name": name, "version": version}
-	maps.Copy(description, more)
-	encoded, _ := json.Marshal(description)
-	all := map[string]File{"package.json": {Content: string(encoded)}}
-	maps.Copy(all, files)
-	archive := Archive(all, "package/")
-	path := "/" + name + "/-/" + version + ".tgz"
-	sum := sha512.Sum512(archive)
-	description["dist"] = object{"tarball": r.URL + path, "integrity": "sha512-" + base64.StdEncoding.EncodeToString(sum[:])}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.files[path] = archive
-	if r.packages[name] == nil {
-		r.packages[name] = map[string]object{}
-	}
-	r.packages[name][version] = description
-}
+const npm = "https://registry.npmjs.org/"
 
-// Latest makes a published version the one that npm installs by itself.
-func (r *Registry) Latest(name, version string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.packages[name]["latest"] = r.packages[name][version]
+// Publish adds a version of an npm package.
+func (r *Registry) Publish(name, version string, files map[string]File) {
+	address := npm + name + "/-/" + version + ".tgz"
+	sum, _ := hex.DecodeString(r.Offer(address, Archive(files, "package/")))
+	r.Answer(npm+name+"/"+version, map[string]any{"name": name, "version": version,
+		"dist": map[string]string{"tarball": address, "integrity": "sha512-" + base64.StdEncoding.EncodeToString(sum)}})
 }
 
 // Offer adds a download at a vendor's address and returns its sha512.
@@ -166,10 +129,7 @@ func (r *Registry) Downloads() int {
 }
 
 func (r *Registry) serve(w http.ResponseWriter, request *http.Request) {
-	path := request.URL.Path
-	if meant := request.Header.Get("X-Meant"); meant != "" {
-		path = meant
-	}
+	path := request.Header.Get("X-Meant")
 	r.mu.Lock()
 	fault := r.fault
 	if !strings.Contains(path, r.only) {
@@ -179,20 +139,7 @@ func (r *Registry) serve(w http.ResponseWriter, request *http.Request) {
 	if isFile {
 		r.downloads++
 	}
-	var answer any
-	if value, found := r.vendors[path]; found {
-		answer = value
-	} else if name, isLatest := strings.CutSuffix(strings.TrimPrefix(path, "/"), "/latest"); isLatest && r.packages[name] != nil {
-		answer = r.packages[name]["latest"]
-	} else if versions := r.packages[name]; versions != nil {
-		listed := maps.Clone(versions)
-		tags := object{}
-		if latest := listed["latest"]; latest != nil {
-			tags["latest"] = latest["version"]
-		}
-		delete(listed, "latest")
-		answer = object{"name": name, "versions": listed, "dist-tags": tags}
-	}
+	answer, isAnswer := r.vendors[path]
 	encoded, _ := json.Marshal(answer)
 	r.mu.Unlock()
 
@@ -201,7 +148,7 @@ func (r *Registry) serve(w http.ResponseWriter, request *http.Request) {
 		http.Error(w, "out of order", http.StatusServiceUnavailable)
 	case isFile && fault != Gone:
 		r.send(w, request, file, fault)
-	case answer != nil:
+	case isAnswer:
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(encoded)
 	default:
@@ -244,18 +191,4 @@ func Archive(files map[string]File, folder string) []byte {
 	_ = archive.Close()
 	_ = compressed.Close()
 	return out.Bytes()
-}
-
-// NPM returns the command that runs npm on this computer, or skips the test.
-func NPM(t testing.TB) []string {
-	t.Helper()
-	node, nodeErr := exec.LookPath("node")
-	npm, npmErr := exec.LookPath("npm")
-	if npmErr == nil {
-		npm, npmErr = filepath.EvalSymlinks(npm)
-	}
-	if err := errors.Join(nodeErr, npmErr); err != nil {
-		t.Skip("needs Node with npm: ", err)
-	}
-	return []string{node, npm}
 }

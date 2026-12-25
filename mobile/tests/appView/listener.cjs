@@ -6,13 +6,14 @@ const net = require('node:net')
 exports.listen = async () => {
   const heard = []
   const names = ['web', 'preconnect', 'webrtc']
+  const sockets = new Set()
   for (let port = 18797; port < 18897; port += 3) {
     const open = []
     try {
       for (const [index, name] of names.entries()) {
         const tcp = net.createServer(socket => {
           heard.push(name)
-          socket.on('error', () => {})
+          sockets.add(socket.on('error', () => {}).on('close', () => sockets.delete(socket)))
           socket.once('data', () => socket.end('HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 6\r\n\r\nleaked'))
         })
         await new Promise((done, fail) => tcp.once('error', fail).listen(port + index, done))
@@ -21,7 +22,7 @@ exports.listen = async () => {
         await new Promise((done, fail) => udp.once('error', fail).bind(port + index, done))
         open.push(udp)
       }
-      return { port, heard: () => [...new Set(heard)].sort(), forget: () => { heard.length = 0 }, close: () => open.forEach(server => server.close()) }
+      return { port, heard: () => [...new Set(heard)].sort(), forget: () => { heard.length = 0 }, close: () => { open.forEach(server => server.close()); sockets.forEach(socket => socket.destroy()) } }
     } catch (error) {
       open.forEach(server => server.close())
       if (error.code !== 'EADDRINUSE') throw error

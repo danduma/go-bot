@@ -48,6 +48,8 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
   private var gone: String? = null
   private val main = Handler(Looper.getMainLooper())
   private val allowance = MessageAllowance(now())
+  // Requests wait in Kami's memory too: 300,000 at once took over a gigabyte and closed it.
+  private val requests = MessageAllowance(now())
   @Volatile private var isStopped = false
   private var couldGoBack = false
 
@@ -116,7 +118,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
   }
 
   /** False if the page has stopped or has just been stopped for sending too much. */
-  @Synchronized private fun mayHandle(length: Int): Boolean {
+  @Synchronized private fun mayHandle(length: Int, allowance: MessageAllowance = this.allowance): Boolean {
     if (isStopped) return false
     if (allowance.take(length, now())) return true
     stop("flood")
@@ -211,6 +213,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
       val url = request.url.toString()
       return when {
+        !mayHandle(url.length, requests) -> refusal(403, "Forbidden")
         address.owns(url) -> answer(request)
         !request.isForMainFrame && address.allows(url) -> null
         else -> refusal(403, "Forbidden")

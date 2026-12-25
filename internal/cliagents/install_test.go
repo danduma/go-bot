@@ -68,12 +68,11 @@ func (c *computer) open() *Installs {
 	c.t.Helper()
 	store, err := OpenStore(c.folders.State())
 	must(c.t, err)
-	i, err := OpenInstalls(context.Background(), InstallOptions{Folders: c.folders, Store: store, Programs: c.programs(), Client: c.registry.Client, Registry: c.registry.URL,
-		NPM: clifixture.NPM(c.t), Tell: func(event Event) {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			c.events = append(c.events, event)
-		}})
+	i, err := OpenInstalls(context.Background(), InstallOptions{Folders: c.folders, Store: store, Programs: c.programs(), Client: c.registry.Client, Tell: func(event Event) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.events = append(c.events, event)
+	}})
 	must(c.t, err)
 	i.timing.room = 1
 	c.t.Cleanup(i.Close)
@@ -96,23 +95,21 @@ func platform() string {
 }
 
 // codex publishes a version the way its vendor does: a small package, and one with
-// the program for each kind of computer, which npm leaves out if it cannot get it.
+// the program for each kind of computer.
 func (c *computer) codex(version, talk string) {
 	c.codexWithoutProgram(version)
 	c.codexProgram(version, talk)
 }
 
 func (c *computer) codexWithoutProgram(version string) {
-	c.registry.Publish("@openai/codex", version, map[string]clifixture.File{"bin/codex.js": {Content: "// starts the program", Program: true}}, map[string]any{
-		"bin": map[string]string{"codex": "bin/codex.js"}, "optionalDependencies": map[string]string{"@openai/codex-" + platform(): "npm:@openai/codex@" + version + "-" + platform()}})
-	c.registry.Latest("@openai/codex", version)
+	c.registry.Answer(npmRegistry+"@openai/codex/latest", map[string]string{"name": "@openai/codex", "version": version})
 }
 
 func (c *computer) codexProgram(version, talk string) {
 	program, err := specs[0].Program("", runtime.GOARCH)
 	must(c.t, err)
-	name := strings.TrimPrefix(program, "node_modules/@openai/codex-"+platform()+"/")
-	c.registry.Publish("@openai/codex", version+"-"+platform(), map[string]clifixture.File{name: standIn(version, talk)}, nil)
+	c.registry.Publish("@openai/codex", version+"-"+platform(), map[string]clifixture.File{
+		strings.TrimPrefix(program, "package/"): standIn(version, talk), "package.json": {Content: "{}"}, "vendor/lib/notes": {Content: "not a program"}})
 }
 
 func (c *computer) agy(version, talk string) {
@@ -125,10 +122,10 @@ func (c *computer) agyArchive(version string, archive []byte) {
 	c.registry.Answer(strings.ReplaceAll(spec.Manifest, "{arch}", runtime.GOARCH), map[string]string{"version": version, "url": address, "sha512": c.registry.Offer(address, archive)})
 }
 
-// both runs a test for a CLI from npm and for one from its vendor.
+// both runs a test for a CLI from npm and for one that comes with a manifest.
 func both(t *testing.T, test func(t *testing.T, c *computer, cli CLI, publish func(version, talk string), good string)) {
-	t.Run("npm", func(t *testing.T) { c := newComputer(t); test(t, c, Codex, c.codex, goodCodex) })
-	t.Run("vendor", func(t *testing.T) { c := newComputer(t); test(t, c, Agy, c.agy, goodAgy) })
+	t.Run("codex", func(t *testing.T) { c := newComputer(t); test(t, c, Codex, c.codex, goodCodex) })
+	t.Run("agy", func(t *testing.T) { c := newComputer(t); test(t, c, Agy, c.agy, goodAgy) })
 }
 
 func (c *computer) installed(i *Installs, cli CLI) Installed {
@@ -166,7 +163,7 @@ func (c *computer) says(i *Installs, cli CLI, version string) string {
 	must(c.t, err)
 	work, err := os.MkdirTemp(c.root, "says-")
 	must(c.t, err)
-	output, err := runToEnd(c.t.Context(), i.bounded(program, work, true, nil, []string{c.folders.Installs()}), work, "--version")
+	output, err := runToEnd(c.t.Context(), i.bounded(program, work, c.folders.Installs(), true), work, "--version")
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -257,7 +254,7 @@ func TestABrokenDownloadLeavesTheVersionInUseAlone(t *testing.T) {
 	both(t, func(t *testing.T, c *computer, cli CLI, publish func(string, string), good string) {
 		publish("1.0.0", good)
 		i := c.open()
-		i.timing.stall, i.timing.install = 500*time.Millisecond, 8*time.Second
+		i.timing.stall = 500 * time.Millisecond
 		c.install(i, cli, "1.0.0")
 		publish("1.1.0", good)
 		for _, fault := range []clifixture.Fault{clifixture.Down, clifixture.Gone, clifixture.Half, clifixture.Wrong, clifixture.Stall} {
@@ -267,7 +264,7 @@ func TestABrokenDownloadLeavesTheVersionInUseAlone(t *testing.T) {
 			if err == nil || version != "1.0.0" {
 				t.Fatalf("%s: %s %v", fault, version, err)
 			}
-			if !errors.As(err, new(passing)) && !errors.As(err, new(doubt)) {
+			if !errors.As(err, new(passing)) {
 				t.Errorf("%s is taken for a fault of the version: %v", fault, err)
 			}
 			same(t, string(fault), c.installed(i, cli), Installed{Version: "1.0.0"})
@@ -380,59 +377,58 @@ func TestAFirstVersionThatDoesNotStart(t *testing.T) {
 }
 
 // Codex publishes the program for each kind of computer some minutes after the
-// package that needs it, and the program is by far the largest download. npm does not
-// mind when it is missing.
-func TestAVersionThatIsNotComplete(t *testing.T) {
+// package that counts as the latest version.
+func TestAVersionThatIsNotCompleteYet(t *testing.T) {
 	c := newComputer(t)
 	c.codex("1.0.0", goodCodex)
 	i := c.open()
 	c.install(i, Codex, "1.0.0")
-	fails := func() {
-		t.Helper()
-		version, err := i.Update(t.Context(), Codex)
-		if err == nil || version != "1.0.0" || !strings.Contains(err.Error(), "could not get @openai/codex-"+platform()) {
-			t.Fatalf("%s %v", version, err)
-		}
-		same(t, "state", c.installed(i, Codex), Installed{Version: "1.0.0"})
-	}
+	c.names()
 	c.codexWithoutProgram("1.1.0")
 	for range attempts + 1 {
-		fails()
+		if version, err := i.Update(t.Context(), Codex); version != "1.0.0" || !errors.As(err, new(unreachable)) || !strings.Contains(err.Error(), "404") {
+			t.Fatalf("%s %v", version, err)
+		}
 	}
+	same(t, "state", c.installed(i, Codex), Installed{Version: "1.0.0"})
+	same(t, "events", c.names(), nil)
 	c.codexProgram("1.1.0", goodCodex)
-	c.registry.FailFor("1.1.0-"+platform(), clifixture.Gone)
-	fails()
-	c.registry.Fail(clifixture.Fine)
 	c.update(i, Codex, "1.1.0")
 	c.using(i, Codex, "1.1.0")
 }
 
-// Claude leaves a script in the program's place that only says what is missing.
-func TestAPlaceholderIsNotTakenForTheVersion(t *testing.T) {
+func TestAnArchiveWithoutTheProgramIsHeld(t *testing.T) {
 	c := newComputer(t)
-	spec, _ := SpecOf(Claude)
-	part := spec.part[runtime.GOARCH]
-	publish := func(version string, withPart bool) {
-		c.registry.Publish(spec.Package, version, map[string]clifixture.File{
-			"bin/claude.exe": {Content: "echo 'Error: claude native binary not installed.' >&2; exit 1\n", Program: true},
-			"install.cjs":    {Content: "const fs = require('fs'); try { fs.copyFileSync(__dirname + '/../claude-code-" + platform() + "/claude', __dirname + '/bin/claude.exe') } catch { console.log('not there') }"},
-		}, map[string]any{"scripts": map[string]string{"postinstall": "node install.cjs"}, "optionalDependencies": map[string]string{part: version}})
-		if withPart {
-			c.registry.Publish(part, version, map[string]clifixture.File{"claude": standIn(version, `read -r line; echo '{"type":"control_response","response":{"subtype":"success","request_id":"kami-check","response":{"models":[{}]}}}'; read -r end`)}, nil)
-		}
-		c.registry.Latest(spec.Package, version)
-	}
-	publish("2.0.0", true)
+	c.agy("1.0.0", goodAgy)
 	i := c.open()
-	c.install(i, Claude, "2.0.0")
-	publish("2.1.0", false)
-	if version, err := i.Update(t.Context(), Claude); err == nil || version != "2.0.0" || !errors.As(err, new(passing)) {
+	c.install(i, Agy, "1.0.0")
+	c.agyArchive("2.0.0", clifixture.Archive(map[string]clifixture.File{"bin/antigravity": standIn("2.0.0", goodAgy)}, ""))
+	if version, err := i.Update(t.Context(), Agy); version != "1.0.0" || err == nil || !strings.Contains(err.Error(), "the program is missing") {
 		t.Fatalf("%s %v", version, err)
 	}
-	same(t, "state", c.installed(i, Claude), Installed{Version: "2.0.0"})
-	publish("2.1.0", true)
-	c.update(i, Claude, "2.1.0")
-	c.using(i, Claude, "2.1.0")
+	same(t, "state", c.installed(i, Agy), Installed{Version: "1.0.0", Held: []string{"2.0.0"}})
+}
+
+// OpenCode's address names the npm package, and npm has another one under the old name.
+func TestOpenCodesLatestVersion(t *testing.T) {
+	c := newComputer(t)
+	i := c.open()
+	spec, _ := SpecOf(OpenCode)
+	part, _, _ := strings.Cut(spec.parts[runtime.GOARCH], "/{version}")
+	c.registry.Publish(part, "2.6.7", map[string]clifixture.File{"bin/opencode": standIn("2.6.7", "")})
+	named := func(name, distribution string) {
+		c.registry.Answer(spec.Latest, map[string]any{"distribution": distribution, "version": "2.6.7", "metadata": map[string]string{"package": name}})
+	}
+	named("@opencode/cli", "npm")
+	if found, err := i.latest(t.Context(), spec); err != nil || found.Version != "2.6.7" || !strings.Contains(found.URL, part) || len(found.SHA512) != 128 {
+		t.Errorf("%+v %v", found, err)
+	}
+	for _, other := range [][2]string{{"opencode-next", "npm"}, {"@opencode/cli", "github"}} {
+		named(other[0], other[1])
+		if found, err := i.latest(t.Context(), spec); err == nil || !strings.Contains(err.Error(), "does not know") {
+			t.Errorf("%v: %+v %v", other, found, err)
+		}
+	}
 }
 
 // The kernel can end a program for its memory, and a busy computer can be slow. That
@@ -473,7 +469,7 @@ func TestAnUpdateWhileATaskRuns(t *testing.T) {
 		must(t, err)
 		work := filepath.Join(c.root, "task")
 		must(t, os.MkdirAll(work, 0o700))
-		p, err := driver.Start(i.bounded(program, work, true, nil, []string{c.folders.Installs()}), work, "work")
+		p, err := driver.Start(i.bounded(program, work, c.folders.Installs(), true), work, "work")
 		must(t, err)
 		defer func() { _ = p.Stop(nil) }()
 		for _, version := range []string{"1.1.0", "1.2.0", "1.3.0"} {

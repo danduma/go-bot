@@ -16,7 +16,7 @@ public final class AppViewModule: Module {
       Prop("lockdown") { (view: AppView, value: Bool) in view.wanted.lockdown = value }
       Prop("paused") { (view: AppView, value: Bool) in view.paused = value }
       Prop("startScript") { (view: AppView, value: String) in view.startScript = value }
-      OnViewDidUpdateProps { view in view.show() }
+      OnViewDidUpdateProps { (view: AppView) in view.show() }
       AsyncFunction("postMessage") { (view: AppView, appId: String, start: Int, text: String) in
         MainActor.assumeIsolated { view.page?.address.id == appId && view.page?.post(text, start: start) == true }
       }.runOnQueue(.main)

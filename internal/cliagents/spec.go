@@ -24,19 +24,21 @@ type Spec struct {
 	ID   CLI
 	Name string // for people
 
-	// Package is the npm package. Where Latest is set, that address names the
-	// package and version to install instead, because npm keeps an older line too.
+	// Package is the npm package whose latest version counts. Where Latest is set,
+	// that address names the version instead, because npm keeps an older line too.
 	Package string
 	Latest  string
+	// parts holds the program in the vendor's npm registry, as a package and version
+	// for each kind of computer. Kami downloads that package itself. Package would only
+	// add a script that copies the program out of it, and OpenCode's script fails
+	// within bounds. None of these packages has scripts or needs others.
+	parts map[string]string // by GOARCH; {version} stands for the version
 	// Manifest is the address of the version, download and sha512 of a CLI that
 	// is not on npm. {arch} stands for amd64 or arm64.
 	Manifest string
 	// program is the executable in an install folder. It is started directly: a
 	// script in front of it would take the signals and the lines meant for it.
 	program map[string]string // by GOARCH
-	// part is the package that npm gets the program from, one for each kind of
-	// computer. npm says nothing when it cannot get it.
-	part map[string]string
 
 	// Private is the variable that names the account's folder. A CLI without one
 	// gets a home of its own, in which Folders lead to the account's folder.
@@ -62,11 +64,11 @@ type Spec struct {
 var specs = []Spec{
 	{
 		ID: Codex, Name: "Codex", Package: "@openai/codex",
+		parts: map[string]string{"amd64": "@openai/codex/{version}-linux-x64", "arm64": "@openai/codex/{version}-linux-arm64"},
 		program: map[string]string{
-			"amd64": "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
-			"arm64": "node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex",
+			"amd64": "package/vendor/x86_64-unknown-linux-musl/bin/codex",
+			"arm64": "package/vendor/aarch64-unknown-linux-musl/bin/codex",
 		},
-		part:    map[string]string{"amd64": "@openai/codex-linux-x64", "arm64": "@openai/codex-linux-arm64"},
 		Private: "CODEX_HOME",
 		// Codex writes its own skills into skills/.system, so only a folder beside
 		// it can be a link.
@@ -78,11 +80,8 @@ var specs = []Spec{
 	},
 	{
 		ID: Claude, Name: "Claude Code", Package: "@anthropic-ai/claude-code",
-		program: map[string]string{
-			"amd64": "node_modules/@anthropic-ai/claude-code/bin/claude.exe",
-			"arm64": "node_modules/@anthropic-ai/claude-code/bin/claude.exe",
-		},
-		part:    map[string]string{"amd64": "@anthropic-ai/claude-code-linux-x64", "arm64": "@anthropic-ai/claude-code-linux-arm64"},
+		parts:   map[string]string{"amd64": "@anthropic-ai/claude-code-linux-x64/{version}", "arm64": "@anthropic-ai/claude-code-linux-arm64/{version}"},
+		program: map[string]string{"amd64": "package/claude", "arm64": "package/claude"},
 		Private: "CLAUDE_CONFIG_DIR",
 		Skills:  "skills",
 		// The Host runs as root, which Claude accepts only inside a sandbox.
@@ -102,11 +101,10 @@ var specs = []Spec{
 	{
 		ID: OpenCode, Name: "OpenCode", Package: "@opencode/cli",
 		Latest: "https://opencode.ai/update/api/latest/cli/npm",
-		program: map[string]string{
-			"amd64": "node_modules/@opencode/cli/bin/opencode.exe",
-			"arm64": "node_modules/@opencode/cli/bin/opencode.exe",
-		},
-		part:      map[string]string{"amd64": "@opencode/cli-linux-x64", "arm64": "@opencode/cli-linux-arm64"},
+		// The baseline program also runs on processors without AVX2, which rented
+		// computers often hide.
+		parts:     map[string]string{"amd64": "@opencode/cli-linux-x64-baseline/{version}", "arm64": "@opencode/cli-linux-arm64/{version}"},
+		program:   map[string]string{"amd64": "package/bin/opencode", "arm64": "package/bin/opencode"},
 		Folders:   []string{".config/opencode", ".local/share/opencode", ".local/state/opencode", ".cache/opencode"},
 		Skills:    ".config/opencode/skills/kami",
 		Variables: []string{"OPENCODE_DISABLE_AUTOUPDATE=1"},

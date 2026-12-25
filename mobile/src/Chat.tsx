@@ -398,7 +398,8 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const signShown = waiting && !hasReply
   const inView = active && foreground && !calling && !preview
   useLayoutEffect(() => {
-    if (!inView) { timings.leave(id); return }
+    // In the background the app can be ended at any time, so what is measured is saved now.
+    if (!inView) { timings.leave(foreground ? id : undefined); return }
     timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, following: () => following.current, connecting }))
   })
   useLayoutEffect(() => () => timings.leave(id), [timings, id])

@@ -16,12 +16,19 @@ export type Kind = 'plain' | 'queued' | 'files'
  *  - joined: the message was added to an answer that was already running
  *  - asked: Kami waited for the owner
  *  - reconnected: the connection was lost
- *  - left: the chat was no longer in view */
+ *  - left: the chat was no longer in view, or the page was closed */
 export type End = 'finished' | 'cut' | 'unsent' | 'joined' | 'asked' | 'reconnected' | 'left'
 
 /** Milliseconds from the tap to the frame that showed each part. It names no
  *  message or chat, so nobody can look up what it was about. */
 export type Timing = { kind: Kind; end: End } & Partial<Record<Mark, number>>
+
+/** Something a chat draws: the dots, the bubble of a message, or the end of the answer of a turn. */
+export type Part = 'sign' | { id: string } | { turn: number }
+
+/** A part is seen from the first frame that shows more than this much of it.
+ *  Chats fade in, and their first frames are still empty to a person. */
+const visible = 0.1
 
 /** What a chat has on the screen. */
 export type Screen = {
@@ -36,6 +43,9 @@ export type Screen = {
   /** The end of the chat is in view. Asked when the frame is drawn, since a render can still scroll there. */
   following: () => boolean
   connecting: boolean
+  /** How much of a part the next frame shows, from 0 to 1, or nothing if it is
+   *  not on the page. A client that fades nothing in leaves this out. */
+  opacity?: (part: Part) => number | undefined
 }
 
 type Seen = Partial<Record<Mark, number | null>> // null: shown, but out of view
@@ -49,11 +59,15 @@ type Message = {
   /** That turn was already answering another message. */
   joined: boolean
   completed: boolean
+  /** Dots that show before the turn is known are for this message. */
+  dots: boolean
+  looked: boolean
   seen: Seen
   /** Marks of a turn that is not yet known to be the right one. */
   guess: Seen
 }
-type News = { now: Mark[]; missed: Mark[]; end?: End }
+type News = { now: Mark[]; missed: Mark[]; fading: boolean; end?: End }
+type Drawn = { message: Message; turn?: number; news: News }
 
 /** Calls `before` when the next frame is about to be drawn, and `after` with the time once it is on the screen. */
 export type Paint = (before: () => void, after: (now: number) => void) => void
@@ -67,7 +81,9 @@ export class ChatTimings {
   private framed = false
   private readonly paint: Paint
   private readonly save: (timing: Timing) => void
-  constructor(paint: Paint, save: (timing: Timing) => void) { this.paint = paint; this.save = save }
+  private readonly flush: () => void
+  /** `flush` is called when there may be no later moment to save in. */
+  constructor(paint: Paint, save: (timing: Timing) => void, flush: () => void = () => {}) { this.paint = paint; this.save = save; this.flush = flush }
 
   get open() { return this.messages.length }
 
@@ -77,71 +93,97 @@ export class ChatTimings {
     if (this.refused.has(id)) return
     const behind = activeTurn !== null || queue.length > 0
     this.messages.push({ id, chat, tapped, kind: behind ? 'queued' : files ? 'files' : 'plain', before: activeTurn,
-      turn: activeTurn ?? undefined, known: false, joined: false, completed: false, seen: {}, guess: {} })
+      turn: activeTurn ?? undefined, known: false, joined: false, completed: false,
+      dots: !behind, looked: false, seen: {}, guess: {} })
   }
   /** The message could not be sent. */
   failed(id: string) {
     this.refused.add(id)
     for (const message of this.messages) if (message.id === id) this.close(message, 'unsent')
   }
-  /** The chat is no longer in view. */
-  leave(chat: string) { for (const message of this.messages) if (message.chat === chat) this.close(message, 'left') }
+  /** The chat is no longer in view, or without one, the whole page or app. */
+  leave(chat?: string) {
+    for (const message of this.messages) if (chat === undefined || message.chat === chat) this.close(message, 'left')
+    if (chat === undefined) this.flush()
+  }
 
   /** Call after every render of a chat in view. Without an open message it does nothing. */
   look(chat: string, screen: () => Screen) {
     if (!this.messages.some(message => message.chat === chat)) return
     this.screen = { chat, shown: screen() }
-    if (this.framed || !this.news().length) return
+    this.watch()
+  }
+
+  private watch() {
+    if (this.framed || !this.news(false).length) return
     this.framed = true
-    let drawn: [Message, News][] = []
+    let drawn: Drawn[] = []
     // Several renders can share a frame. Only the last one is ever seen.
-    this.paint(() => { this.framed = false; drawn = this.news() }, now => {
-      for (const [message, news] of drawn) {
+    this.paint(() => { this.framed = false; drawn = this.news(true) }, now => {
+      for (const { message, turn, news } of drawn) {
         if (!this.messages.includes(message)) continue
-        for (const mark of news.now) this.keep(message, mark, now - message.tapped)
-        for (const mark of news.missed) this.keep(message, mark, null)
+        for (const mark of news.now) this.keep(message, mark, turn, now - message.tapped)
+        for (const mark of news.missed) this.keep(message, mark, turn, null)
         if (news.end) this.close(message, news.end)
       }
+      if (drawn.some(({ news }) => news.fading)) this.watch() // A fade goes on without another render.
     })
   }
 
-  private news() {
+  /** What is new on the screen. Only while `drawing` a frame is it known how much of it shows. */
+  private news(drawing: boolean): Drawn[] {
     if (!this.screen) return []
     const { chat, shown } = this.screen
-    return this.messages.filter(message => message.chat === chat)
-      .map((message): [Message, News] => [message, this.compare(message, shown)])
-      .filter(([, news]) => news.now.length || news.missed.length || news.end)
+    return this.messages.filter(message => message.chat === chat).map(message => {
+      const news = this.compare(message, shown, drawing ? shown.opacity : undefined)
+      return { message, turn: message.turn, news }
+    }).filter(({ news }) => news.now.length || news.missed.length || news.fading || news.end)
   }
 
-  private compare(message: Message, screen: Screen): News {
+  private compare(message: Message, screen: Screen, opacity: Screen['opacity']): News {
     const { transcript, playback } = screen, following = screen.following()
-    const news: News = { now: [], missed: [] }
-    const show = (mark: Mark, inView: boolean) => {
-      if (!(mark in message.seen) && !(mark in message.guess)) (inView ? news.now : news.missed).push(mark)
+    const news: News = { now: [], missed: [], fading: false }
+    const show = (mark: Mark, inView: boolean, ...parts: Part[]) => {
+      if (mark in message.seen || mark in message.guess) return
+      const shown = opacity && inView && parts.length ? Math.max(...parts.map(part => opacity(part) ?? -1)) : 1
+      if (!inView || shown < 0) news.missed.push(mark)
+      else if (shown > visible) news.now.push(mark)
+      else news.fading = true
     }
     if (!message.known) this.findTurn(message, transcript)
+    if (!message.looked) {
+      message.looked = true
+      if (playback.pending && playback.pendingTurn !== message.turn) { // The last answer is still being typed out.
+        if (message.kind === 'files') message.dots = false // They show at once only for text.
+        message.kind = 'queued'
+      }
+    }
     const waiting = screen.queue.some(item => item.id === message.id)
-    if (waiting || screen.pending === message.id || playback.messages.some(item => item.id === message.id)) show('bubble', waiting || following)
+    if (waiting || screen.pending === message.id || playback.messages.some(item => item.id === message.id)) {
+      show('bubble', waiting || following, ...waiting ? [] : [{ id: message.id }]) // Only the chat itself fades in.
+    }
     if (message.joined) return { ...news, end: 'joined' }
 
     const { turn } = message
     if (turn === undefined) {
-      if (screen.sign && message.kind !== 'queued') show('sign', following)
+      if (screen.sign && message.dots) show('sign', following, 'sign')
     } else {
       const reply = playback.messages.filter(item => item.role === 'assistant' && item.turn === turn)
-      if (reply.length || screen.sign && transcript.activeTurn === turn) show('sign', following)
+      const dots = screen.sign && (transcript.activeTurn === turn || playback.pendingTurn === turn)
+      if (reply.length || dots) show('sign', following, ...reply.length ? [{ turn }] : [], ...dots ? ['sign' as const] : [])
       if (!('text' in message.seen) && !('text' in message.guess) &&
-        reply.some(item => item.blocks.some(block => block.type === 'text' && splitReplies(block.text).text.trim()))) show('text', following)
+        reply.some(item => item.blocks.some(block => block.type === 'text' && splitReplies(block.text).text.trim()))) show('text', following, { turn })
     }
     if (screen.connecting) return { ...news, end: 'reconnected' }
     if (turn === undefined || !message.known) return news
     if (transcript.questions.some(question => question.turn === turn)) return { ...news, end: 'asked' }
-    if (transcript.completedTurn === turn) message.completed = true
+    if (transcript.completedTurns?.includes(turn)) message.completed = true
     if (transcript.activeTurn === turn) return news
     if (!message.completed) return { ...news, end: 'cut' }
     if (!playback.pending || playback.pendingTurn !== undefined && playback.pendingTurn > turn) {
-      show('finished', true) // The composer shows it too, wherever the reader is.
-      news.end = 'finished'
+      // The composer shows it too, wherever the reader is.
+      show('finished', true, ...following && playback.messages.some(item => item.role === 'assistant' && item.turn === turn) ? [{ turn }] : [])
+      if (!news.fading) news.end = 'finished'
     }
     return news
   }
@@ -163,15 +205,19 @@ export class ChatTimings {
     message.guess = {}
   }
 
-  private keep(message: Message, mark: Mark, value: number | null) {
-    const own = mark === 'bubble' || message.known || message.turn === undefined
-    ;(own ? message.seen : message.guess)[mark] ??= value
+  /** `turn` is the one the mark was seen for. By the time its frame is on the
+   *  screen, it can turn out to answer another message. */
+  private keep(message: Message, mark: Mark, turn: number | undefined, value: number | null) {
+    const own = mark === 'bubble' || turn === undefined
+    if (!own && (turn !== message.turn || message.joined)) return
+    if (value !== null && value < 0) value = null // The clocks disagree, so the number says nothing.
+    ;(own || message.known ? message.seen : message.guess)[mark] ??= value
   }
 
   private close(message: Message, end: End) {
     this.messages = this.messages.filter(item => item !== message)
     if (!this.messages.length) this.screen = undefined
-    const seen = marks.flatMap(mark => message.seen[mark] == null ? [] : [[mark, Math.max(0, Math.round(message.seen[mark]))]])
+    const seen = marks.flatMap(mark => message.seen[mark] == null ? [] : [[mark, Math.round(message.seen[mark])]])
     if (seen.length) this.save({ kind: message.kind, end, ...Object.fromEntries(seen) })
   }
 }
@@ -212,8 +258,22 @@ export function readInConsole(log: TimingLog) {
   Object.assign(globalThis, { kamiTimings: Object.assign(read, { clear: () => log.clear() }) })
 }
 
-/** Saving waits until the finished answer has long been drawn. */
-export const saveDelay = 1000
+/** Saves timings a second late, when the finished answer has long been drawn. */
+export class Saver {
+  private readonly log: TimingLog
+  private readonly waiting: Timing[] = []
+  private timer?: ReturnType<typeof setTimeout>
+  constructor(log: TimingLog) { this.log = log }
+  save(timing: Timing) {
+    this.waiting.push(timing)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.flush(), 1000)
+  }
+  flush() {
+    clearTimeout(this.timer)
+    for (const timing of this.waiting.splice(0)) this.log.add(timing)
+  }
+}
 
 const nextFrame: Paint = (before, after) => {
   requestAnimationFrame(() => {
@@ -234,5 +294,9 @@ export function browserTimings(storageKey: string, send: (timing: Timing) => Pro
   const log = new TimingLog({ read: () => localStorage.getItem(storageKey), write: text => localStorage.setItem(storageKey, text) },
     timing => sendFromBrowser(timing))
   readInConsole(log)
-  return browser = new ChatTimings(nextFrame, timing => { setTimeout(() => log.add(timing), saveDelay) })
+  const saver = new Saver(log), timings = new ChatTimings(nextFrame, timing => saver.save(timing), () => saver.flush())
+  // The page can be closed, reloaded or thrown away without another event.
+  addEventListener('pagehide', () => timings.leave())
+  document.addEventListener('visibilitychange', () => { if (document.hidden) timings.leave() })
+  return browser = timings
 }

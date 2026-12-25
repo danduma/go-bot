@@ -57,3 +57,28 @@ func TestChatTimingIsOneLineInTheHostLog(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestChatTimingsCannotFloodTheHostLog(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	handler := NewNativeHostHTTP(&hostruntime.NativeHost{}, NativeWorkerHTTPOptions{})
+	written, refused := 0, 0
+	for range 1000 {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, chatTimingsPath, strings.NewReader(`{"client":"web","kind":"plain","end":"left","bubble":1}`)))
+		switch response.Code {
+		case http.StatusNoContent:
+			written++
+		case http.StatusTooManyRequests:
+			refused++
+		default:
+			t.Fatal(response.Code)
+		}
+	}
+	// A person who sends quickly from a few devices stays far below this.
+	if written < 60 || refused < 500 || strings.Count(log.String(), "\n") != written {
+		t.Fatalf("written %d, refused %d, lines %d", written, refused, strings.Count(log.String(), "\n"))
+	}
+}

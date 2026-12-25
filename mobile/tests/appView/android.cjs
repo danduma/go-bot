@@ -101,9 +101,10 @@ async function scenario(plan, seconds = 150) {
 }
 
 const batches = code => `for (let batch = 0; batch < 100; batch++) setTimeout(() => { for (let i = 0; i < 20000; i++) ${code} }); 1`
+const inFrame = code => `document.body.append(Object.assign(document.createElement('iframe'), { srcdoc: ${JSON.stringify(`<script>${code}</script>`)} })); 1`
 async function flood(code) {
   const { value, measured } = await scenario({ scenario: 'flood', flood: code })
-  return `${value} of 2,000,000 messages arrived. Memory: ${measured[0]} MB before, ${Math.max(...measured)} MB at most, ${measured.at(-1)} MB at the end`
+  return `${value} messages arrived. Memory: ${measured[0]} MB before, ${Math.max(...measured)} MB at most, ${measured.at(-1)} MB at the end`
 }
 const checks = {
   async works() {
@@ -120,6 +121,8 @@ const checks = {
   async hostile() {
     const listener = await listen(), dns = `kami-${Date.now()}.example.com`
     try {
+      // The emulator records only its mobile network.
+      adb('shell', 'svc', 'wifi', 'disable')
       for (const end = Date.now() + 60000; !tried('shell', 'ping -c1 -W1 10.0.2.2').includes(' 0% packet loss'); await wait(1000)) if (Date.now() > end) throw Error('No network on the emulator')
       const { value } = await scenario({ scenario: 'hostile', trial: {
         host: '10.0.2.2', port: listener.port, dns, other: 'https://app-018f6d2e-0000-7000-8000-000000000002.invalid/',
@@ -141,7 +144,8 @@ const checks = {
   links: () => scenario({ scenario: 'links' }),
   flood: () => flood(batches(`kamiNative.postMessage('["n",' + i + ']')`)),
   // A frame has the object that Kami's own script takes away from the page.
-  floodFromFrame: () => flood(`const w = document.body.appendChild(document.createElement('iframe')).contentWindow; ${batches(`w.kamiBridge.send('', '', 'text', '["n",' + i + ']')`)}`),
+  floodFromFrame: () => flood(inFrame(batches(`kamiBridge.send('', '', 'text', '["n",' + i + ']')`))),
+  floodOfRequests: () => flood(`for (let i = 0; i < 300000; i++) fetch('nothing' + i).catch(() => {}); 1`),
   crash: () => scenario({ scenario: 'crash' }),
   paused: async () => (await scenario({ scenario: 'paused' })).value,
   refusals: () => scenario({ scenario: 'refusals' }),

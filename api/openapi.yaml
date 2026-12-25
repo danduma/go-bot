@@ -1675,6 +1675,7 @@ paths:
       responses:
         '204': {description: Written}
         '400': {description: Not a timing}
+        '429': {description: 'Too many at once, so this one is not written'}
   /v1/host/plugins/streams/request:
     parameters:
     - $ref: "#/components/parameters/AccountName"

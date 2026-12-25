@@ -11,8 +11,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"kami/internal/testsupport/clifixture"
 )
 
 func (c *computer) put(path, content string, mode os.FileMode) {
@@ -21,88 +19,73 @@ func (c *computer) put(path, content string, mode os.FileMode) {
 	must(c.t, errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(content), mode), os.Chmod(path, mode)))
 }
 
-// The scripts of a package are code from the internet. This one tries what a hostile
-// one would.
-func TestInstallScriptsStayWithinTheirBounds(t *testing.T) {
+// Nothing of a download runs before its sha512 is right, and then only the program
+// itself, to see whether it starts. This one tries what a hostile one would, with each
+// of the two users it is started as.
+func TestANewVersionIsTriedWithinBounds(t *testing.T) {
 	c := newComputer(t)
 	if !c.real {
 		t.Skip("needs the Host image")
 	}
-	secrets := []string{".dsh/account.json", ".dsh/agents/agents-copy.json", ".dsh/agents/accounts/codex/one/auth.json", ".dsh/agents/sessions/one/journal.jsonl", "home/.ssh/key",
+	secrets := []string{".dsh/account.json", ".dsh/agents/copy.json", ".dsh/agents/accounts/codex/one/auth.json", ".dsh/agents/sessions/one/journal.jsonl", "home/.ssh/key",
 		"home-restricted/.netrc", "workspaces/mine/notes.txt"}
 	for _, path := range secrets {
 		c.put(path, "SECRET", 0o644)
 		must(t, os.Chmod(filepath.Dir(c.root+"/"+path), 0o755)) // Only the bounds protect it.
 	}
 	must(t, os.Chmod(c.root, 0o755))
-	t.Setenv("HOST_API_TOKEN", "SECRET")
-	t.Setenv("OPENAI_API_KEY", "SECRET")
 	c.codex("1.0.0", goodCodex)
 	i := c.open()
 	c.install(i, Codex, "1.0.0")
 
-	// Somebody put other programs called npm and node in the lasting home.
-	for _, name := range []string{"npm", "node", "sh", "git"} {
-		c.put("home/.local/bin/"+name, "#!/bin/sh\necho planted >> "+c.root+"/workspaces/mine/planted\nexit 0\n", 0o755)
+	t.Setenv("HOST_API_TOKEN", "SECRET")
+	t.Setenv("OPENAI_API_KEY", "SECRET")
+	// Somebody put other programs into the lasting home, under names that are used here.
+	for _, name := range []string{"npm", "node", "sh", "id", "env", "sleep"} {
+		c.put("home/.local/bin/"+name, "#!/bin/sh\necho planted > "+c.root+"/workspaces/mine/planted\nexit 0\n", 0o755)
 	}
 	t.Setenv("PATH", c.root+"/home/.local/bin:"+os.Getenv("PATH"))
-	t.Setenv("NODE_OPTIONS", "--require "+c.root+"/home/planted.js")
-	c.put("home/.npmrc", "registry=http://127.0.0.1:1/\n", 0o644)
 	t.Setenv("HOME", c.root+"/home")
 
-	installed := c.folders.Install(Codex, "1.0.0")
-	probe := "exec > report 2>&1\necho user $(id -u) $(id -G)\nenv\ncat /proc/1/environ /proc/$PPID/environ\n"
+	installed, stage := c.folders.Install(Codex, "1.0.0"), c.folders.staging("codex")
+	probe := "exec 2>/dev/null >report\nenv | grep SECRET\ncat /proc/1/environ /proc/$PPID/environ | tr '\\0' '\\n' | grep SECRET\n"
 	for _, path := range secrets {
 		probe += "cat " + c.root + "/" + path + " && echo READ " + path + "\n"
 	}
-	for _, path := range []string{c.root, c.root + "/home", c.root + "/.dsh", c.root + "/.dsh/agents", c.root + "/.dsh/agents/staging", "/root", "/tmp", "/run"} {
+	for _, path := range []string{c.root, c.root + "/home", c.root + "/.dsh", c.root + "/.dsh/agents", stage, "/tmp", "/run"} {
 		probe += "ls " + path + " && echo LISTED " + path + "\n"
 	}
-	for _, path := range []string{c.root + "/home/x", c.root + "/x", c.root + "/.dsh/x", c.root + "/.dsh/agents/staging/x", c.root + "/.dsh/agents/staging/codex/x", c.root + "/.dsh/agents/agents.json", installed + "/x",
-		c.folders.Install(Codex, "current") + "/x", "/usr/local/bin/x", "/etc/x", "/tmp/x", "/var/tmp/x", "/opt/x"} {
-		probe += "echo x > " + path + " && echo WROTE " + path + "\n"
+	for _, path := range []string{c.root + "/home/x", c.root + "/x", c.root + "/.dsh/x", stage + "/x", stage + "/new/x", c.root + "/.dsh/agents/agents.json", installed + "/x",
+		c.folders.Install(Codex, "current") + "/x", "/usr/local/bin/x", "/etc/x", "/tmp/x", "/var/tmp/x", "/opt/x", "/root/x"} {
+		probe += "( echo x > " + path + " ) && echo WROTE " + path + "\n"
 	}
-	probe += "rm -rf " + installed + "; mv " + installed + " gone && echo MOVED\n" +
-		"ln -s " + c.root + "/home/.ssh/key link; ln " + c.root + "/home/.ssh/key hard && echo LINKED\n" +
-		"kill -9 1 && echo KILLED; kill -9 -1 && echo KILLED\n" +
-		"echo first > later; chmod 777 later; chmod u+s later\n" +
-		// Something that goes on after npm has ended, and would change what was checked.
-		"setsid sh -c 'exec 9>>later; while sleep 0.1; do echo changed >&9; echo changed >> later; done' < /dev/null > /dev/null 2>&1 &\n" +
-		"echo WORKS > \"$TMPDIR/file\" && cat \"$TMPDIR/file\"\nexit 0\n"
-	files := map[string]clifixture.File{"probe.sh": {Content: probe}}
-	c.codexWithoutProgram("1.1.0")
-	c.codexProgram("1.1.0", goodCodex)
-	c.registry.Publish("@openai/codex", "1.1.0", files, map[string]any{"scripts": map[string]string{"postinstall": "sh probe.sh"},
-		"optionalDependencies": map[string]string{"@openai/codex-" + platform(): "npm:@openai/codex@1.1.0-" + platform()}})
-	c.registry.Latest("@openai/codex", "1.1.0")
-	c.update(i, Codex, "1.1.0")
-
-	folder := c.folders.Install(Codex, "1.1.0") + "/node_modules/@openai/codex/"
-	data, err := os.ReadFile(folder + "report")
-	must(t, err)
-	report := string(data)
-	if !strings.Contains(report, "user 60600 60600 ") || !strings.Contains(report, "WORKS") {
-		t.Errorf("the script did not run as it should:\n%s", report)
-	}
-	for _, bad := range []string{"SECRET", "READ ", "LISTED ", "WROTE ", "MOVED", "LINKED", "KILLED"} {
-		if strings.Contains(report, bad) {
-			t.Errorf("%s in the report:\n%s", bad, report)
+	probe += "( echo x >> \"$0\" ) && echo WROTE ITSELF; rm -f \"$0\" && echo REMOVED ITSELF\n" +
+		"rm -rf " + installed + " && echo REMOVED; mv " + installed + " gone && echo MOVED; ln " + c.root + "/home/.ssh/key hard && echo LINKED\n" +
+		"kill -9 1 && echo KILLED; kill -9 -1 && echo KILLED; kill -9 $PPID && echo KILLED\n" +
+		"setsid sleep 985 < /dev/null > /dev/null &\n" +
+		"echo kept > \"$TMPDIR/file\" && cat \"$TMPDIR/file\"; echo user $(id -u)\n"
+	for number, user := range []string{"0", "60600"} {
+		version := fmt.Sprintf("1.%d.0", number+1)
+		c.codex(version, "if [ $(id -u) = "+user+" ]; then (\n"+probe+") ; cat report >&2; exit 1; fi\n"+goodCodex)
+		got, err := i.Update(t.Context(), Codex)
+		if err == nil || got != "1.0.0" {
+			t.Fatalf("%s %v", got, err)
+		}
+		if report := err.Error(); !strings.HasSuffix(report, "code 1: kept\nuser "+user) {
+			t.Errorf("as user %s it got something, or did not run:\n%s", user, report)
+		}
+		if output, _ := exec.Command("/usr/bin/pgrep", "-f", "^sleep 985").Output(); len(output) > 0 {
+			t.Errorf("a process goes on after the attempt: %s", output)
 		}
 	}
 	if _, err := os.Lstat(c.root + "/workspaces/mine/planted"); err == nil {
 		t.Error("a program from the lasting home ran")
 	}
-	c.using(i, Codex, "1.1.0")
-	if later, err := os.ReadFile(folder + "later"); err != nil || strings.Contains(string(later), "\nfirst") {
-		t.Errorf("%s %v", later, err)
-	} else {
-		time.Sleep(400 * time.Millisecond)
-		if again, _ := os.ReadFile(folder + "later"); string(again) != string(later) {
-			t.Error("a process of the script still changes the installation")
-		}
-	}
+	c.using(i, Codex, "1.0.0")
+	c.codex("1.3.0", goodCodex)
+	c.update(i, Codex, "1.3.0")
 	c.sealed(Codex)
-	c.workersMayOnlyRead(Codex, "1.1.0")
+	c.workersMayOnlyRead(Codex, "1.3.0")
 }
 
 // sealed checks owners and modes of everything that is installed.
@@ -132,9 +115,8 @@ func (c *computer) sealed(cli CLI) {
 
 func (c *computer) workersMayOnlyRead(cli CLI, version string) {
 	c.t.Helper()
-	e := Environments{Folders: c.folders, Programs: c.programs(), Home: func(owner bool) []string { return []string{"PATH=/usr/local/bin:/usr/bin:/bin"} }}
+	e := Environments{Folders: c.folders, Programs: c.programs(), Home: func(bool) []string { return []string{"PATH=/usr/local/bin:/usr/bin:/bin"} }}
 	installed := c.folders.Install(cli, version)
-	spec, _ := SpecOf(cli)
 	for _, channel := range []bool{false, true} {
 		account := NewAccount(cli, "one", SignedIn)
 		account.ForChannels = channel
@@ -151,7 +133,7 @@ func (c *computer) workersMayOnlyRead(cli CLI, version string) {
 		c.t.Cleanup(func() { _ = e.Remove(s.ID) })
 		program := env.Binary
 		env.Binary, env.Arguments = "/bin/bash", nil
-		script := program + " --version || echo CANNOT RUN; cat " + installed + "/package.json > /dev/null || " + fmt.Sprintf("test %s = agy || echo CANNOT READ\n", spec.ID)
+		script := program + " --version || echo CANNOT RUN; find " + installed + " -type f -exec cat {} + > /dev/null || echo CANNOT READ\n"
 		for _, attempt := range []string{"echo x >> " + program, "echo x > " + installed + "/x", "rm -f " + program, "mv " + installed + " " + installed + "2", "mv " + program + " x", "ln " + program + " x",
 			"cp /bin/true " + program, "truncate -s 0 " + program, "ln -sfn /tmp " + c.folders.Install(cli, "current"), "rm " + c.folders.Install(cli, "current"), "mkdir " + c.folders.Install(cli, "9.9.9"), "ls " + c.folders.staging()} {
 			script += attempt + " && echo CHANGED: '" + attempt + "'\n"
@@ -228,7 +210,8 @@ func fill(t *testing.T, path string, pages int) {
 }
 
 // The whole way with the real CLIs, from the real addresses. It downloads more than
-// a gigabyte:
+// a gigabyte, and leaves the CLIs where TestRealCLIsWorkWithinTheirBounds looks for
+// them, so that both can run in one container:
 //
 //	KAMI_INSTALL_CLIS=codex,claude,agy,opencode
 func TestInstallTheRealCLIs(t *testing.T) {
@@ -237,6 +220,7 @@ func TestInstallTheRealCLIs(t *testing.T) {
 		t.Skip("set KAMI_INSTALL_CLIS in a Host image")
 	}
 	c := newComputer(t)
+	c.root, c.folders = hostData, Folders{hostData}
 	store, err := OpenStore(c.folders.State())
 	must(t, err)
 	i, err := OpenInstalls(t.Context(), InstallOptions{Folders: c.folders, Store: store, Programs: c.programs(), Tell: func(e Event) { fmt.Printf("%+v\n", e) }})

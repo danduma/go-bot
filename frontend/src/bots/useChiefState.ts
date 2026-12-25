@@ -7,7 +7,7 @@ export function useChiefState(session: string, transcript: Transcript, pending =
   const seen = useRef({ session, turn: transcript.activeTurn, received: false, finished: false })
   if (seen.current.session !== session) seen.current = { session, turn: transcript.activeTurn, received: false, finished: false }
   if (seen.current.turn !== transcript.activeTurn) {
-    const finished = transcript.activeTurn === null && transcript.completedTurn === seen.current.turn
+    const finished = transcript.activeTurn === null && transcript.completedTurns?.at(-1) === seen.current.turn
     seen.current = { session, turn: transcript.activeTurn, received: false, finished }
   }
   if (hasReply(transcript)) seen.current.received = true

@@ -19,7 +19,6 @@ import (
 const (
 	updaterVariable  = "KAMI_TEST_UPDATER" // the data folder
 	registryVariable = "KAMI_TEST_REGISTRY"
-	npmVariable      = "KAMI_TEST_NPM"
 	cliVariable      = "KAMI_TEST_CLI"
 )
 
@@ -34,7 +33,7 @@ func beUpdater(root string) {
 		}
 		address := os.Getenv(registryVariable)
 		var i *Installs
-		if i, err = OpenInstalls(context.Background(), InstallOptions{Folders: folders, Store: store, Programs: programs, Client: clifixture.ClientOf(address), Registry: address, NPM: strings.Split(os.Getenv(npmVariable), " ")}); err == nil {
+		if i, err = OpenInstalls(context.Background(), InstallOptions{Folders: folders, Store: store, Programs: programs, Client: clifixture.ClientOf(address)}); err == nil {
 			i.timing.room = 1
 			_, err = i.Update(context.Background(), CLI(os.Getenv(cliVariable)))
 			i.Close()
@@ -80,7 +79,7 @@ func TestPowerLoss(t *testing.T) {
 		must(t, err)
 		update := func() *exec.Cmd {
 			command := exec.Command(executable)
-			command.Env = append(os.Environ(), updaterVariable+"="+c.root, registryVariable+"="+c.registry.URL, npmVariable+"="+strings.Join(clifixture.NPM(t), " "), cliVariable+"="+string(cli))
+			command.Env = append(os.Environ(), updaterVariable+"="+c.root, registryVariable+"="+c.registry.URL, cliVariable+"="+string(cli))
 			must(t, command.Start())
 			return command
 		}

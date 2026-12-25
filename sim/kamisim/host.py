@@ -736,11 +736,15 @@ class Host:
         """The routes and formats of this build. An early one may lack some."""
         return self.call("GET", SIM)
 
+    def can(self, *routes) -> bool:
+        """Whether this build has all of these routes, such as "context"."""
+        return set(routes) <= set(self.info()["routes"])
+
     def _sim(self, method, route, body=None, query="", within=60.0):
         try:
             return self.call(method, f"{SIM}{route}{query}", body, within)
         except HostError as error:
-            if error.status == 404 and route not in self.info()["routes"]:
+            if error.status == 404 and not self.can(route):
                 raise Unsupported(f"this Host has no route {route}") from None
             if self.model.errors:  # The Host knows only that the model gave no answer.
                 raise error from self.model.errors[0]
