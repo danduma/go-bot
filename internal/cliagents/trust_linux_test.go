@@ -1,6 +1,7 @@
 package cliagents
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -40,10 +41,11 @@ func TestABadVersionCannotUseUpTheComputer(t *testing.T) {
 	memory := `exec /usr/bin/python3 -c 'import time
 parts = []
 while True: parts.append(b"x" * (50 << 20)); time.sleep(0.05)'`
+	tooMany := fmt.Sprintf("more than %d processes", onTrial.Processes)
 	version := 0
 	for _, bad := range []struct{ name, talk, reason string }{
-		{"processes", forks, "more than 128 processes"},
-		{"processes as another user", "if [ $(id -u) != 0 ]; then " + forks + "; fi\n" + goodCodex, "more than 128 processes"},
+		{"processes", forks, tooMany},
+		{"processes as another user", "if [ $(id -u) != 0 ]; then " + forks + "; fi\n" + goodCodex, tooMany},
 		{"memory", memory, "MB of memory"},
 	} {
 		version++

@@ -16,9 +16,9 @@ import (
 	"kami/internal/executor"
 )
 
-// onTrial is what a version may use while it is tried. docs/agents.md has what the
-// real CLIs use; this is more than twice as much.
-var onTrial = executor.Trial{Processes: 128, Memory: 1 << 30}
+// onTrial is what a version may use while it is tried: more than three times what the
+// real CLIs do, see docs/agents.md.
+var onTrial = executor.Trial{Processes: 100, Memory: 1 << 30}
 
 // bounded is the environment of a program that belongs to no account. It may read the
 // system and folder, and write only in work. The rest of the data folder is closed to

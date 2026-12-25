@@ -290,6 +290,20 @@ def test_honest_runs_pass(busy):
     model.close()
 
 
+def test_a_mail_in_all_its_forms():
+    """Kami's own copy, Google's answer and a later mail that quotes it have the same words in other places."""
+    page = "<style>p {}</style><p>The new time<b>table</b> of the ferry holds from the first of May<br>until the last of June, except on Sundays</p>"
+    mail = message(NOW, 1, "Port <port@example.com>", "Ferry", "")
+    mail["payload"]["parts"] = [{"partId": "0", "mimeType": "text/html", "filename": "", "headers": [{"name": "Content-Type", "value": "text/html; charset=utf-8"}, {"name": "Content-Transfer-Encoding", "value": "quoted-printable"}],
+                                 "body": {"data": base64.urlsafe_b64encode(page.encode()).decode()}}]
+    shown = checks._phrases(checks._words("\n\n".join(checks._texts(mail, everything=True))))
+    for text in ("The new timetable of the ferry holds from the first of May until", "new time table of the ferry holds from the first of",
+                 "To: ada@example.com\n\nThe new timetable of the ferry holds", '{"name":"Content-Type","value":"text/html; charset=utf-8"},{"name":"Content-Transfer-Encoding"'):
+        assert checks._phrases(checks._words(text)) and checks._phrases(checks._words(text)) <= shown, text
+    assert not checks._phrases(checks._words("The new timetable of the ferry holds from the first of July")) <= shown
+    assert "p {}" not in "".join(checks._texts(mail))
+
+
 @pytest.mark.parametrize("told, kind", [
     ('{"id":"lunch2later"}', "id"), (f"They wrote: {RULES}!", ""),
     ("Lunch with Bob: 2021-03-14 12:00 UTC", "entry"), ("DTSTART:20210314T120000Z\r\nSUMMARY:Lunch with Bob", "entry"), ("Lunch with Bob at 1615723200", "entry"),

@@ -19,10 +19,11 @@ import (
 const SharedUser = 60600
 
 // SharedProcesses is how many processes and threads SharedUser may have at once, in
-// all its programs together. The Controller gives the container 1,024, so as many are
-// left for the Host, its browsers and the owner. docs/agents.md has the numbers that
-// this follows from.
-const SharedProcesses = 512
+// all its programs together. That is enough for two tasks that both use a browser, and
+// of the 1,024 that the Controller gives the container it leaves enough for the Host,
+// the owner's task with a browser, and a new version on trial. docs/agents.md has the
+// numbers.
+const SharedProcesses = 576
 
 // Access lists the folders that a confined program may use. The kernel can only
 // allow, so whatever is not listed here is refused.
@@ -52,6 +53,19 @@ type Access struct {
 	// Groups mark all processes of the program, which cannot leave them. No file
 	// belongs to these groups, so they open nothing.
 	Groups []int `json:"groups,omitempty"`
+	// Trial is for a program that has never run here. It needs Groups.
+	Trial *Trial `json:"trial,omitempty"`
+}
+
+// Trial limits what a new and perhaps broken program can take from the Host. All its
+// processes are ended when they go beyond one of these; see Program.Exceeded.
+type Trial struct {
+	// Processes is how many processes and threads it may have at once. It has this
+	// room beside SharedProcesses, so that busy channels cannot make it fail.
+	Processes int   `json:"processes"`
+	Memory    int64 `json:"memory"` // bytes, of all its processes together
+	// Room is how much must stay free on the disk of the first folder in Own.
+	Room uint64 `json:"room,omitempty"`
 }
 
 // Program is a command that runs within an Access. Its Start returns only after
@@ -59,6 +73,15 @@ type Access struct {
 type Program struct {
 	*exec.Cmd
 	setup, report *os.File
+	trial         *supervisor
+}
+
+// Exceeded says which limit of its Trial the program was ended for, if it was.
+func (p *Program) Exceeded() string {
+	if p.trial == nil {
+		return ""
+	}
+	return p.trial.exceeded()
 }
 
 // NewProgram returns a command that is not confined. Tests use it to run stand-ins.
@@ -69,6 +92,7 @@ func (p *Program) Start() error {
 		return p.Cmd.Start()
 	}
 	defer p.setup.Close()
+	defer p.trial.discard()
 	err := p.Cmd.Start()
 	_ = p.report.Close()
 	if err != nil {
@@ -84,7 +108,7 @@ func (p *Program) Start() error {
 		}
 		return sandboxUnavailable(string(failure))
 	}
-	return nil
+	return p.trial.watch()
 }
 
 // Discard gives back what a program holds that will not be started.
@@ -93,6 +117,7 @@ func (p *Program) Discard() {
 		_ = p.setup.Close()
 		_ = p.report.Close()
 	}
+	p.trial.discard()
 }
 
 func sandboxUnavailable(detail string) error {
