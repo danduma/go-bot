@@ -39,8 +39,8 @@ export function Introduction({ close }: { close: (prompt?: string) => void }) {
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); go(1) } }} />}
         {step.id === 'manner' && <><div key={manner?.id ?? 'own'} className="intro-card from-kami" aria-live="polite"><strong>{manner ? t(manner.sample) : own}</strong></div>
           <div className="intro-manners" role="group" aria-label={t('Personality')}>
-            {manners.map(item => <button type="button" key={item.id} className="intro-choice" aria-pressed={manner === item} onClick={() => save({ personality: mannerText(item, t) })}>{t(item.label)}</button>)}
-            {own && <button type="button" className="intro-choice" aria-pressed={!manner} onClick={() => save({ personality: own })}>{t('My own words')}</button>}</div></>}
+            {own && <button type="button" className="intro-choice" aria-pressed={!manner} onClick={() => save({ personality: own })}>{t('My own words')}</button>}
+            {manners.map(item => <button type="button" key={item.id} className="intro-choice" aria-pressed={manner === item} onClick={() => save({ personality: mannerText(item, t) })}>{t(item.label)}</button>)}</div></>}
         {step.id === 'design' && <><Swatches look={look} t={t} onChange={look => save({ look })} /><Shapes look={look} bodies={starterShapes} t={t} onChange={look => save({ look })} />
           <button type="button" className="intro-choice" onClick={() => save({ look: surprise(look) })}><Shuffle size={18} />{t('Surprise me')}</button></>}
         {last && goals.map(item => <button type="button" key={item.id} className="intro-choice" aria-pressed={goal === item} onClick={() => setGoal(item)}><Bit look={{ ...look, body: item.id === 'chat' ? look.body : item.body }} size={40} still />{t(item.label)}</button>)}
