@@ -22,6 +22,8 @@
 .kami-studio-body { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 36px; align-items: start; }
 .kami-stage { position: sticky; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 34px 20px 22px; border-radius: 24px; background: color-mix(in srgb, var(--stage) 13%, var(--canvas)); transition: background 500ms; }
 .kami-stage .look-chips { justify-content: center; }
+.kami-name { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; font-size: 13px; font-weight: 550; }
+.kami-name input { width: min(100%, 320px); min-height: 42px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); color: var(--ink); font: inherit; font-size: 15px; font-weight: 400; }
 .kami-shifts { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; }
 .kami-stage .text-button { display: inline-flex; align-items: center; gap: 7px; }
 @media(max-width: 900px) {

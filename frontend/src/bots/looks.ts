@@ -4,16 +4,22 @@ import { decode, encode, BITS, verbIds, type BodyId, type BotState, type Charact
 
 /** The main bot: Kami itself. */
 export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'amethyst' }
-export type Chief = { look: Character; shifts: boolean }
+/** `name` is what the user calls it; empty means Kami. The app itself is always Kami. */
+export type Chief = { look: Character; shifts: boolean; name: string }
+export const calledName = (name: string) => name || 'Kami'
+/** The same name the server would store: one line, at most 40 characters. */
+export function tidyName(text: string) {
+  const name = [...text.replace(/[\s\p{Cc}]+/gu, ' ').trim()].slice(0, 40).join('').trim()
+  return name === 'Kami' ? '' : name
+}
 
 /** Reads what a client stored on this device. Anything unreadable gives the default. */
 export function readChief(saved: string | null | undefined): Chief {
   try {
-    const value = JSON.parse(saved ?? '') as { look?: unknown; shifts?: unknown } | null
-    return { look: { ...CHIEF, ...decode(value?.look) }, shifts: value?.shifts !== false }
-  } catch { return { look: CHIEF, shifts: true } }
+    const value = JSON.parse(saved ?? '') as { look?: unknown; shifts?: unknown; name?: unknown } | null
+    return { look: { ...CHIEF, ...decode(value?.look) }, shifts: value?.shifts !== false, name: typeof value?.name === 'string' ? tidyName(value.name) : '' }
+  } catch { return { look: CHIEF, shifts: true, name: '' } }
 }
-export const writeChief = ({ look, shifts }: Chief) => JSON.stringify({ look: encode(look), shifts })
 
 export function hasReply(state: Transcript, turn = state.activeTurn) {
   if (turn === null) return false

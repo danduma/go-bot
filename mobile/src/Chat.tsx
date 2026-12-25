@@ -4,7 +4,8 @@ import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedba
 import { BrowserCard } from './BrowserCard'
 import { browserAnchor, useBrowserCards } from '../../frontend/src/browser/useBrowserCards'
 import type { BrowserEvents } from '../../frontend/src/browser/store'
-import { ChiefBit } from './Bit'
+import { ChiefBit, useChief } from './Bit'
+import { greetedBy } from '../../frontend/src/chat/welcome'
 import type { BotState } from '../../frontend/src/bots/bits'
 import { stateNames } from '../../frontend/src/bots/looks'
 import { useChiefState } from '../../frontend/src/bots/useChiefState'
@@ -67,6 +68,7 @@ type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | '
 
 export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer }: Props) {
   const { t, language } = useLocale()
+  const { called } = useChief()
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
   const draftKey = api.profile.server + '/' + api.profile.account + '/' + id
@@ -218,7 +220,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     <View style={{ flex: 1, paddingBottom: bottomInset, backgroundColor: '#fff' }}>
     <View style={{ flex: 1 }}>
     {!id ? <View style={[styles.emptyChat, { paddingTop: headerHeight }]}>
-      <ChiefBit accessibilityLabel="Kami" state="idle" still={!active} size={160} />
+      <ChiefBit accessibilityLabel={called} state="idle" still={!active} size={160} />
       {resolving && !lookupError ? <ActivityIndicator color={accent} accessibilityLabel={t('正在读取会话…')} />
         : <Button label={t('创建新会话')} primary busy={creating} onPress={createChat}><Plus size={18} color="white" /></Button>}
       {resolving && lookupError && <Button label={t('重新加载')} onPress={retryLookup} />}
@@ -269,7 +271,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId && activity.id === id ? activity.state : 'idle'} /></View>}
         <View style={{ width: 44, height: 44 }} />
         <View pointerEvents="none" style={{ flex: 1 }} />
-        {!!id && <IconButton label={t('Talk to Kami')} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
+        {!!id && <IconButton label={t('Talk to {name}', { name: called })} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
         <ChatMenu onFiles={() => show('files')} onPlugins={openPlugins} />
       </View>
     </View>
@@ -295,6 +297,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
 
 function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
   const { t } = useLocale()
+  const { called } = useChief()
   const reduced = useReducedMotion()
   const offset = useRef(new Animated.Value(0)).current
   const pulse = useRef(new Animated.Value(1)).current
@@ -318,8 +321,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
     animation.start()
     return () => animation.stop()
   }, [active, offset, reduced])
-  const label = state === 'idle' || state === 'done' ? 'Kami' : t(stateNames[state]) + '…'
-  return <Animated.View accessible accessibilityLabel={label === 'Kami' ? label : 'Kami · ' + label} accessibilityLiveRegion="polite" testID={'floating-bit-' + state}
+  const label = state === 'idle' || state === 'done' ? called : t(stateNames[state]) + '…'
+  return <Animated.View accessible accessibilityLabel={label === called ? label : called + ' · ' + label} accessibilityLiveRegion="polite" testID={'floating-bit-' + state}
     style={[styles.brandBadge, { transform: [{ translateY: offset }] }]}>
     <View style={styles.brandAvatar}><ChiefBit state={state} still={!active} size={48} /></View>
     <View style={styles.brandNamePlate}><View style={styles.brandStatus}>
@@ -375,7 +378,9 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
     active && foreground && !reduced && !loading && !connecting, state.streamEpoch)
   const awaiting = unseen && !state.queue.some(item => item.id === unseen.id)
   const browserCards = useBrowserCards(browserEvents, active && foreground, browserAnchor(playback.messages.at(-1)), id)
-  const replies = groupAssistantReplies(playback.messages)
+  const { called } = useChief()
+  const grouped = groupAssistantReplies(playback.messages)
+  const replies = id === api.mainSessionId && before === null ? greetedBy(grouped, called) : grouped
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
   const openApp = useStable(onOpenApp)
@@ -440,7 +445,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
       {!loading && !error && !replies.length && !waiting && browserCards.cards.length === 0 && <View style={styles.welcome}>
-        <ChiefBit accessibilityLabel="Kami" state="idle" still={!active} size={184} />
+        <ChiefBit accessibilityLabel={called} state="idle" still={!active} size={184} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
       {renderBrowsers(null)}

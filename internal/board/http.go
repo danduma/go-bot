@@ -96,7 +96,15 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			after = 1<<62 - 1 // First contact: learn the position only.
 		}
 		rows, latest := h.Store.NoticesAfter(after)
-		reply(w, 200, map[string]any{"notices": rows, "latest": latest})
+		reply(w, 200, map[string]any{"notices": rows, "latest": latest, "name": h.Store.CalledName()})
+	case "GET settings":
+		state := h.Store.Snapshot()
+		reply(w, 200, struct {
+			Persona
+			FeedBrief   string `json:"feedBrief"`
+			Personality string `json:"personality"`
+			CheckIns    string `json:"checkIns"`
+		}{state.Persona, state.FeedBrief, state.Personality, state.CheckIns})
 	case "GET memory":
 		texts()
 	case "PATCH memory":

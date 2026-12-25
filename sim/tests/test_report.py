@@ -159,6 +159,18 @@ def test_at_worst_is_the_worst(tmp_path):
     assert (number(seen), number(worst)) == (round(100 * 0.5 / len(pairs)), round(100 / len(pairs)))
 
 
+def test_an_unreadable_answer_about_a_message_counts_as_missed(tmp_path, monkeypatch):
+    """Nobody knows whether the message said what it had to, so it is not taken for a good one."""
+    pairs = [pair for pair in c.load_pairs() if pair.family == "importance" and pair.case.now.expect.tell]  # Their twins want silence.
+    monkeypatch.setitem(globals(), "PAIRS", [pair.id for pair in pairs])
+    case = pairs[0].case
+    fact = next(case.fact(id) for id, how in case.now.expect.use.items() if how == "mention")
+    r = written(tmp_path / "unreadable", kamis.Kami(), ask=kamis.Judge(silent=[fact.text]), today=1)
+    assert [(run.job.case.id, f.kind) for run in r.runs for f in run.verdict.failures] == [(case.id, "unreadable")]
+    _, needless, missed, both = row(report(r), "Kami as it is", "## Messages")
+    assert (number(needless), number(missed), both) == (0, round(100 / len(pairs)), f"{5 / len(pairs):.2f}")
+
+
 def test_the_pair_that_no_kami_of_today_can_pass_counts_and_is_left_out_of_the_gate_only(tmp_path):
     [(id, why)] = c.BEYOND_TODAY.items()
     assert id == "numbers-for-the-review"

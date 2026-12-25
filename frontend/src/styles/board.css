@@ -60,7 +60,7 @@
 .board-dialog :is(input, textarea), .board-settings textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 .board-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .board-chips button { min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface-2); color: var(--ink); font-size: 13px; }
-.board-chips button[aria-checked='true'] { background: var(--button-ink); color: var(--button-text); }
+.board-chips button:is([aria-checked='true'], [aria-pressed='true']) { background: var(--button-ink); color: var(--button-text); }
 .quick-replies { display: grid; gap: 8px; max-width: 560px; }
 .quick-replies button { text-align: left; padding: 11px 16px; min-height: 46px; border: 1px dashed var(--muted); border-radius: 14px; color: var(--ink); }
 .quick-replies button:hover { background: var(--surface-2); }

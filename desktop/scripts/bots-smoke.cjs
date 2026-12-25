@@ -61,8 +61,18 @@ async function run() {
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await shot('settings-narrow')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    await page.evaluate(() => localStorage.setItem('kami.chief', 'damaged')); await page.setViewportSize({ width: 1400, height: 900 }); await page.reload()
-    await page.locator('.rail-brand [data-look="bit:square.dot.sort.amethyst"]').waitFor()
+    await page.setViewportSize({ width: 1400, height: 900 })
+
+    // Its name is the account's: everywhere in the app at once, and on a device that knows nothing.
+    const field = page.getByRole('textbox', { name: 'Name', exact: true })
+    await field.fill('  Luna '); await field.press('Enter')
+    await page.locator('.chat-row, .chat-link').filter({ hasText: 'Luna' }).first().waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: 'Coral', exact: true }).click()
+    await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent')); await shot('settings-named')
+    assert.equal(fixture.assistant.name, 'Luna'); assert.equal(fixture.assistant.look, 'bit:square.dot.sort.coral'); assert.equal(fixture.assistant.shifts, false)
+    await page.evaluate(() => localStorage.setItem('kami.chief', 'damaged')); await page.goto(fixture.origin)
+    await page.locator('.rail-brand [data-look="bit:square.dot.sort.coral"]').waitFor()
+    await page.getByText('Message Luna', { exact: true }).waitFor(); await page.locator('.assistant-identity').filter({ hasText: 'Luna' }).first().waitFor(); await shot('chat-named')
 
     assert.deepEqual(errors, []); console.log('Bot looks and morphing work.')
   } catch (error) { await shot('failure').catch(() => {}); throw error }

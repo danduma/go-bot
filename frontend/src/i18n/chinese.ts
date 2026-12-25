@@ -22,7 +22,7 @@ export const chinese: Readonly<Record<string, string>> = {
   'Main navigation': '主导航',
   'Tasks': '定时任务',
   'Your conversations': '你的会话',
-  'Message Kami': '发送消息给 Kami',
+  'Message {name}': '发送消息给 {name}',
   'Download file': '下载文件',
   'Close image': '关闭图片',
   'Image preview': '图片预览',

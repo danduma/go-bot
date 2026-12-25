@@ -3,6 +3,8 @@ import { BrowserCard } from '../browser/BrowserCard'
 import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
 import type { BrowserEvents } from '../browser/store'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useChief } from '../bots/chief'
+import { greetedBy } from './welcome'
 import { useLocale } from '../locale'
 import { PanelLeft } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
@@ -173,7 +175,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [pageVisible, setPageVisible] = useState(!document.hidden)
   useEffect(() => { const changed = () => setPageVisible(!document.hidden); document.addEventListener('visibilitychange', changed); return () => document.removeEventListener('visibilitychange', changed) }, [])
   const browserCards = useBrowserCards(browserEvents, Boolean(id) && !hidden && !drawerOpen && !filesOverlay && pageVisible, browserAnchor(playback.messages.at(-1)), id ?? '')
-  const replies = groupAssistantReplies(playback.messages)
+  const { called } = useChief()
+  const grouped = groupAssistantReplies(playback.messages)
+  const replies = isMain && before === null ? greetedBy(grouped, called) : grouped
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} t={t} />), [cards, browsers, dismissBrowser, t])
   const activeTurn = transcript.activeTurn

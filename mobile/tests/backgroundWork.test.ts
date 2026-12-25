@@ -13,6 +13,7 @@ function setup() {
     notifier: { working: () => { log.push('working'); return allowed }, show: (key, title, text) => { log.push(['show', key, title, text].join('|')) }, clear: () => { log.push('clear') }, takeOpened: () => null },
     chats: { running: () => [...chats].filter(([, item]) => item.generating).map(([id]) => id), summary: id => chats.get(id), subscribe: (_, listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
     connection: { start: () => { log.push('start') }, stop: () => { log.push('stop') } },
+    name: () => 'Luna',
     chatReply: id => 'answer ' + id,
     text: { working: 'Working', ready: 'Ready', waiting: 'Waiting' },
   })
@@ -36,7 +37,7 @@ test('a chat reply is reported once and then the connection closes', async () =>
   assert.equal(done, false)
   chat('main', false)
   await flush()
-  assert.deepEqual(log, ['working', 'show|chat:main|Kami|answer main', 'stop'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Luna|answer main', 'stop'])
   assert.equal(done, true)
 })
 
@@ -46,7 +47,7 @@ test('an approval is announced once while the turn keeps waiting', () => {
   work.leave()
   chat('main', true, 'approval')
   chat('main', true, 'approval')
-  assert.deepEqual(log, ['working', 'show|chat:main|Kami|Waiting'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Luna|Waiting'])
 })
 
 test('returning to the app ends background work and clears notifications', async () => {
@@ -94,7 +95,7 @@ test('a message sent just before leaving still announces its reply', async () =>
   chat('main', true)
   chat('main', false)
   await flush()
-  assert.deepEqual(log, ['working', 'show|chat:main|Kami|answer main', 'stop'])
+  assert.deepEqual(log, ['working', 'show|chat:main|Luna|answer main', 'stop'])
 })
 
 test('a send that fails or never starts a turn lets the connection close quietly', context => {

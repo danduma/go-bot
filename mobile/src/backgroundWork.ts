@@ -20,6 +20,8 @@ type Options = {
   chats: Chats
   connection: { start(): void; stop(): void }
   chatReply(id: string): string
+  /** What the user calls the assistant. */
+  name(): string
   text: { working: string; ready: string; waiting: string }
 }
 
@@ -69,7 +71,7 @@ export class BackgroundWork {
     this.chats = new Set([...this.options.chats.running(), ...this.sent.keys()])
     this.asked.clear()
     const { notifier, text } = this.options
-    if (!this.chats.size || !notifier?.working('Kami', text.working)) { this.rest(); return }
+    if (!this.chats.size || !notifier?.working(this.options.name(), text.working)) { this.rest(); return }
     this.working = true
   }
 
@@ -95,10 +97,10 @@ export class BackgroundWork {
     if (!this.away) return
     for (const id of new Set([...running, ...this.chats])) {
       if (chats.summary(id)?.pending) {
-        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, 'Kami', text.waiting) }
+        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, this.options.name(), text.waiting) }
       } else this.asked.delete(id)
     }
-    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, 'Kami', plainText(chatReply(id)) || text.ready)
+    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, this.options.name(), plainText(chatReply(id)) || text.ready)
     this.chats = new Set([...running, ...[...this.chats].filter(id => this.sent.has(id))])
     this.settle()
   }

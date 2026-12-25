@@ -301,7 +301,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	var titles titleCache
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
-			return "Kami"
+			return pages.CalledName()
 		}
 		load := func() (string, error) {
 			window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})

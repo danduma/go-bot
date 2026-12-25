@@ -39,6 +39,7 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
   const plugins = { catalog: [{ pluginId: 'office', package: '@fixture/office', name: 'Office tools', version: '1.0.0', icon: '/assets/plugins/office/1.0.0/icon.svg', description: { en: 'Create and edit documents, spreadsheets and presentations.', 'zh-CN': '创建和编辑文档、电子表格与演示文稿。' }, maintainer: 'Fixture', license: 'MIT' }], settings: { packages: {} }, status: { runtime: 'ready', packages: [], instances: [] } }
   const emit = (type, data, sessionId = id) => { for (const stream of streams) stream.write('event: host\ndata: ' + JSON.stringify({ sessionId, type, data }) + '\n\n') }
   const durable = (type, data) => { const event = { seq: ++sequence, type, data }; events.push(event); emit('session', event) }
+  const assistant = { name: '', look: '', introduced: false, personality: '', checkIns: 'normal', feedBrief: '' }
   const server = http.createServer(async (req, res) => {
     if (csp) res.setHeader('Content-Security-Policy', csp)
     const url = new URL(req.url, 'http://localhost')
@@ -156,11 +157,15 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
     if (url.pathname === '/v1/settings/plugins' || url.pathname === '/v1/host/plugins/prepare') return send(plugins)
     if (url.pathname === '/v1/host/extensions/authorization') return send([])
     if (url.pathname === '/v1/host/mcp') return send({ status: { servers: [] } })
+    if (url.pathname === '/v1/board/settings') {
+      if (req.method !== 'PATCH') return send(assistant)
+      Object.assign(assistant, JSON.parse(body)); res.writeHead(204); res.end(); return
+    }
     if (url.pathname === '/v1/settings/proactive') return send({ enabled: false, phase: 'disabled' })
     if (url.pathname === '/v1/settings/web-search') return send({ provider: 'brave', defaultProvider: 'brave', providers: [{ id: 'brave', name: 'Brave Search' }], entries: { brave: { hasApiKey: false } } })
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppData() { appDataFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppData() { appDataFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { boardApi, checkInLabels } from '../../../frontend/src/board/board'
 import { mergedNotice, openPersonality, savePersonality, type PersonalityEdit, type PersonalityForm } from '../../../frontend/src/board/personalityForm'
 import type { Controller } from '../api'
+import { useChief } from '../Bit'
+import { mannerOf, manners, mannerText } from '../../../frontend/src/onboarding/steps'
 import { useLocale } from '../locale'
 import { Button, Field, Hint, muted, s, SheetScroll } from '../ui'
 
@@ -16,6 +18,7 @@ export function Choices<T extends string>({ label, options, value, onChange }: {
 
 export function Personality({ api, close }: { api: Controller; close: () => void }) {
   const { t } = useLocale()
+  const { called } = useChief()
   const calls = useMemo(() => boardApi((path, init) => api.request(path, init)), [api])
   const [page, setPage] = useState<PersonalityEdit>()
   const [notice, setNotice] = useState(''), [busy, setBusy] = useState(false)
@@ -28,9 +31,13 @@ export function Personality({ api, close }: { api: Controller; close: () => void
   const { form } = page
   const edit = (next: Partial<PersonalityForm>) => { setNotice(''); setPage({ ...page, form: { ...form, ...next } }) }
   return <SheetScroll>
-    <Field label={t('Personality')} autoCapitalize="sentences" multiline editable={!busy} value={form.personality} placeholder={t('Describe how Kami should sound.')} onChangeText={personality => edit({ personality })} maxLength={4000} />
+    <View style={[styles.choices, { flexWrap: 'wrap' }]}>{manners.map(item => {
+      const on = mannerOf(form.personality, t) === item
+      return <Pressable key={item.id} disabled={busy} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => edit({ personality: mannerText(item, t) })} style={[styles.choice, styles.manner, on && styles.on]}><Text style={[s.caption, on && { color: '#fff' }]}>{t(item.label)}</Text></Pressable>
+    })}</View>
+    <Field label={t('Personality')} autoCapitalize="sentences" multiline editable={!busy} value={form.personality} placeholder={t('Describe how {name} should sound.', { name: called })} onChangeText={personality => edit({ personality })} maxLength={4000} />
     <Choices label={t('Check-ins')} options={checkInLabels} value={form.checkIns} onChange={checkIns => { if (!busy) edit({ checkIns }) }} />
-    <Hint>{t('What Kami remembers. One fact per paragraph.')}</Hint>
+    <Hint>{t('What {name} remembers. One fact per paragraph.', { name: called })}</Hint>
     <Field label={t('About you')} autoCapitalize="sentences" multiline editable={!busy} value={form.user} onChangeText={user => edit({ user })} />
     <Field label={t('Notes')} autoCapitalize="sentences" multiline editable={!busy} value={form.notes} onChangeText={notes => edit({ notes })} />
     <Hint error={notice !== mergedNotice}>{t(notice)}</Hint>
@@ -43,5 +50,6 @@ export function Personality({ api, close }: { api: Controller; close: () => void
 const styles = StyleSheet.create({
   choices: { flexDirection: 'row', gap: 8 },
   choice: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#e9ebeb' },
+  manner: { flex: 0, paddingHorizontal: 16 },
   on: { backgroundColor: '#17191c' },
 })

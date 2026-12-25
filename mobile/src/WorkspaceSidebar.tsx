@@ -8,6 +8,7 @@ import { appIcon } from './appIcons'
 import { Button, Field, Hint, Sheet, SheetScroll, useReducedMotion } from './ui'
 import { AppActionsSheet } from './AppActionsSheet'
 import { useAppCache } from '../../frontend/src/apps/cacheContext'
+import { useChief } from './Bit'
 import { useLocale } from './locale'
 
 type Props = {
@@ -21,6 +22,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
   const appCache = useAppCache()
   const [appActions, setAppActions] = useState<AppRow>()
   const { t } = useLocale(), { height } = useWindowDimensions()
+  const { called } = useChief()
   const [rows, setRows] = useState<SessionRow[]>([]), [apps, setApps] = useState<AppRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
   const [error, setError] = useState(''), [appsError, setAppsError] = useState(false), [appsLoading, setAppsLoading] = useState(true)
@@ -28,7 +30,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
   const [choice, setChoice] = useState<string>()
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const reduced = useReducedMotion(), selection = useRef(new Animated.Value(0)).current
-  const chats = [{ sessionId: api.mainSessionId, title: 'Kami', createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
+  const chats = [{ sessionId: api.mainSessionId, title: called, createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
   const selectedIndex = chats.findIndex(row => (choice ?? (!selectedApp && !selectedMarket ? selectedChat : undefined)) === row.sessionId)
   const selectionRevealed = useRef(false)
   const highlightedApp = choice ? (choice.startsWith('app:') ? choice.slice(6) : undefined) : selectedApp
@@ -134,12 +136,12 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
         showsVerticalScrollIndicator keyboardShouldPersistTaps="handled" directionalLockEnabled>
         <View>
           {selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.selection, { transform: [{ translateY: selection }] }]} />}
-          {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? 'Kami' : row.title || t('未命名会话')}
+          {chats.map(row => <Pressable key={row.sessionId} accessibilityRole="button" accessibilityLabel={row.isMain ? called : row.title || t('未命名会话')}
             accessibilityState={{ selected: row.sessionId === selectedChat && !highlightedApp && !highlightedMarket }} disabled={creating}
             onPress={() => { setChoice(row.sessionId); close(() => onChat(row.sessionId)) }} onLongPress={() => actions(row)}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <MessageCircle size={24} color="#202020" strokeWidth={1.7} />
-            <Text numberOfLines={1} style={styles.label}>{row.isMain ? 'Kami' : row.title || t('未命名会话')}</Text>
+            <Text numberOfLines={1} style={styles.label}>{row.isMain ? called : row.title || t('未命名会话')}</Text>
             {!!cache.summary(row.sessionId)?.pending && <View accessibilityLabel={t('待回答')} style={styles.attention} />}
           </Pressable>)}
           {!!cursor && <Pressable accessibilityRole="button" disabled={loading} onPress={() => void loadChats(cursor)} style={styles.more}><Text style={styles.note}>{t(loading ? '正在读取会话…' : '查看更早的会话')}</Text></Pressable>}

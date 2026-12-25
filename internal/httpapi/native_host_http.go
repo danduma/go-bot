@@ -102,7 +102,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			for i := range listed.Sessions {
 				listed.Sessions[i].IsMain = host.IsMainSession(listed.Sessions[i].SessionID)
 				if listed.Sessions[i].IsMain {
-					listed.Sessions[i].Title = "Kami"
+					listed.Sessions[i].Title = host.ReadTitle(listed.Sessions[i].SessionID)
 				}
 			}
 			_ = json.NewEncoder(w).Encode(listed)

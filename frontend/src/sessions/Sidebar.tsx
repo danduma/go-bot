@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SidebarResize } from './SidebarResize'
+import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { Ellipsis, MessageSquare, Pencil, Pin, Plus, Trash2, X } from 'lucide-react'
 import type { SessionRow } from '../api/controller'
@@ -30,7 +31,8 @@ type ContextMenu = { row: SessionRow; x: number; y: number; anchor: HTMLElement 
 
 export function Sidebar(props: Props) {
   const { language, t } = useLocale()
-  const rowTitle = (row: SessionRow) => row.isMain ? 'Kami' : row.title || t('New chat')
+  const { called } = useChief()
+  const rowTitle = (row: SessionRow) => row.isMain ? called : row.title || t('New chat')
   const [menu, setMenu] = useState<ContextMenu | null>(null)
   const [confirm, setConfirm] = useState<ContextMenu | null>(null)
   const [deleting, setDeleting] = useState(false)

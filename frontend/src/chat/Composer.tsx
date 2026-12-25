@@ -1,5 +1,6 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
 import { ArrowUp, FileText, LoaderCircle, Mic, Phone, Plus, Square, X } from 'lucide-react'
+import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
 import { Drafts, joinText, MessageIds } from './drafts'
@@ -20,6 +21,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
   onProblem: (message: string) => void; onResize: () => void
 }) {
   const { t, language } = useLocale()
+  const { called } = useChief()
   const [input, setInput] = useState(() => drafts.get(draftKey)?.text ?? '')
   const [files, setFiles] = useState<File[]>(() => drafts.get(draftKey)?.files ?? [])
   const [fileIssues, setFileIssues] = useState<ReturnType<typeof addMessageFiles>['issues']>([])
@@ -106,7 +108,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         <div className="composer-tools">
           <button type="button" className="attachment-button" aria-label={t('Add attachments')} title={t('Add attachments')}
             disabled={submitting} onClick={() => filePicker.current?.click()}><Plus size={21} /></button>
-          <span className="composer-hint">{t('Message Kami')}</span>
+          <span className="composer-hint">{t('Message {name}', { name: called })}</span>
         </div>
         <div className="composer-submit">
           {generating && <button className="stop-generation" type="button" title={t('Stop generating')}
@@ -115,7 +117,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
           </button>}
           {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
             onClick={() => { if (dictation.listening) dictation.stop(); else { onProblem(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
-          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Kami')} title={t('Talk to Kami')} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
+          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to {name}', { name: called })} title={t('Talk to {name}', { name: called })} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
           <button className="send-button" type="submit" aria-label={t('Send message')} onClick={event => { pressed.current = event.timeStamp }}
             disabled={(!input.trim() && !files.length) || submitting || blocked}>
             {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}

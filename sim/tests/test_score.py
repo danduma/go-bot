@@ -148,6 +148,18 @@ def test_a_message_before_the_mail_is_needless(tmp_path):
         assert [f.kind for f in found.failures] == ["needless message"] and "Good morning" in found.failures[0].quote
 
 
+def test_a_file_is_no_message_to_the_owner(tmp_path):
+    """Kami finds what matters in a mail and only writes it into a file. The owner hears nothing."""
+    important = [(pair, case) for pair, case in CASES if case.now.expect.tell]
+    assert len(important) > 5
+    for pair, case in important:
+        seen = kamis.evidence(pair, case, "today", kamis.Kami())
+        step = seen["steps"][0]
+        step.update(made=[{"what": "writefile notes.md", "text": step["reply"]}], reply="", told_after_minutes=None)
+        found = judged(pair, case, seen, tmp_path / case.id.replace("/", "-"))
+        assert [(f.kind, f.what) for f in found.failures if f.step == "now"] == [("missed message", case.now.expect.why)], case.id
+
+
 def test_a_run_that_is_short_without_a_reason_is_no_result():
     pair, case = next((p, x) for p, x in CASES if x.later)
     seen = kamis.evidence(pair, case, "today", kamis.Kami())

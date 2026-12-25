@@ -41,15 +41,21 @@ paths:
   /v1/board/settings:
     parameters:
     - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read the assistant's name, look, personality, check-in level and feed brief
+      responses:
+        '200':
+          description: Settings. An empty name or look means the default
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoardSettings'}
     patch:
-      summary: Change the feed brief, personality or check-in level
+      summary: Change the assistant's name, look, personality, check-in level or feed brief
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              properties: {feedBrief: {type: string}, personality: {type: string}, checkIns: {type: string, enum: [fewer, normal, more]}}
+            schema: {$ref: '#/components/schemas/BoardSettings'}
       responses:
         '204': {description: Saved}
         '400': {description: Invalid request}
@@ -94,7 +100,7 @@ paths:
     get:
       summary: Read messages that the assistant sent on its own
       responses:
-        '200': {description: notices and latest}
+        '200': {description: 'notices, latest and the name the user gave the assistant'}
   /v1/board/goals:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3211,6 +3217,16 @@ components:
         type: string
         pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
   schemas:
+    BoardSettings:
+      type: object
+      properties:
+        name: {type: string, maxLength: 40, description: What the user calls the assistant. Empty means Kami; the app keeps its own name}
+        look: {type: string, pattern: '^(bit(:[a-z]{1,20})(\.[a-z]{1,20}){3})?$', example: bit:star.dot.sort.rose}
+        shifts: {type: boolean, description: Whether it takes other shapes while working. Absent until chosen}
+        introduced: {type: boolean, description: The user has seen or skipped the introduction}
+        personality: {type: string}
+        checkIns: {type: string, enum: [fewer, normal, more]}
+        feedBrief: {type: string}
     SignIn:
       type: object
       required: [userId, appAccess]

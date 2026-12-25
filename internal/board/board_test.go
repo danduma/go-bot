@@ -120,6 +120,43 @@ func TestHTTP(t *testing.T) {
 	}
 }
 
+func TestThePersonaHasTheNameTheUserChose(t *testing.T) {
+	store, path := open(t)
+	plain, _ := json.Marshal(store.Sections())
+	set := func(body string, code int) {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		Handler{Store: store}.ServeHTTP(recorder, httptest.NewRequest("PATCH", Path+"/settings", strings.NewReader(body)))
+		if recorder.Code != code {
+			t.Fatalf("%s: %d %s", body, recorder.Code, recorder.Body)
+		}
+	}
+	// Without a name of its own, nothing the model reads changes.
+	set(`{"name":" Kami ","look":"bit:star.dot.sort.rose","shifts":false,"introduced":true}`, 204)
+	if now, _ := json.Marshal(store.Sections()); string(now) != string(plain) || store.CalledName() != "Kami" {
+		t.Fatalf("default name: %s", now)
+	}
+	set(`{"name":" Lu\n\"na\"\t II "}`, 204)
+	set(`{"look":"<svg>"}`, 400)
+	if text := store.Sections()[1].Text; !strings.Contains(text, `"Lu \"na\" II"`) || strings.Contains(text, "\n") {
+		t.Fatalf("name section: %s", text)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	Handler{Store: reopened}.ServeHTTP(recorder, httptest.NewRequest("GET", Path+"/settings", nil))
+	want := `{"name":"Lu \"na\" II","look":"bit:star.dot.sort.rose","shifts":false,"introduced":true,"feedBrief":"","personality":"","checkIns":"normal"}`
+	if strings.TrimSpace(recorder.Body.String()) != want || reopened.CalledName() != `Lu "na" II` {
+		t.Fatalf("settings: %s", recorder.Body)
+	}
+	set(`{"name":""}`, 204)
+	if store.CalledName() != "Kami" {
+		t.Fatal("an empty name returns to Kami")
+	}
+}
+
 func TestNoticesStartFromNowAndAreNotRepeated(t *testing.T) {
 	store, _ := open(t)
 	_ = store.AddNotice("s", "old")

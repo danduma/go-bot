@@ -1,13 +1,14 @@
 import { BrowserEvents } from '../frontend/src/browser/store'
 import { MobileAppMedia, AppMediaViewer } from './src/appMedia'
-import { Introduction, introduced } from './src/Introduction'
-import { ChiefProvider, ChiefBit, useChief } from './src/Bit'
+import { Introduction } from './src/Introduction'
+import { ChiefProvider, ChiefBit, onAppShown, useChief } from './src/Bit'
+import { useChiefAccount } from '../frontend/src/bots/chief'
 import { COLOURS } from '../frontend/src/bots/bits'
 import { AppCache } from '../frontend/src/apps/cache'
 import { AppCacheContext } from '../frontend/src/apps/cacheContext'
 import { mobileAppStorage } from './src/appStorage'
 import { languages, LocaleProvider, useLocale } from './src/locale'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, BackHandler } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
@@ -232,7 +233,18 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const [appsOpen, setAppsOpen] = useState(false)
   const [board, setBoard] = useState<BoardPage>()
   const [meeting, setMeeting] = useState(false)
-  const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
+  const chief = useChief(), called = useRef(chief.called)
+  called.current = chief.called
+  const boardCalls = useMemo(() => boardApi((path, options) => api.request(path, options)), [api])
+  useChiefAccount(api.profile.server + '/' + api.profile.account, boardCalls, true, onAppShown)
+  const [newcomer, setNewcomer] = useState(false)
+  const greet = useCallback(() => setNewcomer(true), [])
+  // The account knows whether its user has met Kami, perhaps on another device.
+  useEffect(() => {
+    if (!newcomer || chief.account === 'away' || chief.account === 'loading') return
+    setNewcomer(false)
+    if (!chief.introduced) setMeeting(true)
+  }, [newcomer, chief.account, chief.introduced])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   // The chat pane shows one page at a time; with nothing chosen it is the chat.
   const showPane = useCallback((pane: Pane = {}) => {
@@ -295,6 +307,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     const work: BackgroundWork = new BackgroundWork({
       notifier: turnNotifier, chats: transcriptCache, connection,
       text: { working: t('生成中') + '…', ready: t('Reply ready'), waiting: t('助手需要你的确认') },
+      name: () => called.current,
       chatReply: id => {
         const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')
         return last ? splitReplies(messageText(last)).text.trim().slice(0, 500) : ''
@@ -302,7 +315,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     })
     trackBackgroundWork(work)
     // Only messages that arrive after this point need an Android notification.
-    const caughtUp = () => { void boardApi((path, options) => api.request(path, options)).latestNotice().then(({ latest }) => turnNotifier?.noticed?.(latest)).catch(() => {}) }
+    const caughtUp = () => { void boardCalls.latestNotice().then(({ latest }) => turnNotifier?.noticed?.(latest)).catch(() => {}) }
     turnNotifier?.watch?.(api.profile.server, api.profile.account, api.session.token)
     caughtUp()
     function openFromNotification() {
@@ -319,7 +332,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
       else if (state === 'active') { work.enter(); caughtUp(); openFromNotification() }
     })
     return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
-  }, [api, transcriptCache, browserEvents, t, showPane])
+  }, [api, boardCalls, transcriptCache, browserEvents, t, showPane])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {

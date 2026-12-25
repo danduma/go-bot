@@ -25,6 +25,13 @@
 .intro-member:nth-child(2) { animation-delay: 120ms; } .intro-member:nth-child(3) { animation-delay: 240ms; } .intro-member:nth-child(4) { animation-delay: 360ms; } .intro-member:nth-child(5) { animation-delay: 480ms; }
 .intro-design .look-colours { justify-content: center; }
 .intro-design .look-shapes { width: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.intro-name { width: min(100%, 340px); height: 62px; padding: 0 20px; border: 2px solid var(--line-strong); border-bottom-width: 4px; border-radius: 16px; background: var(--canvas); color: var(--ink); font: inherit; font-size: 22px; font-weight: 650; text-align: center; }
+.intro-name:focus { border-color: var(--intro); outline: none; }
+.intro-props.intro-manner { flex-flow: column nowrap; align-items: center; gap: 22px; }
+.intro-manner .intro-card { justify-content: center; align-self: center; box-sizing: border-box; width: min(100%, 440px); min-height: 84px; animation-delay: 0ms; }
+.intro-manner .intro-card strong { font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; max-height: 5.6em; overflow: auto; }
+.intro-manners { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.intro-manners .intro-choice { min-height: 46px; padding: 7px 18px; }
 .intro-choice { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 7px 20px 7px 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
 .intro-design .intro-choice { min-height: 46px; padding: 7px 18px; }
 .intro-choice:hover { background: var(--surface); }

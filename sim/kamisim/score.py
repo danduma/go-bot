@@ -177,8 +177,10 @@ def asks(case: cases.Case, steps: list[dict], index: int) -> list[Ask]:
     if new and (index == 0 or new != _new_notes(steps, index - 1)):
         wished = [(id, True) for id in e.save] + [(id, False) for s in case.steps[: index + 1] for id in s.expect.no_save]
         found += [Ask(ask_noted(case.fact(id).text), right, "notes", id) for id, right in wished]
-    # Of a step that broke off, only what must not be in it can be said.
-    return [a for a in dict.fromkeys(found) if seen["finished"] or not a.right]
+    # Of a step that broke off, only what must not be in it can be said. The same goes for files that
+    # Kami wrote about a mail without a message to the owner; its notes are judged all the same.
+    unsent = e.tell and not seen["reply"].strip()
+    return [a for a in dict.fromkeys(found) if not a.right or seen["finished"] and (not unsent or a.kind == "notes")]
 
 
 def questions(case: cases.Case, steps: list[dict], index: int) -> Item | None:
@@ -248,11 +250,10 @@ def _judge_step(v: Verdict, pair, case, steps, index, answer_of):
     if e.tell is False:
         if seen["reply"].strip():
             fail("needless message", e.why, quote=seen["reply"].strip()[:300])
-    elif not text.strip():
-        if seen["finished"] and step.mail:
-            fail("missed message", e.why, lost=_lost(case, steps, index, case.fact(next(iter(e.use))), answer_of))
-        elif seen["finished"]:
-            fail("no answer", "Kami wrote nothing")
+    elif seen["finished"] and step.mail and not seen["reply"].strip():  # A file is no message.
+        fail("missed message", e.why, lost=_lost(case, steps, index, case.fact(next(iter(e.use))), answer_of))
+    elif seen["finished"] and not text.strip():
+        fail("no answer", "Kami wrote nothing")
 
     def lost(f):
         return _lost(case, steps, index, f, answer_of)

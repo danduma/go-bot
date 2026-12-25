@@ -39,7 +39,7 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
         val notices = body.getJSONArray("notices")
         // A chat has one notification, so it holds every message that was missed.
         (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy({ it.getString("sessionId") }, { plain(it.getString("text")) })
-          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", "Kami", texts) }
+          .forEach { (session, texts) -> Notifications.missed(applicationContext, "chat:$session", body.optString("name", "Kami"), texts) }
       }
       remember(applicationContext, body.getLong("latest"))
       Result.success()

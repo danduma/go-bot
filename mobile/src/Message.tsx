@@ -1,4 +1,4 @@
-import { ChiefBit } from './Bit'
+import { ChiefBit, useChief } from './Bit'
 import { AppCard } from './AppCard'
 import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
@@ -32,11 +32,12 @@ type MessageContentProps = { api: Controller; fileBase?: string; id: string; mes
 
 export const MessageView = memo(function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
   const { t } = useLocale()
+  const { called } = useChief()
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
   return <MessageLayout user={user} identity={<MessageIdentity
-    avatar={<ChiefBit size={40} accessibilityLabel="Kami" testID="assistant-bit" />}
+    avatar={<ChiefBit size={40} accessibilityLabel={called} testID="assistant-bit" />}
     status={generating ? t('生成中') + '…' : undefined} />}>
     <MessageContent {...props} />
   </MessageLayout>

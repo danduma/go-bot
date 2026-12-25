@@ -1,22 +1,25 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { readChief, writeChief, type Chief } from './looks'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChiefStoreContext } from './chief'
+import { ChiefStore } from './chiefStore'
+export { useChief } from './chief'
 
 const preferenceKey = 'kami.chief'
-const Context = createContext<Chief & { save: (next: Chief) => void }>({ ...readChief(null), save: () => {} })
+function saved() { try { return localStorage.getItem(preferenceKey) } catch { return null } }
 
 export function ChiefProvider({ children }: { children: ReactNode }) {
-  const [chief, setChief] = useState(() => {
-    try { return readChief(localStorage.getItem(preferenceKey)) } catch { return readChief(null) }
-  })
-  function save(next: Chief) {
-    setChief(next)
-    try { localStorage.setItem(preferenceKey, writeChief(next)) } catch { /* Keep the choice for this window. */ }
-  }
+  const [store] = useState(() => new ChiefStore(saved(), text => {
+    try { localStorage.setItem(preferenceKey, text) } catch { /* Keep the choice for this window. */ }
+  }))
   useEffect(() => {
-    const changed = (event: StorageEvent) => { if (event.key === preferenceKey) setChief(readChief(event.newValue)) }
+    const changed = (event: StorageEvent) => { if (event.key === preferenceKey) store.receive(event.newValue) }
     window.addEventListener('storage', changed)
     return () => window.removeEventListener('storage', changed)
-  }, [])
-  return <Context.Provider value={{ ...chief, save }}>{children}</Context.Provider>
+  }, [store])
+  return <ChiefStoreContext.Provider value={store}>{children}</ChiefStoreContext.Provider>
 }
-export const useChief = () => useContext(Context)
+/** Reports each time this page is shown again. */
+export function onPageShown(listener: () => void) {
+  const shown = () => { if (!document.hidden) listener() }
+  document.addEventListener('visibilitychange', shown)
+  return () => document.removeEventListener('visibilitychange', shown)
+}

@@ -3,16 +3,19 @@
 package board
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -91,15 +94,51 @@ type Notice struct {
 }
 
 type State struct {
-	Goals       []Goal   `json:"goals"`
-	Ideas       []Idea   `json:"ideas"`
-	Feed        []Post   `json:"feed"`
-	Media       []Media  `json:"media"`
-	FeedBrief   string   `json:"feedBrief"`
-	Personality string   `json:"personality"`
-	CheckIns    string   `json:"checkIns"`
-	Notices     []Notice `json:"notices,omitempty"`
-	NoticeSeq   int64    `json:"noticeSeq"`
+	Goals       []Goal  `json:"goals"`
+	Ideas       []Idea  `json:"ideas"`
+	Feed        []Post  `json:"feed"`
+	Media       []Media `json:"media"`
+	FeedBrief   string  `json:"feedBrief"`
+	Personality string  `json:"personality"`
+	CheckIns    string  `json:"checkIns"`
+	Persona
+	Notices   []Notice `json:"notices,omitempty"`
+	NoticeSeq int64    `json:"noticeSeq"`
+}
+
+// Persona is who the user talks to: its name and look. The app stays Kami.
+// Empty values are the defaults.
+type Persona struct {
+	Name       string `json:"name"`
+	Look       string `json:"look"`             // Drawn by the clients, such as bit:star.dot.sort.rose.
+	Shifts     *bool  `json:"shifts,omitempty"` // Whether it takes other shapes while working.
+	Introduced bool   `json:"introduced"`       // The user has seen or skipped the introduction.
+}
+
+const defaultName = "Kami"
+
+var lookPattern = regexp.MustCompile(`^bit(:[a-z]{1,20})(\.[a-z]{1,20}){3}$`)
+
+// CalledName is the name the user gave it, or Kami.
+func (s *Store) CalledName() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cmp.Or(s.state.Name, defaultName)
+}
+
+// personaName keeps a name on one line, since it is shown in titles and told
+// to the model. The default name is stored as none.
+func personaName(value string) string {
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, value)
+	if value = clean(strings.Join(strings.Fields(value), " "), 40); value == defaultName {
+		return ""
+	}
+	return value
 }
 
 type Store struct {
@@ -372,13 +411,32 @@ type Settings struct {
 	FeedBrief   *string `json:"feedBrief,omitempty"`
 	Personality *string `json:"personality,omitempty"`
 	CheckIns    *string `json:"checkIns,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Look        *string `json:"look,omitempty"`
+	Shifts      *bool   `json:"shifts,omitempty"`
+	Introduced  *bool   `json:"introduced,omitempty"`
 }
 
 func (s *Store) Configure(settings Settings) error {
 	if settings.CheckIns != nil && !slices.Contains(CheckIns, *settings.CheckIns) {
 		return errors.New("checkIns must be fewer, normal or more")
 	}
+	if settings.Look != nil && *settings.Look != "" && !lookPattern.MatchString(*settings.Look) {
+		return errors.New("look is not valid")
+	}
 	return s.change(func(state *State) error {
+		if settings.Name != nil {
+			state.Name = personaName(*settings.Name)
+		}
+		if settings.Look != nil {
+			state.Look = *settings.Look
+		}
+		if settings.Shifts != nil {
+			state.Shifts = settings.Shifts
+		}
+		if settings.Introduced != nil {
+			state.Introduced = *settings.Introduced
+		}
 		if settings.FeedBrief != nil {
 			state.FeedBrief = clean(*settings.FeedBrief, 2000)
 		}

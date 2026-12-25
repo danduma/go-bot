@@ -42,7 +42,7 @@ func TestEveryDocumentedRouteExists(t *testing.T) {
 			}
 		}
 	}
-	if count != 13 {
-		t.Errorf("the reference documents %d Board operations; the handler serves 13", count)
+	if count != 14 {
+		t.Errorf("the reference documents %d Board operations; the handler serves 14", count)
 	}
 }

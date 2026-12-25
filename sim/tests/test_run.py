@@ -361,6 +361,21 @@ def test_the_key_comes_only_from_the_variable_that_is_named(tmp_path, monkeypatc
             assert key.encode() not in raw, path
 
 
+def test_a_limit_of_no_tokens_starts_nothing(tmp_path, monkeypatch, capsys):
+    """The program here is no Host: nothing may start it. Only the size of a request, which takes one, is given."""
+    monkeypatch.setattr(estimate, "request_size", lambda binary: 10_000)
+    monkeypatch.setenv("NAMED", "the-key-of-a-made-up-provider")
+    program = tmp_path / "program"
+    program.write_text("no Host")
+    model = {"name": "made-up", "address": "http://127.0.0.1:9", "protocol": "responses", "effort": ""}
+    m = Measurement(tmp_path / "nothing", {"build": {"name": "a test", "binary": binary_of(program)}, "model": model, "cases": LEAK[:1], "times": {"today": 1}})
+    m.begin(program)
+    assert main(["score", "nothing", f"--cases={LEAK[0]}", "--accounts=today", "--times=1", "--model-address", model["address"], "--model=made-up", "--key-variable=NAMED",
+                 "--price-in=1", "--price-out=2", "--limit-tokens=0", "--go"], tmp_path) == 1
+    assert "It stopped: the limit of 0 tokens" in capsys.readouterr().out
+    assert m.open_jobs() == m.jobs and m.attempts() == [] and m.spent() == 0
+
+
 def test_an_estimate_goes_by_finished_runs_as_soon_as_it_can(tmp_path):
     size = estimate.request_size(hosts.build())
     assert 5_000 < size < 20_000

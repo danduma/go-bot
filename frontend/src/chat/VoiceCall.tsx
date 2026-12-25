@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, PhoneOff } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
+import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { hush, say, spokenText, useListening } from './voice'
 
@@ -12,6 +13,7 @@ const poses = { idle: 'idle', listening: 'waiting', thinking: 'thinking', speaki
 /** A spoken conversation in the open chat: listen, send, read the answer, repeat. */
 export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; text: string }; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void }) {
   const { t, language } = useLocale()
+  const { called } = useChief()
   const dialog = useRef<HTMLDialogElement>(null)
   const [phase, setPhase] = useState<Phase>('idle'), [caption, setCaption] = useState('')
   const heard = useRef(''), answered = useRef(reply?.id), sent = useRef(false), started = useRef(false), open = useRef(true)
@@ -39,7 +41,7 @@ export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; 
     setCaption(text); setPhase('speaking')
     say(text, language, () => { if (open.current) talk() })
   }, [busy, reply?.id])
-  return <dialog ref={dialog} className="voice-call" aria-label={t('Talk to Kami')} onClose={close}>
+  return <dialog ref={dialog} className="voice-call" aria-label={t('Talk to {name}', { name: called })} onClose={close}>
     <HarnessAvatar className="voice-avatar" size={200} state={poses[phase]} />
     <p className="voice-status" role="status">{t(labels[phase])}</p>
     <p className="voice-caption">{caption}</p>

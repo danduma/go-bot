@@ -6,7 +6,9 @@ import type { BoardPage } from './board/board'
 import { BrowserEvents } from './browser/store'
 import { BrowserAppMedia } from './apps/browserMedia'
 import { DesignKami } from './bots/LookPicker'
-import { Introduction, introduced } from './onboarding/Introduction'
+import { useChief, useChiefAccount } from './bots/chief'
+import { onPageShown } from './bots/ChiefContext'
+import { Introduction } from './onboarding/Introduction'
 import { AppCache } from './apps/cache'
 import { browserAppStorage } from './apps/browserStorage'
 import { AppCacheContext } from './apps/cacheContext'
@@ -98,12 +100,21 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
 
   const boardPage = route.section === 'board' ? route.page : undefined
   const [meeting, setMeeting] = useState(false)
-  const greet = useCallback(() => { if (!introduced()) setMeeting(true) }, [])
+  const chief = useChief()
+  const [newcomer, setNewcomer] = useState(false)
+  const greet = useCallback(() => setNewcomer(true), [])
+  // The account knows whether its user has met Kami, perhaps on another device.
+  useEffect(() => {
+    if (!newcomer || chief.account === 'away' || chief.account === 'loading') return
+    setNewcomer(false)
+    if (!chief.introduced) setMeeting(true)
+  }, [newcomer, chief.account, chief.introduced])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   const [selectedPlugin, setSelectedPlugin] = useState<string>()
   const workspaceOpen = section !== 'chats'
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [hostReady, setHostReady] = useState(false)
+  useChiefAccount(userId, board.calls, hostReady, onPageShown)
   const openingApp = useRef(appId)
   useEffect(() => {
     if (hostReady && openingApp.current) {
@@ -490,7 +501,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
         onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
-      <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: 'Kami', createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
+      <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
         error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={() => { void start().catch(() => {}) }} onChoose={id => choose(id)}
         onDelete={remove} onRename={async (row, title) => {

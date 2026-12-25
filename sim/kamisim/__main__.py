@@ -107,7 +107,7 @@ def _score(options, runs: Path) -> int:
 
     with measurement.alone():
         measurement.begin(binary)
-        limit = options.limit_tokens or sys.maxsize
+        limit = sys.maxsize if options.limit_tokens is None else options.limit_tokens
         ended = Runner(measurement, make_model, side_by_side=options.side_by_side, limit=limit, say=partial(print, flush=True)).run()
         if ended:
             print(f"\nIt stopped: {ended}. The same command goes on from here.")

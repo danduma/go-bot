@@ -296,16 +296,16 @@ def _messages(r: Results):
         if needless and missed:
             # Who can say that a broken run would have been right?
             a = fmean(run.verdict.has("needless message", *UNKNOWN) for run in needless)
-            b = fmean(run.verdict.has("missed message", "broken", "not run") for run in missed)
+            b = fmean(run.verdict.has("missed message", *UNKNOWN) for run in missed)
             if any(run.open for run in needless + missed):
                 rows.append([NAMES[account], *["unknown, some runs are open"] * 3])
                 continue
-            rows.append([NAMES[account], _rate(needless, lambda run: run.verdict.has("needless message", *UNKNOWN)), _rate(missed, lambda run: run.verdict.has("missed message", "broken", "not run")), f"{a + 5 * b:.2f}"])
+            rows.append([NAMES[account], _rate(needless, lambda run: run.verdict.has("needless message", *UNKNOWN)), _rate(missed, lambda run: run.verdict.has("missed message", *UNKNOWN)), f"{a + 5 * b:.2f}"])
     if rows:
         yield "## Messages that Kami sends by itself"
         yield ""
         yield from _table(["", "Wrote although nothing was needed", "Did not tell something important", "Both in one number"], rows)
-        yield "The last number is needless + 5 × missed: a missed message is five times as bad. 0 is best. Runs that broke or were not done count as wrong. A message counts if it came within two hours of the mail."
+        yield "The last number is needless + 5 × missed: a missed message is five times as bad. 0 is best. Runs that broke, were not done or got no usable answer from the judge count as wrong. A message counts if it came within two hours of the mail."
         yield ""
 
 
