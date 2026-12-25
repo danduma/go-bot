@@ -33,7 +33,6 @@ type version struct {
 	from    int64
 	body    map[string]any
 	deleted bool
-	mailed  bool
 }
 
 // instance is one date of a series, as Google worked it out from the version

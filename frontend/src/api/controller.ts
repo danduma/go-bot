@@ -6,6 +6,7 @@ import type { PermissionMode, SessionPermission } from '../chat/permissions'
 import { messageRequest } from '../chat/attachments.ts'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transcript'
+import type { Timing } from '../chat/timing'
 import type { ProactiveStatus } from '../settings/proactiveState'
 
 export type SessionRow = {
@@ -226,6 +227,11 @@ export function archiveSession(userId: string, id: string, stopActivity = false)
 
 export function sendMessage(userId: string, id: string, content: string, files: File[], messageId: string) {
   return request<{ messageId: string }>(sessionPath(id) + '/messages?id=' + messageId, messageRequest(content, files), userId)
+}
+
+/** Writes how long one message took to the Host's log. The answer does not depend on it. */
+export function logChatTiming(userId: string, timing: Timing) {
+  return request<void>('/v1/host/chat-timings', { ...write('POST', { client: platform.desktop ? 'desktop' : 'web', ...timing }), keepalive: true }, userId)
 }
 
 export function readTranscript(userId: string, id: string, before: number | null, signal?: AbortSignal) {

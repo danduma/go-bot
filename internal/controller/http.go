@@ -19,6 +19,7 @@ import (
 const UserHeader = "X-User-ID"
 
 const hostFilesPath = "/v1/host/files"
+const chatTimingsPath = "/v1/host/chat-timings"
 const hostStorageHeader = "X-Harness-Storage"
 const hostStorageSourceHeader = "X-Harness-Storage-Source"
 
@@ -167,6 +168,7 @@ func (m *Manager) hostHTTP(w http.ResponseWriter, r *http.Request, id string) {
 	switch {
 	case (r.URL.Path == hostFilesPath && r.Method == http.MethodGet) ||
 		(r.URL.Path == "/v1/host/stream" && r.Method == http.MethodGet) ||
+		(r.URL.Path == chatTimingsPath && r.Method == http.MethodPost) ||
 		(r.URL.Path == plugin.StreamRequestPath && r.Method == http.MethodPost) ||
 		r.URL.Path == "/v1/host/schedules" || strings.HasPrefix(r.URL.Path, "/v1/host/schedules/"):
 		m.forward(w, r, id)

@@ -219,7 +219,7 @@ export function applySessionEvent(previous: Transcript, event: SessionEvent): Tr
       if (message.source === 'schedule' || message.source === 'background') {
         return appendMessage(state, 'notice', textMessage(message.id, message.source === 'schedule' ? 'Scheduled task' : 'Background task', 'notice'))
       }
-      return appendMessage(state, 'user', message)
+      return appendMessage(state, 'user', message, state.activeTurn ?? undefined)
     }
     case 'assistant/message': {
       const { message, turn, step, delivery } = event.data as { message: MessageData; turn: number; step?: number; delivery?: boolean }

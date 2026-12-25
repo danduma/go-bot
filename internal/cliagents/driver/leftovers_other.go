@@ -8,4 +8,4 @@ import "os"
 // process group is enough for them.
 func descendants(int) []*os.Process { return nil }
 
-func stopSession(string, []*os.Process) error { return nil }
+func stopSession(string, []int, []*os.Process) error { return nil }

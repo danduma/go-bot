@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// SessionVariable marks every process of a session. A tool can leave its process
-// group, but its environment still says whose it is.
+// SessionVariable marks every process of a session, as the groups in its Access do.
+// A tool can leave its process group, but these still say whose it is.
 const SessionVariable = "KAMI_SESSION"
 
 const (
@@ -30,6 +30,7 @@ const (
 type Process struct {
 	program *exec.Cmd
 	session string
+	groups  []int
 
 	writing sync.Mutex
 	input   *os.File
@@ -80,7 +81,7 @@ func Start(env Environment, folder string, arguments ...string) (*Process, error
 	for _, theirs := range []*os.File{pipes[0], pipes[3], pipes[5]} {
 		_ = theirs.Close()
 	}
-	p := &Process{program: program.Cmd, session: session, input: pipes[1], output: pipes[2], reader: bufio.NewReaderSize(pipes[2], 64<<10), exited: make(chan struct{})}
+	p := &Process{program: program.Cmd, session: session, groups: env.Access.Groups, input: pipes[1], output: pipes[2], reader: bufio.NewReaderSize(pipes[2], 64<<10), exited: make(chan struct{})}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -228,7 +229,7 @@ func (p *Process) Stop(interrupt func(context.Context) error) error {
 			}
 		}
 		p.signal(syscall.SIGKILL)
-		p.left = stopSession(p.session, family)
+		p.left = stopSession(p.session, p.groups, family)
 		<-p.exited
 		_ = p.CloseInput()
 	})

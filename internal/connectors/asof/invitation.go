@@ -40,7 +40,7 @@ func (i invitation) version(e *event, arrived int64) version {
 	}
 	maps.Copy(body, i.body)
 	body["updated"] = time.UnixMilli(arrived).UTC().Format("2006-01-02T15:04:05.000Z")
-	return version{from: max(arrived, e.created), body: body, deleted: i.cancelled, mailed: true}
+	return version{from: max(arrived, e.created), body: body, deleted: i.cancelled}
 }
 
 // readICS reads the entries whose times it understands. A time zone that only

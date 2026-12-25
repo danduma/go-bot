@@ -7,6 +7,7 @@ import { File } from 'expo-file-system'
 import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
+import type { Timing } from '../../frontend/src/chat/timing'
 import type { LibraryEntry } from './library'
 import type { Session } from './session'
 import type { ProactiveStatus } from '../../frontend/src/settings/proactiveState'
@@ -178,6 +179,8 @@ export class Controller {
     }
     return this.request<{ messageId: string }>(path, { method: 'POST', body }, requestDeadline(attachments))
   }
+  /** Writes how long one message took to the Host's log. */
+  logTiming(client: string, timing: Timing) { return this.request<void>('/v1/host/chat-timings', json('POST', { client, ...timing }), 8000) }
   updateQueue(id: string, messageId: string, steer: boolean) {
     return this.request(session(id) + '/queue/' + part(messageId) + (steer ? '/steer' : ''), { method: steer ? 'POST' : 'DELETE' })
   }

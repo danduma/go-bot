@@ -20,3 +20,10 @@ export function mobileAppStorage(account: string): AppStorage {
     },
   }
 }
+
+const timingFile = new File(Paths.document, 'chat-timings.json')
+/** How long recent messages took. It holds no message and no name. */
+export const chatTimingStore = {
+  read: () => timingFile.exists ? timingFile.textSync() : null,
+  write: (text: string) => { timingFile.write(text) },
+}

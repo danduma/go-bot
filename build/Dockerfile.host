@@ -83,6 +83,10 @@ COPY build/apt/record-packages /usr/share/kami/apt/record-packages
 COPY build/apt/90kami /etc/apt/apt.conf.d/90kami
 COPY build/apt/dpkg-90kami /etc/dpkg/dpkg.cfg.d/90kami
 RUN apt-mark showmanual > /usr/share/kami/apt/image-packages.txt && test -s /usr/share/kami/apt/image-packages.txt
+# What works for other people runs as this user; see SharedUser in internal/executor.
+# ssh, Node and others refuse to work for a user without a name.
+RUN echo 'kami-shared:x:60600:' >> /etc/group \
+    && echo 'kami-shared:x:60600:60600:Work for other people:/root/harness/home-restricted:/bin/bash' >> /etc/passwd
 # The Host sets the same for itself and adds Python; this is for `docker exec`.
 ENV HOME=/root/harness/home NPM_CONFIG_PREFIX=/root/harness/home/.local PATH="/root/harness/home/.local/bin:${PATH}"
 COPY build/host-launcher /usr/local/bin/host

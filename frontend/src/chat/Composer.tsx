@@ -15,7 +15,7 @@ export type ComposerHandle = { append: (text: string) => void; restore: (text: s
 export const Composer = memo(function Composer({ handle, input: box, draftKey, blocked, submitting, generating, stopping, deliver, stop, call, onProblem, onResize }: {
   handle: Ref<ComposerHandle>; input: RefObject<HTMLTextAreaElement | null>; draftKey: string
   blocked: boolean; submitting: boolean; generating: boolean; stopping: boolean
-  deliver: (text: string, files: File[]) => Promise<boolean>; stop: () => void; call: () => void
+  deliver: (text: string, files: File[], tapped: number) => Promise<boolean>; stop: () => void; call: () => void
   onProblem: (message: string) => void; onResize: () => void
 }) {
   const { t, language } = useLocale()
@@ -52,20 +52,21 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
     onProblem, onEnd: () => box.current?.focus({ preventScroll: true }),
   })
 
-  async function submit() {
+  const pressed = useRef(0)
+  async function submit(tapped: number) {
     if ((!input.trim() && !files.length) || submitting || blocked) return
     dictation.cancel()
     if (files.length) { // An upload can take a while; its files stay visible here.
-      if (await deliver(input.trim(), files)) drafts.sent(draftKey, input)
+      if (await deliver(input.trim(), files, tapped)) drafts.sent(draftKey, input)
       return
     }
     // Text leaves the box at once, and returns only if it cannot be sent.
     drafts.sent(draftKey, input)
-    if (!await deliver(input.trim(), files)) drafts.giveBack(draftKey, { text: input, files })
+    if (!await deliver(input.trim(), files, tapped)) drafts.giveBack(draftKey, { text: input, files })
   }
 
   return (
-    <form className="composer" onSubmit={event => { event.preventDefault(); void submit() }}
+    <form className="composer" onSubmit={event => { event.preventDefault(); void submit(pressed.current || event.timeStamp); pressed.current = 0 }}
       onPaste={event => {
         const incoming = clipboardMessageFiles(event.clipboardData)
         if (!incoming.length) return
@@ -96,7 +97,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault()
-            void submit()
+            void submit(event.timeStamp)
           }
         }}
       />
@@ -114,7 +115,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
           {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
             onClick={() => { if (dictation.listening) dictation.stop(); else { onProblem(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
           {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to Kami')} title={t('Talk to Kami')} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
-          <button className="send-button" type="submit" aria-label={t('Send message')}
+          <button className="send-button" type="submit" aria-label={t('Send message')} onClick={event => { pressed.current = event.timeStamp }}
             disabled={(!input.trim() && !files.length) || submitting || blocked}>
             {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}
           </button>

@@ -7,7 +7,7 @@ import { useLocale } from '../locale'
 import { PanelLeft } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useChiefState } from '../bots/useChiefState'
-import { APIError, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
+import { APIError, logChatTiming, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
 import { MessageBubble } from './ChatContent'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
@@ -15,6 +15,8 @@ import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
 import { useTextPlayback } from './useTextPlayback'
+import { browserTimings } from './timing'
+import { platform } from '../platform'
 import { splitReplies } from './replies'
 import { VoiceCall } from './VoiceCall'
 import { useStable } from '../useStable'
@@ -74,6 +76,7 @@ type ChatProps = {
 export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken }: ChatProps) {
   const { t } = useLocale()
   const openApp = useStable(onOpenApp)
+  const timings = useMemo(() => browserTimings(platform.storage + '-chat-timings', timing => logChatTiming(userId, timing)), [userId])
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
   const [pending, setPending] = useState<Message[]>([])
@@ -270,10 +273,22 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     else { composerText.current?.append(outgoing.text); composer.current?.focus() }
   }, [outgoing, id, loading, hidden])
 
-  async function deliver(text: string, files: File[]) {
+  // What the person sees, for the timings only. The dots are the first sign that Kami is working.
+  const signShown = !loading && !historyError && (waiting || generating)
+  const inView = !hidden && !drawerOpen && !filesOverlay && !calling && pageVisible
+  useLayoutEffect(() => {
+    if (!id) return
+    if (!inView) { timings.leave(id); return }
+    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: following.current, connecting }))
+  })
+  useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
+
+  /** `tapped` is when the person sent it by hand, if they did. */
+  async function deliver(text: string, files: File[], tapped?: number) {
     if (!id || (!text && !files.length) || modelSaving || permissionSaving || loading || historyError || !drafts.startSending(draftKey)) return false
     setFailure('')
     const messageId = messageIds.next(draftKey, text, files)
+    if (tapped !== undefined) timings.tap(id, messageId, tapped, transcript, files.length > 0)
     const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
     if (showImmediately && !files.length) {
       following.current = true
@@ -292,6 +307,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     } catch (error) {
       if (cache.hasMessage(id, messageId)) { onAccepted(id, text); return true } // Only the answer was lost.
       messageIds.failed(draftKey, messageId, text, files)
+      timings.failed(messageId)
       if (mounted.current) {
         setAwaitingMessage(current => current === messageId ? '' : current)
         setPending(items => items.filter(item => item.id !== messageId))
@@ -357,8 +373,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               </div>}
               {renderBrowsers(null)}
               {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
-              {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={() => void deliver(option, [])}>{option}</button>)}</div>}
-              {!loading && !historyError && (waiting || generating) && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
+              {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={event => void deliver(option, [], event.timeStamp)}>{option}</button>)}</div>}
+              {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
                 <span className="generation-copy"><span className="generation-dots" aria-hidden="true"><i /><i /><i /></span>{waiting ? t('Preparing a reply…') : t('Generating…')}</span>
               </div>}

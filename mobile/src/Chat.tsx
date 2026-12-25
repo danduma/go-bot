@@ -10,10 +10,10 @@ import { stateNames } from '../../frontend/src/bots/looks'
 import { useChiefState } from '../../frontend/src/bots/useChiefState'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
-import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
+import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
 import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, Shield, ShieldAlert, Square, X } from 'lucide-react-native'
-import { attemptMessage, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
+import { attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
 import { activeEffort, effortNames } from '../../frontend/src/settings/effort'
@@ -39,6 +39,9 @@ import { reconnectNoticeDelay, useDelayed } from '../../frontend/src/useDelayed'
 import { Drafts, joinText, MessageIds } from '../../frontend/src/chat/drafts'
 import { askForNotifications, trackSend } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
+import type { ChatTimings } from '../../frontend/src/chat/timing'
+import { chatTimingStore } from './appStorage'
+import { phoneTimings } from './timing'
 
 /** Text another page hands to a chat, as a draft or as a message. */
 export type Outgoing = { session: string; text: string; send: boolean }
@@ -96,6 +99,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     }
     drafts.keep(draftKey, draft || attachments.length ? { text: draft, files: attachments } : undefined)
   }, [draftKey, draft, attachments])
+  const timings = useMemo(() => phoneTimings(chatTimingStore, timing => api.logTiming(Platform.OS, timing)), [api])
   const scopedId = useRef(id)
   scopedId.current = id
 
@@ -152,12 +156,14 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     const transcript = cache.get(id)?.transcript
     return !transcript || transcript.activeTurn === null && !transcript.queue.length
   }
-  async function deliver(content: string, files: LibraryEntry[] = []) {
+  /** `tapped` is when the person sent it by hand, if they did. */
+  async function deliver(content: string, files: LibraryEntry[] = [], tapped?: number) {
     if (!id || sending || (!content && !files.length)) return false
     setSendingTo(old => new Set(old).add(id))
     setNotice('')
     const settle = trackSend(id)
     const messageId = messageIds.next(draftKey, content, files)
+    if (tapped !== undefined) timings.tap(id, messageId, tapped, cache.get(id)?.transcript ?? emptyTranscript(), files.length > 0)
     if (isIdle()) setPending({ id: messageId, session: id, text: content, files })
     try {
       const { messageId: accepted } = await api.send(id, content, files, messageId)
@@ -170,6 +176,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       if (cache.hasMessage(id, messageId)) { settle(true); return true } // Only the answer was lost.
       settle(false)
       messageIds.failed(draftKey, messageId, content, files)
+      timings.failed(messageId)
       setPending(current => current?.id === messageId ? undefined : current)
       if (scopedId.current !== id) return false
       setNotice(problem(e, '发送失败，输入内容已保留。'))
@@ -177,12 +184,12 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       return false
     } finally { setSendingTo(old => { const next = new Set(old); next.delete(id); return next }) }
   }
-  async function send() {
+  async function send(tapped: number) {
     dictation.cancel()
     // The message leaves the box at once, and returns only if it cannot be sent.
     setDraft('')
     setAttachments([])
-    if (await deliver(draft.trim(), attachments)) return
+    if (await deliver(draft.trim(), attachments, tapped)) return
     if (scopedId.current !== id) { drafts.giveBack(draftKey, { text: draft, files: attachments }); return }
     setDraft(newer => joinText(draft, newer))
     setAttachments(newer => [...attachments, ...newer])
@@ -217,7 +224,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} say={deliver} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} say={(text, tapped) => deliver(text, [], tapped)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ idle, fresh, generation, cancel, questionButton, livePermission }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -243,7 +250,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
             {generation && <IconButton label={t('停止生成')} onPress={cancel} style={composerStyles.toolButton}><Square fill={accent} size={15} color={accent} /></IconButton>}
             <IconButton label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} accessibilityState={{ selected: dictation.listening }} disabled={sending} style={[composerStyles.toolButton, dictation.listening && { backgroundColor: userBubble }]}
               onPress={() => { if (dictation.listening) dictation.stop(); else { setNotice(''); beforeDictation.current = draft.trim(); void dictation.start() } }}><Mic size={21} color={ink} /></IconButton>
-            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={composerStyles.send} onPress={() => { Keyboard.dismiss(); void send() }}>
+            <IconButton label={t('发送消息')} disabled={sending || (!draft.trim() && !attachments.length)} style={composerStyles.send} onPress={() => { const tapped = performance.now(); Keyboard.dismiss(); void send(tapped) }}>
               {sending ? <ActivityIndicator color="white" /> : <ArrowUp size={21} color="#fff" strokeWidth={2.6} />}
             </IconButton>
         </ChatComposer>
@@ -322,9 +329,10 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[] }
-function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, say, calling, endCall }: {
+function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, lead, onOpenApp, say, calling, endCall }: {
   onNewcomer: () => void
-  say: (text: string) => Promise<boolean>; calling: boolean; endCall: () => void
+  timings: ChatTimings
+  say: (text: string, tapped?: number) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; lead?: React.ReactNode
   onOpenApp: (id: string) => void
@@ -386,6 +394,15 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
   const spoken = state.messages.findLast(item => item.role === 'assistant')
   useEffect(() => { if (question && calling) endCall() }, [question, calling])
 
+  // What the person sees, for the timings only. This row is the first sign that Kami is working.
+  const signShown = waiting && !hasReply
+  const inView = active && foreground && !calling && !preview
+  useLayoutEffect(() => {
+    if (!inView) { timings.leave(id); return }
+    timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, following: following.current, connecting }))
+  })
+  useLayoutEffect(() => () => timings.leave(id), [timings, id])
+
   async function action(work: () => Promise<unknown>) {
     setFailed('')
     try { await work() } catch (e) { setFailed(problem(e)) }
@@ -430,11 +447,11 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
         {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {!!unseen.text && <Text style={s.body}>{unseen.text}</Text>}
       </MessageLayout>}
-      {waiting && !hasReply && <View style={s.row}>
+      {signShown && <View style={s.row}>
         <ChiefBit size={40} state={chiefState} still={!active} />
         <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{title}</Text>
       </View>}
-      {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text)} />}
+      {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text, performance.now())} />}
     </ScrollView></VideoViewport>
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
       onPress={() => { following.current = true; dragged.current = false; setAway(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
@@ -454,7 +471,7 @@ function Conversation({ onNewcomer, browserEvents, api, cache, id, pending, acti
       : <QuestionSheet key={question.callId} pending={question} close={() => hideQuestion(question.callId)}
         submit={answers => api.answer(id, question.callId, answers)} cancel={() => api.cancelQuestion(id, question.callId)} />)}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
-    {calling && active && !question && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={say} close={endCall} />}
+    {calling && active && !question && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
   </>
 }
 

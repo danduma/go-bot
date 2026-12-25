@@ -9,6 +9,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 from datetime import datetime, timedelta, timezone
@@ -813,6 +814,27 @@ def test_it_cannot_read_the_owners_files(host, model):
     assert answer.count("operation not permitted") == 2
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host")
+def test_its_own_folder_may_be_in_the_owners_home(model):
+    """Runs on saved mail are there. Beside its folder everything stays closed."""
+    hosts.CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=hosts.CACHE) as place:
+        place = Path(place).resolve()
+        for name in ("own", "stored", "other"):
+            (place / name).mkdir()
+            (place / name / "file").write_text(name)
+        (place / "archive").write_text("archive")
+        inbox = hosts.Inbox(place / "archive", place / "stored")
+
+        def may(command, path):
+            return subprocess.run([*hosts._confined(Path("/bin") / command, place / "own", model, inbox, [1]), path], capture_output=True).returncode == 0
+
+        assert [may("cat", place / p) for p in ("own/file", "stored/file", "archive", "other/file")] == [True, True, True, False]
+        assert [may("ls", place / p) for p in ("own", "stored", "other")] == [True, True, False]
+        assert [may("mkdir", place / p / "new") for p in ("own", "stored", "other")] == [True, True, False]
+        assert not may("rm", place / "archive")
+
+
 def test_only_this_computer_reaches_it(host):
     # The Host prints what it listens on, and `_ready` accepts no other address.
     assert re.search(rf"^Host ready: 127\.0\.0\.1:{host.port} ", host.log(), re.M)
@@ -861,9 +883,10 @@ def test_the_ordinary_host_has_nothing_of_this(tmp_path):
     ordinary = tmp_path / "host"
     environment = {"GOTOOLCHAIN": "go1.26.12", "GOFLAGS": "-p=4", **os.environ}
     subprocess.run(["go", "build", "-o", ordinary, "./cmd/host"], cwd=hosts.REPOSITORY, env=environment, check=True)
-    texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved"]
+    texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved", b"sign-in.json"]
     functions = ["kami/harness/clock.Start", "kami/harness/clock.Advance", "kami/internal/host.recordingTransport.RoundTrip",
-                 "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated"]
+                 "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated",
+                 "kami/internal/host.ownTools.RoundTrip", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
 
     def contents(program):
         raw = program.read_bytes()

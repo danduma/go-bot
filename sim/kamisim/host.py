@@ -342,13 +342,13 @@ def _confined(binary: Path, folder: Path, model, inbox=None, ports=None) -> list
         outside = "\n".join(f'(allow network-outbound (remote ip "localhost:{port}"))' for port in ports or [model.port])
     saved = ""
     if inbox:
-        saved = f"(allow file-read-data (literal {json.dumps(str(inbox.archive))}))\n(allow file-read* file-write* (subpath {json.dumps(str(inbox.stored))}))"
+        saved = f"(allow file-read-data (literal {json.dumps(str(inbox.archive))}))\n(allow file-read-data file-read* file-write* (subpath {json.dumps(str(inbox.stored))}))"
     profile = f"""(version 1)
 (allow default)
 (deny file-read-data file-write* (subpath {home}))
 (deny file-write*)
 (allow file-read-data (literal {program}))
-(allow file-read* file-write* (subpath {own}))
+(allow file-read-data file-read* file-write* (subpath {own}))
 {saved}
 (allow file-write* (subpath "/dev"))
 (deny network-outbound)

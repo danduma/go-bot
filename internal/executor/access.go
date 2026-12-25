@@ -1,12 +1,22 @@
 package executor
 
 import (
+	"crypto/rand"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 
 	"kami/harness/permission"
 )
+
+// SharedUser is the user and the group of everything that works for other people. It
+// is one user, because they all share one home. The image names it in /etc/passwd;
+// see build/Dockerfile.host.
+const SharedUser = 60600
 
 // Access lists the folders that a confined program may use. The kernel can only
 // allow, so whatever is not listed here is refused.
@@ -29,9 +39,13 @@ type Access struct {
 	// Hidden holds what no program may see unless Own or Read names it.
 	Hidden []string `json:"hidden,omitempty"`
 	// Owner is for work in which only the owner takes part. It may read
-	// everything outside Hidden and use terminals. Without it, a program sees
-	// the system's files and the folders named here, and nothing else.
+	// everything outside Hidden and use terminals. Without it, a program runs as
+	// SharedUser and sees the system's files and the folders named here, and nothing
+	// else. Own and Write then belong to that user.
 	Owner bool `json:"owner,omitempty"`
+	// Groups mark all processes of the program, which cannot leave them. No file
+	// belongs to these groups, so they open nothing.
+	Groups []int `json:"groups,omitempty"`
 }
 
 // Program is a command that runs within an Access. Its Start returns only after
@@ -77,4 +91,38 @@ func (p *Program) Discard() {
 
 func sandboxUnavailable(detail string) error {
 	return permission.Failure{Code: "SANDBOX_UNAVAILABLE", Message: "Linux file sandbox unavailable: " + detail}
+}
+
+// WriteFile puts a file into one of the folders in Own or Read, for the program to
+// find while it runs. A program may have put a link at that name or in its place, so
+// the file is made under a new name and renamed.
+func (a Access) WriteFile(folder, name string, data []byte) error {
+	if !slices.Contains(a.Own, folder) && !slices.Contains(a.Read, folder) || filepath.Base(name) != name {
+		return fmt.Errorf("%s in %s is not a file for this program", name, folder)
+	}
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	temporary := ".kami-" + rand.Text()
+	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(data)
+	if err == nil && !a.Owner {
+		if slices.Contains(a.Own, folder) {
+			err = file.Chown(SharedUser, SharedUser)
+		} else {
+			err = errors.Join(file.Chown(-1, SharedUser), file.Chmod(0o640))
+		}
+	}
+	if err = errors.Join(err, file.Close()); err == nil {
+		err = root.Rename(temporary, name)
+	}
+	if err != nil {
+		_ = root.Remove(temporary)
+	}
+	return err
 }

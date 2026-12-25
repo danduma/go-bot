@@ -3,6 +3,7 @@ package cliagents
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -73,7 +74,8 @@ type Session struct {
 	// ReadOnly is for tasks started from a chat that may only read.
 	ReadOnly bool
 	// Channel is the folder of the channel that started the task, if other people
-	// take part in it. The task then reaches nothing of the owner's.
+	// take part in it. The task then reaches nothing of the owner's and runs as
+	// executor.SharedUser.
 	Channel string
 	// Variables are the owner's, such as shared logins of connected accounts.
 	// Tasks from channels do not get them.
@@ -190,7 +192,7 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 
 	access := executor.Access{
 		Own: own, Read: []string{e.Folders.Installs(), tools}, Connect: []string{e.Folders.Socket()},
-		Hidden: []string{e.Folders.private("..")}, Owner: !shared,
+		Hidden: []string{e.Folders.private("..")}, Owner: !shared, Groups: groupsOf(s.Token),
 	}
 	folders := append([]string{}, s.AlsoWrite...)
 	if s.Workspace != "" {
@@ -212,6 +214,14 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 func (e Environments) temporary(session string) string {
 	digest := sha256.Sum256([]byte(e.Folders.Root + "\x00" + session))
 	return filepath.Join(os.TempDir(), "kami-agent-"+hex.EncodeToString(digest[:6]))
+}
+
+// groupsOf returns two group numbers that together belong to one session. Ordinary
+// groups are below this range, and above 65535 some containers have none.
+func groupsOf(token string) []int {
+	digest := sha256.Sum256([]byte("groups\x00" + token))
+	const first, count = 20000, 20000
+	return []int{first + int(binary.BigEndian.Uint32(digest[:]))%count, first + count + int(binary.BigEndian.Uint32(digest[4:]))%count}
 }
 
 // Remove deletes the files of a session. Its processes must have been stopped.

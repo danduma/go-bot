@@ -140,11 +140,16 @@ func restrictThread(limits confinement) error {
 			return err
 		}
 	}
+	if !limits.ReadAll && !limits.Owner {
+		if err := limits.handOver(); err != nil {
+			return err
+		}
+	}
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return err
 	}
 	if !limits.ReadAll {
-		if err := dropPrivileges(limits.Owner); err != nil {
+		if err := dropPrivileges(limits.Access); err != nil {
 			return err
 		}
 	}
@@ -261,6 +266,10 @@ func init() {
 	if err := restrictThread(limits); err != nil {
 		fail(err)
 	}
+	environment := os.Environ()
+	if !limits.ReadAll && !limits.Owner {
+		environment = trustFolders(environment)
+	}
 	switch action {
 	case "probe":
 		os.Exit(0)
@@ -268,12 +277,12 @@ func init() {
 		if len(arguments) != 1 {
 			os.Exit(125)
 		}
-		fail(unix.Exec("/bin/sh", []string{"/bin/sh", "-c", arguments[0]}, os.Environ()))
+		fail(unix.Exec("/bin/sh", []string{"/bin/sh", "-c", arguments[0]}, environment))
 	case "program":
 		if len(arguments) == 0 {
 			os.Exit(125)
 		}
-		fail(fmt.Errorf("start %s: %w", arguments[0], unix.Exec(arguments[0], arguments, os.Environ())))
+		fail(fmt.Errorf("start %s: %w", arguments[0], unix.Exec(arguments[0], arguments, environment)))
 	case "mutate":
 		var effect agentfs.FileEffect
 		if err := json.NewDecoder(io.LimitReader(os.Stdin, 8<<20)).Decode(&effect); err != nil {

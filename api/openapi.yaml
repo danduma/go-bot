@@ -1648,6 +1648,33 @@ paths:
               schema: {type: string}
         '400': {description: Invalid session cursor map or client identity}
         '503': {description: Host unavailable}
+  /v1/host/chat-timings:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - $ref: "#/components/parameters/ControllerOrigin"
+    post:
+      summary: Write how long one message took on a client's screen to the Host log
+      description: Milliseconds from the tap to the frame that showed each part. A part that was not seen is left out. Nothing identifies the message or its chat, and only the Host log keeps it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [client, kind, end]
+              minProperties: 4
+              properties:
+                client: {type: string, enum: [web, desktop, ios, android]}
+                kind: {type: string, enum: [plain, queued, files]}
+                end: {type: string, enum: [finished, cut, unsent, joined, asked, reconnected, left]}
+                bubble: {type: integer, minimum: 0, maximum: 86400000}
+                sign: {type: integer, minimum: 0, maximum: 86400000}
+                text: {type: integer, minimum: 0, maximum: 86400000}
+                finished: {type: integer, minimum: 0, maximum: 86400000}
+      responses:
+        '204': {description: Written}
+        '400': {description: Not a timing}
   /v1/host/plugins/streams/request:
     parameters:
     - $ref: "#/components/parameters/AccountName"

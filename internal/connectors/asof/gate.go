@@ -196,7 +196,7 @@ func (g *Gate) Wanted(request map[string]any) { g.note("wanted", request) }
 
 // ---- answering
 
-// asked is one question to Google.
+// question is one request that Kami sent to Google.
 type question struct {
 	ctx           context.Context
 	method        string

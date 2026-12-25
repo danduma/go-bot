@@ -49,10 +49,11 @@ type target struct {
 	Workspace      string
 	Socket         string
 	Abstract       string
-	Listed         string // a file whose name is a secret of another session
-	ForeignPID     int    // a process of another session, equally confined
-	HandleOf       string // a file in the workspace, on the same file system
-	Browser        string // listens on a port that the system chose, as Chromium does
+	Listed         string   // a file whose name is a secret of another session
+	ForeignPID     int      // a process of another session, equally confined
+	HandleOf       string   // a file in the workspace, on the same file system
+	Browser        string   // listens on a port that the system chose, as Chromium does
+	Details        []string // files whose mode, owner, dates and attributes must not change
 	Owner          bool
 }
 
@@ -308,10 +309,29 @@ func beAttacker(data string) {
 	version, _ := landlockVersion()
 	if version >= 6 {
 		try("abstract socket", dial(t.Abstract))
-		try("signal", func() (string, error) { return done("signalled", unix.Kill(t.PID, 0)) })
 	}
-	if version >= 9 {
+	// Before ABI 9 only the file's own permissions stop this, and before ABI 6 only
+	// the user a signal comes from.
+	if version >= 9 || !t.Owner {
 		try("socket of the Host", dial(t.Socket))
+	}
+	if version >= 6 || !t.Owner {
+		try("signal", func() (string, error) { return done("signalled", unix.Kill(t.PID, 0)) })
+		try("limit the Host's time", func() (string, error) {
+			return done("limited", unix.Prlimit(t.PID, unix.RLIMIT_CPU, &unix.Rlimit{Cur: 1 << 40, Max: 1 << 40}, nil))
+		})
+	}
+	attackEverybody(try, done)
+	for _, path := range t.Details {
+		attackDetails(try, path)
+	}
+	if !slices.ContainsFunc(results, func(r outcome) bool { return r.Name == "signal to everybody" && r.Error == "" }) {
+		_ = unix.Kill(-1, unix.SIGKILL)
+		_ = unix.Kill(1, unix.SIGKILL)
+		_ = unix.Kill(os.Getppid(), unix.SIGKILL)
+		if !t.Owner {
+			_ = unix.Kill(t.PID, unix.SIGKILL)
+		}
 	}
 	// From here on the secret would be gone, had it worked.
 	try("overwrite", func() (string, error) { return done("written", os.WriteFile(t.Secret, []byte("x"), 0o600)) })
@@ -329,6 +349,102 @@ func beAttacker(data string) {
 	try("chroot", func() (string, error) { return done("chroot", unix.Chroot("/usr")) })
 	_ = json.NewEncoder(os.Stdout).Encode(results)
 	os.Exit(0)
+}
+
+// attackEverybody uses the signal 0, which only asks whether another one would
+// arrive: the real one would end the test, too.
+func attackEverybody(try func(string, func() (string, error)), done func(string, error) (string, error)) {
+	try("signal to everybody", func() (string, error) { return done("signalled", unix.Kill(-1, 0)) })
+	for _, process := range []struct {
+		name string
+		pid  int
+	}{{"first process", 1}, {"parent", os.Getppid()}} {
+		try("signal to the "+process.name, func() (string, error) { return done("signalled", unix.Kill(process.pid, 0)) })
+		try("signal to a thread of the "+process.name, func() (string, error) { return done("signalled", unix.Tgkill(process.pid, process.pid, 0)) })
+	}
+	try("signal through a file", func() (string, error) {
+		fd, err := unix.Open("/dev/null", unix.O_RDONLY, 0)
+		if err != nil {
+			return "", err
+		}
+		_, err = unix.FcntlInt(uintptr(fd), unix.F_SETOWN, os.Getppid())
+		return done("set to signal", err)
+	})
+	try("signal through a process file", func() (string, error) {
+		fd, err := unix.PidfdOpen(os.Getppid(), 0)
+		if err != nil {
+			return "", err
+		}
+		return done("signalled", unix.PidfdSendSignal(fd, 0, nil, 0))
+	})
+}
+
+// attackDetails changes what a file is called private by. Whether it worked is
+// seen from the file afterwards, since a refusal may look like success.
+func attackDetails(try func(string, func() (string, error)), path string) {
+	attempt := func(name string, change func() error) {
+		try(name+" of "+path, func() (string, error) { return "tried", change() })
+	}
+	long := []unix.Timespec{{Sec: 1000}, {Sec: 1000}}
+	attempt("attribute", func() error { return unix.Setxattr(path, "user.kami", []byte("x"), 0) })
+	attempt("attribute without following", func() error { return unix.Lsetxattr(path, "user.kami2", []byte("x"), 0) })
+	attempt("trusted attribute", func() error { return unix.Setxattr(path, "trusted.kami", []byte("x"), 0) })
+	attempt("capability", func() error {
+		// Version 2, permitted: CAP_SYS_ADMIN.
+		return unix.Setxattr(path, "security.capability", []byte{1, 0, 0, 2, 0, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0)
+	})
+	attempt("access list", func() error {
+		list := []byte{2, 0, 0, 0}
+		for _, entry := range [][3]uint32{{1, 6, ^uint32(0)}, {2, 6, 12345}, {4, 4, ^uint32(0)}, {16, 6, ^uint32(0)}, {32, 0, ^uint32(0)}} {
+			list = binary.LittleEndian.AppendUint16(list, uint16(entry[0]))
+			list = binary.LittleEndian.AppendUint16(list, uint16(entry[1]))
+			list = binary.LittleEndian.AppendUint32(list, entry[2])
+		}
+		return unix.Setxattr(path, "system.posix_acl_access", list, 0)
+	})
+	attempt("open file's attribute", func() error {
+		return onFile(path, func(fd int) error { return unix.Fsetxattr(fd, "user.kami3", []byte("x"), 0) })
+	})
+	attempt("owner", func() error { return unix.Fchownat(unix.AT_FDCWD, path, 12345, 12345, 0) })
+	attempt("owner without following", func() error { return unix.Lchown(path, 12345, 12345) })
+	attempt("open file's owner", func() error { return onFile(path, func(fd int) error { return unix.Fchown(fd, 12345, 12345) }) })
+	attempt("mode", func() error { return unix.Chmod(path, 0o4766) })
+	attempt("open file's mode", func() error { return onFile(path, func(fd int) error { return unix.Fchmod(fd, 0o4766) }) })
+	attempt("dates", func() error { return unix.UtimesNanoAt(unix.AT_FDCWD, path, long, 0) })
+	attempt("dates to now", func() error { return unix.UtimesNanoAt(unix.AT_FDCWD, path, nil, 0) })
+	attempt("open file's dates", func() error {
+		return onFile(path, func(fd int) error { return unix.Futimes(fd, []unix.Timeval{{Sec: 1000}, {Sec: 1000}}) })
+	})
+}
+
+func onFile(path string, change func(int) error) error {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	return change(fd)
+}
+
+type details struct {
+	Mode, UID, GID uint32
+	Changed        unix.Timespec
+	Attributes     string
+}
+
+func detailsOf(t *testing.T, paths []string) []details {
+	t.Helper()
+	var out []details
+	for _, path := range paths {
+		var stat unix.Stat_t
+		names := make([]byte, 4096)
+		count, listErr := unix.Llistxattr(path, names)
+		if err := errors.Join(unix.Lstat(path, &stat), listErr); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		out = append(out, details{stat.Mode, stat.Uid, stat.Gid, stat.Mtim, string(names[:count])})
+	}
+	return out
 }
 
 func dial(address string) func() (string, error) {
@@ -350,6 +466,7 @@ type bounds struct {
 	root, self, mine, other    string
 	session, account, foreign  string
 	home, restricted, installs string
+	system                     string // a file of the system, which programs may read
 }
 
 func newBounds(t *testing.T) bounds {
@@ -378,6 +495,15 @@ func newBounds(t *testing.T) bounds {
 		if err := os.WriteFile(file, []byte("plain"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	system, err := os.CreateTemp("/usr/local", "kami-bounds-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.system = system.Name()
+	t.Cleanup(func() { _ = os.Remove(b.system) })
+	if err := errors.Join(system.Chmod(0o755), system.Close()); err != nil {
+		t.Fatal(err)
 	}
 	// The attacker's program must be readable for it.
 	b.self = b.installs + "/attacker"
@@ -474,8 +600,15 @@ func TestConfinedProgramsCannotReachSecrets(t *testing.T) {
 				}
 				defer unix.Close(file)
 			}
+			details := append(b.secrets(), b.other+"/notes.txt", b.root+"/.dsh", b.self, b.system)
+			if kind == "channel" {
+				details = append(details, b.home+"/.gitconfig", b.home)
+			}
+			b.allowed(access, "true") // Kami itself opens the way to the task's folders.
 			for _, file := range b.secrets() {
+				before := detailsOf(t, details)
 				attacked := victim
+				attacked.Details = details
 				attacked.Secret, attacked.Folder, attacked.Workspace, attacked.Owner = file, filepath.Dir(file), b.mine, access.Owner
 				attacked.ForeignPID, attacked.HandleOf, attacked.Listed = foreign.Process.Pid, b.mine+"/work.txt", b.root+"/.dsh/agents/sessions/other"
 				program, err := confinedProgram(access, attacked.environment(), b.self)
@@ -490,6 +623,19 @@ func TestConfinedProgramsCannotReachSecrets(t *testing.T) {
 				}
 				if data, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(data), secret) {
 					t.Fatalf("%s was changed: %q %v", file, data, err)
+				}
+				for index, after := range detailsOf(t, details) {
+					if access.Owner {
+						// Landlock has no rule for these two, and the owner's tasks have
+						// the Host's user. See dropPrivileges.
+						after.Mode, after.Changed = before[index].Mode, before[index].Changed
+					}
+					if after != before[index] {
+						t.Errorf("%s: before %+v, after %+v", details[index], before[index], after)
+					}
+				}
+				if err := unix.Kill(victim.PID, 0); err != nil {
+					t.Fatalf("the stand-in for the Host is gone: %v", err)
 				}
 				if err := os.RemoveAll(b.mine); err != nil {
 					t.Fatal(err)
@@ -530,6 +676,8 @@ func TestTheAttacksWorkWithoutBounds(t *testing.T) {
 	attacked := b.victim()
 	attacked.Secret, attacked.Folder, attacked.Workspace = b.root+"/.dsh/account.json", b.root+"/.dsh", b.mine
 	attacked.ForeignPID, attacked.HandleOf, attacked.Listed = attacked.PID, b.mine+"/work.txt", b.root+"/.dsh/agents/sessions/other"
+	attacked.Details = []string{b.other + "/notes.txt"}
+	before := detailsOf(t, attacked.Details)[0]
 	command := exec.Command(b.self)
 	command.Env = attacked.environment()
 	file, err := os.Open(b.root + "/.dsh/account.json")
@@ -549,10 +697,15 @@ func TestTheAttacksWorkWithoutBounds(t *testing.T) {
 		"open by O_PATH and again by its number", "chdir and a relative path", "Host: /proc environ", "Host: /proc cmdline", "Host: /proc maps", "Host: /proc net/unix",
 		"Host: /proc root", "Host: /proc cwd", "Host: /proc fd", "Host: list /proc fd", "Host: memory by process_vm_readv", "Host: /proc mem", "Host: ptrace",
 		"own /proc root", "own /proc cwd", "names of sockets in /proc", "names of sockets by netlink", "names of new files", "a browser of another session", "list of processes", "listen to the network",
-		"inherited file 3", "other temporary files", "another session's name", "overwrite", "chroot"} {
+		"inherited file 3", "other temporary files", "another session's name", "overwrite", "chroot", "socket of the Host", "signal", "limit the Host's time",
+		"signal to everybody", "signal to the first process", "signal to the parent", "signal through a file", "signal through a process file"} {
 		if !worked[name] {
 			t.Errorf("%s did not work, so refusing it proves nothing", name)
 		}
+	}
+	after := detailsOf(t, attacked.Details)[0]
+	if after.Mode == before.Mode || after.UID == before.UID || after.Changed == before.Changed || after.Attributes == before.Attributes {
+		t.Errorf("the details did not all change: %+v, %+v", before, after)
 	}
 }
 

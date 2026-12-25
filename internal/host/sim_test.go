@@ -152,3 +152,61 @@ func TestSimulationBeginsWhereItEnded(t *testing.T) {
 		t.Error("went back in time")
 	}
 }
+
+func TestARunWithoutThePresentRefusesToolsAtTheProvider(t *testing.T) {
+	sent := 0
+	model := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if body, _ := io.ReadAll(r.Body); strings.Contains(string(body), "model") {
+			sent++
+		}
+	}))
+	defer model.Close()
+	ask := func(p *present, tools string) error {
+		request, _ := http.NewRequest("POST", model.URL, strings.NewReader(`{"model":"m","tools":`+tools+`}`))
+		response, err := p.only(http.DefaultTransport).RoundTrip(request)
+		if err == nil {
+			response.Body.Close()
+		}
+		return err
+	}
+	closed, open := &present{closed: true}, &present{}
+	allowed := []string{`[]`, `[{"type":"function","name":"read"}]`, `[{"name":"read"}]`, `[{"type":"custom","name":"apply_patch"}]`}
+	for i, tools := range allowed {
+		if err := ask(closed, tools); err != nil || sent != i+1 {
+			t.Errorf("%s: %v, %d requests arrived", tools, err, sent)
+		}
+	}
+	for _, tools := range []string{`[{"type":"web_search"}]`, `[{"type":"function","name":"read"},{"type":"web_search_20250305","name":"web_search"}]`} {
+		if err := ask(closed, tools); err == nil || sent != len(allowed) {
+			t.Errorf("%s was sent", tools)
+		}
+	}
+	if err := ask(open, `[{"type":"web_search"}]`); err != nil || sent != len(allowed)+1 {
+		t.Errorf("a run with the internet lost its provider's search: %v", err)
+	}
+}
+
+func TestARunThatBeganWithoutThePresentStaysSo(t *testing.T) {
+	state := t.TempDir()
+	begin := func(present, reachable string) bool {
+		t.Helper()
+		t.Setenv(simPresent, present)
+		t.Setenv("KAMI_SIM_REACHABLE", reachable)
+		p, err := openPresent(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.closed
+	}
+	if !begin("off", `["the model"]`) || !begin("", `["the model"]`) {
+		t.Error("the run can reach today's internet")
+	}
+	raw, err := os.ReadFile(filepath.Join(state, conditionsFile))
+	if err != nil || !strings.Contains(string(raw), `"present":"off"`) || !strings.Contains(string(raw), `"reachable":["the model"]`) {
+		t.Errorf("%s, %v", raw, err)
+	}
+	t.Setenv("KAMI_SIM_REACHABLE", "")
+	if _, err := openPresent(state); err == nil {
+		t.Error("began without knowing what it can reach")
+	}
+}

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,20 +21,22 @@ import (
 	"kami/internal/httpapi"
 )
 
-// The scripted model's own time, so everything left over belongs to the Host.
-const (
-	latencyFirstText = 100 * time.Millisecond
-	latencyChunkGap  = 10 * time.Millisecond
-	latencyChunks    = 10
-)
+// latencyChunks is how many parts the scripted reply has.
+const latencyChunks = 10
+
+// latencyPatience only ends a test that hangs. Nothing is judged by its speed.
+const latencyPatience = time.Minute
 
 // latencyModel answers as a streaming Responses endpoint and notes when it was
-// asked and when it sent each part.
+// asked and when it sent each part. It takes no time of its own: after its
+// first words it goes on as soon as the client has them. So all the time that
+// is measured belongs to the Host, and a Host that holds words back fails.
 type latencyModel struct {
 	mu       sync.Mutex
 	timing   bool   // false while history is being prepared
 	tool     string // called once before the reply
 	requests []latencyCall
+	seen     chan struct{} // closed when the client has the first words
 }
 
 type latencyCall struct{ received, firstText, finished time.Time }
@@ -43,7 +44,7 @@ type latencyCall struct{ received, firstText, finished time.Time }
 func (m *latencyModel) reset() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.requests = nil
+	m.requests, m.seen = nil, make(chan struct{})
 }
 
 func (m *latencyModel) calls() []latencyCall {
@@ -56,7 +57,7 @@ func (m *latencyModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	received := time.Now()
 	body, _ := io.ReadAll(r.Body)
 	m.mu.Lock()
-	timing := m.timing
+	timing, seen := m.timing, m.seen
 	callTool := len(m.requests) == 0 && m.tool != ""
 	m.mu.Unlock()
 	record := func(call latencyCall) {
@@ -72,10 +73,8 @@ func (m *latencyModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		backgroundResponse(w, backgroundText("ok"))
 		return
 	}
-	time.Sleep(latencyFirstText)
 	if callTool {
-		finished := time.Now()
-		record(latencyCall{received: received, finished: finished})
+		record(latencyCall{received: received, finished: time.Now()})
 		backgroundResponse(w, backgroundCall(m.tool, map[string]any{"questions": []any{map[string]any{"id": "q1", "question": "Which one?", "options": []any{map[string]string{"label": "A"}, map[string]string{"label": "B"}}}}}))
 		return
 	}
@@ -88,10 +87,17 @@ func (m *latencyModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, text := uuid.NewString(), ""
 	event(map[string]any{"type": "response.output_item.added", "output_index": 0, "item": map[string]any{"type": "message", "id": id, "role": "assistant", "content": []any{}}})
 	firstText := time.Now()
-	for range latencyChunks {
+	for chunk := range latencyChunks {
 		text += "A few words. "
 		event(map[string]any{"type": "response.output_text.delta", "output_index": 0, "content_index": 0, "item_id": id, "delta": "A few words. "})
-		time.Sleep(latencyChunkGap)
+		if chunk > 0 {
+			continue
+		}
+		select {
+		case <-seen:
+		case <-r.Context().Done():
+			return
+		}
 	}
 	record(latencyCall{received: received, firstText: firstText, finished: time.Now()})
 	event(map[string]any{"type": "response.completed", "response": map[string]any{"id": uuid.NewString(), "status": "completed", "output": []any{
@@ -166,14 +172,15 @@ type latencyScenario struct {
 	cold    bool // the conversation is unloaded before every sample
 }
 
-// TestChatLatency measures what the Host adds between a tap and the client
-// seeing each part of the reply. It is a measurement, not a check:
+// TestChatLatency sends messages over HTTP and follows the replies on the Host
+// stream, as a client does. An ordinary run only checks that every part of a
+// reply arrives, and that its first words do so while the model is still
+// writing. To measure what the Host adds between a tap and each part:
 //
 //	KAMI_CHAT_LATENCY=1 go test ./internal/host -run '^TestChatLatency$' -v -count=1
+//
+// Any other value measures only the scenarios that have it in their name.
 func TestChatLatency(t *testing.T) {
-	if os.Getenv("KAMI_CHAT_LATENCY") == "" {
-		t.Skip("set KAMI_CHAT_LATENCY=1 to measure chat latency")
-	}
 	scenarios := []latencyScenario{
 		{name: "short chat"},
 		{name: "chat with 200 earlier turns", history: 200},
@@ -182,32 +189,32 @@ func TestChatLatency(t *testing.T) {
 		{name: "first message of a new chat", fresh: true},
 		{name: "200-turn chat reopened after idle", history: 200, cold: true},
 	}
-	if only := os.Getenv("KAMI_CHAT_LATENCY"); only != "1" {
+	samples, only := 20, os.Getenv("KAMI_CHAT_LATENCY")
+	switch only {
+	case "":
+		samples = 2
+		for i := range scenarios {
+			scenarios[i].history = min(scenarios[i].history, 3)
+		}
+	case "1":
+	default:
 		scenarios = slices.DeleteFunc(scenarios, func(s latencyScenario) bool { return !strings.Contains(s.name, only) })
 	}
-	reports := make([]string, len(scenarios))
-	var ready sync.WaitGroup
-	ready.Add(len(scenarios))
-	t.Run("measure", func(t *testing.T) {
-		for index, scenario := range scenarios {
-			t.Run(scenario.name, func(t *testing.T) {
-				t.Parallel()
-				reports[index] = measureLatency(t, scenario, &ready)
-			})
-		}
-	})
-	t.Log("\nMilliseconds added by the Host: median / slowest\n" + strings.Join(reports, ""))
+	var reports strings.Builder
+	// One after another, so that they do not slow each other down.
+	for _, scenario := range scenarios {
+		t.Run(scenario.name, func(t *testing.T) { reports.WriteString(measureLatency(t, scenario, samples)) })
+	}
+	if only != "" {
+		t.Log("\nMilliseconds added by the Host: median / slowest\n" + reports.String())
+	}
 }
 
-func measureLatency(t *testing.T, scenario latencyScenario, ready *sync.WaitGroup) string {
-	markReady := sync.OnceFunc(ready.Done)
-	defer markReady() // a failed scenario must not hold up the others
-	const samples, budget = 20, 45 * time.Second
+func measureLatency(t *testing.T, scenario latencyScenario, samples int) string {
 	model := &latencyModel{}
 	backend := httptest.NewServer(model)
 	defer backend.Close()
-	main := uuid.NewString()
-	fixture := newBackgroundFixture(t, t.TempDir(), main, backend.URL)
+	fixture := newBackgroundFixture(t, t.TempDir(), uuid.NewString(), backend.URL)
 	gin.SetMode(gin.ReleaseMode)
 	server := httptest.NewServer(httpapi.NewNativeHostHTTP(fixture.native, httpapi.NativeWorkerHTTPOptions{}))
 	defer server.Close()
@@ -234,7 +241,8 @@ func measureLatency(t *testing.T, scenario latencyScenario, ready *sync.WaitGrou
 	defer stopStream() // before the server closes, which waits for its streams
 	newest := map[string]uint64{}
 	wait := func(session, kind string, seen func(latencyEvent)) {
-		deadline := time.After(10 * time.Second)
+		t.Helper()
+		deadline := time.After(latencyPatience)
 		for {
 			select {
 			case event, ok := <-events:
@@ -265,61 +273,49 @@ func measureLatency(t *testing.T, scenario latencyScenario, ready *sync.WaitGrou
 	session := create()
 	for turn := range scenario.history {
 		post("/v1/sessions/"+session+"/messages", fmt.Sprintf(`{"content":"Earlier question %d. %s"}`, turn, strings.Repeat("Some detail. ", 20)))
-		// Do not wait for the stream here: its delay is what is being measured.
-		waitBackground(t, func() bool {
-			runtime, ok := fixture.native.Session(session)
-			if !ok {
-				return false
-			}
-			activity, err := runtime.Activity()
-			return err == nil && activity.Idle
-		})
+		wait(session, "turn/end", nil)
 	}
 	model.mu.Lock()
-	if runtime, ok := fixture.native.Session(session); ok {
-		if events, err := runtime.DurableSessionEvents(); err == nil && len(events) > 0 {
-			newest[session] = events[len(events)-1].Seq
-		}
-	}
 	model.timing, model.tool = true, scenario.tool
 	model.mu.Unlock()
-	markReady()
-	ready.Wait()
 
-	names := []string{"message accepted", "own message in stream", "model asked", "first text", "question card", "tool result", "saved reply", "turn end"}
+	// The first four are what the clients time on the screen.
+	names := []string{"tap to own message", "tap to start of answer", "tap to first text", "tap to finished",
+		"message accepted", "model asked", "text from the model", "question card", "tool result", "saved reply", "end after the model"}
 	results := map[string][]time.Duration{}
-	add := func(name string, value time.Duration) { results[name] = append(results[name], value) }
 	began := time.Now()
-	for sample := range samples {
-		if sample >= 5 && time.Since(began) > budget {
-			break // a busy machine: report the samples there are
-		}
-		// Spread the taps over the Host's 500 ms timers.
-		time.Sleep(time.Duration(rand.IntN(500)) * time.Millisecond)
+	for range samples {
 		if scenario.cold {
+			for len(events) > 0 {
+				<-events
+			}
 			if err := fixture.native.StopSession(context.Background(), session); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(600 * time.Millisecond) // let the stream notice
-		}
-		for len(events) > 0 {
-			<-events
+			wait("", "sessions.changed", nil) // The stream has let go of the chat.
 		}
 		model.reset()
 		start := time.Now()
+		add := func(name string, from, to time.Time) {
+			t.Helper()
+			if from.IsZero() || to.Before(from) {
+				t.Fatalf("%s: from %v to %v", name, from, to)
+			}
+			results[name] = append(results[name], to.Sub(from))
+		}
 		if scenario.fresh {
 			session = create()
 		}
 		post("/v1/sessions/"+session+"/messages", `{"content":"latency sample"}`)
-		add("message accepted", time.Since(start))
+		add("message accepted", start, time.Now())
 		first := map[string]time.Time{}
 		var saved, answered time.Time
 		wait(session, "turn/end", func(event latencyEvent) {
-			if event.at.Before(start) {
-				return
-			}
 			if _, ok := first[event.kind]; !ok {
 				first[event.kind] = event.at
+				if event.kind == "text-delta" {
+					close(model.seen)
+				}
 			}
 			if event.kind == "assistant/message" {
 				saved = event.at
@@ -330,27 +326,28 @@ func measureLatency(t *testing.T, scenario latencyScenario, ready *sync.WaitGrou
 			}
 		})
 		calls := model.calls()
-		if len(calls) == 0 {
-			t.Fatal("model was not asked")
+		if want := map[bool]int{false: 1, true: 2}[scenario.tool != ""]; len(calls) != want {
+			t.Fatalf("the model was asked %d times, not %d", len(calls), want)
 		}
 		last := calls[len(calls)-1]
-		add("own message in stream", first["user/message"].Sub(start))
-		add("model asked", calls[0].received.Sub(start))
-		if at, ok := first["text-delta"]; ok {
-			add("first text", at.Sub(last.firstText))
-		}
-		if at, ok := first["tool/result"]; ok {
+		add("tap to own message", start, first["user/message"])
+		add("tap to start of answer", start, first["turn/start"])
+		add("tap to first text", start, first["text-delta"])
+		add("tap to finished", start, first["turn/end"])
+		add("model asked", start, calls[0].received)
+		add("text from the model", last.firstText, first["text-delta"])
+		if scenario.tool != "" {
 			from := calls[0].finished
-			if card, ok := first["question card"]; ok {
-				add("question card", card.Sub(from))
+			if scenario.tool == "ask_user_question" {
+				add("question card", from, first["question card"])
 				from = answered
 			}
-			add("tool result", at.Sub(from))
+			add("tool result", from, first["tool/result"])
 		}
-		add("saved reply", saved.Sub(last.finished))
-		add("turn end", first["turn/end"].Sub(last.finished))
+		add("saved reply", last.finished, saved)
+		add("end after the model", last.finished, first["turn/end"])
 	}
-	report := fmt.Sprintf("\n%s (%d samples in %.0f s)\n", scenario.name, len(results["turn end"]), time.Since(began).Seconds())
+	report := fmt.Sprintf("\n%s (%d samples in %.1f s)\n", scenario.name, samples, time.Since(began).Seconds())
 	for _, name := range names {
 		values := results[name]
 		if len(values) == 0 {
@@ -358,7 +355,7 @@ func measureLatency(t *testing.T, scenario latencyScenario, ready *sync.WaitGrou
 		}
 		slices.Sort(values)
 		ms := func(value time.Duration) float64 { return float64(value.Microseconds()) / 1000 }
-		report += fmt.Sprintf("  %-22s %7.1f / %7.1f\n", name, ms(values[len(values)/2]), ms(values[len(values)-1]))
+		report += fmt.Sprintf("  %-22s %7.1f / %7.1f\n", name, ms((values[(len(values)-1)/2]+values[len(values)/2])/2), ms(values[len(values)-1]))
 	}
 	return report
 }

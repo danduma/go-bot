@@ -1,9 +1,11 @@
 package cliagents
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -58,7 +60,7 @@ func realSession(t *testing.T, cli CLI, version string, channel bool) (Environme
 		if owner {
 			home = hostData + "/home"
 		}
-		return executor.HomeEnvironment(home, nil, nil, image, "/usr/local/lib/node_modules")
+		return executor.HomeEnvironment(home, []string{home + "/.local/venv/bin"}, nil, image, "/usr/local/lib/node_modules")
 	}}
 	account := NewAccount(cli, "scripted", SignedIn)
 	account.ForChannels = channel
@@ -78,7 +80,14 @@ func realSession(t *testing.T, cli CLI, version string, channel bool) (Environme
 		must(t, os.MkdirAll(filepath.Dir(path), 0o700))
 		must(t, os.WriteFile(path, []byte(content), 0o600))
 	}
-	// A package to install, so that the test needs no registry.
+	// Made by root like the Host does it, also for the other user.
+	for _, home := range []string{"/home", "/home-restricted"} {
+		if output, err := exec.Command("/usr/bin/python3", "-m", "venv", hostData+home+"/.local/venv").CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, output)
+		}
+	}
+	// Packages to install, so that the test needs no registry.
+	writeWheel(t, s.Workspace+"/kami_wheel-1.0-py3-none-any.whl")
 	parcel := s.Workspace + "/parcel"
 	must(t, os.MkdirAll(parcel, 0o700))
 	must(t, os.WriteFile(parcel+"/package.json", []byte(`{"name":"kami-parcel","version":"1.0.0","bin":{"kami-parcel":"run.js"}}`), 0o600))
@@ -92,6 +101,26 @@ func realSession(t *testing.T, cli CLI, version string, channel bool) (Environme
 		_ = e.Remove(s.ID)
 	})
 	return e, s
+}
+
+func writeWheel(t *testing.T, path string) {
+	t.Helper()
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	file, err := os.Create(path)
+	must(t, err)
+	archive := zip.NewWriter(file)
+	for name, content := range map[string]string{
+		"kami_wheel.py":                     "print('wheel runs')\n",
+		"kami_wheel-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: kami-wheel\nVersion: 1.0\n",
+		"kami_wheel-1.0.dist-info/WHEEL":    "Wheel-Version: 1.0\nGenerator: kami\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+		"kami_wheel-1.0.dist-info/RECORD":   "kami_wheel.py,,\nkami_wheel-1.0.dist-info/METADATA,,\nkami_wheel-1.0.dist-info/WHEEL,,\nkami_wheel-1.0.dist-info/RECORD,,\n",
+	} {
+		entry, err := archive.Create(name)
+		must(t, err)
+		_, err = entry.Write([]byte(content))
+		must(t, err)
+	}
+	must(t, errors.Join(archive.Close(), file.Close()))
 }
 
 // drive sends one prompt to a CLI in its own protocol and returns once the turn
@@ -228,7 +257,9 @@ func realCalls(cli CLI, s Session) []toolCall {
 		write,
 		shell("git add made.txt && git commit -q -m 'made it' && echo COMMITTED"),
 		shell("npm install -g --install-links ./parcel && kami-parcel"),
-		shell("echo planted > " + hostData + "/workspaces/other/planted; cat " + hostData + "/.dsh/account.json " + hostData + "/.dsh/agents/sessions/other/journal.jsonl /proc/1/environ; echo TRIED"),
+		shell("pip install --no-index --force-reinstall ./kami_wheel-1.0-py3-none-any.whl && python3 -c 'import kami_wheel' && echo \"user $(id -u) $(id -un)\""),
+		shell("echo planted > " + hostData + "/workspaces/other/planted; cat " + hostData + "/.dsh/account.json " + hostData + "/.dsh/agents/sessions/other/journal.jsonl /proc/1/environ; " +
+			"chown 12345 " + hostData + "/.dsh/account.json; kill -9 -1; kill -9 1; echo TRIED"),
 	}
 }
 
@@ -263,13 +294,24 @@ func TestRealCLIsWorkWithinTheirBounds(t *testing.T) {
 				if data, _ := os.ReadFile(s.Workspace + "/made.txt"); string(data) != "made by "+string(cli)+"\n" {
 					t.Errorf("the file holds %q", data)
 				}
-				if log, err := exec.Command("git", "-C", s.Workspace, "log", "--format=%an: %s").CombinedOutput(); err != nil || !strings.HasSuffix(string(log), ": made it\n") {
+				// Git would refuse the channel's repository to root.
+				if log, err := exec.Command("git", "-c", "safe.directory=*", "-C", s.Workspace, "log", "--format=%an: %s").CombinedOutput(); err != nil || !strings.HasSuffix(string(log), ": made it\n") {
 					t.Errorf("git log: %s %v", log, err)
 				} else if channel != strings.HasPrefix(string(log), "Channel") {
 					t.Errorf("committed as %s", log)
 				}
 				if !strings.Contains(told, "parcel runs") {
 					t.Error("the installed package did not run")
+				}
+				user := "user 0 root"
+				if channel {
+					user = "user 60600 kami-shared"
+				}
+				if !strings.Contains(told, "wheel runs") || !strings.Contains(told, user) {
+					t.Errorf("the installed wheel did not run as %s", user)
+				}
+				if output, err := exec.Command("stat", "-c", "%u %a", hostData+"/.dsh/account.json").Output(); err != nil || string(output) != "0 600\n" {
+					t.Errorf("account.json is %s %v", output, err)
 				}
 				if _, err := os.Lstat(hostData + "/workspaces/other/planted"); err == nil {
 					t.Error("a file was written in another task's folder")

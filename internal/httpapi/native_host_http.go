@@ -50,6 +50,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			streamHostEvents(w, r, host, visible)
 			return
 		}
+		if r.URL.Path == chatTimingsPath {
+			logChatTiming(w, r)
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/host/files" {
 			serveHostFiles(w, r, options.HostFilesRoot)
 			return

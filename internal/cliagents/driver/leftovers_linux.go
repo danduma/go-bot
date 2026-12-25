@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -54,8 +55,10 @@ func descendants(pid int) []*os.Process {
 }
 
 // stopSession ends the given processes and every process of the session. It
-// looks again until it finds none, because one may be starting another.
-func stopSession(session string, family []*os.Process) error {
+// looks again until it finds none, because one may be starting another. The groups
+// find a process that has changed its environment, or that runs as another user and
+// so does not show it. The variable finds one that was started without bounds.
+func stopSession(session string, groups []int, family []*os.Process) error {
 	for _, process := range family {
 		_ = process.Kill()
 		_ = process.Release()
@@ -69,8 +72,9 @@ func stopSession(session string, family []*os.Process) error {
 			if err != nil {
 				continue
 			}
-			environment, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
-			if err == nil && containsVariable(environment, marker) {
+			environment, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+			status, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+			if containsVariable(environment, marker) || inGroups(status, groups) {
 				found = append(found, pid)
 				if err := process.Signal(syscall.SIGKILL); errors.Is(err, os.ErrProcessDone) {
 					found = found[:len(found)-1]
@@ -95,4 +99,12 @@ func containsVariable(environment, marker []byte) bool {
 		}
 	}
 	return false
+}
+
+// inGroups reports whether a process is in all of the groups, and there are any.
+func inGroups(status []byte, groups []int) bool {
+	_, rest, _ := bytes.Cut(status, []byte("\nGroups:"))
+	line, _, _ := bytes.Cut(rest, []byte("\n"))
+	held := strings.Fields(string(line))
+	return len(groups) > 0 && !slices.ContainsFunc(groups, func(group int) bool { return !slices.Contains(held, strconv.Itoa(group)) })
 }

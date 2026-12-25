@@ -10,6 +10,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/skills"
+	"kami/harness/tools"
 	"kami/internal/config"
 	"kami/internal/httpapi"
 
@@ -41,7 +42,7 @@ func TestOrdinaryHostHasNoSimulatorRoutes(t *testing.T) {
 	if status := ask("GET", "/v1/sessions"); status != 200 {
 		t.Fatalf("the Host does not answer at all: %d", status)
 	}
-	for _, route := range []string{"", "clock", "items", "idle", "context", "chats", "approvals"} {
+	for _, route := range []string{"", "clock", "items", "idle", "context", "chats", "approvals", "failures", "inbox"} {
 		for _, method := range []string{"GET", "POST", "PUT"} {
 			if status := ask(method, "/internal/sim/"+route); status != 404 {
 				t.Errorf("%s %s answered %d", method, route, status)
@@ -50,10 +51,17 @@ func TestOrdinaryHostHasNoSimulatorRoutes(t *testing.T) {
 	}
 }
 
+// anyWeb stands for the web tools, which are only handed on here.
+type anyWeb struct {
+	tools.WebFetcher
+	tools.WebSearcher
+}
+
 func TestOrdinaryHostIgnoresTheSimulator(t *testing.T) {
 	for _, name := range []string{"KAMI_SIM_DATA", "KAMI_SIM_STATE", "KAMI_SIM_TIME", "KAMI_SIM_PORT"} {
 		t.Setenv(name, "/elsewhere")
 	}
+	t.Setenv("KAMI_SIM_PRESENT", "off")
 	sim, err := openSimulation()
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +72,12 @@ func TestOrdinaryHostIgnoresTheSimulator(t *testing.T) {
 	}
 	if sim.record(http.DefaultTransport) != http.DefaultTransport {
 		t.Error("model requests do not go straight to the model")
+	}
+	if fetch, search := sim.web(anyWeb{}, anyWeb{}); fetch == nil || search == nil {
+		t.Error("the web tools are gone")
+	}
+	if sim.google() != nil {
+		t.Error("Google does not answer for itself")
 	}
 	if sections := sim.sections("chat", []agent.RuntimeContextSection{{Name: "a"}}); len(sections) != 1 {
 		t.Errorf("%+v", sections)

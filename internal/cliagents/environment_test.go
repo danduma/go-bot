@@ -1,6 +1,8 @@
 package cliagents
 
 import (
+	"crypto/rand"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -293,6 +295,29 @@ func TestACLIThatNeedsTerminalsIsOnlyForTheOwner(t *testing.T) {
 		_, err := e.Open(Session{ID: "s3", Token: "token-3", Account: account, Version: "1.0.0", Channel: channel, Workspace: channel})
 		if refused := err != nil && strings.Contains(err.Error(), spec.Name+" cannot work for a channel"); refused != (spec.ID == Agy) {
 			t.Errorf("%s in a channel: %v", spec.Name, err)
+		}
+	}
+}
+
+// The groups are how the processes of a session are found, so two sessions must not
+// share them, and ordinary groups must not be among them.
+func TestEverySessionHasItsOwnGroups(t *testing.T) {
+	e, root := environments(t)
+	seen := map[string]bool{}
+	for range 200 {
+		session := ownerSession(root, NewAccount(Codex, "one", SignedIn))
+		session.Token = rand.Text()
+		groups := open(t, e, session).Access.Groups
+		if key := fmt.Sprint(groups); seen[key] || len(groups) != 2 || groups[0] == groups[1] {
+			t.Fatalf("groups %v", groups)
+		} else {
+			seen[key] = true
+		}
+		if again := open(t, e, session).Access.Groups; !slices.Equal(groups, again) {
+			t.Fatalf("groups %v, then %v", groups, again)
+		}
+		if slices.Min(groups) < 20000 || slices.Max(groups) >= 60000 {
+			t.Fatalf("groups %v", groups)
 		}
 	}
 }

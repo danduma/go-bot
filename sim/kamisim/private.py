@@ -346,8 +346,9 @@ def too_early(host: Host) -> list[dict]:
                     near = text[max(0, place.start() - 250) : place.end() + 500]  # Not the time of another entry.
                     found += [{"kind": "entry", "item": title, "at": at, "from": since} for when, since in times.items() if since > at and when in near]
         if suspects:  # Newsletters repeat themselves, so an older mail may have the same words.
+            last = max(suspects.values())
             for id, date, body in archive.execute("SELECT id, date, body FROM mail WHERE body IS NOT NULL"):
-                if born[id] <= max(suspects.values()):
+                if born[id] <= last:
                     for phrase in _phrases(_words(_text(json.loads(zlib.decompress(body))))) & suspects.keys():
                         if born[id] <= suspects[phrase]:
                             del suspects[phrase]
