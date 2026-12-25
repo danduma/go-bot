@@ -203,7 +203,8 @@ function AddService({ user, service, redirect, reload, onAdded }: { user: string
         <span>{t(methodLabels[option])}<small>{t(option === 'signin' ? 'No setup, but Kami cannot search a copy of your account.' : 'Kami can also search everything in the account.')}</small></span></label>)}
     </div>}
     {method !== 'signin' && <>
-      <Steps steps={service.steps ?? []} help={service.help}>{method === 'app' && <p className="model-muted">{t('Redirect address')}: <code>{redirect}</code></p>}</Steps>
+      <Steps steps={service.steps ?? []} help={service.help}>{method === 'app' && <p className="model-muted">{t('Redirect address')}: <code>{service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</code></p>}</Steps>
+      {service.id === 'spotify' && <p className="model-muted">{t('Spotify uses PKCE; only your client ID is needed.')}</p>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
       <label>{t('What Kami may do')}<select value={access} onChange={event => setAccess(event.target.value as ConnectionAccess)}>
         {(Object.keys(accessLabels) as ConnectionAccess[]).map(option => <option key={option} value={option}>{t(accessLabels[option])}</option>)}

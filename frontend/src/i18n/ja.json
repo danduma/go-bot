@@ -1485,5 +1485,10 @@
   "Could not load approvals.": "承認待ちのリクエストを読み込めませんでした。",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Google Cloud プロジェクトを作成し、Gmail、Calendar、Drive、Docs、Sheets、Slides API を有効にしてください。",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Google Auth Platform で個人モードを選択し、このアプリを作成した Google アカウントを使用してください。",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "デスクトップアプリ用 OAuth クライアントを作成し、クライアント ID とシークレットを入力してください。ログイン後は下のアドレスに戻ります。"
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "デスクトップアプリ用 OAuth クライアントを作成し、クライアント ID とシークレットを入力してください。ログイン後は下のアドレスに戻ります。",
+  "Spotify uses PKCE; only your client ID is needed.": "Spotify は PKCE を使用します。必要なのはクライアント ID だけです。",
+  "Saved tracks, top tracks, search and private playlists": "保存した曲、よく聴く曲、検索、非公開プレイリスト",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "開発者ダッシュボードで自分の Spotify アプリを作成してください。アプリの所有者には Spotify Premium が必要です。",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Web API を有効にして、http://127.0.0.1:47215/callback をリダイレクト URI として登録してください。クライアント ID だけを入力してください。クライアントシークレットは不要です。",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "アプリ所有者のアカウントでログインしてください。Kami は読み取り専用で接続します。設定で非公開プレイリストの変更を許可できます。"
 }

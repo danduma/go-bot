@@ -493,16 +493,17 @@ func (s *Service) signIn(session *authorization.Session, id string) error {
 	state, verifier := randomValue(), randomValue()
 	digest := sha256.Sum256([]byte(verifier))
 	write := c.Access != ReadOnly
-	address := service.SignIn(values, accounts.Redirect, state, base64.RawURLEncoding.EncodeToString(digest[:]), write)
-	answer, err := session.Prompt(ctx, authorization.Prompt{Kind: "text", Message: "Sign in with your browser, then enter the complete address it ends on.", Placeholder: accounts.Redirect + "?code=…&state=…", Loopback: &authorization.Loopback{AuthorizationURL: address, RedirectURI: accounts.Redirect, State: state}})
+	redirect := service.RedirectURI()
+	address := service.SignIn(values, redirect, state, base64.RawURLEncoding.EncodeToString(digest[:]), write)
+	answer, err := session.Prompt(ctx, authorization.Prompt{Kind: "text", Message: "Sign in with your browser, then enter the complete address it ends on.", Placeholder: redirect + "?code=…&state=…", Loopback: &authorization.Loopback{AuthorizationURL: address, RedirectURI: redirect, State: state}})
 	if err != nil {
 		return err
 	}
-	code, err := callback(answer, state)
+	code, err := callback(answer, state, redirect)
 	if err != nil {
 		return err
 	}
-	grant, err := service.Exchange(ctx, s.options.Transport, values, code, verifier, accounts.Redirect)
+	grant, err := service.Exchange(ctx, s.options.Transport, values, code, verifier, redirect)
 	if err != nil {
 		return err
 	}
@@ -532,10 +533,10 @@ func (s *Service) signIn(session *authorization.Session, id string) error {
 	return err
 }
 
-func callback(raw, state string) (string, error) {
+func callback(raw, state, redirect string) (string, error) {
 	invalid := errors.New("this is not the address the sign-in ended on. Start again")
 	u, err := url.Parse(strings.TrimSpace(raw))
-	want, _ := url.Parse(accounts.Redirect)
+	want, _ := url.Parse(redirect)
 	if err != nil || u.Scheme != want.Scheme || u.Host != want.Host || u.Path != want.Path {
 		return "", invalid
 	}

@@ -15,11 +15,22 @@ import (
 // shared application, so nobody else can see or withdraw the access.
 type OAuth struct {
 	Authorize, Token string
+	// Redirect overrides the default loopback URI when a provider requires it.
+	Redirect string
 	// Read and Write are the permissions for looking and for making changes.
 	Read, Write []string
 	Extra       map[string]string
 	// SecretOptional is for services that accept applications without a secret.
 	SecretOptional bool
+}
+
+// RedirectURI is the registered callback for this service. Existing services
+// keep their registered localhost address; Spotify requires a loopback IP.
+func (s Service) RedirectURI() string {
+	if s.OAuth != nil && s.OAuth.Redirect != "" {
+		return s.OAuth.Redirect
+	}
+	return Redirect
 }
 
 type Grant struct {

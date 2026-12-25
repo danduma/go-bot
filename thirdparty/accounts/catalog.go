@@ -149,6 +149,23 @@ var appFields = []Field{{ID: "clientId", Label: "Client ID"}, {ID: "clientSecret
 
 // Catalog lists the services in the order clients show them.
 var Catalog = []Service{
+	{ID: "spotify", Name: "Spotify", Category: "Music", About: "Saved tracks, top tracks, search and private playlists",
+		Fields: []Field{{ID: "clientId", Label: "Client ID"}},
+		Help:   "https://developer.spotify.com/dashboard",
+		Steps: []string{
+			"Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.",
+			"Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.",
+			"Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.",
+		},
+		OAuth: &OAuth{Authorize: "https://accounts.spotify.com/authorize", Token: "https://accounts.spotify.com/api/token", SecretOptional: true,
+			Redirect: "http://127.0.0.1:47215/callback",
+			Read:     []string{"user-library-read", "user-top-read", "playlist-read-private"},
+			Write:    []string{"user-library-read", "user-top-read", "playlist-read-private", "playlist-modify-private"}},
+		Hosts:   []string{"api.spotify.com"},
+		Guide:   "Spotify Web API https://api.spotify.com/v1. Metadata only: GET /me/tracks (saved library), /me/top/tracks, /me/playlists; GET /search?q=...&type=track&limit=10. Create a private playlist with POST /me/playlists {name,public:false}; add up to 100 track URIs with POST /playlists/{id}/items {uris:[...]}. Only private playlist modifications are granted. Creating a public or collaborative playlist, publishing and deleting require owner approval. The owner can undo creation by removing the playlist in Spotify. No playback, audio downloads, recommendations or audio-features endpoints.",
+		Sources: []Source{{"library", "Saved tracks", listSpotifyLibrary}, {"top", "Top tracks", listSpotifyTop}},
+		Undo:    spotifyChanges,
+		Whoami:  whoami("https://api.spotify.com/v1/me", "account_id")},
 	{ID: "google", Name: "Google", Category: "Mail, calendar and files", About: "Gmail, Calendar, Drive, Docs, Sheets and Slides", Fields: appFields,
 		Help: "https://console.cloud.google.com/auth/clients",
 		Steps: []string{

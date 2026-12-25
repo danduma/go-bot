@@ -119,5 +119,10 @@
   "Closing this panel keeps authorization running. Choose Sign in to return to it.": "关闭此面板后授权会继续进行。选择“登录”即可返回。",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "创建 Google Cloud 项目。启用 Gmail、Calendar、Drive、Docs、Sheets 和 Slides API。",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "在 Google Auth Platform 中选择个人模式。使用创建此应用的 Google 账号。",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "创建桌面应用 OAuth 客户端。输入客户端 ID 和密钥。登录后会返回下方地址。"
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "创建桌面应用 OAuth 客户端。输入客户端 ID 和密钥。登录后会返回下方地址。",
+  "Spotify uses PKCE; only your client ID is needed.": "Spotify 使用 PKCE；只需输入你的客户端 ID。",
+  "Saved tracks, top tracks, search and private playlists": "已收藏的歌曲、热门歌曲、搜索和私人歌单",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "在开发者面板中创建你自己的 Spotify 应用。应用所有者需要 Spotify Premium。",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "启用 Web API，并将 http://127.0.0.1:47215/callback 注册为重定向 URI。只需输入你的客户端 ID，无需客户端密钥。",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "使用应用所有者的账号登录。Kami 最初只有读取权限；你可以在设置中允许更改私人歌单。"
 }

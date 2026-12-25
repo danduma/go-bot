@@ -95,7 +95,8 @@ function AddService({ calls, service, redirect, reload, onAdded }: { calls: Call
       <Hint>{t(method === 'signin' ? 'No setup, but Kami cannot search a copy of your account.' : 'Kami can also search everything in the account.')}</Hint></>}
     {method !== 'signin' && <>
       <Steps steps={service.steps ?? []} help={service.help} />
-      {method === 'app' && <Text selectable style={s.meta}>{t('Redirect address')}: {redirect}</Text>}
+      {method === 'app' && <Text selectable style={s.meta}>{t('Redirect address')}: {service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</Text>}
+      {service.id === 'spotify' && <Hint>{t('Spotify uses PKCE; only your client ID is needed.')}</Hint>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
       <Choice label="What Kami may do" value={access} options={accessOptions} disabled={busy} onChange={setAccess} />
     </>}

@@ -1485,5 +1485,10 @@
   "Could not load approvals.": "Genehmigungsanfragen konnten nicht geladen werden.",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Erstelle ein Google Cloud-Projekt. Aktiviere die APIs für Gmail, Calendar, Drive, Docs, Sheets und Slides.",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Wähle in Google Auth Platform den persönlichen Modus. Verwende das Google-Konto, mit dem diese App erstellt wurde.",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Erstelle einen OAuth-Client für eine Desktop-App. Gib Client-ID und Clientschlüssel ein. Die Anmeldung führt zur Adresse unten zurück."
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Erstelle einen OAuth-Client für eine Desktop-App. Gib Client-ID und Clientschlüssel ein. Die Anmeldung führt zur Adresse unten zurück.",
+  "Spotify uses PKCE; only your client ID is needed.": "Spotify verwendet PKCE; du brauchst nur deine Client-ID.",
+  "Saved tracks, top tracks, search and private playlists": "Gespeicherte Titel, meistgehörte Titel, Suche und private Playlists",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Erstelle deine eigene Spotify-App im Entwickler-Dashboard. Der App-Inhaber braucht Spotify Premium.",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Aktiviere Web API und registriere http://127.0.0.1:47215/callback als Weiterleitungs-URI. Gib nur deine Client-ID ein; ein Clientschlüssel ist nicht nötig.",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Melde dich mit dem Konto des App-Inhabers an. Kami beginnt mit Lesezugriff; Änderungen an privaten Playlists kannst du in den Einstellungen erlauben."
 }

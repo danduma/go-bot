@@ -104,6 +104,12 @@ func TestListings(t *testing.T) {
 		// want holds, for each item, texts that must appear in it.
 		want [][]string
 	}{
+		{"spotify", "library", nil, map[string]string{
+			"GET api.spotify.com/v1/me/tracks?": `{"items":[{"added_at":"2026-12-01T12:00:00Z","track":{"id":"one","name":"Fixture One","artists":[{"name":"Artist A"}],"album":{"name":"Album A"},"external_urls":{"spotify":"https://open.spotify.com/track/one"}}}],"next":null}`,
+		}, [][]string{{"Fixture One", "Artist A", "Album A", "https://open.spotify.com/track/one", "2026-12-01"}}},
+		{"spotify", "top", nil, map[string]string{
+			"GET api.spotify.com/v1/me/top/tracks?": `{"items":[{"id":"one","name":"Fixture One","artists":[{"name":"Artist A"}],"album":{"name":"Album A"}}],"next":null}`,
+		}, [][]string{{"Fixture One", "Artist A", "Album A"}}},
 		{"google", "mail", nil, map[string]string{
 			"GET gmail.googleapis.com/gmail/v1/users/me/messages?":               `{"messages":[{"id":"m1"}],"nextPageToken":"p2"}`,
 			"GET gmail.googleapis.com/gmail/v1/users/me/messages?|pageToken=p2":  `{"messages":[{"id":"m2"}]}`,

@@ -24,7 +24,7 @@ func (s *Service) chatSetup(p chatPending, f *ChatFlow) error {
 	service, _ := accounts.Find(f.Service)
 	f.Step, f.Fields = "credentials", service.Fields
 	if service.OAuth != nil {
-		f.Redirect = accounts.Redirect
+		f.Redirect = service.RedirectURI()
 	}
 	if f.Service != "google" {
 		return nil

@@ -1485,5 +1485,10 @@
   "Could not load approvals.": "승인 요청을 불러오지 못했습니다.",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Google Cloud 프로젝트를 만드세요. Gmail, Calendar, Drive, Docs, Sheets, Slides API를 사용 설정하세요.",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Google Auth Platform에서 개인 모드를 선택하세요. 이 앱을 만든 Google 계정을 사용하세요.",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "데스크톱 앱 OAuth 클라이언트를 만드세요. 클라이언트 ID와 보안 비밀을 입력하세요. 로그인 후 아래 주소로 돌아옵니다."
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "데스크톱 앱 OAuth 클라이언트를 만드세요. 클라이언트 ID와 보안 비밀을 입력하세요. 로그인 후 아래 주소로 돌아옵니다.",
+  "Spotify uses PKCE; only your client ID is needed.": "Spotify는 PKCE를 사용하므로 클라이언트 ID만 필요합니다.",
+  "Saved tracks, top tracks, search and private playlists": "저장한 곡, 자주 듣는 곡, 검색 및 비공개 재생목록",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "개발자 대시보드에서 자신의 Spotify 앱을 만드세요. 앱 소유자는 Spotify Premium이 필요합니다.",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Web API를 활성화하고 http://127.0.0.1:47215/callback 을 리디렉션 URI로 등록하세요. 클라이언트 ID만 입력하면 됩니다. 클라이언트 시크릿은 필요하지 않습니다.",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "앱 소유자의 계정으로 로그인하세요. Kami는 읽기 권한으로 시작하며, 설정에서 비공개 재생목록 변경을 허용할 수 있습니다."
 }

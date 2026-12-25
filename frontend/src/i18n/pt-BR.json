@@ -1485,5 +1485,10 @@
   "Could not load approvals.": "Não foi possível carregar os pedidos de aprovação.",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Crie um projeto no Google Cloud. Ative as APIs Gmail, Calendar, Drive, Docs, Sheets e Slides.",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "No Google Auth Platform, escolha o modo Pessoal. Use a conta Google que criou este aplicativo.",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Crie um cliente OAuth de aplicativo para computador. Insira seu ID e segredo. O login retorna ao endereço abaixo."
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Crie um cliente OAuth de aplicativo para computador. Insira seu ID e segredo. O login retorna ao endereço abaixo.",
+  "Spotify uses PKCE; only your client ID is needed.": "O Spotify usa PKCE; basta informar seu ID de cliente.",
+  "Saved tracks, top tracks, search and private playlists": "Músicas salvas, músicas mais ouvidas, busca e playlists privadas",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Crie seu próprio aplicativo Spotify no painel de desenvolvedores. O proprietário precisa do Spotify Premium.",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Ative a Web API e registre http://127.0.0.1:47215/callback como URI de redirecionamento. Informe apenas seu ID de cliente; não é necessário um segredo de cliente.",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Entre com a conta do proprietário do aplicativo. O Kami começa com acesso de leitura; você pode permitir alterações em playlists privadas nas Configurações."
 }

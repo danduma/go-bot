@@ -1485,5 +1485,10 @@
   "Could not load approvals.": "Impossible de charger les demandes d’autorisation.",
   "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Créez un projet Google Cloud. Activez les API Gmail, Calendar, Drive, Docs, Sheets et Slides.",
   "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Dans Google Auth Platform, choisissez le mode Personnel. Utilisez le compte Google qui a créé cette application.",
-  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Créez un client OAuth pour application de bureau. Saisissez son identifiant et son secret. La connexion revient à l’adresse ci-dessous."
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Créez un client OAuth pour application de bureau. Saisissez son identifiant et son secret. La connexion revient à l’adresse ci-dessous.",
+  "Spotify uses PKCE; only your client ID is needed.": "Spotify utilise PKCE ; seul votre identifiant client est nécessaire.",
+  "Saved tracks, top tracks, search and private playlists": "Titres enregistrés, titres les plus écoutés, recherche et playlists privées",
+  "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Créez votre propre application Spotify dans le tableau de bord développeur. Son propriétaire doit avoir Spotify Premium.",
+  "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Activez Web API et enregistrez http://127.0.0.1:47215/callback comme URI de redirection. Saisissez uniquement votre identifiant client ; aucun secret client n’est nécessaire.",
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Connectez-vous avec le compte propriétaire de votre application. Kami commence en lecture seule ; vous pouvez autoriser les modifications des playlists privées dans les réglages."
 }
