@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"kami/harness/clock"
 	"kami/thirdparty/accounts"
 )
 
@@ -301,7 +300,8 @@ func (s *Service) watchChats() {
 	defer s.wait.Done()
 	for {
 		s.resumeChats()
-		timer := clock.NewTimer(30 * time.Second)
+		// Sign-ins and retries depend on the real world, not on Kami's calendar.
+		timer := time.NewTimer(30 * time.Second)
 		select {
 		case <-s.ctx.Done():
 			timer.Stop()

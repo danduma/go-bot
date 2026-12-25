@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"time"
 
-	"kami/harness/clock"
 	"kami/internal/authorization"
 	mcpconfig "kami/mcp"
 )
@@ -20,7 +19,7 @@ func (s *Service) chatAuthorization(ctx context.Context, flow ChatFlow) (ChatFlo
 	defer s.chatMu.Unlock()
 	// Registration and prompt preparation happen asynchronously. Bound only this
 	// HTTP wait; the authority keeps its attempt alive when the client closes.
-	deadline := clock.NewTimer(15 * time.Second)
+	deadline := time.NewTimer(15 * time.Second)
 	defer deadline.Stop()
 	attemptID := ""
 	for {
@@ -28,7 +27,7 @@ func (s *Service) chatAuthorization(ctx context.Context, flow ChatFlow) (ChatFlo
 		if err != nil || ready {
 			return flow, err
 		}
-		tick := clock.NewTimer(10 * time.Millisecond)
+		tick := time.NewTimer(10 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			tick.Stop()
