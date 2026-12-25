@@ -22,12 +22,14 @@ type NativeSchedule struct {
 const scheduleRRule = `{"type":"string","description":"RFC 5545 with exactly two lines: DTSTART (UTC Z or explicit IANA TZID), followed by RRULE. Use COUNT=1 for a one-time reminder. Supports MINUTELY, HOURLY, DAILY, WEEKLY, MONTHLY and YEARLY."}`
 const scheduleModelTarget = `{"type":"string","enum":["this_session","new_once","new"],"description":"this_session delivers here; new_once creates a Session at the first delivery and reuses it; new creates one per delivery."}`
 
+const scheduleModelTopic = `{"type":"string","description":"Slug of a topic, from the topics tool. The task is delivered in that topic's chat, so leave target out. Required if there is no target."}`
+
 func (t NativeSchedule) Spec() agent.ToolSpec {
 	spec := agent.ToolSpec{Name: t.Name}
 	switch t.Name {
 	case "schedule_create":
-		spec.Description = "Create a scheduled task. Its instruction is delivered to the selected Session as a scheduled user message. Only the latest missed occurrence is delivered after downtime. Create or modify tasks only at the user's explicit request. Use the user's time zone when it is known."
-		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","description":"Short task name of up to 120 characters"},"prompt":{"type":"string","description":"Instruction sent at each occurrence"},"rrule":` + scheduleRRule + `,"target":` + scheduleModelTarget + `},"required":["title","prompt","rrule","target"]}`)
+		spec.Description = "Create a scheduled task. Its instruction is delivered to the selected Session as a scheduled user message. Only the latest missed occurrence is delivered after downtime. Create or modify tasks only at the user's explicit request. Use the user's time zone when it is known. Give topic to deliver in the chat of one of the user's topics. Work that Kami does regularly in a topic is a duty: use set_duty of the topics tool for it instead."
+		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"title":{"type":"string","description":"Short task name of up to 120 characters"},"prompt":{"type":"string","description":"Instruction sent at each occurrence"},"rrule":` + scheduleRRule + `,"target":` + scheduleModelTarget + `,"topic":` + scheduleModelTopic + `},"required":["title","prompt","rrule"]}`)
 	case "schedule_list":
 		spec.Description = "List scheduled tasks across this Host, active first."
 		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"active":{"type":"boolean","description":"True for active only; false for paused and ended; omit for all"},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}}`)
@@ -37,8 +39,8 @@ func (t NativeSchedule) Spec() agent.ToolSpec {
 		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`)
 		spec.ParallelSafe = true
 	case "schedule_edit":
-		spec.Description = "Update or delete a scheduled task by ID. Update preserves delivery history. Change tasks only at the user's explicit request. Use active false to pause or true to resume, and expectedUpdatedAt from your last read to detect conflicts."
-		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["update","delete"]},"title":{"type":"string"},"prompt":{"type":"string"},"rrule":` + scheduleRRule + `,"target":` + scheduleModelTarget + `,"active":{"type":"boolean"},"expectedUpdatedAt":{"type":"string"}},"required":["id","action"]}`)
+		spec.Description = "Update or delete a scheduled task by ID. Update preserves delivery history. Change tasks only at the user's explicit request. Use active false to pause or true to resume, and expectedUpdatedAt from your last read to detect conflicts. A task with a duty note is changed with the topics tool instead."
+		spec.Parameters = json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["update","delete"]},"title":{"type":"string"},"prompt":{"type":"string"},"rrule":` + scheduleRRule + `,"target":` + scheduleModelTarget + `,"topic":` + scheduleModelTopic + `,"active":{"type":"boolean"},"expectedUpdatedAt":{"type":"string"}},"required":["id","action"]}`)
 	}
 	return spec
 }
@@ -50,6 +52,7 @@ type scheduleToolInput struct {
 	Prompt            *string         `json:"prompt"`
 	RRule             *string         `json:"rrule"`
 	Target            *string         `json:"target"`
+	Topic             *string         `json:"topic"`
 	Active            *bool           `json:"active"`
 	ExpectedUpdatedAt json.RawMessage `json:"expectedUpdatedAt"`
 	Limit             *int            `json:"limit"`
@@ -59,10 +62,10 @@ type scheduleToolInput struct {
 func (t NativeSchedule) decode(raw json.RawMessage) (scheduleToolInput, error) {
 	var input scheduleToolInput
 	fields := map[string][]string{
-		"schedule_create": {"title", "prompt", "rrule", "target"},
+		"schedule_create": {"title", "prompt", "rrule", "target", "topic"},
 		"schedule_list":   {"active", "limit", "offset"},
 		"schedule_view":   {"id"},
-		"schedule_edit":   {"id", "action", "title", "prompt", "rrule", "target", "active", "expectedUpdatedAt"},
+		"schedule_edit":   {"id", "action", "title", "prompt", "rrule", "target", "topic", "active", "expectedUpdatedAt"},
 	}
 	projected, values, err := projectToolRoot(raw, fields[t.Name]...)
 	if err != nil {
@@ -88,7 +91,7 @@ func (t NativeSchedule) Validate(raw json.RawMessage) error {
 	}
 	switch t.Name {
 	case "schedule_create":
-		if input.Title == nil || input.Prompt == nil || input.RRule == nil || input.Target == nil {
+		if input.Title == nil || input.Prompt == nil || input.RRule == nil || input.Target == nil && (input.Topic == nil || *input.Topic == "") {
 			return schedule.ErrInvalid
 		}
 	case "schedule_view", "schedule_edit":
@@ -137,7 +140,11 @@ func (t NativeSchedule) Execute(ctx context.Context, raw json.RawMessage) (strin
 		if strings.TrimSpace(*input.Prompt) == "" {
 			return scheduleToolJSON(map[string]string{"code": "invalid_prompt", "message": "Task instructions must not be empty."})
 		}
-		entry, err := t.Service.CreateTask(ctx, t.SessionID, schedule.CreateRequest{Title: *input.Title, Prompt: *input.Prompt, Timing: *timing, Target: target})
+		request := schedule.CreateRequest{Title: *input.Title, Prompt: *input.Prompt, Timing: *timing, Target: target}
+		if input.Topic != nil {
+			request.Topic = *input.Topic
+		}
+		entry, err := t.Service.CreateTask(ctx, t.SessionID, request)
 		return scheduleToolResult(input.ID, entry, err)
 	case "schedule_list":
 		limit, offset := 100, 0
@@ -164,7 +171,7 @@ func (t NativeSchedule) Execute(ctx context.Context, raw json.RawMessage) (strin
 			return scheduleToolJSON(map[string]string{"code": "invalid_prompt", "message": "Task instructions must not be empty."})
 		}
 		request := schedule.EditRequest{ID: input.ID, Action: input.Action, ExpectedUpdatedAt: input.ExpectedUpdatedAt}
-		patch := schedule.Patch{Title: input.Title, Prompt: input.Prompt, Timing: timing, Target: target, Active: input.Active}
+		patch := schedule.Patch{Title: input.Title, Prompt: input.Prompt, Timing: timing, Target: target, Topic: input.Topic, Active: input.Active}
 		if input.Action == "update" || patch != (schedule.Patch{}) {
 			request.Patch = &patch
 		}
@@ -187,6 +194,12 @@ func modelSchedule(entry schedule.Entry) map[string]any {
 	var result map[string]any
 	_ = json.Unmarshal(data, &result)
 	result["status"], result["target"], result["scheduledAtLocal"] = entry.Status, entry.Target, entry.ScheduledAtLocal
+	if entry.Topic != "" {
+		result["topic"] = entry.Topic
+	}
+	if entry.Duty != "" {
+		result["duty"] = entry.Duty
+	}
 	if entry.UpdatedAt != "" {
 		result["updatedAt"] = entry.UpdatedAt
 	}
@@ -200,12 +213,16 @@ func scheduleToolResult(id string, entry schedule.Entry, err error) (string, err
 	switch {
 	case err == nil:
 		return scheduleToolJSON(modelSchedule(entry))
+	case errors.Is(err, schedule.ErrDuty):
+		return scheduleToolJSON(map[string]string{"id": id, "code": "duty_schedule", "message": "This is the schedule of a duty. Change it with set_duty, pause_duty or remove_duty of the topics tool. " + err.Error()})
 	case errors.Is(err, schedule.ErrNotFound), errors.Is(err, schedule.ErrConflict):
 		return scheduleToolJSON(map[string]string{"id": id, "code": err.Error()})
 	case errors.Is(err, schedule.ErrInvalid):
 		message := strings.TrimPrefix(err.Error(), schedule.ErrInvalid.Error()+"\n")
 		code := "invalid_rule"
 		switch {
+		case strings.Contains(message, "topic"):
+			code = "invalid_topic"
 		case strings.Contains(message, "future"):
 			code = "not_future"
 		case strings.Contains(message, "time_zone"):

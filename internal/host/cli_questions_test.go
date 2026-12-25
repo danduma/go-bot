@@ -182,12 +182,7 @@ func cliQuestionsAcrossTurnEnd(t *testing.T, timing string) {
 		t.Fatal(err)
 	}
 	answer := enginebridge.InteractionAnswer{ID: ids[0], Answers: map[string][]string{ids[0]: {"folder-a"}}}
-	if err = answerCLIQuestion(t.Context(), engine, "another-chat", descriptor, answer); err == nil {
-		t.Fatal("foreign chat answered question")
-	}
-	reply := cliQuestionMessage{host: func() *hostCLIAgents { return &hostCLIAgents{Engine: engine} }, parent: options.Parent}
-	raw, _ := json.Marshal(cliQuestionReply{AgentID: session.Ref().Handle, QuestionID: ids[0], Message: "folder-a"})
-	if _, err = reply.Execute(t.Context(), raw); err != nil {
+	if err = engine.AnswerQuestion(t.Context(), descriptor.Run, answer); err != nil {
 		t.Fatal(err)
 	}
 	remaining, err := engine.Questions(t.Context(), run)

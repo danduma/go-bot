@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -77,6 +78,9 @@ func (f *Folder) scan(root *os.Root) ([]Note, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if f.Changed != nil && !maps.EqualFunc(f.cache, seen, func(a, b cached) bool { return a.note.Revision == b.note.Revision }) {
+		f.Changed()
 	}
 	f.cache = seen
 	notes := make([]Note, 0, len(seen))

@@ -150,15 +150,26 @@ func (e *Engine) Describe() enginebridge.EngineDescriptor {
 	return enginebridge.EngineDescriptor{ID: "cli", Kind: "cli", Name: "CLI agents", Version: enginebridge.Version, Features: enginebridge.Features{Resume: true, Inspect: true, Live: true, Interactions: false, Context: true, Resources: true, BoundaryDelivery: true}}
 }
 func (e *Engine) Create(ctx context.Context, o enginebridge.SessionOptions) (enginebridge.Session, error) {
+	return e.CreateAs(ctx, uuid.NewString(), o)
+}
+
+// CreateAs uses a UUID that the caller has saved already, so that it can find the session
+// again after a crash.
+func (e *Engine) CreateAs(ctx context.Context, id string, o enginebridge.SessionOptions) (enginebridge.Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, enginebridge.NewError("invalid_input", "a CLI session needs a UUID")
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return nil, enginebridge.NewError(driver.Unavailable, "CLI engine is shutting down")
 	}
-	id := uuid.NewString()
+	if e.sessions[id] != nil {
+		return nil, enginebridge.NewError("invalid_input", "this CLI session exists already")
+	}
 	s := e.newSession(id)
 	s.data.Options = o
 	s.data.Token = uuid.NewString()

@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "Canciones guardadas, canciones más escuchadas, búsqueda y listas privadas",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Crea tu propia aplicación de Spotify en el panel de desarrolladores. El propietario necesita Spotify Premium.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Activa Web API y registra http://127.0.0.1:47215/callback como URI de redirección. Introduce solo tu ID de cliente; no hace falta un secreto de cliente.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Inicia sesión con la cuenta del propietario de tu aplicación. Kami empieza con acceso de lectura; puedes permitir cambios en listas privadas en Ajustes."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Inicia sesión con la cuenta del propietario de tu aplicación. Kami empieza con acceso de lectura; puedes permitir cambios en listas privadas en Ajustes.",
+  "Topic": "Tema",
+  "When something new comes in": "Cuando llega algo nuevo",
+  "Last result": "Último resultado",
+  "Pause duty": "Pausar encargo",
+  "Resume duty": "Reanudar encargo",
+  "Remove duty": "Quitar encargo",
+  "Remove this duty?": "¿Quitar este encargo?",
+  "Its instructions will be deleted. The conversation stays.": "Se eliminarán sus instrucciones. La conversación se conserva.",
+  "This duty cannot run.": "Este encargo no se puede ejecutar.",
+  "This topic is archived. Its duties rest until you bring it back.": "Este tema está archivado. Sus encargos quedan en pausa hasta que lo recuperes.",
+  "Could not load duties. Try again.": "No se pudieron cargar los encargos. Inténtalo de nuevo.",
+  "The duty could not be changed. Try again.": "No se pudo cambiar el encargo. Inténtalo de nuevo.",
+  "This duty was removed.": "Este encargo se ha quitado.",
+  "The front matter of its note cannot be read.": "No se puede leer la cabecera de su nota.",
+  "Its note does not say at what times: x-schedule is missing.": "Su nota no indica a qué horas: falta x-schedule.",
+  "Its note does not say when: x-when must be schedule or news.": "Su nota no indica cuándo: x-when debe ser schedule o news.",
+  "Its topic has no note that can be read.": "Su tema no tiene ninguna nota que se pueda leer."
 }

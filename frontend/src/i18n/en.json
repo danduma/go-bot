@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "Saved tracks, top tracks, search and private playlists",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.",
+  "Topic": "Topic",
+  "When something new comes in": "When something new comes in",
+  "Last result": "Last result",
+  "Pause duty": "Pause duty",
+  "Resume duty": "Resume duty",
+  "Remove duty": "Remove duty",
+  "Remove this duty?": "Remove this duty?",
+  "Its instructions will be deleted. The conversation stays.": "Its instructions will be deleted. The conversation stays.",
+  "This duty cannot run.": "This duty cannot run.",
+  "This topic is archived. Its duties rest until you bring it back.": "This topic is archived. Its duties rest until you bring it back.",
+  "Could not load duties. Try again.": "Could not load duties. Try again.",
+  "The duty could not be changed. Try again.": "The duty could not be changed. Try again.",
+  "This duty was removed.": "This duty was removed.",
+  "The front matter of its note cannot be read.": "The front matter of its note cannot be read.",
+  "Its note does not say at what times: x-schedule is missing.": "Its note does not say at what times: x-schedule is missing.",
+  "Its note does not say when: x-when must be schedule or news.": "Its note does not say when: x-when must be schedule or news.",
+  "Its topic has no note that can be read.": "Its topic has no note that can be read."
 }

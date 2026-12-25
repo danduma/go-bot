@@ -258,6 +258,13 @@ func (s *LiveSession) EventRange(from, to uint64) ([]Event, error) {
 	return cloneV4Events(s.events[from:to]), nil
 }
 
+// EventsFrom returns the events from a sequence on, also those not yet flushed.
+func (s *LiveSession) EventsFrom(seq uint64) []Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cloneV4Events(s.events[min(seq, uint64(len(s.events))):])
+}
+
 func (s *LiveSession) DurableEvents() []Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()

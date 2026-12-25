@@ -274,7 +274,16 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	native.PluginsChanges = extensions.Changes
 	native.MCPChanges = mcpManager.Changes
 	scheduleStore := schedule.FileStore{Path: filepath.Join(dshHome, "storages", "schedule.json")}
-	native.Schedule, err = schedule.NewHostService(scheduleStore, native.PrepareSchedule, native.DeliverSchedule)
+	var duties *topics.Duties
+	native.Schedule, err = schedule.NewHostService(scheduleStore, native.PrepareSchedule, func(ctx context.Context, sid, text string) (string, error) {
+		id, err := native.DeliverSchedule(ctx, sid, text)
+		if err == nil {
+			for _, path := range duties.Reminded(text) {
+				slog.Info("duty.started", "duty", path, "session", sid)
+			}
+		}
+		return id, err
+	})
 	if err != nil {
 		return err
 	}
@@ -321,6 +330,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return archiveChat(ctx, store, sid)
 	}
 	var cliAgents atomic.Pointer[hostCLIAgents]
+	desk.Register(removeAgentAccountKind, removeAgentAccount(cliAgents.Load))
+	chatDeleted := native.SessionDeleted
+	native.SessionDeleted = func(id string) error {
+		return errors.Join(chatDeleted(id), cliAgents.Load().chatDeleted(id))
+	}
 	var titles titleCache
 	var topicService *topics.Service
 	topicVisible := func(id string) bool {
@@ -426,6 +440,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		slog.Error("prepare topics", "error", err)
 		failure.Report(runCtx, err, "preparing the topics")
 	}
+	duties, err = topics.NewDuties(topicService, native.Schedule, filepath.Join(dshHome, "storages", "duties.json"),
+		func(topic topics.Topic) { native.PublishHostEvent("topics.changed", topic) })
+	if err != nil {
+		return err
+	}
 
 	forgotten, err := sessionformat.OpenForgotten(filepath.Join(dshHome, "storages", "forgotten.json"))
 	if err != nil {
@@ -481,6 +500,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if turn := runtime.OpenTurn(); turn != 0 {
 					scope.Origin.Task = turnTask(turn)
 				}
+				if paths := remindedDuties(duties, runtime.OpenTurnEvents()); len(paths) > 0 {
+					scope.Origin.Duty, scope.AskFirst = paths[0], duties.AskFirst(paths)
+				}
 			}
 			return scope
 		}
@@ -526,6 +548,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					if text != "" {
 						sections = append(sections, agent.RuntimeContextSection{Name: "session-context", Text: text, Source: "builtin:session-context"})
 					}
+					if personal {
+						sections = append(sections, cliAgents.Load().agentSections()...)
+					}
 					return sim.sections(id, append(sections, homes.sections(ownSession(id))...)), nil
 				},
 				Provider: "unconfigured", ModelID: "unconfigured", SystemPrompt: assembly.DefaultCoreSystemPrompt,
@@ -563,6 +588,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					background.observeLearningTurn(sid, topic, events)
 				}
 				if personal {
+					recordDuties(duties, sid, events)
 					desk.withdrawStopped(sid, events)
 					if text := unpromptedReply(events); text != "" {
 						if err := pages.AddMessageNotice(sid, announcedMessage(events), text); err != nil {
@@ -586,16 +612,35 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		if personal {
 			runtime.PrepareUserMessage = prepareTopicMessage(topicService)
-			runtime.Factory.LocalToolSource = func(ctx context.Context, _ string) ([]agent.Tool, error) {
+			chatTasks := taskDesk{host: cliAgents.Load, chat: sid, workspace: workspace, apps: appStore, approve: desk.Service,
+				topic: func() string { slug, _ := topicService.ChatTopic(sid); return slug },
+				cuts:  func() *sessionformat.ForgottenCuts { return forgotten.Cuts(sid) }, conversation: runtime.DurableSessionEvents,
+				files: func(ref agent.NativeFileAttachmentRef) string {
+					return files.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
+				},
+				origin: func() approvals.Origin { return scope().Origin }}
+			if unattended {
+				chatTasks.conversation = func() ([]sessionformat.Event, error) { return backgroundRef.Load().events() }
+			}
+			runtime.Factory.LocalToolSource = func(ctx context.Context, id string) ([]agent.Tool, error) {
 				available := append(pages.Tools(), heldTools(channelRef.Load(), connectorService, scope())...)
-				binding, err := presets.Resolve(ctx, runtime.Identity.AgentPreset)
+				composition := runtime.Identity.AgentPreset
+				if unattended {
+					composition = proactive.PresetID
+				}
+				binding, err := presets.Resolve(ctx, composition)
 				if err != nil {
 					return nil, err
 				}
-				if sim == nil && binding.Definition().Tools.Allows("send_message", "builtin:send_message") {
-					available = append(available, cliQuestionMessage{fallback: tools.SendMessage{Coordinator: runtime, SenderID: sid}, host: cliAgents.Load, parent: sid})
+				// The steps of a workflow are sessions of their own, and give no work away.
+				if sim == nil && id == sid {
+					available = append(available, chatTasks.tools(binding.Definition().Tools)...)
 				}
-				available = append(available, topicTools(topicService, binding.Definition().Tools, native.PublishHostEvent)...)
+				own := duties
+				if unattended {
+					own = nil // Only the owner's word in a chat makes or changes a duty.
+				}
+				available = append(available, topicTools(topicService, own, binding.Definition().Tools, native.PublishHostEvent)...)
 				return available, nil
 			}
 		}
@@ -612,6 +657,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	background.reports = connectorService
 	background.forgotten = forgotten
+	background.duties = duties
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {
@@ -622,6 +668,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		flows := commonAuthorization.List()
 		data, _ := json.Marshal(map[string]any{"credentialEntries": records[:min(len(records), 64)], "authorizationMethods": flows[:min(len(flows), 64)], "truncated": len(records) > 64 || len(flows) > 64})
 		connections := []agent.RuntimeContextSection{{Name: "proactive:connections", Text: "Known authorization entry points and credential-presence metadata only. These do not prove that an external service is usable; native CLI grants can live outside this store. Actual available tools/skills and their outcomes remain authoritative. No secret values are included: " + string(data)}}
+		connections = append(connections, cliAgents.Load().agentSections()...)
 		return append(connections, homes.sections(true)...), nil
 	}
 	unsubscribeCredentials := credentialStore.Subscribe(func(credentials.Update) { noteBackgroundChange() })
@@ -746,13 +793,20 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err = native.Schedule.Start(runCtx); err != nil {
 		return err
 	}
+	dutiesDone := make(chan struct{})
+	go func() { defer close(dutiesDone); duties.Run(runCtx) }()
+	defer func() { cancel(); <-dutiesDone }()
 	var toolSource *cliToolSource
 	if sim == nil { // A simulation must not download anything.
 		toolSource = &cliToolSource{root: root, channels: channelService, connectors: connectorService,
 			apps: appStore, memory: accountMemory, forget: forget.ask, history: history, schedule: native.Schedule, presets: presets,
-			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher}
+			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher,
+			background: background.owns, mainOrigin: mainOrigin}
 		defer toolSource.Close()
-		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), toolSource.tools)
+		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), taskHooks{
+			Deliver: deliverTaskNews(native, backgroundRef.Load), Context: topicNotes(accountMemory),
+			Withdraw: func(task, why string) error { return desk.Withdraw(approvals.Origin{Task: task}, why) },
+		}, toolSource.tools)
 		if openErr != nil {
 			return openErr
 		}
@@ -770,6 +824,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		ExtraActivity:    cliAgents.Load().Activity(channelAgents.Activity),
 		HostFilesRoot:    root,
 		Topics:           topicService,
+		Duties:           duties,
 		CanMoveTopicChat: func(ctx context.Context, id string) error { return movableTopicChat(ctx, root, native, id) },
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)

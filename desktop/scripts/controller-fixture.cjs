@@ -31,6 +31,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
   if (newcomer) events.splice(0, events.length, { seq: 1, type: 'assistant/message', data: { message: { id: 'welcome', blocks: [{ id: 'w1', type: 'text', text: 'Hi, I\'m Kami, your personal AI assistant.\n\nWhat would you like a hand with today?' }] } } })
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
   let beforeMessage // Holds a message on its way; false refuses it.
+  const topics = []
   const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
   const sessions = [{ sessionId: id, title: 'Desktop design', isMain: true, createdAt: '2026-11-25T12:00:00Z' }, { sessionId: ordinaryId, title: 'Project notes', createdAt: '2026-11-25T11:00:00Z' }]
   const streams = new Set(), records = [], uploads = [], answers = []
@@ -39,6 +40,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
   let streamCount = 0, permission = { mode: 'danger-full-access' }, sequence = events.at(-1).seq
   const model = { defaultEndpointId: 'fixture', endpoints: { fixture: { name: 'Local test', protocol: 'responses', baseUrl: 'http://localhost:1/v1', hasApiKey: true, models: ['desktop-fixture'] } } }
   const plugins = { catalog: [{ pluginId: 'office', package: '@fixture/office', name: 'Office tools', version: '1.0.0', icon: '/assets/plugins/office/1.0.0/icon.svg', description: { en: 'Create and edit documents, spreadsheets and presentations.', 'zh-CN': '创建和编辑文档、电子表格与演示文稿。' }, maintainer: 'Fixture', license: 'MIT' }], settings: { packages: {} }, status: { runtime: 'ready', packages: [], instances: [] } }
+  const emitHost = (type, data) => { for (const stream of streams) stream.write('event: host\ndata: ' + JSON.stringify({ type, data }) + '\n\n') }
   const emit = (type, data, sessionId = id) => { for (const stream of streams) stream.write('event: host\ndata: ' + JSON.stringify({ sessionId, type, data }) + '\n\n') }
   const durable = (type, data) => { const event = { seq: ++sequence, type, data }; events.push(event); emit('session', event) }
   const assistant = { name: '', look: '', introduced: false, personality: '', checkIns: 'normal', feedBrief: '' }
@@ -142,6 +144,17 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     if (url.pathname === '/v1/host/files') { res.setHeader('X-Harness-Storage', 'docker-volume'); return send({ rootPath: '/root/harness', path: '/root/harness', files: [{ name: 'desktop-plan.txt', path: '/root/harness/desktop-plan.txt', isDir: false, size: 13 }, { name: 'workspaces', path: '/root/harness/workspaces', isDir: true, size: 0 }] }) }
     if (url.pathname === '/v1/apps') return send([])
     if (url.pathname === '/v1/host/schedules') return send({ tasks: schedules })
+    if (url.pathname === '/v1/topics') return send({ topics })
+    if (/^\/v1\/topics\/[^/]+\/duties\/[^/]+$/.test(url.pathname)) {
+      const [, , , slug, , name] = url.pathname.split('/').map(decodeURIComponent)
+      const topic = topics.find(row => row.slug === slug), duty = topic?.duties.find(row => row.slug === name)
+      if (!duty) return send({ error: 'duty_not_found' }, 404)
+      if (req.method === 'DELETE') topic.duties.splice(topic.duties.indexOf(duty), 1)
+      else duty.paused = JSON.parse(body).paused
+      emitHost('topics.changed', topic)
+      if (req.method === 'DELETE') { res.writeHead(204); res.end(); return }
+      return send(duty)
+    }
     if (url.pathname.startsWith('/v1/host/schedules/')) {
       const task = schedules.find(row => url.pathname.split('/')[4] === row.record.id)
       if (!task) return send({ error: 'schedule_not_found' }, 404)
@@ -168,6 +181,6 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppRecords() { appRecordFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, topics, emitHost, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppRecords() { appRecordFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

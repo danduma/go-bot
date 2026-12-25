@@ -9,6 +9,9 @@ export type Schedule = {
   status: ScheduleState
   target?: ScheduleTarget
   sessionId?: string
+  /** Slug of its topic, and the note of the duty it follows. */
+  topic?: string
+  duty?: string
   updatedAt?: string
   lastDelivery?: ScheduleReceipt
   executionActive?: boolean

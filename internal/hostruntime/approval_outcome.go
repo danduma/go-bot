@@ -52,3 +52,18 @@ func (r *NativeRuntime) OpenTurn() uint64 {
 	}
 	return 0
 }
+
+// OpenTurnEvents is what the running turn holds so far, or nothing.
+func (r *NativeRuntime) OpenTurnEvents() []sessionformat.Event {
+	r.mu.Lock()
+	live := r.live
+	r.mu.Unlock()
+	if live == nil {
+		return nil
+	}
+	boundary := live.Session.TurnBoundary(sessionformat.LiveCut)
+	if !boundary.Open {
+		return nil
+	}
+	return live.Session.EventsFrom(boundary.OpenTurnStartSeq)
+}

@@ -20,7 +20,7 @@ func TestHostCLIEngineSurvivesHostRestart(t *testing.T) {
 	root := t.TempDir()
 	open := func() *hostCLIAgents {
 		t.Helper()
-		h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{})
+		h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{}, taskHooks{})
 		if err != nil || h == nil {
 			t.Fatalf("open CLI runtime: %v", err)
 		}
@@ -71,7 +71,7 @@ func TestHostCLIUsageAndQuotaReachAccountEvents(t *testing.T) {
 		if name == "agent.usage.changed" {
 			usage = data.(hostCLIUsage)
 		}
-	}, cliagent.Options{})
+	}, cliagent.Options{}, taskHooks{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestHostCLIActivityIncludesExistingChannels(t *testing.T) {
 		return sessionformat.ActivitySnapshot{Idle: false, Since: since}, nil
 	}
 	settings, _ := hostTestAccount(t)
-	h, err := openHostCLIAgents(t.Context(), t.TempDir(), clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{})
+	h, err := openHostCLIAgents(t.Context(), t.TempDir(), clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{}, taskHooks{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestHostCLIEngineKeepsChatAvailableWithDamagedAccountList(t *testing.T) {
 	if err := os.WriteFile(state, content, 0600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{})
+	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{}, taskHooks{})
 	if err != nil || h != nil {
 		t.Fatalf("damaged agents prevented chat startup: %v %v", h, err)
 	}
@@ -151,7 +151,7 @@ func TestHostCLIEngineKeepsChatAvailableWithDamagedJournal(t *testing.T) {
 	if err := os.WriteFile(journal, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{})
+	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{}, taskHooks{})
 	if err != nil || h != nil {
 		t.Fatalf("damaged journal prevented chat startup: %v %v", h, err)
 	}

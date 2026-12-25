@@ -19,7 +19,7 @@ import (
 // an approved request.
 func TestForgettingReachesTheRealCLIEngine(t *testing.T) {
 	settings, _ := hostTestAccount(t)
-	h, err := openHostCLIAgents(t.Context(), t.TempDir(), clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{})
+	h, err := openHostCLIAgents(t.Context(), t.TempDir(), clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, cliagent.Options{}, taskHooks{})
 	if err != nil || h == nil {
 		t.Fatal(err)
 	}

@@ -52,6 +52,10 @@ Earlier: 5 to 9 March, until 2026-12-24.
 - `x-kind` of a commitment is away, meeting, deadline or event.
 - `x-starts` and `x-ends` are dates, or times such as `2027-03-12T10:00`. A time that names no zone is
   meant where the owner is. `x-ends` is the last day. Being away without `x-ends` goes on until there is one.
+- A duty has `x-when`: `schedule` or `news`. With `schedule`, `x-schedule` holds the times as two lines, such as
+  `DTSTART;TZID=Europe/London:20270104T090000` and `RRULE:FREQ=WEEKLY;BYDAY=MO`. `x-ask-first: true` makes every
+  change that cannot be undone wait for the owner. The text says what to do and what needs approval. Kami uses
+  `set_duty`, `pause_duty` and `remove_duty` of the `topics` tool for these.
 - Your own keys begin with `x-`.
 - Link to other notes with ordinary relative links, not with double square brackets.
 

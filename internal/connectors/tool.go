@@ -35,6 +35,9 @@ type Scope struct {
 	ReadOnly bool
 	// Unattended says that nobody is there to answer a question at once.
 	Unattended bool
+	// AskFirst asks before a change that cannot be undone also where the owner allows
+	// changes without asking. A duty can want that.
+	AskFirst bool
 	// Origin says where this session's requests to the owner belong. With a Chat,
 	// a change that cannot be undone is held and its outcome arrives there later.
 	// Without one, the session asks with a question and waits for the answer.
@@ -462,9 +465,9 @@ func permit(c Connection, scope Scope, reversible bool) (ask bool, err error) {
 	switch {
 	case scope.ReadOnly:
 		return false, errors.New("here you may only look things up. Your owner can make changes in their own chat with you")
-	case c.Access == Write:
+	case c.Access == Write && !scope.AskFirst:
 		return false, nil
-	case c.Access != Ask:
+	case c.Access != Ask && c.Access != Write:
 		return false, errors.New("the user allows only reading in this connection. They can change that under Connections")
 	}
 	return !reversible, nil

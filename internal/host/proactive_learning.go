@@ -14,9 +14,10 @@ import (
 )
 
 // observeLearningTurn uses committed Host journal identity and times. Ordinary
-// owner-requested replies are excluded; their owner message can answer the last
-// proactive delivery in this chat. Richer MEM11 delivery uses RecordMessage
-// directly with the same ID for a topic's detail and main-chat relay.
+// owner-requested replies are excluded; their owner message answers the message it
+// quotes, or else the last proactive delivery in this chat. Richer MEM11 delivery
+// uses RecordMessage directly with the same ID for a topic's detail and main-chat
+// relay.
 func (b *backgroundService) observeLearningTurn(sessionID, topic string, events []sessionformat.Event) {
 	if b.learning == nil {
 		return
@@ -32,16 +33,27 @@ func (b *backgroundService) observeLearningTurn(sessionID, topic string, events 
 			var message struct {
 				ID     string `json:"id"`
 				Source struct {
-					Kind string `json:"kind"`
+					Kind    string                      `json:"kind"`
+					ReplyTo *sessionformat.MessageQuote `json:"replyTo"`
 				} `json:"source"`
 			}
 			if json.Unmarshal(event.Data, &message) != nil {
 				continue
 			}
 			switch message.Source.Kind {
-			case "user":
+			case "user", "user-question-reply":
 				ownerRequested = true
-				if err := b.learning.RecordReply(ctx, sessionID, event.Seq, time.UnixMilli(event.Time)); err != nil {
+				at := time.UnixMilli(event.Time)
+				var err error
+				if quote := message.Source.ReplyTo; quote != nil {
+					// A quote of anything else says nothing about the last delivery.
+					err = b.learning.RecordOutcome(ctx, proactive.MessageOutcome{
+						SessionID: sessionID, ChatMessageID: quote.MessageID, Outcome: proactive.Answered, At: at,
+					})
+				} else {
+					err = b.learning.RecordReply(ctx, sessionID, event.Seq, at)
+				}
+				if err != nil {
 					slog.Warn("record learning reply", "error", err)
 				}
 			case "schedule", "agent-message":

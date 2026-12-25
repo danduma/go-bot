@@ -397,6 +397,13 @@ func (h *NativeHost) DeliverSchedule(ctx context.Context, sessionID, text string
 	if err != nil {
 		return "", err
 	}
+	if h.ReserveScheduleModel != nil {
+		// A topic's chat has no model until something is sent there. A choice that was
+		// made stays.
+		if err := h.ReserveScheduleModel(sessionID); err != nil {
+			return "", err
+		}
+	}
 	if runtime.Factory.ResolveTurnModel != nil {
 		if _, err := runtime.Factory.ResolveTurnModel(ctx); err != nil {
 			return "", err

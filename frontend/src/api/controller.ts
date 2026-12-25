@@ -1,4 +1,5 @@
 import type { Schedule, SchedulePatch } from '../tasks/schedules.ts'
+import { dutyURL, topicsPath, type Duty, type Topic } from '../tasks/duties.ts'
 import { platform } from '../platform.ts'
 import type { ReasoningEffort } from '../settings/effort'
 import type { ModelProtocol } from "../settings/modelProtocol"
@@ -106,6 +107,16 @@ export function readSchedule(userId: string, id: string, signal?: AbortSignal) {
 }
 export function runSchedule(userId: string, id: string) {
   return request<Schedule>(schedulePath(id) + '/run', { method: 'POST' }, userId)
+}
+
+export function getTopics(userId: string, signal?: AbortSignal) {
+  return request<{ topics: Topic[] }>(topicsPath, { signal }, userId)
+}
+export function pauseDuty(userId: string, duty: Duty, paused: boolean) {
+  return request<Duty>(dutyURL(duty), write('PATCH', { paused }), userId)
+}
+export function removeDuty(userId: string, duty: Duty) {
+  return request<void>(dutyURL(duty), { method: 'DELETE' }, userId)
 }
 
 export function getProactiveSettings(userId: string, signal?: AbortSignal) {

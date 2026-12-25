@@ -24,6 +24,7 @@ import (
 	"kami/internal/hostruntime"
 	"kami/internal/modelsettings"
 	"kami/internal/proactive"
+	"kami/internal/topics"
 )
 
 const proactivePath = proactive.InternalPath
@@ -46,6 +47,7 @@ type backgroundService struct {
 	settings          atomic.Pointer[backgroundSettings]
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
 	pages             *board.Store
+	duties            *topics.Duties
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
 	forgotten         *sessionformat.ForgottenStore
@@ -86,6 +88,7 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 			_, err := b.live.Agent.AcceptMessage(ctx, event.Message())
 			return err
 		},
+		AcceptNews: b.acceptTaskNews,
 		EventTaken: b.connectorEventTaken,
 		Disabled:   b.clearConnectorPending,
 	})
@@ -300,6 +303,9 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 	b.sections = append(b.sections, b.learningSection(ctx, clock.Now()))
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
+	if b.duties != nil {
+		b.sections = append(b.sections, newsDuties(b.duties))
+	}
 	if b.pages != nil {
 		b.sections = append(b.sections, b.pages.BackgroundSection())
 	}

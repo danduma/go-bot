@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "Titres enregistrés, titres les plus écoutés, recherche et playlists privées",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Créez votre propre application Spotify dans le tableau de bord développeur. Son propriétaire doit avoir Spotify Premium.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Activez Web API et enregistrez http://127.0.0.1:47215/callback comme URI de redirection. Saisissez uniquement votre identifiant client ; aucun secret client n’est nécessaire.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Connectez-vous avec le compte propriétaire de votre application. Kami commence en lecture seule ; vous pouvez autoriser les modifications des playlists privées dans les réglages."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Connectez-vous avec le compte propriétaire de votre application. Kami commence en lecture seule ; vous pouvez autoriser les modifications des playlists privées dans les réglages.",
+  "Topic": "Sujet",
+  "When something new comes in": "Quand il y a du nouveau",
+  "Last result": "Dernier résultat",
+  "Pause duty": "Suspendre la mission",
+  "Resume duty": "Reprendre la mission",
+  "Remove duty": "Supprimer la mission",
+  "Remove this duty?": "Supprimer cette mission ?",
+  "Its instructions will be deleted. The conversation stays.": "Ses instructions seront supprimées. La conversation est conservée.",
+  "This duty cannot run.": "Cette mission ne peut pas s’exécuter.",
+  "This topic is archived. Its duties rest until you bring it back.": "Ce sujet est archivé. Ses missions sont en pause jusqu’à ce que vous le rétablissiez.",
+  "Could not load duties. Try again.": "Impossible de charger les missions. Réessayez.",
+  "The duty could not be changed. Try again.": "Impossible de modifier la mission. Réessayez.",
+  "This duty was removed.": "Cette mission a été supprimée.",
+  "The front matter of its note cannot be read.": "L’en-tête de sa note est illisible.",
+  "Its note does not say at what times: x-schedule is missing.": "Sa note n’indique pas les horaires : x-schedule est absent.",
+  "Its note does not say when: x-when must be schedule or news.": "Sa note n’indique pas quand agir : x-when doit être schedule ou news.",
+  "Its topic has no note that can be read.": "Son sujet n’a pas de note lisible."
 }

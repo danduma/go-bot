@@ -51,6 +51,10 @@ type Folder struct {
 	// known until the program ends.
 	State string
 
+	// Changed is told when notes are new, different or gone, whoever did it. The folder
+	// is locked then, so it must only take note of it.
+	Changed func()
+
 	root  string
 	mu    sync.Mutex
 	cache map[string]cached

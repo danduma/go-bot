@@ -130,6 +130,26 @@ func TestLearningReplyUsesLatestMessageInThatChat(t *testing.T) {
 	}
 }
 
+func TestLearningRepeatedRepliesKeepOneAnswer(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "learning.json")
+	store := &LearningStore{Path: path}
+	at := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	if err := store.RecordMessage(ctx, LearningMessage{MessageID: "fare", Kind: "schedule", SentAt: at, Sources: []LearningSource{{SessionID: "main", Seq: 2}}}); err != nil {
+		t.Fatal(err)
+	}
+	// The first reply counts, in whatever order they are recorded.
+	for i, after := range []time.Duration{2 * time.Hour, time.Hour, 3 * time.Hour, 4 * time.Hour} {
+		if err := store.RecordReply(ctx, "main", uint64(i+3), at.Add(after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := (&LearningStore{Path: path}).List(ctx, at.Add(5*time.Hour))
+	if err != nil || len(rows) != 1 || len(rows[0].Observations) != 1 || rows[0].Outcome != Answered || !rows[0].At.Equal(at.Add(time.Hour)) {
+		t.Fatalf("%+v %v", rows, err)
+	}
+}
+
 func TestLearningDeviceEventsNameTheMessageOfTheirChat(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "learning.json")

@@ -19,6 +19,7 @@ const (
 	EnabledWake  WakeReason = "enabled"
 	PluginWake   WakeReason = "plugin-event"
 	RequestWake  WakeReason = "user-request"
+	TaskWake     WakeReason = "task-news"
 )
 
 // State persists wake arrangements and delivery receipts, not a second copy of conversations.
@@ -43,6 +44,8 @@ type State struct {
 	// remains in the background journal, not in a second change-content queue.
 	DeliveryMessageID string `json:"deliveryMessageId,omitempty"`
 	DeliveryTurn      uint64 `json:"deliveryTurn,omitempty"`
+	// News of tasks that the Agent started waits here until its next run has it.
+	News []Message `json:"news,omitempty"`
 }
 
 func (s *State) Changed(now time.Time) {

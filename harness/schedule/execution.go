@@ -113,10 +113,14 @@ func (s *Service) executionPending(ctx context.Context, task Task) bool {
 }
 
 func reminderText(task Task, occurrenceAt string) string {
-	return "[SCHEDULE REMINDER]\nThis is a scheduled message from the user\n" +
-		"schedule_id_json: " + encodeJSON(task.Record.ID) + "\n" +
+	text := singleReminder + "This is a scheduled message from the user\n" +
+		reminderID + encodeJSON(task.Record.ID) + "\n" +
 		"occurrence_at: " + occurrenceAt + "\n" +
 		"reminder_prompt_json: " + encodeJSON(task.Record.Prompt)
+	if task.Duty != "" {
+		text += "\nduty_note: " + encodeJSON(task.Duty) + dutyInstruction
+	}
+	return text
 }
 
 // logFailure is for work that nobody waits for.
@@ -126,6 +130,7 @@ func logFailure(ctx context.Context, err error, work string, args ...any) {
 }
 
 func (s *Service) RunNow(ctx context.Context, id string) (Entry, error) {
+	s.syncDuties(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.started || s.closed || s.poisoned {

@@ -36,6 +36,8 @@ type CreateRequest struct {
 	Prompt string  `json:"prompt"`
 	Timing Timing  `json:"timing"`
 	Target *Target `json:"target,omitempty"`
+	// Topic is a slug. The task is delivered in that topic's chat, whatever Target says.
+	Topic string `json:"topic,omitempty"`
 }
 
 type Patch struct {
@@ -44,6 +46,8 @@ type Patch struct {
 	Timing *Timing `json:"timing,omitempty"`
 	Target *Target `json:"target,omitempty"`
 	Active *bool   `json:"active,omitempty"`
+	// Topic moves the task to another topic. An empty one takes the label off.
+	Topic *string `json:"topic,omitempty"`
 }
 
 type EditRequest struct {
@@ -54,6 +58,8 @@ type EditRequest struct {
 }
 
 type Entry struct {
+	Topic               string   `json:"topic,omitempty"`
+	Duty                string   `json:"duty,omitempty"`
 	Record              Record   `json:"record"`
 	Target              *Target  `json:"target,omitempty"`
 	Status              string   `json:"status"`
@@ -94,7 +100,7 @@ func (s *Service) entryLocked(task Task) Entry {
 	if task.Target != nil && task.Target.Kind != "session" {
 		sessionID = ""
 	}
-	entry := Entry{Record: task.Record, Target: task.Target, Status: status, SessionID: sessionID,
+	entry := Entry{Topic: task.Topic, Duty: task.Duty, Record: task.Record, Target: task.Target, Status: status, SessionID: sessionID,
 		InvolvedSessionIDs: task.InvolvedSessionIDs, CreatedAt: task.CreatedAt, UpdatedAt: task.UpdatedAt,
 		LastDelivery: task.LastDelivery, ScheduledAtLocal: localScheduledAt(task.Record)}
 	if _, held := s.executing[task.Record.ID]; held {
@@ -207,13 +213,20 @@ func (s *Service) CreateTask(ctx context.Context, actor string, request CreateRe
 	if !validTargetRequest(request.Target) {
 		return Entry{}, ErrInvalid
 	}
-	task, err := s.create(ctx, actor, request.Target, func(now time.Time) (Record, error) {
+	target := request.Target
+	if request.Topic != "" {
+		var err error
+		if target, err = s.topicTarget(ctx, request.Topic); err != nil {
+			return Entry{}, err
+		}
+	}
+	task, err := s.create(ctx, actor, target, func(now time.Time) (Record, error) {
 		record, err := request.Timing.build(uuid.NewString(), request.Title, request.Prompt, now)
 		if err != nil {
 			return Record{}, errors.Join(ErrInvalid, err)
 		}
 		return record, nil
-	}, true)
+	}, true, func(task *Task) { task.Topic = request.Topic })
 	if err != nil {
 		return Entry{}, err
 	}
@@ -226,6 +239,17 @@ func (s *Service) CreateTask(ctx context.Context, actor string, request CreateRe
 }
 
 func (s *Service) EditTask(ctx context.Context, actor string, request EditRequest) (Entry, error) {
+	if entry, handled, err := s.editDutyTask(ctx, actor, request); handled {
+		return entry, err
+	}
+	if patch := request.Patch; patch != nil && patch.Topic != nil && *patch.Topic != "" {
+		target, err := s.topicTarget(ctx, *patch.Topic)
+		if err != nil {
+			return Entry{}, err
+		}
+		moved := *patch
+		moved.Target, request.Patch = target, &moved
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.started || s.closed || s.poisoned {
@@ -258,6 +282,11 @@ func (s *Service) EditTask(ctx context.Context, actor string, request EditReques
 	}
 	if request.Action != "update" || patch == nil || *patch == (Patch{}) || !validTargetRequest(patch.Target) {
 		return Entry{}, ErrInvalid
+	}
+	if patch.Topic != nil {
+		task.Topic = *patch.Topic
+	} else if patch.Target != nil {
+		task.Topic = "" // It goes to another place now.
 	}
 	action := ""
 	if patch.Active != nil {

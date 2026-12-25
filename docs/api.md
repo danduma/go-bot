@@ -39,11 +39,13 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | POST /v1/sessions | Create, returning sessionId |
 | GET /v1/sessions?limit=&cursor= | Page through unarchived top-level sessions, newest first by creation time, with an optional derived title. Chats of archived topics are left out |
 | GET /v1/sessions?latest=true | Return only the newest unarchived top-level session by creation time, or an empty list |
-| GET /v1/topics?archived=true | List topics; archived ones only with `archived=true` |
+| GET /v1/topics?archived=true | List topics with their `duties`; archived ones only with `archived=true` |
 | POST /v1/topics | Create a topic from `{"title":"…"}`; add `sessionId` to turn that chat into the topic |
 | GET /v1/topics/{slug} | One topic |
 | PATCH /v1/topics/{slug} | Rename with `{"title":"…"}`, or archive or restore with `{"archived":true}` or `false`. The slug never changes |
 | DELETE /v1/topics/{slug} | Archive: the topic and its chats leave the lists, the notes and messages stay |
+| PATCH /v1/topics/{slug}/duties/{duty} | Pause a duty with `{"paused":true}` or resume it with `false`. Its note and schedule follow |
+| DELETE /v1/topics/{slug}/duties/{duty} | Remove a duty: its note and schedule go, the chats stay |
 | PATCH /v1/sessions/{id} | Move a chat into a topic with `{"topic":"slug"}`, or out of it with an empty string |
 | GET /v1/sessions/{id} | Active session state |
 | PUT /v1/sessions/{id}/title | Rename an ordinary chat with `{"title":"…"}`; returns the normalized title |
@@ -74,9 +76,9 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | GET /v1/host | Runtime state for the selected account |
 | GET /v1/host/files?path=&offset= | Read-only directory listing under the selected account's Host data root |
 | GET /v1/host/schedules | Host task catalog with timing, destination, status, revision and execution activity |
-| POST /v1/host/schedules | Create a task with a typed time rule and optional destination |
+| POST /v1/host/schedules | Create a task with a typed time rule and optional destination. With a `topic` slug it is delivered in that topic's chat |
 | GET /v1/host/schedules/list | Page and filter by activity |
-| GET, PATCH /v1/host/schedules/{scheduleId} | Read one task or edit it with a PATCH action (`update`, `pause`, `resume` or `delete`) |
+| GET, PATCH /v1/host/schedules/{scheduleId} | Read one task, or change it with a PATCH action (`update` or `delete`; `active` in the patch pauses or resumes). For a task with `duty` this changes or deletes the duty's note |
 | POST /v1/host/schedules/{scheduleId}/run | Deliver now without advancing the planned occurrence |
 | GET /v1/host/schedules/{scheduleId}/history | Cursor page of delivered instructions and target sessions |
 | DELETE /v1/host/schedules/ended | Remove ended tasks and their histories |
@@ -459,7 +461,7 @@ the reconnect cursor; live attempt chunks have a separate transient sequence.
 Bundled Web, Desktop and Mobile clients open one `GET /v1/host/stream` for the signed-in
 workspace, independently of the selected chat or tab. Each SSE record uses
 `event: host` and JSON `{sessionId?, type, data}`. Session records carry their
-own `sessionId`; `sessions.changed`, `schedule/changed` and `extensions.changed`
+own `sessionId`; `sessions.changed`, `schedule/changed`, `topics.changed` and `extensions.changed`
 invalidate their Host-level lists or settings. Session switches do not reconnect.
 No separate task or plugin stream is needed.
 

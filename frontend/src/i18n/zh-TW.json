@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "已收藏的歌曲、熱門歌曲、搜尋和私人播放清單",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "在開發者面板中建立你自己的 Spotify 應用程式。應用程式擁有者需要 Spotify Premium。",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "啟用 Web API，並將 http://127.0.0.1:47215/callback 註冊為重新導向 URI。只需輸入你的用戶端 ID，無需用戶端密鑰。",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "使用應用程式擁有者的帳戶登入。Kami 最初只有讀取權限；你可以在設定中允許變更私人播放清單。"
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "使用應用程式擁有者的帳戶登入。Kami 最初只有讀取權限；你可以在設定中允許變更私人播放清單。",
+  "Topic": "話題",
+  "When something new comes in": "有新消息時",
+  "Last result": "上次結果",
+  "Pause duty": "暫停例行工作",
+  "Resume duty": "繼續例行工作",
+  "Remove duty": "移除例行工作",
+  "Remove this duty?": "移除這項例行工作？",
+  "Its instructions will be deleted. The conversation stays.": "它的說明將被刪除，對話會保留。",
+  "This duty cannot run.": "這項例行工作無法執行。",
+  "This topic is archived. Its duties rest until you bring it back.": "此話題已封存。恢復話題之前，其中的例行工作不會執行。",
+  "Could not load duties. Try again.": "無法讀取例行工作，請重試。",
+  "The duty could not be changed. Try again.": "未能變更例行工作，請重試。",
+  "This duty was removed.": "這項例行工作已被移除。",
+  "The front matter of its note cannot be read.": "無法讀取其筆記開頭的設定。",
+  "Its note does not say at what times: x-schedule is missing.": "筆記沒有寫明執行時間：缺少 x-schedule。",
+  "Its note does not say when: x-when must be schedule or news.": "筆記沒有寫明何時執行：x-when 必須是 schedule 或 news。",
+  "Its topic has no note that can be read.": "所屬話題沒有可讀取的筆記。"
 }

@@ -119,6 +119,14 @@ func (n *Note) value(key string) *yaml.Node {
 	return nil
 }
 
+// Key is the text of one key of the front matter, or empty.
+func (n Note) Key(key string) string {
+	if value := n.value(key); value != nil && value.Kind == yaml.ScalarNode && value.Tag != "!!null" {
+		return strings.TrimSpace(value.Value)
+	}
+	return ""
+}
+
 // Set changes one key of the front matter. A nil value removes it.
 func (n *Note) Set(key string, value any) error {
 	if n.front == nil {

@@ -116,11 +116,11 @@ func TestTopicToolPreservesToolAndChannelGrants(t *testing.T) {
 		channelPresetDefinition(channels.Channel{}).Tools,
 		channelPresetDefinition(channels.Channel{Grants: channels.Grants{Memory: true}}).Tools,
 	} {
-		if got := topicTools(service, selection); len(got) != 0 {
+		if got := topicTools(service, nil, selection); len(got) != 0 {
 			t.Fatal("topics exceeded the selection", got)
 		}
 	}
-	if got := topicTools(service, agentpreset.Selection{}); len(got) != 1 || got[0].Spec().Name != "topics" {
+	if got := topicTools(service, nil, agentpreset.Selection{}); len(got) != 1 || got[0].Spec().Name != "topics" {
 		t.Fatal("owner lacks topics", got)
 	}
 	registry := newHostPresetRegistry()

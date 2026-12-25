@@ -7,8 +7,10 @@ counts is requests.jsonl, which holds every request as it was sent.
 One place of the plan is missing: the CLI session of an app. A simulated Host opens no CLI agents
 (`if sim == nil` around openHostCLIAgents in internal/host/host.go), so there is no such request to
 look at. It needs `clifixture` as the worker of `sim` builds, and what Kami sends to it in the
-record (Task 2 of the memory plan). Then it is another entry of PLACES. Until then only the Go
-tests of internal/engineadapters/cliagent and internal/host/forget_cli_test.go cover the engine.
+record (Task 2 of the memory plan). Then it is another entry of PLACES. Until then
+that case is pending here, and only Go tests cover the engine, with recorded CLIs instead of a month:
+TestForgettingStartsANewConversationWithoutTheFact, which has the session of an app, and the others
+in internal/engineadapters/cliagent/forget_test.go and internal/host/forget_cli_test.go.
 """
 
 import json

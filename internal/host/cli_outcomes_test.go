@@ -21,6 +21,7 @@ import (
 	"kami/harness/attachments"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
+	"kami/internal/cliagents/tasks"
 	"kami/internal/engineadapters/cliagent"
 	"kami/internal/hostruntime"
 	"kami/internal/inputattachments"
@@ -80,7 +81,7 @@ func TestHostTaskGetsAttachmentsAndItsChatHearsTheOutcome(t *testing.T) {
 	native, chat := parentChat(t)
 	home, root := t.TempDir(), t.TempDir()
 	store := inputattachments.Store{Files: attachments.FileStore{Root: home}, Images: attachments.Store{API: attachments.LocalObjectAPI{Root: home}}}
-	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, taskChat(native, store))
+	h, err := openHostCLIAgents(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {}, taskChat(native, store), taskHooks{})
 	if err != nil || h == nil {
 		t.Fatal(h, err)
 	}
@@ -322,20 +323,20 @@ func TestTaskChatPreservesIndependentOutcomes(t *testing.T) {
 }
 
 func TestTaskNews(t *testing.T) {
-	session := enginebridge.SessionRef{Handle: "one"}
+	session, one := enginebridge.SessionRef{Handle: "one"}, tasks.Task{ID: "one"}
 	question := cliagent.Notice{Session: session, Question: &enginebridge.Interaction{ID: "q-1", Title: "Which color?", Questions: []enginebridge.InteractionQuestion{{Text: "Pick one", Options: []enginebridge.InteractionOption{{Label: "Red"}, {Label: "Blue", Description: "as now"}}}}}}
-	if text, quiet := taskNews(question); quiet || !strings.Contains(text, "q-1") || !strings.Contains(text, "Which color?") || !strings.HasSuffix(text, "- Red\n- Blue: as now") {
+	if text, quiet := taskNews(one, question); quiet || !strings.Contains(text, "q-1") || !strings.Contains(text, "Which color?") || !strings.HasSuffix(text, "- Red\n- Blue: as now") {
 		t.Fatal(text, quiet)
 	}
-	if text, quiet := taskNews(cliagent.Notice{Session: session}); !quiet || text != "Task one was stopped." {
+	if text, quiet := taskNews(one, cliagent.Notice{Session: session}); !quiet || text != "Task one was stopped." {
 		t.Fatal(text, quiet)
 	}
 	failed := cliagent.Notice{Session: session, Failure: &enginebridge.Error{Message: "used up", ResetsAt: time.Date(2027, 1, 2, 3, 4, 0, 0, time.UTC)}}
-	if text, quiet := taskNews(failed); quiet || !strings.Contains(text, "2027-01-02 03:04 UTC") {
+	if text, quiet := taskNews(one, failed); quiet || !strings.Contains(text, "2027-01-02 03:04 UTC") {
 		t.Fatal(text, quiet)
 	}
 	long := cliagent.Notice{Session: session, Output: &enginebridge.FinalOutput{Content: []enginebridge.ContentBlock{{Text: strings.Repeat("é", maxOutcome)}}}}
-	if text, _ := taskNews(long); len(text) > maxOutcome+64 || !strings.HasSuffix(text, "[The rest was cut.]") || strings.ContainsRune(text, '�') {
+	if text, _ := taskNews(one, long); len(text) > maxOutcome+64 || !strings.HasSuffix(text, "read_agent shows all of it.]") || strings.ContainsRune(text, '�') {
 		t.Fatal(len(text))
 	}
 }

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { CalendarDays, ChartNoAxesColumnIncreasing, ChevronRight, Clock3, FileText, FolderOpen, MessageSquare, Plus, Send, type LucideIcon } from 'lucide-react-native'
-import { Controller, problem, type Schedule, type ScheduleState } from './api'
+import { CalendarDays, ChartNoAxesColumnIncreasing, ChevronRight, Clock3, FileText, FolderOpen, Hash, Inbox, ListChecks, MessageSquare, Plus, Send, type LucideIcon } from 'lucide-react-native'
+import { ApiError, Controller, problem, type Schedule, type ScheduleState } from './api'
 import { useLocale, type Language } from './locale'
 import { intervalLabel } from '../../frontend/src/i18n/format'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
+import { dutyProblem, taskPlace, unscheduledDuties, type Duty, type PlacedDuty, type Topic } from '../../frontend/src/tasks/duties'
 import { ScheduleEditor, WeekdayLabels, scheduleError, targetLabels, timingLabels } from './ScheduleEditor'
 import { accent, Button, Hint, IconButton, ink, muted, Panel, s, success, Sheet, SheetScroll, TintIcon, type PageChrome } from './ui'
 
@@ -36,7 +37,7 @@ function ruleSummary(task: Schedule, language: Language, t: (label: string) => s
 
 const taskTabs = [{ id: 'upcoming', label: '待执行' }, { id: 'completed', label: '已完成' }] as const
 type TaskTab = typeof taskTabs[number]['id']
-type Screen = { mode: 'create' } | { mode: 'detail'; id: string } | { mode: 'edit'; task: Schedule }
+type Screen = { mode: 'create' } | { mode: 'detail'; id: string } | { mode: 'duty'; path: string } | { mode: 'edit'; task: Schedule }
 
 function groupTasks(tasks: Schedule[], tab: TaskTab, clock: number, language: Language) {
   const dateKey = (date: Date) => [date.getFullYear(), date.getMonth(), date.getDate()].join('/')
@@ -66,6 +67,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
   const { t, language } = useLocale()
 
   const [tasks, setTasks] = useState<Schedule[]>([])
+  const [topics, setTopics] = useState<Topic[]>([])
   const [tab, setTab] = useState<TaskTab>('upcoming')
   const [screen, setScreen] = useState<Screen>()
   const [refreshing, setRefreshing] = useState(false)
@@ -80,14 +82,14 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
   async function refresh(fromPull = false) {
     const request = ++requestID.current
     if (fromPull) setRefreshing(true)
-    try {
-      const { tasks } = await api.schedules()
-      if (request === requestID.current) { setTasks(tasks); setLoaded(true); setError('') }
-    } catch (cause) {
-      if (request === requestID.current) setError(problem(cause, '无法读取任务，请下拉重试。'))
-    } finally {
-      if (request === requestID.current) setRefreshing(false)
-    }
+    const [page, places] = await Promise.allSettled([api.schedules(), api.topics()])
+    if (request !== requestID.current) return
+    // One list is still of use when the other cannot be read.
+    if (page.status === 'fulfilled') { setTasks(page.value.tasks); setLoaded(true) }
+    if (places.status === 'fulfilled') setTopics(places.value.topics)
+    setError(page.status === 'rejected' ? problem(page.reason, '无法读取任务，请下拉重试。')
+      : places.status === 'rejected' ? problem(places.reason, 'Could not load duties. Try again.') : '')
+    setRefreshing(false)
   }
 
   useEffect(() => {
@@ -97,12 +99,12 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
       clearTimeout(coalesce)
       coalesce = setTimeout(() => void refresh(), 100)
     }
-    const unsubscribe = cache.subscribe('@schedule', changed)
+    const unsubscribe = ['@schedule', '@topics'].map(name => cache.subscribe(name, changed))
     void refresh()
     const timer = setInterval(() => setClock(Date.now()), 1000)
     return () => {
       ++requestID.current
-      unsubscribe()
+      unsubscribe.forEach(stop => stop())
       clearInterval(timer)
       clearTimeout(coalesce)
     }
@@ -114,6 +116,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
     .sort((a, b) => tab === 'completed'
       ? (b.lastDelivery?.deliveredAt ?? b.record.scheduledAt).localeCompare(a.lastDelivery?.deliveredAt ?? a.record.scheduledAt)
       : Number(a.status === 'paused') - Number(b.status === 'paused') || a.record.scheduledAt.localeCompare(b.record.scheduledAt))
+  const allDuties = unscheduledDuties(topics, tasks), duties = tab === 'upcoming' ? allDuties : []
   const groups = groupTasks(shown, tab, clock, language)
 
   function show(value?: Screen) {
@@ -122,7 +125,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
     setScreen(value)
   }
 
-  async function mutate(action: () => Promise<unknown>, message = '', close = false) {
+  async function mutate(action: () => Promise<unknown>, message = '', close = false, explain: (cause: unknown) => string = scheduleError) {
     setBusy(true)
     setActionError('')
     setFeedback('')
@@ -132,7 +135,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
       await refresh()
       setFeedback(message)
     } catch (cause) {
-      setActionError(scheduleError(cause))
+      setActionError(explain(cause))
       await refresh()
     } finally {
       setBusy(false)
@@ -159,15 +162,18 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
       </View>
       <Hint error>{t(error || (!screen ? actionError : ''))}</Hint>
       {!screen && <Hint>{t(feedback)}</Hint>}
-      {!shown.length && loaded && !error && <Panel style={styles.empty}>
+      {!shown.length && !duties.length && loaded && !error && <Panel style={styles.empty}>
         <CalendarDays color={accent} size={27} />
         <Text style={s.body}>{t(tab === 'completed' ? '暂无已完成任务' : '暂无待执行任务')}</Text>
-        {!tasks.length && tab === 'upcoming' && <Hint>{t('在会话中让助手安排任务后，任务会出现在这里。')}</Hint>}
+        {!tasks.length && !allDuties.length && tab === 'upcoming' && <Hint>{t('在会话中让助手安排任务后，任务会出现在这里。')}</Hint>}
       </Panel>}
       {groups.map(group => <View key={group.key} style={styles.group}>
         {!!group.title && <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>}
-        {group.items.map(item => <TaskRow key={item.record.id} task={item} onPress={() => show({ mode: 'detail', id: item.record.id })} />)}
+        {group.items.map(item => <TaskRow key={item.record.id} task={item} topic={taskPlace(item, topics).title} onPress={() => show({ mode: 'detail', id: item.record.id })} />)}
       </View>)}
+      {duties.length > 0 && <View style={styles.group}>
+        {duties.map(row => <DutyRow key={row.duty.path} {...row} onPress={() => show({ mode: 'duty', path: row.duty.path })} />)}
+      </View>}
       {tab === 'completed' && shown.length > 0 &&
         <Button label={t('清理已结束任务')} dangerTone disabled={busy} onPress={() => Alert.alert(t('清理已结束任务？'), t('将删除任务和投递历史。会话记录会保留。'), [
           { text: t('取消'), style: 'cancel' },
@@ -176,7 +182,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
       </View>
     </ScrollView>
     {active && screen && <Sheet title={t(screen.mode === 'create' ? '新建任务' : screen.mode === 'edit' ? '编辑任务' : '任务详情')}
-      hideTitle={screen.mode === 'detail' && !!task} surfaceColors={screen.mode === 'detail' ? detailSurfaceColors : undefined}
+      hideTitle={screen.mode === 'detail' && !!task || screen.mode === 'duty'} surfaceColors={screen.mode === 'detail' || screen.mode === 'duty' ? detailSurfaceColors : undefined}
       onClose={() => show()}>{afterClose => {
         const open = (id: string) => afterClose(() => { show(); openChat(id) })
         if (screen.mode === 'create' || screen.mode === 'edit') {
@@ -185,6 +191,32 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
           return <ScheduleEditor key={original?.record.id ?? 'create'} api={api} task={original}
             onSaved={() => { returnTo(); void refresh() }} onCancel={returnTo} />
         }
+        if (screen.mode === 'duty') {
+          const row = allDuties.find(row => row.duty.path === screen.path)
+          if (!row) return <SheetScroll><Hint>{t('This duty was removed.')}</Hint></SheetScroll>
+          const { topic, duty } = row
+          return <SheetScroll>
+            <View style={styles.detailHeading}>
+              <View style={[styles.detailGlyph, { backgroundColor: '#f1f2f3' }]}><ListChecks size={28} color="#666a70" strokeWidth={1.75} /></View>
+              <View style={styles.detailTitleWrap}>
+                <Text accessibilityRole="header" style={styles.detailTitle}>{duty.title}</Text>
+                <TaskBadge status={duty.paused ? 'paused' : 'active'} />
+              </View>
+            </View>
+            <DetailCard icon={duty.when === 'news' ? Inbox : Clock3} label={t('执行时间')} value={duty.when === 'news' ? t('When something new comes in') : duty.schedule || '—'} note={duty.instructions} />
+            <DetailCard icon={Hash} label={t('Topic')} value={topic.title} />
+            <DutyNews duty={duty} />
+            <Hint error>{t(actionError)}</Hint>
+            <Button label={t('打开会话')} onPress={() => open(topic.sessionId)} />
+            <View style={styles.wrap}>
+              <Button label={t(duty.paused ? 'Resume duty' : 'Pause duty')} disabled={busy} onPress={() => void mutate(() => api.pauseDuty(duty, !duty.paused), '', false, dutyError)} />
+              <Button label={t('Remove duty')} dangerTone disabled={busy} onPress={() => Alert.alert(t('Remove this duty?'), t('Its instructions will be deleted. The conversation stays.'), [
+                { text: t('取消'), style: 'cancel' },
+                { text: t('移除'), style: 'destructive', onPress: () => void mutate(() => api.removeDuty(duty), '', true, dutyError) },
+              ])} />
+            </View>
+          </SheetScroll>
+        }
         if (!task) return <SheetScroll><Hint>{t('此任务已删除。')}</Hint></SheetScroll>
         const id = task.record.id
         const linked = task.target?.kind === 'session' ? task.target.sessionId : task.lastDelivery?.targetSessionId
@@ -192,6 +224,7 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
         const limited = !!task.deliveryFloorEndsAt && Date.parse(task.deliveryFloorEndsAt) > clock
         const target = task.target ? t(targetLabels[task.target.kind]) : t('已有会话')
         const needsSession = !linked && !!task.target && task.target.kind !== 'session'
+        const place = taskPlace(task, topics)
         const { Icon, background, color } = taskIcon(task.record.kind)
         return <SheetScroll>
           <View style={styles.detailHeading}>
@@ -204,20 +237,22 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
           <DetailCard icon={Clock3} label={t(task.status === 'active' ? '下次运行' : '触发规则')}
             value={task.status === 'active' ? time(language, task.record.scheduledAt) : ruleSummary(task, language, t)}
             note={[task.status === 'active' && ruleSummary(task, language, t), task.record.timeZone].filter(Boolean).join(' · ')} />
-          <DetailCard icon={MessageSquare} label={t('投递目标')}
-            value={target + (needsSession ? ' · ' + t('首次投递时创建') : '')} note={task.record.prompt} />
+          {place.title ? <DetailCard icon={Hash} label={t('Topic')} value={place.title} note={task.record.prompt} />
+            : <DetailCard icon={MessageSquare} label={t('投递目标')} value={target + (needsSession ? ' · ' + t('首次投递时创建') : '')} note={task.record.prompt} />}
           {!!task.target?.create?.cwd && <DetailCard icon={FolderOpen} label={t('工作目录')} value={task.target.create.cwd} />}
           <DetailCard icon={Send} label={t('上次投递')} value={task.lastDelivery ? time(language, task.lastDelivery.deliveredAt) : '—'} />
+          <DutyNews duty={place.duty} />
+          {place.resting && <Hint>{t('This topic is archived. Its duties rest until you bring it back.')}</Hint>}
           {held && <Hint>{t('上一条投递仍在排队或执行。')}</Hint>}
           {limited && <Hint>{t('下次可立即运行') + ' · ' + time(language, task.deliveryFloorEndsAt)}</Hint>}
           <Hint error>{t(actionError)}</Hint>
           <Hint>{t(feedback)}</Hint>
-          <Button label={t('立即运行')} primary disabled={held || limited || busy} onPress={() => void mutate(() => api.runSchedule(id), '指令已投递到会话。')} />
-          {linked && <Button label={t('打开会话')} onPress={() => open(linked)} />}
+          {!place.resting && <Button label={t('立即运行')} primary disabled={held || limited || busy} onPress={() => void mutate(() => api.runSchedule(id), '指令已投递到会话。')} />}
+          {linked && !place.resting && <Button label={t('打开会话')} onPress={() => open(linked)} />}
           <View style={styles.wrap}>
-            {task.status !== 'ended' && <Button label={t(task.status === 'active' ? '暂停任务' : '恢复任务')} disabled={held || busy}
+            {task.status !== 'ended' && !place.resting && <Button label={t(task.status === 'active' ? '暂停任务' : '恢复任务')} disabled={held || busy}
               onPress={() => void mutate(() => api.editSchedule(id, task.updatedAt ?? null, { active: task.status !== 'active' }))} />}
-            <Button label={t('编辑任务')} disabled={held || busy} onPress={() => show({ mode: 'edit', task })} />
+            {!place.resting && <Button label={t('编辑任务')} disabled={held || busy} onPress={() => show({ mode: 'edit', task })} />}
             <Button label={t('删除任务')} dangerTone disabled={held || busy} onPress={() => Alert.alert(t('删除任务？'), t('将删除任务和投递历史。会话记录会保留。'), [
               { text: t('取消'), style: 'cancel' },
               { text: t('删除'), style: 'destructive', onPress: () => void mutate(() => api.deleteSchedule(id, task.updatedAt ?? null), '', true) },
@@ -239,7 +274,33 @@ function DetailCard({ icon: Icon, label, value, note }: { icon: LucideIcon; labe
   </Panel>
 }
 
-function TaskRow({ task, onPress }: { task: Schedule; onPress: () => void }) {
+const dutyError = (cause: unknown) => dutyProblem(cause instanceof ApiError ? cause.code : undefined)
+
+/** Why a duty does not run, and what came of it the last time. */
+function DutyNews({ duty }: { duty?: Duty }) {
+  const { t, language } = useLocale()
+  const last = duty?.lastResult
+  return <>
+    {!!duty?.problem && <Hint error>{t('This duty cannot run.') + ' ' + t(duty.problem)}</Hint>}
+    {last && <DetailCard icon={FileText} label={t('Last result')} value={t(last.outcome === 'failed' ? 'Failed' : 'Completed') + ' · ' + time(language, last.at)}
+      note={[last.error, last.text].filter(Boolean).join('\n\n')} />}
+  </>
+}
+
+function DutyRow({ topic, duty, onPress }: PlacedDuty & { onPress: () => void }) {
+  const { t } = useLocale()
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && s.pressed]}>
+    <TintIcon background="#f1f2f3"><ListChecks size={21} color="#666a70" strokeWidth={1.75} /></TintIcon>
+    <View style={styles.rowCopy}>
+      <Text style={styles.taskTitle} numberOfLines={2}>{duty.title}</Text>
+      <Text style={styles.rowCaption} numberOfLines={2}>{topic.title + ' · ' + t(duty.problem ? 'This duty cannot run.' : 'When something new comes in')}</Text>
+    </View>
+    <TaskBadge status={duty.paused ? 'paused' : 'active'} list />
+    <ChevronRight color={muted} size={16} />
+  </Pressable>
+}
+
+function TaskRow({ task, topic, onPress }: { task: Schedule; topic?: string; onPress: () => void }) {
   const { language, t } = useLocale()
   const { Icon, background, color } = taskIcon(task.record.kind)
   const hour = (value: string) => {
@@ -253,7 +314,7 @@ function TaskRow({ task, onPress }: { task: Schedule; onPress: () => void }) {
     <TintIcon background={background}><Icon size={21} color={color} strokeWidth={1.75} /></TintIcon>
     <View style={styles.rowCopy}>
       <Text style={styles.taskTitle} numberOfLines={2}>{task.record.title}</Text>
-      <Text style={styles.rowCaption} numberOfLines={2}>{caption}</Text>
+      <Text style={styles.rowCaption} numberOfLines={2}>{[topic, caption].filter(Boolean).join(' · ')}</Text>
     </View>
     <TaskBadge status={task.status} list />
     <ChevronRight color={muted} size={16} />

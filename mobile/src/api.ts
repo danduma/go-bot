@@ -22,6 +22,7 @@ export type HostFile = { name: string; path: string; size: number; isDir: boolea
 export type HostItems = { rootPath: string; path: string; files: HostFile[]; nextOffset?: number }
 export type { Schedule, ScheduleCreate, ScheduleKind, SchedulePatch, ScheduleState, ScheduleTarget } from '../../frontend/src/tasks/schedules'
 import type { Schedule, ScheduleCreate, SchedulePatch } from '../../frontend/src/tasks/schedules'
+import { dutyURL, topicsPath, type Duty, type Topic } from '../../frontend/src/tasks/duties'
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly detail?: string) {
     super(code)
@@ -245,6 +246,9 @@ export class Controller {
   deleteEndedSchedules() { return this.request<{ deleted: number }>(schedulePath + '/ended', { method: 'DELETE' }) }
   schedule(id: string, signal?: AbortSignal) { return this.request<Schedule>(scheduleURL(id), { signal }) }
   runSchedule(id: string) { return this.request<Schedule>(scheduleURL(id) + '/run', { method: 'POST' }) }
+  topics() { return this.request<{ topics: Topic[] }>(topicsPath) }
+  pauseDuty(duty: Duty, paused: boolean) { return this.request<Duty>(dutyURL(duty), json('PATCH', { paused })) }
+  removeDuty(duty: Duty) { return this.request<void>(dutyURL(duty), { method: 'DELETE' }) }
 
   fileURL(id: string, ref: FileRef, name?: string, fileBase?:string) {
     return this.profile.server + (fileBase ?? session(id)) + (ref.source === 'presented'

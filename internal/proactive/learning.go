@@ -185,7 +185,8 @@ func matchesLearningMessage(row LearningRecord, event MessageOutcome) bool {
 }
 
 // addLearningOutcome keeps the first time of each outcome. Every device reports
-// what it shows, so the same message is opened many times.
+// what it shows, so the same message is opened many times, and an owner can write
+// many replies after one message.
 func addLearningOutcome(row *LearningRecord, event MessageOutcome) bool {
 	for i := range row.Observations {
 		previous := &row.Observations[i]
@@ -198,17 +199,7 @@ func addLearningOutcome(row *LearningRecord, event MessageOutcome) bool {
 		previous.At = event.At
 		return true
 	}
-	return addLearningObservation(row, event)
-}
-
-func addLearningObservation(row *LearningRecord, event MessageOutcome) bool {
-	observation := LearningObservation{Outcome: event.Outcome, At: event.At}
-	for _, previous := range row.Observations {
-		if previous.Outcome == observation.Outcome && previous.At.Equal(observation.At) {
-			return false
-		}
-	}
-	row.Observations = append(row.Observations, observation)
+	row.Observations = append(row.Observations, LearningObservation{Outcome: event.Outcome, At: event.At})
 	return true
 }
 
@@ -263,7 +254,7 @@ func (s *LearningStore) RecordReply(ctx context.Context, sessionID string, seq u
 			}
 		}
 	}
-	if selected < 0 || !addLearningObservation(&rows[selected], MessageOutcome{Outcome: Answered, At: at}) {
+	if selected < 0 || !addLearningOutcome(&rows[selected], MessageOutcome{Outcome: Answered, At: at}) {
 		return nil
 	}
 	return s.save(rows)

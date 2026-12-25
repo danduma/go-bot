@@ -18,6 +18,7 @@ import (
 	"kami/internal/accountsettings"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
+	"kami/internal/cliagents/tasks"
 	"kami/internal/engineadapters/cliagent"
 	"kami/internal/hostruntime"
 	"kami/internal/inputattachments"
@@ -28,15 +29,49 @@ import (
 type hostCLIAgents struct {
 	Engine   *cliagent.Engine
 	Manager  *cliagents.Manager
+	Tasks    *tasks.Service
 	stop     func()
 	once     sync.Once
 	closeErr error
 	tools    *cliToolListener
 }
 
+// taskHooks connect the tasks with the rest of the Host.
+type taskHooks struct {
+	// Deliver tells a chat about a task. Without it, chat.Notify does.
+	Deliver  func(context.Context, tasks.Task, cliagent.Notice) error
+	Context  func(context.Context, tasks.Task) (string, error)
+	Withdraw func(task, why string) error
+}
+
+// openTasks opens the engine and the service of its tasks. The engine delivers what an
+// earlier Host could not as soon as it is open.
+func openTasks(ctx context.Context, chat cliagent.Options, o tasks.Options, hooks taskHooks) (*cliagent.Engine, *tasks.Service, error) {
+	o.Context, o.Withdraw = hooks.Context, hooks.Withdraw
+	service, err := tasks.Open(o)
+	if err != nil {
+		return nil, nil, err
+	}
+	deliver := hooks.Deliver
+	if notify := chat.Notify; deliver == nil && notify != nil {
+		deliver = func(ctx context.Context, _ tasks.Task, n cliagent.Notice) error { return notify(ctx, n) }
+	}
+	if deliver != nil {
+		chat.Notify = service.Notice(deliver)
+	}
+	engine, err := cliagent.Open(ctx, chat)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := service.Attach(ctx, engine); err != nil {
+		slog.Warn("tidy up the tasks of the agents", "error", err) // Tried again at the next start.
+	}
+	return engine, service, nil
+}
+
 // openHostCLIAgents goes on with the tasks of an earlier Host at once, so the chats that
 // chat.Notify wakes must be ready.
-func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, sources ...func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)) (*hostCLIAgents, error) {
+func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, hooks taskHooks, sources ...func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)) (*hostCLIAgents, error) {
 	accounts, stop := keepAgentAccounts(ctx, root, programs, home, settings, publish)
 	if accounts == nil {
 		return nil, nil
@@ -68,7 +103,7 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 		}
 		chat.Tools = func(_ enginebridge.SessionRef, token string) driver.ToolServer { return cliToolServer(socket, token) }
 	}
-	engine, err := cliagent.Open(ctx, chat)
+	engine, service, err := openTasks(ctx, chat, tasks.Options{Folders: cliagents.Folders{Root: root}, Programs: programs, Home: home, Pick: manager.Pick, Publish: publish}, hooks)
 	catalog.engine = engine
 	close(ready)
 	if err != nil {
@@ -77,7 +112,7 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 		slog.Error("open the CLI engine", "error", err) // Kami can chat without it.
 		return nil, nil
 	}
-	return &hostCLIAgents{Engine: engine, Manager: manager, stop: stop, tools: listener}, nil
+	return &hostCLIAgents{Engine: engine, Manager: manager, Tasks: service, stop: stop, tools: listener}, nil
 }
 
 // maxOutcome is how much of a result goes into the chat.
@@ -86,7 +121,15 @@ const maxOutcome = 32 << 10
 // taskChat connects tasks with the chats that start them: attachments come from the
 // chat's own files, and questions and outcomes go back to it.
 func taskChat(native *hostruntime.NativeHost, store inputattachments.Store) cliagent.Options {
+	deliver := deliverTaskNews(native, nil)
 	return cliagent.Options{Resource: store.Open, Notify: func(ctx context.Context, n cliagent.Notice) error {
+		return deliver(ctx, tasks.Task{ID: n.Session.Handle}, n)
+	}}
+}
+
+// deliverTaskNews tells the chat that started a task, or the background Agent if it did.
+func deliverTaskNews(native *hostruntime.NativeHost, background func() *backgroundService) func(context.Context, tasks.Task, cliagent.Notice) error {
+	return func(ctx context.Context, task tasks.Task, n cliagent.Notice) error {
 		if n.Parent == "" {
 			return nil // The caller reads the result itself.
 		}
@@ -97,18 +140,26 @@ func taskChat(native *hostruntime.NativeHost, store inputattachments.Store) clia
 			key = "task:" + n.Session.Handle + ":output:" + n.Output.ID
 		}
 		id := uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
-		text, quiet := taskNews(n)
+		text, quiet := taskNews(task, n)
+		if background != nil {
+			if b := background(); b != nil && b.owns(n.Parent) {
+				if quiet {
+					return nil // The Agent stopped it itself.
+				}
+				return b.service.TaskNews(id, text)
+			}
+		}
 		return native.DeliverOutcome(ctx, n.Parent, id, text, quiet)
-	}}
+	}
 }
 
 // taskNews says what happened in a task. News that needs nobody, because the task was
 // stopped, is quiet.
-func taskNews(n cliagent.Notice) (text string, quiet bool) {
-	task := "Task " + n.Session.Handle
+func taskNews(who tasks.Task, n cliagent.Notice) (text string, quiet bool) {
+	task := who.Label()
 	switch {
 	case n.Question != nil:
-		text = task + " has a question and waits for the answer. Question id: " + n.Question.ID + "\n\n" + n.Question.Title
+		text = task + " has a question. Answer it with send_message and this question_id: " + n.Question.ID + "\n\n" + n.Question.Title
 		if n.Question.Detail != "" {
 			text += "\n" + n.Question.Detail
 		}
@@ -132,7 +183,10 @@ func taskNews(n cliagent.Notice) (text string, quiet bool) {
 		return task + " was stopped.", true
 	}
 	if len(text) > maxOutcome {
-		text = strings.ToValidUTF8(text[:maxOutcome], "") + "\n[The rest was cut.]"
+		text = strings.ToValidUTF8(text[:maxOutcome], "") + "\n[The rest was cut. read_agent shows all of it.]"
+	}
+	if who.Worktree != nil && n.Output != nil {
+		text += "\n\nIts work is on the Git branch " + who.Worktree.Branch + ", in " + who.Worktree.Path + "."
 	}
 	return text, false
 }

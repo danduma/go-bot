@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "Gespeicherte Titel, meistgehörte Titel, Suche und private Playlists",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Erstelle deine eigene Spotify-App im Entwickler-Dashboard. Der App-Inhaber braucht Spotify Premium.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Aktiviere Web API und registriere http://127.0.0.1:47215/callback als Weiterleitungs-URI. Gib nur deine Client-ID ein; ein Clientschlüssel ist nicht nötig.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Melde dich mit dem Konto des App-Inhabers an. Kami beginnt mit Lesezugriff; Änderungen an privaten Playlists kannst du in den Einstellungen erlauben."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Melde dich mit dem Konto des App-Inhabers an. Kami beginnt mit Lesezugriff; Änderungen an privaten Playlists kannst du in den Einstellungen erlauben.",
+  "Topic": "Thema",
+  "When something new comes in": "Wenn etwas Neues eintrifft",
+  "Last result": "Letztes Ergebnis",
+  "Pause duty": "Daueraufgabe anhalten",
+  "Resume duty": "Daueraufgabe fortsetzen",
+  "Remove duty": "Daueraufgabe entfernen",
+  "Remove this duty?": "Diese Daueraufgabe entfernen?",
+  "Its instructions will be deleted. The conversation stays.": "Ihre Anweisungen werden gelöscht. Das Gespräch bleibt erhalten.",
+  "This duty cannot run.": "Diese Daueraufgabe kann nicht ausgeführt werden.",
+  "This topic is archived. Its duties rest until you bring it back.": "Dieses Thema ist archiviert. Seine Daueraufgaben ruhen, bis du es zurückholst.",
+  "Could not load duties. Try again.": "Daueraufgaben konnten nicht geladen werden. Versuche es erneut.",
+  "The duty could not be changed. Try again.": "Die Daueraufgabe konnte nicht geändert werden. Versuche es erneut.",
+  "This duty was removed.": "Diese Daueraufgabe wurde entfernt.",
+  "The front matter of its note cannot be read.": "Der Kopf ihrer Notiz kann nicht gelesen werden.",
+  "Its note does not say at what times: x-schedule is missing.": "Ihre Notiz nennt keine Zeiten: x-schedule fehlt.",
+  "Its note does not say when: x-when must be schedule or news.": "Ihre Notiz sagt nicht, wann: x-when muss schedule oder news sein.",
+  "Its topic has no note that can be read.": "Ihr Thema hat keine lesbare Notiz."
 }

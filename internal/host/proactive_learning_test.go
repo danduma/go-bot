@@ -97,3 +97,55 @@ func TestLearningDeviceEventReachesTheBackgroundAgent(t *testing.T) {
 		t.Fatal("only the Host's clock makes a message ignored")
 	}
 }
+
+func TestLearningOwnerReplyCreditsItsTarget(t *testing.T) {
+	at := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	event := func(seq uint64, kind, data string) sessionformat.Event {
+		return sessionformat.Event{Type: kind, Seq: seq, Time: at.UnixMilli(), Data: json.RawMessage(data)}
+	}
+	for _, test := range []struct {
+		name, chat, source, answered string
+	}{
+		{"unquoted", "main", `{"kind":"user"}`, "new"},
+		{"late answer to a question", "main", `{"kind":"user-question-reply","callId":"call","outcome":"answered"}`, "new"},
+		{"quoted earlier message", "main", `{"kind":"user","replyTo":{"messageId":"old-bubble","role":"assistant","text":"Fares"}}`, "old"},
+		{"quoted requested answer", "main", `{"kind":"user","replyTo":{"messageId":"requested","role":"assistant","text":"Other"}}`, ""},
+		{"quoted own message", "main", `{"kind":"user","replyTo":{"messageId":"owner-earlier","role":"user","text":"Mine"}}`, ""},
+		{"same ID in another chat", "other", `{"kind":"user","replyTo":{"messageId":"old-bubble","role":"assistant","text":"Fares"}}`, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			b := &backgroundService{learning: &proactive.LearningStore{Path: filepath.Join(t.TempDir(), "learning.json")}}
+			for i, id := range []string{"old", "new"} {
+				seq := uint64(3 * i)
+				b.observeLearningTurn("main", "", []sessionformat.Event{
+					event(seq+1, "turn/start", `{}`),
+					event(seq+2, "user/message", `{"id":"`+id+`","source":{"kind":"schedule"}}`),
+					event(seq+3, "assistant/message", `{"message":{"id":"`+id+`-bubble","content":[{"type":"text","text":"Synthetic update"}]}}`),
+				})
+			}
+			// What Kami writes back was asked for, so it is no delivery of its own,
+			// even if a schedule joined the turn.
+			reply := []sessionformat.Event{
+				event(7, "turn/start", `{}`),
+				event(8, "user/message", `{"id":"scheduled","source":{"kind":"schedule"}}`),
+				event(9, "user/message", `{"id":"reply","source":`+test.source+`}`),
+				event(10, "assistant/message", `{"message":{"id":"requested-reply","content":[{"type":"text","text":"Requested answer"}]}}`),
+			}
+			reply[2].Time = at.Add(time.Hour).UnixMilli()
+			b.observeLearningTurn(test.chat, "", reply)
+			rows, err := b.learning.List(context.Background(), at.Add(2*time.Hour))
+			if err != nil || len(rows) != 2 {
+				t.Fatalf("%+v %v", rows, err)
+			}
+			for _, row := range rows {
+				want := proactive.Outcome("")
+				if row.MessageID == test.answered {
+					want = proactive.Answered
+				}
+				if row.Outcome != want {
+					t.Errorf("%s: %q, want %q", row.MessageID, row.Outcome, want)
+				}
+			}
+		})
+	}
+}

@@ -65,6 +65,7 @@ type permissionRuntime interface {
 
 type NativeWorkerHTTPOptions struct {
 	Topics            *topics.Service
+	Duties            *topics.Duties
 	CanMoveTopicChat  func(context.Context, string) error
 	ExtraActivity     func() (sessionformat.ActivitySnapshot, error)
 	HostFilesRoot     string

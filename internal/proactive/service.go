@@ -72,6 +72,8 @@ type Hooks struct {
 	EventTaken     func(PluginEvent) error
 	Disabled       func() error
 	DeliverMessage func(context.Context, State, Message) error
+	// AcceptNews puts news of a task in the Agent's inbox, once per message ID.
+	AcceptNews func(context.Context, State, Message) error
 }
 
 type Service struct {
@@ -232,6 +234,26 @@ func (s *Service) Notify(event PluginEvent) (EventReceipt, error) {
 	return EventReceipt{Accepted: true, MessageID: event.MessageID}, nil
 }
 
+// TaskNews saves what a task of this Agent asks or reports, and wakes the Agent. The
+// news is safe when it returns nil. While proactive work is off, it waits.
+func (s *Service) TaskNews(id, text string) error {
+	if s.hooks.AcceptNews == nil {
+		return errors.New("background work cannot take news of tasks")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.state.News, func(m Message) bool { return m.ID == id }) {
+		return nil
+	}
+	next := s.snapshotLocked()
+	next.News, next.LastError = append(next.News, Message{ID: id, Text: text}), ""
+	if err := s.saveLocked(next); err != nil {
+		return err
+	}
+	s.signal()
+	return nil
+}
+
 // RunNow starts a run at the user's request. A run that is already going counts
 // as the requested one. It reports false while proactive work is off.
 func (s *Service) RunNow() bool {
@@ -262,6 +284,7 @@ func (s *Service) snapshotLocked() State {
 	state := s.state
 	state.Progress = slices.Clone(state.Progress)
 	state.ActiveProgress = slices.Clone(state.ActiveProgress)
+	state.News = slices.Clone(state.News)
 	if state.NextCheck != nil {
 		value := *state.NextCheck
 		state.NextCheck = &value
@@ -460,6 +483,21 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 		}
 		s.mu.Unlock()
 	}
+	// One turn takes one message, so each run brings one.
+	if event == nil && len(state.News) > 0 {
+		news := state.News[0]
+		if err := s.hooks.AcceptNews(ctx, state, news); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		next := s.snapshotLocked()
+		next.News = slices.DeleteFunc(next.News, func(m Message) bool { return m.ID == news.ID })
+		err = s.saveLocked(next)
+		s.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
 	completed, err := s.hooks.Execute(ctx, state, reason)
 	if err != nil {
 		return err
@@ -596,6 +634,8 @@ func (s *Service) drive(ctx context.Context) error {
 			switch {
 			case pendingEvent:
 				at, reason = s.now(), PluginWake
+			case len(state.News) > 0:
+				at, reason = s.now(), TaskWake
 			case state.RunPending || state.LastRunStartedAt > state.LastCompletedAt:
 				at, reason = s.now(), RecoverWake
 			case state.LastCompletedAt == 0:

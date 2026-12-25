@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "Músicas salvas, músicas mais ouvidas, busca e playlists privadas",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "Crie seu próprio aplicativo Spotify no painel de desenvolvedores. O proprietário precisa do Spotify Premium.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Ative a Web API e registre http://127.0.0.1:47215/callback como URI de redirecionamento. Informe apenas seu ID de cliente; não é necessário um segredo de cliente.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Entre com a conta do proprietário do aplicativo. O Kami começa com acesso de leitura; você pode permitir alterações em playlists privadas nas Configurações."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "Entre com a conta do proprietário do aplicativo. O Kami começa com acesso de leitura; você pode permitir alterações em playlists privadas nas Configurações.",
+  "Topic": "Tópico",
+  "When something new comes in": "Quando chega algo novo",
+  "Last result": "Último resultado",
+  "Pause duty": "Pausar rotina",
+  "Resume duty": "Retomar rotina",
+  "Remove duty": "Remover rotina",
+  "Remove this duty?": "Remover esta rotina?",
+  "Its instructions will be deleted. The conversation stays.": "As instruções serão excluídas. A conversa permanece.",
+  "This duty cannot run.": "Esta rotina não pode ser executada.",
+  "This topic is archived. Its duties rest until you bring it back.": "Este tópico está arquivado. As rotinas dele ficam paradas até você restaurá-lo.",
+  "Could not load duties. Try again.": "Não foi possível carregar as rotinas. Tente novamente.",
+  "The duty could not be changed. Try again.": "Não foi possível alterar a rotina. Tente novamente.",
+  "This duty was removed.": "Esta rotina foi removida.",
+  "The front matter of its note cannot be read.": "Não é possível ler o cabeçalho da nota.",
+  "Its note does not say at what times: x-schedule is missing.": "A nota não diz em que horários: falta x-schedule.",
+  "Its note does not say when: x-when must be schedule or news.": "A nota não diz quando: x-when deve ser schedule ou news.",
+  "Its topic has no note that can be read.": "O tópico não tem uma nota que possa ser lida."
 }

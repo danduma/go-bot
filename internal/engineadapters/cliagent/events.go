@@ -54,18 +54,21 @@ func (s *session) event(ev driver.Event) {
 		s.turnLive = true
 		s.currentTurn = ev.TurnID
 		linked := false
+		// A stopped message can still begin its turn before the CLI reads the interrupt.
+		// That turn is not the turn of a message sent after it: Applied links that one.
 		for _, r := range s.data.Runs {
-			if !r.State.Terminal() && r.Sent && (r.Turn == "" || r.State.Execution == "waiting") {
+			if r.Cancelled && r.Sent && r.Turn == "" {
+				r.Turn = ev.TurnID
+				linked = true
+				break
+			}
+		}
+		stopped := linked
+		for _, r := range s.data.Runs {
+			if !r.State.Terminal() && r.Sent && (r.Turn == "" && !stopped || r.State.Execution == "waiting") {
 				r.Turn = ev.TurnID
 				r.State.Execution = "running"
 				r.Text = ""
-				linked = true
-			}
-		}
-		// A stopped message can still begin its turn before the CLI reads the interrupt.
-		for _, r := range s.data.Runs {
-			if !linked && r.Cancelled && r.Sent && r.Turn == "" {
-				r.Turn = ev.TurnID
 				linked = true
 			}
 		}

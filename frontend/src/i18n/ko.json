@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "저장한 곡, 자주 듣는 곡, 검색 및 비공개 재생목록",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "개발자 대시보드에서 자신의 Spotify 앱을 만드세요. 앱 소유자는 Spotify Premium이 필요합니다.",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Web API를 활성화하고 http://127.0.0.1:47215/callback 을 리디렉션 URI로 등록하세요. 클라이언트 ID만 입력하면 됩니다. 클라이언트 시크릿은 필요하지 않습니다.",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "앱 소유자의 계정으로 로그인하세요. Kami는 읽기 권한으로 시작하며, 설정에서 비공개 재생목록 변경을 허용할 수 있습니다."
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "앱 소유자의 계정으로 로그인하세요. Kami는 읽기 권한으로 시작하며, 설정에서 비공개 재생목록 변경을 허용할 수 있습니다.",
+  "Topic": "주제",
+  "When something new comes in": "새로운 소식이 들어올 때",
+  "Last result": "마지막 결과",
+  "Pause duty": "정기 업무 일시 중지",
+  "Resume duty": "정기 업무 재개",
+  "Remove duty": "정기 업무 제거",
+  "Remove this duty?": "이 정기 업무를 제거하시겠습니까?",
+  "Its instructions will be deleted. The conversation stays.": "지침은 삭제되고 대화는 유지됩니다.",
+  "This duty cannot run.": "이 정기 업무를 실행할 수 없습니다.",
+  "This topic is archived. Its duties rest until you bring it back.": "이 주제는 보관되어 있습니다. 복원할 때까지 정기 업무는 쉽니다.",
+  "Could not load duties. Try again.": "정기 업무를 불러올 수 없습니다. 다시 시도하세요.",
+  "The duty could not be changed. Try again.": "정기 업무를 변경할 수 없습니다. 다시 시도하세요.",
+  "This duty was removed.": "이 정기 업무는 제거되었습니다.",
+  "The front matter of its note cannot be read.": "노트 머리말의 설정을 읽을 수 없습니다.",
+  "Its note does not say at what times: x-schedule is missing.": "노트에 실행 시간이 없습니다: x-schedule이 필요합니다.",
+  "Its note does not say when: x-when must be schedule or news.": "노트에 실행 시점이 없습니다: x-when은 schedule 또는 news여야 합니다.",
+  "Its topic has no note that can be read.": "주제에 읽을 수 있는 노트가 없습니다."
 }

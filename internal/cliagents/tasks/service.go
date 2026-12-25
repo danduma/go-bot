@@ -1,0 +1,578 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"kami/enginebridge"
+	sessionformat "kami/harness/session"
+	"kami/internal/cliagents"
+	"kami/internal/cliagents/driver"
+	"kami/internal/engineadapters/cliagent"
+)
+
+// Options are what the service needs from the Host.
+type Options struct {
+	Folders  cliagents.Folders
+	Programs driver.Programs           // starts git within the same bounds as a CLI
+	Home     func(owner bool) []string // variables of the lasting homes; may be nil
+	// Pick is the resolver that the engine uses too.
+	Pick func(context.Context, cliagents.Request) (cliagents.Picked, error)
+	// Context returns the notes and rules of the task's place. May be nil.
+	Context func(context.Context, Task) (string, error)
+	// Withdraw takes back what a stopped task still asks the owner to approve. May be nil.
+	Withdraw func(task, why string) error
+	Publish  func(name string, data any) // named events; may be nil
+}
+
+// Event is the data of agent.task.queued, steered, waiting, completed, failed and cancelled.
+type Event struct {
+	Task    string              `json:"task"`
+	Parent  string              `json:"parent,omitempty"`
+	Job     string              `json:"job"`
+	Failure *enginebridge.Error `json:"failure,omitempty"`
+}
+
+// Service has one entry for each task until that is deleted. Its lock is never held while
+// the engine, git or the Host is asked.
+type Service struct {
+	Options
+	path string
+
+	mu     sync.Mutex
+	engine *cliagent.Engine // nil until Attach has tidied up
+	tasks  map[string]*entry
+}
+
+type entry struct {
+	task  Task
+	ready chan struct{} // closed when starting it is over, well or not
+}
+
+// Open reads the saved tasks. Notice works at once, and everything else after Attach.
+func Open(o Options) (*Service, error) {
+	s := &Service{Options: o, path: filepath.Join(filepath.Dir(o.Folders.State()), "tasks.json"), tasks: map[string]*entry{}}
+	saved, err := readTasks(s.path)
+	if err != nil {
+		return nil, err
+	}
+	for _, task := range saved {
+		ready := make(chan struct{})
+		close(ready)
+		s.tasks[task.ID] = &entry{task: task, ready: ready}
+	}
+	return s, nil
+}
+
+// Attach finishes what an earlier Host was in the middle of. An error is about leftovers
+// that will be tried again; the service works all the same.
+func (s *Service) Attach(ctx context.Context, engine *cliagent.Engine) error {
+	var problems []error
+	for _, task := range s.all() {
+		if !task.Deleting && !task.Started {
+			// The Host stopped inside Start. If the message got through, the task runs and
+			// its chat will hear of it. If not, nobody was ever told that there is one.
+			view, err := engine.View(ctx, task.ref(), 0)
+			if err == nil && len(view.Runs) > 0 {
+				problems = append(problems, s.change(task.ID, func(t *Task) { t.Started = true }))
+				continue
+			}
+			task.Deleting = true
+		}
+		if task.Deleting {
+			_, err := s.remove(ctx, engine, task.ID)
+			problems = append(problems, err)
+		}
+	}
+	for _, task := range s.all() {
+		if !task.Replaced || task.Deleting {
+			continue
+		}
+		// The Host stopped while another agent took over the app. Either that one is there
+		// by now, or this one goes on.
+		if slices.ContainsFunc(s.all(), func(other Task) bool { return !other.Replaced && !other.Deleting && other.sameApp(task) }) {
+			_, err := s.remove(ctx, engine, task.ID)
+			problems = append(problems, err)
+		} else {
+			problems = append(problems, s.change(task.ID, func(t *Task) { t.Replaced = false }))
+		}
+	}
+	s.mu.Lock()
+	s.engine = engine
+	s.mu.Unlock()
+	return errors.Join(problems...)
+}
+
+func (s *Service) running() (*cliagent.Engine, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engine == nil {
+		return nil, enginebridge.NewError(driver.Unavailable, "CLI agents are still starting")
+	}
+	return s.engine, nil
+}
+
+// all returns the tasks, the oldest first, also those that are being deleted.
+func (s *Service) all() []Task {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.allLocked()
+}
+
+func (s *Service) allLocked() []Task {
+	all := make([]Task, 0, len(s.tasks))
+	for _, e := range s.tasks {
+		all = append(all, e.task.clone())
+	}
+	slices.SortFunc(all, byAge)
+	return all
+}
+
+// change saves an edit of one task, or leaves the task as it was.
+func (s *Service) change(id string, edit func(*Task)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.tasks[id]
+	if e == nil {
+		return invalid("there is no task %s", id)
+	}
+	before := e.task
+	e.task = before.clone()
+	edit(&e.task)
+	if err := writeTasks(s.path, s.allLocked()); err != nil {
+		e.task = before
+		return err
+	}
+	return nil
+}
+
+// find returns a task that the caller may direct, once it has started. An empty caller is
+// the Host itself.
+func (s *Service) find(ctx context.Context, caller, id string) (Task, error) {
+	s.mu.Lock()
+	e := s.tasks[id]
+	s.mu.Unlock()
+	if e != nil {
+		select {
+		case <-e.ready:
+		case <-ctx.Done():
+			return Task{}, ctx.Err()
+		}
+		s.mu.Lock()
+		task, current := e.task.clone(), s.tasks[id] == e
+		s.mu.Unlock()
+		if current && !task.Deleting && (caller == "" || task.belongs(caller)) {
+			return task, nil
+		}
+	}
+	return Task{}, invalid("this chat has no task %q; list_agents shows its tasks", id)
+}
+
+func (s *Service) publish(name string, task Task, failure *enginebridge.Error) {
+	if s.Publish != nil {
+		s.Publish("agent.task."+name, Event{Task: task.ID, Parent: task.Parent, Job: task.Job, Failure: failure})
+	}
+}
+
+// Notice wraps the delivery to chats, for cliagent.Options.Notify. It works before Attach,
+// because the engine delivers old notices as soon as it is open.
+func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) error) func(context.Context, cliagent.Notice) error {
+	return func(ctx context.Context, n cliagent.Notice) error {
+		s.mu.Lock()
+		task := Task{ID: n.Session.Handle, Parent: n.Parent}
+		if e := s.tasks[task.ID]; e != nil {
+			task = e.task.clone()
+		}
+		s.mu.Unlock()
+		if task.Deleting {
+			return nil
+		}
+		if !task.OneOff {
+			if err := deliver(ctx, task, n); err != nil {
+				return err
+			}
+		}
+		switch {
+		case n.Question != nil:
+			s.publish("waiting", task, nil)
+		case n.Failure != nil:
+			s.publish("failed", task, n.Failure)
+		case n.Output != nil:
+			s.publish("completed", task, nil)
+		default:
+			s.publish("cancelled", task, nil)
+		}
+		return nil
+	}
+}
+
+// Message is what a chat tells a task. Caller comes from the Host, never from arguments.
+type Message struct {
+	Caller, ID, Text string
+	Question         string // the id of the question that Text answers
+}
+
+// Send joins the running turn, or continues the session of a task that waits or has ended.
+func (s *Service) Send(ctx context.Context, m Message) error {
+	engine, err := s.running()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(m.Text) == "" {
+		return invalid("a message is required")
+	}
+	task, err := s.find(ctx, m.Caller, m.ID)
+	if err != nil {
+		return err
+	}
+	if m.Question == "" {
+		return s.deliver(ctx, engine, task, m.Text)
+	}
+	session, err := engine.ToolSessionFor(ctx, task.ref())
+	if err != nil {
+		return err
+	}
+	answer := enginebridge.InteractionAnswer{ID: m.Question, Answers: map[string][]string{m.Question: {m.Text}}}
+	if err := engine.AnswerQuestion(ctx, session.Run, answer); err != nil {
+		return err
+	}
+	s.publish("steered", task, nil)
+	return nil
+}
+
+// deliver returns once the message is in the engine's journal.
+func (s *Service) deliver(ctx context.Context, engine *cliagent.Engine, task Task, text string) error {
+	session, err := engine.Resume(ctx, task.ref())
+	if err != nil {
+		return err
+	}
+	// The notes of its place can have changed since the last message. Unreadable ones must
+	// not hold up a correction, and the session still has those of before.
+	if standing, err := s.standing(ctx, task); err != nil {
+		slog.Warn("read the notes for a task", "task", task.ID, "error", err)
+	} else if err := session.UpdateContext(ctx, enginebridge.SessionContext{Text: standing}); err != nil {
+		return err
+	}
+	boundary, ok := session.(enginebridge.BoundarySession)
+	if !ok {
+		return enginebridge.NewError("unsupported", "this task cannot take messages")
+	}
+	if _, err := boundary.Deliver(ctx, input(task, text)); err != nil {
+		return err
+	}
+	s.publish("steered", task, nil)
+	return nil
+}
+
+func input(task Task, text string) enginebridge.Input {
+	return enginebridge.Input{Observations: []enginebridge.Observation{{
+		SourceRef: "task:" + task.ID, Author: enginebridge.Author{Kind: "user", Label: "Kami"},
+		Content: []enginebridge.ContentBlock{{Type: "text", Text: text}},
+	}}}
+}
+
+// standing is the text that a session keeps in front of all its messages.
+func (s *Service) standing(ctx context.Context, task Task) (string, error) {
+	parts := []string{fmt.Sprintf("You lead a task for Kami, the assistant of the person this work is for. Your job: %s. "+
+		"Do the work, check the result, and end with a message that says what you did and found, and what is left. Kami reads only that last message.", task.Job)}
+	if !task.OneOff {
+		parts = append(parts, "Use ask_kami only for what you cannot find out or decide yourself, and go on with what does not depend on the answer.")
+	}
+	if task.Worktree != nil {
+		parts = append(parts, fmt.Sprintf("You work in a Git worktree of your own, on the branch %s. Commit your work there. Other tasks can be at work in the repository's main folder, so leave that alone.", task.Worktree.Branch))
+	}
+	if s.Context != nil {
+		notes, err := s.Context(ctx, task)
+		if err != nil {
+			return "", fmt.Errorf("read the notes for this task: %w", err)
+		}
+		if notes = strings.TrimSpace(notes); notes != "" {
+			parts = append(parts, notes)
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// Stop ends what a task is doing. A later message continues it.
+func (s *Service) Stop(ctx context.Context, caller, id string) error {
+	engine, err := s.running()
+	if err != nil {
+		return err
+	}
+	task, err := s.find(ctx, caller, id)
+	if err != nil {
+		return err
+	}
+	session, err := engine.Resume(ctx, task.ref())
+	if err != nil {
+		return err
+	}
+	view, err := engine.View(ctx, task.ref(), 0)
+	if err != nil {
+		return err
+	}
+	for _, run := range view.Runs {
+		if !run.State.Terminal() {
+			if err := session.Cancel(ctx, run.Ref); err != nil {
+				return err
+			}
+		}
+	}
+	return s.withdraw(task, "The task was stopped.")
+}
+
+func (s *Service) withdraw(task Task, why string) error {
+	if s.Withdraw == nil {
+		return nil
+	}
+	return s.Withdraw(task.ID, why)
+}
+
+// Delete stops a task and removes its session. It returns the worktree if that stays,
+// because it has work that is nowhere else.
+func (s *Service) Delete(ctx context.Context, caller, id string) (kept *Worktree, err error) {
+	engine, err := s.running()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.find(ctx, caller, id); err != nil {
+		return nil, err
+	}
+	return s.remove(ctx, engine, id)
+}
+
+// DeleteChat deletes the tasks that report to a chat, when the chat is deleted.
+func (s *Service) DeleteChat(ctx context.Context, chat string) (kept []Worktree, err error) {
+	engine, err := s.running()
+	if err != nil {
+		return nil, err
+	}
+	if chat == "" {
+		return nil, invalid("a chat is required")
+	}
+	var problems []error
+	for _, task := range s.all() {
+		if task.Parent != chat {
+			continue
+		}
+		s.mu.Lock()
+		e := s.tasks[task.ID]
+		s.mu.Unlock()
+		if e == nil {
+			continue
+		}
+		select {
+		case <-e.ready:
+		case <-ctx.Done():
+			return kept, ctx.Err()
+		}
+		worktree, err := s.remove(ctx, engine, task.ID)
+		if worktree != nil {
+			kept = append(kept, *worktree)
+		}
+		problems = append(problems, err)
+	}
+	return kept, errors.Join(problems...)
+}
+
+// remove can be repeated after it has failed or the Host has stopped.
+func (s *Service) remove(ctx context.Context, engine *cliagent.Engine, id string) (kept *Worktree, err error) {
+	s.mu.Lock()
+	e := s.tasks[id]
+	s.mu.Unlock()
+	if e == nil {
+		return nil, nil
+	}
+	if err := s.change(id, func(t *Task) { t.Deleting = true }); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	task := e.task.clone()
+	s.mu.Unlock()
+	if err := engine.DeleteScope(ctx, task.scope()); err != nil {
+		return nil, err
+	}
+	if err := s.withdraw(task, "The task was deleted."); err != nil {
+		return nil, err
+	}
+	if task.Worktree != nil {
+		stays, err := s.dropWorktree(ctx, task)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			slog.Warn("remove the worktree of a task", "task", id, "error", err)
+		}
+		if stays {
+			kept = task.Worktree
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.tasks, id)
+	if err := writeTasks(s.path, s.allLocked()); err != nil {
+		s.tasks[id] = e
+		return kept, err
+	}
+	return kept, nil
+}
+
+// Forget takes out of the tasks' names what the owner had Kami forget. Their sessions are
+// the engine's; see Engine.ForgetSessions.
+func (s *Service) Forget(match func(string) bool) error {
+	for _, task := range s.all() {
+		job, description := match(task.Job), match(task.Description)
+		if !job && !description {
+			continue
+		}
+		if err := s.change(task.ID, func(t *Task) {
+			if job {
+				t.Job = "General assistant"
+			}
+			if description {
+				t.Description = "[" + sessionformat.ForgottenText + "]"
+			}
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Agent is who works on a task.
+type Agent struct {
+	CLI     string `json:"cli"`
+	Account string `json:"account"` // its id
+	Name    string `json:"name"`    // of the account
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+}
+
+func agentOf(picked cliagents.Picked, effort string) Agent {
+	return Agent{CLI: string(picked.Account.CLI), Account: picked.Account.ID, Name: picked.Account.Name, Model: picked.Model, Effort: effort}
+}
+
+// Status is a task as it is now.
+type Status struct {
+	Task  Task   `json:"task"`
+	Agent *Agent `json:"agent,omitempty"` // nil while none has been chosen
+	// State is queued, running, waiting, completed, failed or cancelled.
+	State      string                     `json:"state"`
+	Step       string                     `json:"step,omitempty"` // the last tool that it started
+	Since      time.Time                  `json:"since,omitzero"` // when the current or last work was asked for
+	Background int                        `json:"background,omitempty"`
+	Questions  []enginebridge.Interaction `json:"questions,omitempty"`
+	Failure    *enginebridge.Error        `json:"failure,omitempty"`
+}
+
+// Detail is a Status with what the agent has said and changed.
+type Detail struct {
+	Status
+	Messages []string                  `json:"messages,omitempty"`
+	Result   *enginebridge.FinalOutput `json:"result,omitempty"` // of a completed task
+	// Changed are the files that differ in its folder. Tasks can share one, so without a
+	// worktree some may be the work of others.
+	Changed      []string `json:"changed,omitempty"`
+	ChangedError string   `json:"changedError,omitempty"`
+}
+
+// List returns the tasks that a chat may direct, the oldest first, or all for the Host.
+func (s *Service) List(ctx context.Context, caller string) ([]Status, error) {
+	engine, err := s.running()
+	if err != nil {
+		return nil, err
+	}
+	list := []Status{}
+	for _, task := range s.all() {
+		if task.Deleting || caller != "" && !task.belongs(caller) {
+			continue
+		}
+		status, _, err := s.status(ctx, engine, task, 0)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, status)
+	}
+	return list, nil
+}
+
+func (s *Service) status(ctx context.Context, engine *cliagent.Engine, task Task, messages int) (Status, cliagent.View, error) {
+	status := Status{Task: task, State: "queued", Since: task.CreatedAt}
+	view, err := engine.View(ctx, task.ref(), messages)
+	if enginebridge.Code(err) == driver.SessionMissing {
+		return status, view, nil // It is being started, or was deleted a moment ago.
+	}
+	if err != nil {
+		return status, view, err
+	}
+	if view.Picked != nil {
+		agent := agentOf(*view.Picked, view.Effort)
+		status.Agent = &agent
+	}
+	status.Questions, status.Background = view.Questions, view.Background
+	if run := current(view.Runs); run != nil {
+		status.State, status.Since, status.Step, status.Failure = run.State.Execution, run.At, run.Step, run.State.Failure
+	}
+	return status, view, nil
+}
+
+// current is the run that says how a task is doing: one that goes on, or else the last.
+func current(runs []cliagent.RunView) *cliagent.RunView {
+	for _, state := range []string{"running", "waiting", "queued"} {
+		for i := range runs {
+			if runs[i].State.Execution == state {
+				return &runs[i]
+			}
+		}
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	return &runs[len(runs)-1]
+}
+
+const (
+	shownMessages = 20
+	shownMessage  = 4 << 10
+)
+
+// Read returns a task with its last messages, changed files and result.
+func (s *Service) Read(ctx context.Context, caller, id string) (Detail, error) {
+	engine, err := s.running()
+	if err != nil {
+		return Detail{}, err
+	}
+	task, err := s.find(ctx, caller, id)
+	if err != nil {
+		return Detail{}, err
+	}
+	status, view, err := s.status(ctx, engine, task, shownMessages)
+	if err != nil {
+		return Detail{}, err
+	}
+	detail := Detail{Status: status}
+	for _, message := range view.Messages {
+		if len(message) > shownMessage {
+			message = strings.ToValidUTF8(message[:shownMessage], "") + "…"
+		}
+		detail.Messages = append(detail.Messages, message)
+	}
+	if run := current(view.Runs); run != nil {
+		detail.Result = run.Output
+	}
+	detail.Changed, err = s.changed(ctx, task)
+	if ctx.Err() != nil {
+		return Detail{}, ctx.Err()
+	}
+	if err != nil {
+		detail.ChangedError = err.Error()
+	}
+	return detail, nil
+}

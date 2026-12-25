@@ -105,15 +105,6 @@ func (t askKami) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	return string(out), err
 }
 
-// answerCLIQuestion is shared by the task service's send_message path. The
-// authenticated parent is supplied by the Host, never by the worker's arguments.
-func answerCLIQuestion(ctx context.Context, engine *cliagent.Engine, parent string, session cliagent.ToolSession, answer enginebridge.InteractionAnswer) error {
-	if parent == "" || session.Options.Parent != parent {
-		return enginebridge.NewError("invalid_input", "question belongs to another parent")
-	}
-	return engine.AnswerQuestion(ctx, session.Run, answer)
-}
-
 type cliToolListener struct {
 	server   *http.Server
 	listener net.Listener

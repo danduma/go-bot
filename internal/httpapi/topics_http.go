@@ -49,7 +49,11 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		return
 	}
 	if r.URL.Path == "/v1/topics" && r.Method == http.MethodGet {
-		rows, err := service.List(r.URL.Query().Get("archived") == "true")
+		if options.Duties == nil {
+			writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+			return
+		}
+		rows, err := options.Duties.Topics(r.URL.Query().Get("archived") == "true")
 		if err != nil {
 			topicError(w, err)
 			return
@@ -92,6 +96,14 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		return
 	}
 	slug, ok := strings.CutPrefix(r.URL.Path, "/v1/topics/")
+	if topic, duty, isDuty := strings.Cut(slug, "/duties/"); isDuty {
+		if topic == "" || duty == "" || strings.Contains(topic+duty, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		serveTopicDuty(w, r, options.Duties, topic, duty)
+		return
+	}
 	if !ok || slug == "" || strings.Contains(slug, "/") {
 		http.NotFound(w, r)
 		return
@@ -138,6 +150,45 @@ func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.Nativ
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// serveTopicDuty changes the note of a duty. Duties tells the clients about it.
+func serveTopicDuty(w http.ResponseWriter, r *http.Request, duties *topics.Duties, slug, name string) {
+	if duties == nil {
+		writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+		return
+	}
+	var result topics.Duty
+	var err error
+	switch r.Method {
+	case http.MethodPatch:
+		var input struct {
+			Paused *bool `json:"paused"`
+		}
+		if !topicInput(w, r, &input) {
+			return
+		}
+		if input.Paused == nil {
+			writeSessionJSON(w, 400, map[string]string{"error": "invalid_topic_request"})
+			return
+		}
+		result, err = duties.Pause(r.Context(), slug, name, *input.Paused)
+	case http.MethodDelete:
+		err = duties.Remove(r.Context(), slug, name)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		writeSessionJSON(w, 404, map[string]string{"error": "duty_not_found"})
+	case err != nil:
+		topicError(w, err)
+	case r.Method == http.MethodDelete:
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeSessionJSON(w, 200, result)
 	}
 }
 

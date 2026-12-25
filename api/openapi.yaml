@@ -2107,13 +2107,14 @@ paths:
                 prompt: {type: string}
                 timing: {$ref: "#/components/schemas/ScheduleTiming"}
                 target: {$ref: "#/components/schemas/ScheduleTarget"}
+                topic: {type: string, description: 'Slug of an active topic. The task is delivered in its chat, whatever target says.'}
       responses:
         '201':
           description: Task stored
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ScheduleEntry"}
-        '400': {description: Invalid rule or destination}
+        '400': {description: 'Invalid rule or destination, or an unknown or archived topic'}
   /v1/host/schedules/list:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -2186,7 +2187,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
           content:
             text/event-stream:
               schema: {type: string}
@@ -2268,6 +2269,7 @@ paths:
         '404': {description: Task missing}
     patch:
       summary: Edit or delete a scheduled task
+      description: For a task with `duty`, the change is made in the duty's note and delete removes the note. Such a task refuses target and topic, because a duty runs in the chat of its topic.
       requestBody:
         required: true
         content:
@@ -2286,6 +2288,7 @@ paths:
                     target: {$ref: "#/components/schemas/ScheduleTarget"}
                     timing: {$ref: "#/components/schemas/ScheduleTiming"}
                     active: {type: boolean}
+                    topic: {type: string, description: Slug of an active topic to deliver in. An empty string takes the label off and leaves the target.}
       responses:
         '200': {description: Updated task or deletion receipt}
         '400': {description: Invalid edit}
@@ -2609,7 +2612,7 @@ paths:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     get:
-      summary: List topics and their lasting chats
+      summary: List topics with their lasting chats and duties
       operationId: listTopics
       parameters:
       - {name: archived, in: query, schema: {type: boolean, default: false}, description: Include archived topics.}
@@ -2624,8 +2627,8 @@ paths:
                 properties:
                   topics:
                     type: array
-                    items: {$ref: '#/components/schemas/Topic'}
-        '503': {description: Topic storage unavailable}
+                    items: {$ref: '#/components/schemas/TopicWithDuties'}
+        '503': {description: Topic storage or Schedule unavailable}
     post:
       summary: Create a topic with a new chat, or turn an existing personal chat into one
       operationId: createTopic
@@ -2695,6 +2698,41 @@ paths:
         '204': {description: 'Topic archived, including a repeated request'}
         '404': {description: Topic not found}
         '503': {description: Topic storage unavailable}
+  /v1/topics/{slug}/duties/{duty}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: slug, in: path, required: true, schema: {type: string}, description: Immutable topic slug.}
+    - {name: duty, in: path, required: true, schema: {type: string}, description: The duty's slug.}
+    patch:
+      summary: Pause or resume a duty
+      description: Changes the duty's note and brings its schedule in line. A duty of an archived topic rests either way.
+      operationId: pauseTopicDuty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paused]
+              properties:
+                paused: {type: boolean}
+      responses:
+        '200':
+          description: The duty as it is now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Duty'}
+        '400': {description: Missing or invalid paused}
+        '404': {description: Topic or duty not found}
+        '503': {description: 'Topic storage or Schedule unavailable. The note may already say so; its schedule follows it as soon as possible.'}
+    delete:
+      summary: Remove a duty
+      description: Deletes the duty's note and its schedule. Chats keep their messages.
+      operationId: removeTopicDuty
+      responses:
+        '204': {description: Duty removed}
+        '404': {description: Topic or duty not found}
+        '503': {description: 'Topic storage or Schedule unavailable. The note may already be gone; its schedule follows it as soon as possible.'}
   /v1/sessions:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -3991,6 +4029,42 @@ components:
         sessionId: {type: string, format: uuid}
         path: {type: string, description: Topic note path relative to the memory folder.}
         archived: {type: boolean}
+    TopicWithDuties:
+      allOf:
+      - $ref: '#/components/schemas/Topic'
+      - type: object
+        required: [duties]
+        properties:
+          duties: {type: array, items: {$ref: '#/components/schemas/Duty'}}
+    Duty:
+      type: object
+      description: Work that Kami does in a topic without being asked each time. Its note is the truth.
+      required: [path, topic, slug, title, when, instructions, paused, askFirst]
+      properties:
+        path: {type: string, description: Duty note path relative to the memory folder.}
+        topic: {type: string, description: Topic slug.}
+        slug: {type: string, description: Name of the note, used in the duty's route.}
+        title: {type: string}
+        when: {type: string, description: '`schedule` runs at set times and `news` when something fitting comes in. Any other value is a mistake in the note, which problem explains.', example: schedule}
+        schedule: {type: string, description: DTSTART and RRULE lines of a duty with set times.}
+        instructions: {type: string}
+        paused: {type: boolean}
+        askFirst: {type: boolean, description: 'Every change that cannot be undone waits for the owner, also where a connection allows changes without asking.'}
+        scheduleId: {type: string, description: 'The task of a duty with set times, as in /v1/host/schedules.'}
+        nextRun: {type: string, format: date-time, description: Only while its schedule is active.}
+        problem: {type: string, description: Why the duty does not run although it should.}
+        lastResult: {$ref: '#/components/schemas/DutyResult'}
+    DutyResult:
+      type: object
+      required: [at, outcome]
+      properties:
+        at: {type: string, format: date-time}
+        outcome: {type: string, enum: [completed, failed]}
+        sessionId: {type: string}
+        messageId: {type: string}
+        seq: {type: integer, format: int64}
+        text: {type: string, description: 'What Kami said about it, up to 2,000 characters.'}
+        error: {type: string}
     BoardSettings:
       type: object
       properties:
@@ -4649,6 +4723,8 @@ components:
       type: object
       required: [record, status, scheduledAtLocal]
       properties:
+        topic: {type: string, description: Slug of the topic it belongs to.}
+        duty: {type: string, description: 'Path of the duty note that this schedule follows, as in Duty.path.'}
         record:
           type: object
           required: [id, title, prompt, kind, scheduledAt]

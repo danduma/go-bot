@@ -60,6 +60,9 @@ type HistoryPage struct {
 }
 
 type Task struct {
+	// Topic is the slug of the topic it belongs to, and Duty the note it follows.
+	Topic              string           `json:"topic,omitempty"`
+	Duty               string           `json:"duty,omitempty"`
 	Target             *Target          `json:"target,omitempty"`
 	InvolvedSessionIDs []string         `json:"involvedSessionIds,omitempty"`
 	PendingDelivery    *PendingDelivery `json:"pendingDelivery,omitempty"`
@@ -86,6 +89,8 @@ type Service struct {
 	checkSessionTarget HostPrepare
 	observeExecution   HostExecution
 	notifyChange       HostNotice
+	resolveTopic       TopicResolver
+	duties             DutyHooks
 	notices            chan struct{}
 	noticeQueue        []changeNotice
 	noticesDone        chan struct{}
@@ -376,10 +381,10 @@ func (s *Service) CreateFor(ctx context.Context, sessionID string, build RuleBui
 }
 
 func (s *Service) CreateForTarget(ctx context.Context, sessionID string, target *Target, build RuleBuilder) (Task, error) {
-	return s.create(ctx, sessionID, target, build, false)
+	return s.create(ctx, sessionID, target, build, false, nil)
 }
 
-func (s *Service) create(ctx context.Context, sessionID string, target *Target, build RuleBuilder, hostManagement bool) (Task, error) {
+func (s *Service) create(ctx context.Context, sessionID string, target *Target, build RuleBuilder, hostManagement bool, adjust func(*Task)) (Task, error) {
 	if build == nil {
 		return Task{}, errors.New("Schedule rule builder is required")
 	}
@@ -428,6 +433,9 @@ func (s *Service) create(ctx context.Context, sessionID string, target *Target, 
 		if task.Target.Kind != "new" && task.Target.SessionID != sessionID {
 			task.InvolvedSessionIDs = append(task.InvolvedSessionIDs, task.Target.SessionID)
 		}
+	}
+	if adjust != nil {
+		adjust(&task)
 	}
 	if err := s.mutateLocked(ctx, record.ID, &task, true); err != nil {
 		return Task{}, err
@@ -807,6 +815,7 @@ func (s *Service) run(ctx context.Context, release func()) {
 		if earliest.IsZero() {
 			timer.Stop()
 		} else if delay <= 0 {
+			s.syncDuties(ctx)
 			for id := range s.dispatchDue(ctx, failed) {
 				failed[id] = true
 				s.mu.Lock()
@@ -975,13 +984,9 @@ func taskDueAt(task Task, now time.Time) bool {
 
 func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, recurring []Task, now time.Time) map[string]bool {
 	failed := map[string]bool{}
-	type reminder struct {
-		ScheduleID     string `json:"schedule_id"`
-		OccurrenceAt   string `json:"occurrence_at"`
-		ReminderPrompt string `json:"reminder_prompt"`
-	}
 	items := make([]reminder, 0, len(recurring))
 	advances := make([]Occurrence, 0, len(recurring))
+	instruction := ""
 	for _, task := range recurring {
 		if !taskDueAt(task, now) {
 			continue
@@ -992,13 +997,16 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 			logFailure(ctx, err, "Schedule: resolve the due occurrence of %s", task.Record.ID)
 			continue
 		}
-		items = append(items, reminder{task.Record.ID, occurrence.OccurrenceAt, task.Record.Prompt})
+		items = append(items, reminder{task.Record.ID, occurrence.OccurrenceAt, task.Record.Prompt, task.Duty})
+		if task.Duty != "" {
+			instruction = dutyInstruction
+		}
 		advances = append(advances, occurrence)
 	}
 	if len(items) == 0 {
 		return failed
 	}
-	text := "[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: " + encodeJSON(items)
+	text := reminderBatch + "This is a scheduled message from the user\n" + reminderList + encodeJSON(items) + instruction
 	messageID, err := s.deliver(ctx, sessionID, text)
 	if err == nil && messageID == "" {
 		err = errors.New("Schedule delivery returned no message ID")

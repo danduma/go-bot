@@ -1490,5 +1490,22 @@
   "Saved tracks, top tracks, search and private playlists": "保存した曲、よく聴く曲、検索、非公開プレイリスト",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "開発者ダッシュボードで自分の Spotify アプリを作成してください。アプリの所有者には Spotify Premium が必要です。",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "Web API を有効にして、http://127.0.0.1:47215/callback をリダイレクト URI として登録してください。クライアント ID だけを入力してください。クライアントシークレットは不要です。",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "アプリ所有者のアカウントでログインしてください。Kami は読み取り専用で接続します。設定で非公開プレイリストの変更を許可できます。"
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "アプリ所有者のアカウントでログインしてください。Kami は読み取り専用で接続します。設定で非公開プレイリストの変更を許可できます。",
+  "Topic": "トピック",
+  "When something new comes in": "新しい情報が届いたとき",
+  "Last result": "前回の結果",
+  "Pause duty": "定例の仕事を一時停止",
+  "Resume duty": "定例の仕事を再開",
+  "Remove duty": "定例の仕事を削除",
+  "Remove this duty?": "この定例の仕事を削除しますか？",
+  "Its instructions will be deleted. The conversation stays.": "指示は削除されます。会話は残ります。",
+  "This duty cannot run.": "この定例の仕事は実行できません。",
+  "This topic is archived. Its duties rest until you bring it back.": "このトピックはアーカイブされています。元に戻すまで、定例の仕事は休止します。",
+  "Could not load duties. Try again.": "定例の仕事を読み込めませんでした。もう一度お試しください。",
+  "The duty could not be changed. Try again.": "定例の仕事を変更できませんでした。もう一度お試しください。",
+  "This duty was removed.": "この定例の仕事は削除されました。",
+  "The front matter of its note cannot be read.": "ノートの先頭にある設定を読み取れません。",
+  "Its note does not say at what times: x-schedule is missing.": "ノートに実行時刻がありません：x-schedule が必要です。",
+  "Its note does not say when: x-when must be schedule or news.": "ノートに実行のきっかけがありません：x-when は schedule か news にしてください。",
+  "Its topic has no note that can be read.": "トピックに読み取れるノートがありません。"
 }

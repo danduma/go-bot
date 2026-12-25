@@ -37,8 +37,12 @@ type cliToolSource struct {
 	mcp      *mcpclient.Manager
 	search   tools.WebSearcher
 	fetch    tools.WebFetcher
-	mu       sync.Mutex
-	scopes   map[string]*mcpclient.Scope
+	// background tells whether a parent is the background Agent, whose tasks ask the owner
+	// in the main chat.
+	background func(string) bool
+	mainOrigin func() approvals.Origin
+	mu         sync.Mutex
+	scopes     map[string]*mcpclient.Scope
 }
 
 func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (connectors.Scope, agentpreset.Selection, error) {
@@ -64,6 +68,14 @@ func (s *cliToolSource) scope(ctx context.Context, task cliagent.ToolSession) (c
 		} else {
 			selection = channelPresetDefinition(ch).Tools
 		}
+	} else if s.background != nil && s.background(options.Parent) {
+		scope.Origin = s.mainOrigin()
+		scope.Origin.Task, scope.Origin.Duty = task.Session.Handle, "background"
+		binding, err := s.presets.Resolve(ctx, agentpreset.Standard)
+		if err != nil {
+			return scope, selection, err
+		}
+		selection = binding.Definition().Tools
 	} else if options.Parent != "" {
 		header, err := findHostSession(ctx, s.root, options.Parent)
 		if err != nil {
