@@ -79,6 +79,7 @@ class AppPage(context: Context, val address: AppAddress, folder: File, startScri
       WebViewCompat.addDocumentStartJavaScript(webView, "if (window === top) (() => {\n$source\n})()", setOf(address.origin))
     }
     open += this
+    setTimers(webView)
     webView.loadUrl(address.home)
   }
 
