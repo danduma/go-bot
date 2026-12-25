@@ -15,3 +15,9 @@ func OpenClaude(ctx context.Context, o Options, rest, settling time.Duration) (C
 }
 
 var ClaudeMessage = claudeMessage
+
+// OpenCodex and OpenACP are Codex.Open and ACP.Open with another time of rest.
+var (
+	OpenCodex = openCodex
+	OpenACP   = openACP
+)
