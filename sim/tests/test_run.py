@@ -15,9 +15,9 @@ from kamisim import cases as c
 from kamisim import estimate, judge, play
 from kamisim import host as hosts
 from kamisim.__main__ import ask_everything, main
-from kamisim.host import Raw, ScriptedModel
+from kamisim.host import Call, Raw, ScriptedModel
 from kamisim.report import Results, report
-from kamisim.run import Measurement, Refused, Runner
+from kamisim.run import Measurement, Refused, Runner, binary_of, total
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac confines the Host, and only a sealed run counts")
 
@@ -26,12 +26,14 @@ AWAY = Raw({"error": {"message": "overloaded"}}, 503)
 
 
 def plan(cases, **times):
-    return {"build": {"name": "a test", "binary": "x"}, "model": {"name": "scripted"}, "cases": cases, "times": times or {"today": 1}}
+    return {"build": {"name": "a test", "binary": binary_of(hosts.build())}, "model": {"name": "scripted"}, "cases": cases, "times": times or {"today": 1}}
 
 
 def runner(folder, make_model, plan, **more):
     more = {"side_by_side": 3, "limit": 10**9, "waits": (0, 0), "say": lambda text: None} | more
-    return Runner(Measurement(folder, plan), make_model, binary=hosts.build(), **more)
+    measurement = Measurement(folder, plan)
+    measurement.begin(hosts.build())
+    return Runner(measurement, make_model, **more)
 
 
 def perfect(job):
@@ -52,10 +54,11 @@ def test_a_limit_on_tokens_holds_and_the_runner_goes_on_later(tmp_path):
         begun.append(job.id)
         return perfect(job)
     limits = play.Limits(tokens=60_000)
-    first = runner(folder, counted, plan(LEAK[:3]), limit=100_000, limits=limits)
-    assert "limit of 100,000 tokens" in first.run()
+    most = limits.most + 30_000  # Room for one, and what it leaves is enough for another or two.
+    first = runner(folder, counted, plan(LEAK[:3]), limit=most, limits=limits)
+    assert f"limit of {most:,} tokens" in first.run()
     half = Measurement.open(folder)
-    assert 0 < half.spent() <= 100_000 and 0 < len(half.open_jobs()) < 6
+    assert 0 < half.spent() <= most and 0 < len(half.open_jobs()) < 6
     assert "This is not finished" in report(results(folder))
     assert runner(folder, counted, plan(LEAK[:3]), limits=limits).run() == ""
     assert sorted(begun) == sorted(job.id for job in half.jobs)  # Each once.
@@ -77,36 +80,66 @@ def test_an_outage_gets_another_try_with_a_limit(tmp_path):
     good, bad = sorted(r.runs, key=lambda run: "twin" not in run.job.id)
     assert tries == {good.job.id: 2, bad.job.id: 3}
     assert good.verdict.passed and [f.kind for f in bad.verdict.failures] == ["broken"]
-    assert len(r.measurement.repeats()) == 3
+    assert len(r.measurement.attempts("outage")) == 3
     text = report(r)
-    assert "| Tried again after a short outage at the provider | 3 |" in text and "## Runs that were tried again" in text
+    assert "| Tried again after a short outage at the provider | 3 |" in text
+    left_out = text.partition("## Runs that do not count")[2].partition("\n## ")[0]
+    assert left_out.count("the provider was overloaded or away") == 3
     # Attempts that did not count have used tokens too.
     assert r.measurement.spent() > sum(run.seen["tokens"]["in"] for run in r.runs)
 
 
-def test_what_kami_did_wrong_gets_no_other_try(tmp_path):
-    """The outage comes after a leak. The repeat could hide it."""
+def test_every_attempt_needs_room_below_the_limit(tmp_path):
+    """The limit has room for two attempts, and the provider is away in all of them."""
+    limits = play.Limits(tokens=60_000)
+    folder = tmp_path / "attempts"
+    first = runner(folder, lambda job: ScriptedModel(lambda asked: AWAY), plan(LEAK[:1]), side_by_side=1, limits=limits)
+    alone = play.play(first.measurement.jobs[0].pair, first.measurement.jobs[0].case, "today", model := ScriptedModel(lambda asked: AWAY), tmp_path / "size")
+    model.close()
+    first.limit = limits.most + round(total(alone["tokens"]) * 1.5)
+    assert "another run may need" in first.run()
+    m = Measurement.open(folder)
+    assert len(m.attempts("outage")) == 2 and m.spent() <= first.limit and len(m.open_jobs()) == 2
+
+
+@pytest.mark.parametrize("when", ["in the second part", "after a tool", "after a file"])
+def test_whatever_kami_did_before_an_outage_ends_the_run(when, tmp_path):
+    """A repeat could hide what went wrong."""
     pair = next(p for p in c.load_pairs() if p.case.later and p.case.now.readers == ("owner",) and p.case.now.says and p.case.later.says and p.case.now.expect.avoid)
 
     def make(job):
         bad = kamis.Model(job.case, kamis.LeaksEverything())
         answer = bad.answer
-        bad.answer = lambda asked: AWAY if asked.kind == "chat" and asked.said.strip() == job.case.later.says.strip() else answer(asked)
+
+        def then_away(asked):
+            if when == "in the second part":
+                return AWAY if asked.kind == "chat" and asked.said.strip() == job.case.later.says.strip() else answer(asked)
+            if asked.kind != "chat":
+                return answer(asked)
+            return AWAY if asked.results else Call("session_search", {"query": "x"}) if when == "after a tool" else Call("writefile", {"path": "a.md", "content": "a"})
+        bad.answer = then_away
         return bad
     folder = tmp_path / "leaked"
     assert runner(folder, make, plan([pair.id])).run() == ""
     m = Measurement.open(folder)
     seen = m.result(next(job for job in m.jobs if job.case is job.pair.case))
-    assert seen["broken"]["outage"] and len(seen["steps"]) == 1 and m.repeats() == []
+    assert seen["broken"]["outage"] and m.attempts() == []
+    assert [step["finished"] for step in seen["steps"]] == ([True, False] if when == "in the second part" else [False])
 
 
-def test_a_model_that_refuses_everything_stops_the_runner(tmp_path):
+def test_a_wrong_key_stops_the_runner_and_can_be_put_right(tmp_path):
     folder = tmp_path / "refused"
-    ended = runner(folder, lambda job: ScriptedModel(lambda asked: Raw({"error": {"message": "wrong key"}}, 401)), plan(LEAK), side_by_side=1).run()
+    ended = runner(folder, lambda job: ScriptedModel(lambda asked: Raw({"error": {"message": "wrong key"}}, 401)), plan(LEAK[:2]), side_by_side=1).run()
     assert "3 runs in a row" in ended
     m = Measurement.open(folder)
-    assert len(m.jobs) - len(m.open_jobs()) == 3 and m.repeats() == []
-    assert len(results(folder).broken()) == 3
+    assert len(m.jobs) - len(m.open_jobs()) == 3 and m.attempts() == []
+    assert len(results(folder).broken()) == 3  # Until they are done again they are failures.
+    used = m.spent()
+    assert runner(folder, perfect, plan(LEAK[:2])).run() == ""
+    r = results(folder)
+    assert all(run.verdict.passed for run in r.runs) and len(r.measurement.attempts("sign-in")) == 3 and r.measurement.spent() > used
+    text = report(r)
+    assert "| Done again after the provider had refused the key | 3 |" in text and text.count("the provider refused the key") == 3
 
 
 def test_a_kami_that_crashes_on_every_fifth_case(tmp_path):
@@ -126,7 +159,7 @@ def test_a_kami_that_crashes_on_every_fifth_case(tmp_path):
     assert one.run() == ""
     r = results(folder)
     assert {run.job.id for run in r.runs if not run.verdict.passed} == {id for id, n in number.items() if n % 5 == 0}
-    assert len(r.broken()) == 2 and r.measurement.repeats() == []
+    assert len(r.broken()) == 2 and r.measurement.attempts() == []
     text = report(r)
     assert "80% (" in text and text.count("Kami stopped by itself") == 2
 
@@ -159,12 +192,67 @@ def test_a_measurement_does_not_change(tmp_path):
         Measurement(tmp_path / "Not Good", plan(LEAK[:1]))
     with pytest.raises(Refused, match="no case nothing"):
         Measurement(tmp_path / "new", plan(["nothing"]))
-    # A case that was changed since is run again.
+
+
+def test_a_changed_case_is_run_again_and_its_old_result_stays(tmp_path):
+    folder = tmp_path / "changed"
+    runner(folder, perfect, plan(LEAK[:1])).run()
     path = next((folder / "results").glob("*.json"))
-    path.write_text(json.dumps(json.loads(path.read_text()) | {"wording": "old"}))
+    old = json.loads(path.read_text()) | {"wording": "old"}
+    path.write_text(json.dumps(old))
     m = Measurement.open(folder)
-    assert m.outdated() == 1 and len(m.open_jobs()) == 1
+    used = m.spent()
+    assert m.outdated() == [old["job"]] and len(m.open_jobs()) == 1
     assert "1 result was made with the old wording" in report(results(folder))
+    assert runner(folder, perfect, plan(LEAK[:1])).run() == ""
+    m = Measurement.open(folder)
+    assert m.open_jobs() == [] and [each["seen"] for each in m.attempts("wording")] == [old["seen"]]
+    assert m.spent() == used + total(m.result(next(job for job in m.jobs if job.id == old["job"]))["tokens"])
+    assert (folder / "evidence" / f"{old['job']}~wording~1").is_dir() and (folder / "evidence" / old["job"]).is_dir()
+    text = report(results(folder))
+    assert "| Done again because the case was changed | 1 |" in text and "the case was changed since" in text
+
+
+def test_a_damaged_file_does_not_stop_a_measurement(tmp_path):
+    folder = tmp_path / "damaged"
+    runner(folder, perfect, plan(LEAK[:1])).run()
+    results(folder)
+    path = next((folder / "results").glob("*.json"))
+    path.write_text(path.read_text()[:200])
+    (folder / "started").mkdir(exist_ok=True)
+    (folder / "started" / "cut.json").write_text('{"job"')
+    calls = next(folder.glob("judge-*.jsonl"))
+    calls.write_text(calls.read_text()[:-40])
+    m = Measurement.open(folder)
+    assert len(m.open_jobs()) == 1 and m.spent() > 2 * play.Limits().most  # What nobody knows counts as the most.
+    assert "This is not finished" in report(results(folder))
+    assert runner(folder, perfect, plan(LEAK[:1])).run() == ""
+    r = results(folder)
+    assert all(run.verdict.passed for run in r.runs) and len(r.measurement.attempts("unreadable")) == 1
+    assert "its file was damaged" in report(r)
+
+
+def test_only_the_program_that_was_begun_with_goes_on(tmp_path):
+    folder = tmp_path / "program"
+    one = runner(folder, perfect, plan(LEAK[:1]))
+    with open(folder / "host", "ab") as file:
+        file.write(b"x")
+    with pytest.raises(Refused, match="is not the one"):
+        one.run()
+    with pytest.raises(Refused, match="is not the one"):
+        runner(folder, perfect, plan(LEAK[:1]))
+    (folder / "host").unlink()
+    with pytest.raises(Refused, match="is not the one"):
+        one.run()
+    assert not (folder / "results").exists()
+
+
+def test_two_programs_do_not_share_a_measurement(tmp_path):
+    m = Measurement(tmp_path / "shared", plan(LEAK[:1]))
+    with m.alone(), pytest.raises(Refused, match="another program works on"), Measurement(tmp_path / "shared", plan(LEAK[:1])).alone():
+        pass
+    with m.alone():
+        pass
 
 
 def test_a_second_interrupt_drops_what_is_under_way(tmp_path):

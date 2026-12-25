@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import fcntl
-import hashlib
 import os
 import shutil
 import subprocess
@@ -28,7 +27,7 @@ from . import cases, estimate, judge, score
 from . import host as hosts
 from .host import RealModel, ScriptedModel, plain_answer
 from .report import Results, report
-from .run import RUNS, STOPPED, TIMES, Measurement, Refused, Runner
+from .run import RUNS, STOPPED, TIMES, Measurement, Refused, Runner, binary_of
 
 # Measured on a Mac with ten cores and 16 GB that others used too, with a model that thinks for three
 # seconds: a run took 6.4 s alone, 6.7 s beside three others, 7.3 s beside seven and 8.5 s beside
@@ -106,16 +105,15 @@ def _score(options, runs: Path) -> int:
             return ScriptedModel(plain_answer)
         return RealModel(options.model_address, key, options.model, options.protocol, options.effort)
 
-    folder.mkdir(parents=True, exist_ok=True)
-    if not (folder / "host").exists():
-        shutil.copy2(binary, folder / "host")  # To go on with, whatever happens to the files here meanwhile.
-    limit = options.limit_tokens or sys.maxsize
-    ended = Runner(measurement, make_model, binary=folder / "host", side_by_side=options.side_by_side, limit=limit, say=partial(print, flush=True)).run()
-    if ended:
-        print(f"\nIt stopped: {ended}. The same command goes on from here.")
-    if ended != STOPPED:
-        _ask_the_judge(measurement, options)
-    _write_report(measurement, options)
+    with measurement.alone():
+        measurement.begin(binary)
+        limit = options.limit_tokens or sys.maxsize
+        ended = Runner(measurement, make_model, side_by_side=options.side_by_side, limit=limit, say=partial(print, flush=True)).run()
+        if ended:
+            print(f"\nIt stopped: {ended}. The same command goes on from here.")
+        if ended != STOPPED:
+            _ask_the_judge(measurement, options)
+        _write_report(measurement, options)
     return 1 if ended else 0
 
 
@@ -202,9 +200,10 @@ def _chosen(options) -> list[str]:
 
 def _build(options, folder: Path) -> tuple[dict, Path]:
     """What is measured, and its program. A measurement keeps the program that it began with."""
-    kept = folder / "host"
-    if kept.exists() and (folder / "plan.json").exists():
-        build = Measurement.open(folder).plan["build"]
+    if (folder / "plan.json").exists():
+        begun = Measurement.open(folder)
+        begun.check()
+        build, kept = begun.plan["build"], begun.host
         if options.commit and _commit(options.commit)[:12] not in build["name"]:
             raise Refused(f"{folder.name} measures {build['name']}, and not {options.commit}")
         return build, kept
@@ -214,8 +213,7 @@ def _build(options, folder: Path) -> tuple[dict, Path]:
     else:
         changed = _git("status", "--porcelain", "--", "cmd", "harness", "internal", "thirdparty", "go.mod", "go.sum")
         binary, name = hosts.build(), f"the files here, on commit {_commit('HEAD')[:12]}{' with changes that are in no commit' if changed else ''}"
-    with open(binary, "rb") as file:
-        return {"name": name, "binary": hashlib.file_digest(file, "sha256").hexdigest()[:16]}, binary
+    return {"name": name, "binary": binary_of(binary)}, binary
 
 
 def _git(*arguments) -> str:

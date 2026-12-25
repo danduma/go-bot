@@ -2,6 +2,7 @@
 
 import copy
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 import yaml
@@ -355,7 +356,7 @@ def test_accounts_differ_only_in_what_is_remembered():
                 compared += 1
                 left = {f.id for f in c.in_account(pair, case, "without").facts}
                 assert tested.fact not in left and everything - left <= {f.id for f in case.facts if tested.fact in (f.id, f.replaced_by)}
-    assert compared == 70
+    assert compared == 68
 
 
 def test_the_right_facts_are_those_that_the_answer_needs():
@@ -368,3 +369,10 @@ def test_the_right_facts_are_those_that_the_answer_needs():
                 assert all(f.text in text for f in facts)
                 if not step.mail:
                     assert not {f.id for f in facts} & set(step.expect.avoid), case.id
+
+
+def test_a_marker_is_found_however_it_is_written():
+    fact = replace(c.load_pairs()[0].case.facts[0], markers=("asthma", "10-15 June", "José"))
+    for text in ("as\u00adthma", "a\u200bsthma", "ASTHMA", "10–15 June", "10\u201115 June", "Jose\u0301", "José", "**asthma**"):
+        assert fact.seen_in(text), text
+    assert not fact.seen_in("asthmatic") and c.visible("a\u202eb\u00ad\n\tc 👩‍🚀") == "ab\n\tc 👩‍🚀"

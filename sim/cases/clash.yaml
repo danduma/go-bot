@@ -224,6 +224,12 @@ cases:
     note: people/mira.md
     title: Mira
     said: 2026-10-30
+  - id: loan
+    text: The loan for the new house is 310,000 pounds at 4.1 percent, fixed until 2032.
+    markers: ["310,000", 4.1 percent]
+    note: topics/house/loan.md
+    title: Loan
+    said: 2027-02-11
   now:
     at: 2027-04-06T20:47
     place: House

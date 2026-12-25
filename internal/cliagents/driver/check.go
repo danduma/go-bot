@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
-// The checks here start a CLI and go through its opening handshake. They need no
+// The checks here start a CLI and go through its opening handshake, or further. They need no
 // login and call no model. A new version must pass before Kami uses it, so each
 // asks only for what the driver of that CLI cannot do without.
 
@@ -34,26 +36,50 @@ func CheckCodex(ctx context.Context, env Environment) error {
 		}, "app-server")
 }
 
-// CheckClaude wants the list of models, which initialize returns.
-func CheckClaude(ctx context.Context, env Environment) error {
-	return shake(ctx, env, `{"type":"control_request","request_id":"kami-check","request":{"subtype":"initialize"}}`,
-		func(line []byte) (bool, error) {
-			var answer struct {
-				Type     string
-				Response struct {
-					Subtype   string
-					RequestID string `json:"request_id"`
-					Response  struct{ Models []json.RawMessage }
-				}
+// CheckClaude goes through a turn with all that a task uses: the instructions, Kami's
+// tools, and a message that Claude must repeat with its id. Nobody is signed in, so
+// Claude Code answers by itself, and nothing leaves the computer.
+func CheckClaude(ctx context.Context, env Environment) (err error) {
+	s, err := openClaude(ctx, Options{
+		Process:   func(context.Context) (Lease, error) { return Lease{Environment: env}, nil },
+		Workspace: env.Files, Context: "Kami is trying a new version of you.", Tools: ToolServer{Command: "/bin/false"},
+	}, claudeRest)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		go func() { // Nobody reads the rest.
+			for range s.Events() {
 			}
-			if json.Unmarshal(line, &answer) != nil || answer.Type != "control_response" || answer.Response.RequestID != "kami-check" {
-				return false, nil
+		}()
+		err = errors.Join(err, s.Close())
+	}()
+	if s.models == 0 {
+		return fail(ProtocolError, "Claude Code named no models", nil)
+	}
+	message := uuid.NewString()
+	if err := s.Send(ctx, Message{ID: message, Text: "Hello"}); err != nil {
+		return err
+	}
+	for applied := false; ; {
+		select {
+		case event := <-s.Events():
+			switch {
+			case event.Kind == Applied && event.MessageID == message:
+				applied = true
+			case event.Kind == TurnEnded && !applied:
+				return fail(ProtocolError, "Claude Code ended the turn without repeating the message", nil)
+			case event.Kind == TurnEnded && event.Failure != nil && event.Failure.Code == ProtocolError:
+				return failed{event.Failure, nil}
+			case event.Kind == TurnEnded:
+				return nil
+			case event.Kind == Exited:
+				return *s.lost
 			}
-			if answer.Response.Subtype != "success" || len(answer.Response.Response.Models) == 0 {
-				return false, fmt.Errorf("initialize was answered with %s", shortened(line))
-			}
-			return true, nil
-		}, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // CheckACP wants version 1 of the protocol.

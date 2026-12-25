@@ -90,7 +90,7 @@ def expect(measurement: Measurement, size: int, side_by_side: int, prices: Price
                 end["in"] += requests * size * GROWS[n]
                 end["out"] += requests * ANSWER[n]
                 end["seconds"] += STARTING + requests * SECONDS[n]
-    questions = sum(any(step.expect.judge) or cases.only_forbids(step) or bool(step.expect.save or step.expect.no_save) for job in measurement.jobs for step in job.case.steps)
+    questions = sum(step.expect.tell is not False for job in measurement.jobs for step in job.case.steps)  # Every answer is read.
     return Expected(
         runs=len(jobs), tokens=(round(total(low)), round(total(high))), dollars=prices and (prices.of(low), prices.of(high)),
         hours=tuple(end["seconds"] / side_by_side / 3600 for end in (low, high)), from_runs=count if count >= ENOUGH else 0,

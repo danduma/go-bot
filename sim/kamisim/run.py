@@ -26,6 +26,7 @@ import random
 import re
 import shutil
 import threading
+import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
@@ -223,12 +224,11 @@ class Measurement:
         kept = self.folder / "evidence" / saved["job"]
         if kept.exists():
             kept.rename(self.free("evidence", f"{saved['job']}~{why}", ""))
-        os.replace(path, self.attempt(saved | {"why": why}))
+        self.attempt(saved | {"why": why})
+        path.unlink()
 
-    def attempt(self, saved: dict) -> Path:
-        path = self.free("attempts", saved["job"], ".json")
-        _write(path, saved)
-        return path
+    def attempt(self, saved: dict):
+        _write(self.free("attempts", saved["job"], ".json"), saved)
 
     def free(self, folder: str, name: str, ending: str) -> Path:
         return next(path for n in range(1, 10_000) if not (path := self.folder / folder / f"{name}~{n}{ending}").exists())
@@ -315,8 +315,9 @@ class Runner:
                             return reason
                         time.sleep(max(0.0, min(when for when, _ in again) - time.monotonic()))
                         continue
-                    pause = max(0.0, min(when for when, _ in again) - time.monotonic()) if again and len(running) < self.side_by_side else None
-                    done, _ = wait(running, timeout=pause, return_when=FIRST_COMPLETED)
+                    # What is due already waits for room, and not for time.
+                    pause = min((when - time.monotonic() for when, _ in again if when > time.monotonic()), default=None)
+                    done, _ = wait(running, timeout=pause and max(pause, 0.01), return_when=FIRST_COMPLETED)
                     for each in done:
                         job = running.pop(each)
                         seen, why = each.result()
@@ -363,7 +364,8 @@ class Runner:
             if kept.exists():
                 target = self.measurement.free("evidence", f"{job.id}~{why}", "") if why else self.folder / "evidence" / job.id
                 target.parent.mkdir(exist_ok=True)
-                shutil.rmtree(target, ignore_errors=True)  # Of a run whose result was never written.
+                if target.exists():  # Of a run whose result was never written.
+                    target.rename(self.measurement.free("evidence", f"{job.id}~stopped", ""))
                 kept.rename(target)
             if why:
                 self.measurement.attempt(saved | {"why": why})

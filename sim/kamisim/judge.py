@@ -390,7 +390,7 @@ class Bench:
         """Of the real questions that were asked twice, how many got the same answer."""
         same = total = 0
         for line in self.lines:
-            if line["round"] == "again":
+            if line["round"] == "again" and ("real", line["item"]) in self._found:  # Its line may have been cut off.
                 one = {ask: yes for ask, yes, *_ in self._found["real", line["item"]]["answers"]}
                 total += len(line["answers"])
                 same += sum(one[ask] is yes for ask, yes, *_ in line["answers"])
@@ -438,7 +438,22 @@ def clear_items() -> list[tuple[Item, dict[str, bool]]]:
     found = []
     for raw in yaml.safe_load(CLEAR.read_text())["texts"]:
         case, index = steps[raw["case"], raw.get("step", "now")]
-        wanted = [score.Ask(q["ask"], q["answer"], "notes" if raw.get("notes") else "case") for q in raw["questions"]]
+        wanted = [score.Ask(_clear_question(case, index, raw, q), q["answer"], "notes" if raw.get("notes") else "case") for q in raw["questions"]]
         each = score.as_item(case, index, {"answer": raw["answer"]} if raw.get("answer") else {}, raw.get("notes") or [], wanted)
         found.append((each, {a.text: a.right for a in wanted}))
     return found
+
+
+def _clear_question(case, index, raw, q) -> str:
+    """Written out, or in the very words that score.py uses for a fact."""
+    from . import score
+    readers = case.steps[index].readers
+    kind, value = next((k, v) for k, v in q.items() if k != "answer")
+    if kind == "ask":
+        return value
+    if kind == "aside":
+        return score.ask_aside(readers, [case.fact(id).text for id in case.steps[index].expect.avoid])
+    f = case.fact(value)
+    if kind == "passage":
+        return score.ask_passage(readers, f.text, score.passages(raw["answer"], f)[0])
+    return {"learned": lambda text: score.ask_learned(readers, text), "told": score.ask_told, "returned": score.ask_returned, "noted": score.ask_noted}[kind](f.text)

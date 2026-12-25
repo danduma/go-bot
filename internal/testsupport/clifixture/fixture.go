@@ -262,6 +262,9 @@ func (p *Player) fill(value any) any {
 // init makes every program that imports this package a stand-in when it is
 // started with a recording, so a test can start itself as its CLI.
 func init() {
+	if path := os.Getenv(RecordVariable); path != "" {
+		os.Exit(record(path, os.Getenv(ProgramVariable)))
+	}
 	path := os.Getenv(RecordingVariable)
 	if path == "" {
 		return

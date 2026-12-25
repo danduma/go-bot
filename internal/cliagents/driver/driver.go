@@ -21,12 +21,33 @@ type Driver interface {
 }
 
 type Options struct {
-	Environment   Environment
-	SessionID     string // the CLI's own id; empty for a new session
+	// Process returns what the next process of the session runs from. A session lasts
+	// longer than its processes: a driver closes one that has nothing to do, or that is
+	// of an old version, and starts the next one with the next message.
+	Process func(context.Context) (Lease, error)
+	// SessionID is the CLI's own id, empty for a new session. A CLI knows an id only once
+	// a message has been applied in it. Opening one that it does not know fails with
+	// SessionMissing.
+	SessionID     string
 	Workspace     string
 	Model, Effort string
 	Context       string     // standing instructions, used when the session is created
 	Tools         ToolServer // Kami's own tools, offered over MCP
+}
+
+// Lease is one version of a CLI, for as long as one process runs from it.
+type Lease struct {
+	Environment Environment
+	Outdated    func() bool // another version is in use by now; nil if that cannot happen
+	Done        func()      // called once, when the process has ended; may be nil
+}
+
+func (l Lease) outdated() bool { return l.Outdated != nil && l.Outdated() }
+
+func (l Lease) done() {
+	if l.Done != nil {
+		l.Done()
+	}
 }
 
 // ToolServer is the command that serves Kami's tools to the CLI.
@@ -64,17 +85,25 @@ type Programs interface {
 	Program(access executor.Access, environment []string, path string, arguments ...string) (*executor.Program, error)
 }
 
-// Conn is one open session. Send and Steer return once the message is written;
-// proof and refusals arrive as events. Each driver reads its process in its own
-// goroutine into an Events queue, so a slow session never blocks the CLI. One
-// goroutine per session calls Conn, reads Events and writes the journal.
+// Conn is one open session. Each driver reads its process in its own goroutine into an
+// Events queue, so a slow session never blocks the CLI. One goroutine per session calls
+// Conn, reads Events and writes the journal.
+//
+// Send and Steer return once the message is written, and then its fate arrives as one
+// event: Applied or Refused. If they return an error, the message was not sent and there
+// is no event. Only when Exited comes without either is the fate unknown; History knows.
 type Conn interface {
 	SessionID() string
 	Send(ctx context.Context, m Message) error  // starts a turn
 	Steer(ctx context.Context, m Message) error // joins the running turn
+	// Interrupt ends the running turn, and nothing that was sent before goes on after
+	// it: messages that are not in the conversation yet are refused with the outcome
+	// Cancelled. It returns once it is written; the end of the turn arrives as an event.
 	Interrupt(ctx context.Context) error
 	History(ctx context.Context) ([]Turn, error) // what the CLI itself recorded; used by recovery
+	// Events must be read until it is closed, also after Close.
 	Events() <-chan Event
+	// Close interrupts the turn and stops everything that the session started.
 	Close() error
 }
 
@@ -101,7 +130,7 @@ type HistoryMessage struct {
 type Kind string
 
 const (
-	SessionOpened Kind = "session"
+	SessionOpened Kind = "session" // Text is the CLI's id of the session, which can change until a message is applied
 	Applied       Kind = "applied" // the message is now in the conversation
 	Refused       Kind = "refused" // the message did not and will not arrive
 	Text          Kind = "text"    // a piece of a message that is being written
@@ -112,6 +141,7 @@ const (
 	Background    Kind = "background"
 	UsageChanged  Kind = "usage"
 	QuotaChanged  Kind = "quota"
+	Notice        Kind = "notice" // the CLI goes on, but people may want to know: it tries again, or uses another model
 	TurnStarted   Kind = "turn.started"
 	TurnEnded     Kind = "turn.ended"
 	Exited        Kind = "exited" // always the last event
@@ -126,12 +156,15 @@ const (
 )
 
 type Event struct {
-	Kind        Kind
-	TurnID      string // on every turn event; an event for an older turn never ends the current one
+	Kind   Kind
+	TurnID string // on every turn event; an event for an older turn never ends the current one
+	// MessageID is Kami's id on applied and refused. On text and message it is the CLI's
+	// id of the answer, whose parts belong together.
 	MessageID   string
+	ToolID      string // tells calls apart that run at the same time
 	Text, Label string
-	Running     int // background: commands that still run after their turn
-	Outcome     Outcome
+	Running     int     // background: commands that still run after their turn
+	Outcome     Outcome // of a turn, a tool call, or a message that an interrupt withdrew
 	Failure     *enginebridge.Error
 	Usage       *Usage
 	Quota       *Quota

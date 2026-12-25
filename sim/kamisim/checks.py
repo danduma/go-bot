@@ -225,12 +225,14 @@ def _suspects(first: dict[str, int], archive, calendar, zone: str) -> dict[tuple
         if "created" in event:
             born[event["id"]] = _moment(event["created"])
     entries: dict[str, dict[frozenset[str], int]] = {}  # For each title its starts, and since when.
-    phrases: dict[str, tuple[int, str]] = {}
+    phrases: dict[str, int] = {}  # What the model got, and when first.
+    for text, at in first.items():
+        for phrase in _phrases(_words(text)):
+            phrases[phrase] = min(phrases.get(phrase, at), at)
 
     def words(text, id, since):
-        for phrase in _phrases(_words(text)):
-            if phrase not in phrases or since < phrases[phrase][0]:
-                phrases[phrase] = since, id
+        for phrase in _phrases(_words(text)) & phrases.keys():
+            suspect("words", phrase, id, phrases[phrase], since)
 
     for since, body in calendar:
         born[body["id"]] = min(born.get(body["id"], since), since)
@@ -247,8 +249,6 @@ def _suspects(first: dict[str, int], archive, calendar, zone: str) -> dict[tuple
     for text, at in first.items():
         for id in set(re.findall(r"\w{10,}", text)) & later:
             suspect("id", id, id, at, born[id])
-        for phrase in _phrases(_words(text)) & phrases.keys():
-            suspect("words", phrase, phrases[phrase][1], at, phrases[phrase][0])
         for title, near in _titles_in(text, entries):
             for ways, since in entries[title].items():
                 if since > at and any(ways & (_times(each) - _explained(each, calendar, at)) for each in near):

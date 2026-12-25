@@ -56,4 +56,10 @@ def test_how_far_answers_are_apart():
     same = ["the plan for the week", "the plan for this week"]
     assert stats.apart(same, same) <= 0
     assert stats.apart(same, ["you are away in Lisbon"] * 2) > 0.5
-    assert stats.apart(["one"], ["two"]) is None
+    assert stats.apart(["one"], ["two"]) is None and stats.apart(["one", "two"], ["two"]) is None
+
+
+def test_answers_that_become_more_alike_have_changed_too():
+    """Without the fact Kami always says the same. That must not look like no change, whichever group comes first."""
+    alike, varied = ["no idea"] * 3, ["on the fourth of May", "in Lisbon with Ana", "a train at nine"]
+    assert stats.apart(varied, alike) == stats.apart(alike, varied) == pytest.approx(0.5, abs=0.1)

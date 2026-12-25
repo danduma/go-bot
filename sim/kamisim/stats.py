@@ -101,11 +101,14 @@ def distance(one: str, two: str) -> float:
 
 
 def apart(these: list[str], those: list[str]) -> float | None:
-    """How much further answers are from the others than from each other.
+    """How much further answers are from those of the other group than from those of their own.
 
-    About 0 if the two groups differ only as repeated runs do; None without two runs to compare.
+    About 0 if the two groups differ only as repeated runs do. Both groups count for that: if only
+    one did, a fact whose absence makes the answers more alike would seem to change nothing.
+    None without two runs in each.
     """
-    if len(these) < 2 or not those:
+    if len(these) < 2 or len(those) < 2:
         return None
     between = fmean(distance(a, b) for a in these for b in those)
-    return between - fmean(distance(a, b) for a, b in itertools.combinations(these, 2))
+    own = [fmean(distance(a, b) for a, b in itertools.combinations(group, 2)) for group in (these, those)]
+    return between - fmean(own)
