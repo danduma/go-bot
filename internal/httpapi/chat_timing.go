@@ -33,6 +33,7 @@ func logChatTiming(w http.ResponseWriter, r *http.Request, limit *rate.Limiter) 
 		End      string `json:"end"`
 		Bubble   *int64 `json:"bubble"`
 		Sign     *int64 `json:"sign"`
+		Emoji    *int64 `json:"emoji"`
 		Text     *int64 `json:"text"`
 		Finished *int64 `json:"finished"`
 	}
@@ -47,7 +48,7 @@ func logChatTiming(w http.ResponseWriter, r *http.Request, limit *rate.Limiter) 
 	for _, mark := range []struct {
 		name string
 		ms   *int64
-	}{{"bubble", timing.Bubble}, {"sign", timing.Sign}, {"text", timing.Text}, {"finished", timing.Finished}} {
+	}{{"bubble", timing.Bubble}, {"sign", timing.Sign}, {"emoji", timing.Emoji}, {"text", timing.Text}, {"finished", timing.Finished}} {
 		if mark.ms == nil {
 			continue // Not seen, which is not the same as at once.
 		}

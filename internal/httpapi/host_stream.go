@@ -294,7 +294,7 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 			if !ok {
 				return // It missed an event. The client reads its state again on reconnect.
 			}
-			if send(hostStreamEvent{Type: event.Type, Data: event.Data}) != nil {
+			if send(hostStreamEvent{SessionID: event.SessionID, Type: event.Type, Data: event.Data}) != nil {
 				return
 			}
 		case event := <-pluginEvents:

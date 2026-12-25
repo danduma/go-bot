@@ -478,6 +478,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		if native.IsMainSession(sid) || !personal {
 			runtime.TitleGenerator = nil
 		}
+		if personal && !unattended {
+			if sim == nil {
+				showSigns(runtime, native, models)
+			} else {
+				showSigns(runtime, native, nil) // A simulation pays for no side calls.
+			}
+		}
 		if personal {
 			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
 				tools := pages.Tools()

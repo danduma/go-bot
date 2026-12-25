@@ -24,10 +24,10 @@ func TestChatTimingIsOneLineInTheHostLog(t *testing.T) {
 		return response.Code
 	}
 
-	if code := send(http.MethodPost, `{"client":"ios","kind":"plain","end":"finished","bubble":12,"sign":0,"text":840,"finished":2100}`); code != http.StatusNoContent {
+	if code := send(http.MethodPost, `{"client":"ios","kind":"plain","end":"finished","bubble":12,"sign":0,"emoji":610,"text":840,"finished":2100}`); code != http.StatusNoContent {
 		t.Fatal(code)
 	}
-	if line := log.String(); strings.Count(line, "\n") != 1 || !strings.Contains(line, `msg="chat timing" client=ios kind=plain end=finished bubble=12 sign=0 text=840 finished=2100`) {
+	if line := log.String(); strings.Count(line, "\n") != 1 || !strings.Contains(line, `msg="chat timing" client=ios kind=plain end=finished bubble=12 sign=0 emoji=610 text=840 finished=2100`) {
 		t.Fatalf("log: %q", line)
 	}
 	// A mark that was not seen is absent, not zero.
@@ -43,6 +43,7 @@ func TestChatTimingIsOneLineInTheHostLog(t *testing.T) {
 		`{"client":"secret","kind":"plain","end":"finished","bubble":1}`,
 		`{"client":"web","kind":"secret","end":"finished","bubble":1}`,
 		`{"client":"web","kind":"plain","end":"secret","bubble":1}`,
+		`{"client":"web","kind":"plain","end":"finished","bubble":1,"emoji":"🚆"}`,
 		`{"client":"web","kind":"plain","end":"finished","bubble":-1}`,
 		`{"client":"web","kind":"plain","end":"finished","bubble":1.5}`,
 		`{"client":"web","kind":"plain","end":"finished","bubble":86400001}`,

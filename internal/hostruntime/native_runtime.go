@@ -48,8 +48,11 @@ type NativeRuntime struct {
 	// execution middleware. They cannot change turn/step or tool decisions.
 	UserMessageAccepted func()
 	TurnCommitted       func([]sessionformat.Event)
-	TitleGenerator      sessiontitle.Generate
-	titles              *sessiontitle.Service
+	// EventsSaved receives everything saved from now on, in order and one call
+	// at a time. Nothing waits for it. Its context ends with this runtime.
+	EventsSaved    func(context.Context, []sessionformat.Event)
+	TitleGenerator sessiontitle.Generate
+	titles         *sessiontitle.Service
 
 	approvalAudience func() bool
 	// admission orders accepted input. It is taken before mu and held while a
@@ -267,6 +270,9 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 	r.written.Store(live.Session)
 	go r.drive(runCtx)
 	go r.watchJournal(live.Session)
+	if r.EventsSaved != nil {
+		go r.followSaved(runCtx, live.Session, int(live.Session.DurableCursor()+1))
+	}
 	if live.Resource.Jobs != nil {
 		go r.watchJobs(runCtx, live.Resource.Jobs)
 	}

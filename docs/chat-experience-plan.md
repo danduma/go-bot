@@ -216,7 +216,7 @@ page of a new chat. A mark that something else than Kami held up is left out: af
 to the owner, a lost connection, or leaving the chat. The last 200 stay on the device, and each
 is one line in the Host log, without text or IDs:
 
-    chat timing client=ios kind=plain end=finished bubble=31 sign=31 text=840 finished=2100
+    chat timing client=ios kind=plain end=finished bubble=31 sign=31 emoji=610 text=840 finished=2100
 
 `kind` is `queued` when an earlier answer came first or was still being typed out, and `files`
 when an upload did; compare only `plain`. `end` says why there is no later mark; `left` also

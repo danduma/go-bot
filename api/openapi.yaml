@@ -1702,7 +1702,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect."
           content:
             text/event-stream:
               schema: {type: string}
@@ -1730,6 +1730,7 @@ paths:
                 end: {type: string, enum: [finished, cut, unsent, joined, asked, reconnected, left]}
                 bubble: {type: integer, minimum: 0, maximum: 86400000}
                 sign: {type: integer, minimum: 0, maximum: 86400000}
+                emoji: {type: integer, minimum: 0, maximum: 86400000, description: 'The emoji for the message took the place of the dots. The emoji of a tool does not count.'}
                 text: {type: integer, minimum: 0, maximum: 86400000}
                 finished: {type: integer, minimum: 0, maximum: 86400000}
       responses:

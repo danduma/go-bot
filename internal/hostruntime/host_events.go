@@ -1,18 +1,29 @@
 package hostruntime
 
-// HostEvent carries changes that do not belong to one chat, such as an installed
+// HostEvent carries changes that are in no chat's journal, such as an installed
 // CLI's models. It uses the same HTTP stream and subscriber lifetime as chat events.
 type HostEvent struct {
-	Type string `json:"type"`
-	Data any    `json:"data"`
+	SessionID string `json:"sessionId,omitempty"` // The chat it is about, if any.
+	Type      string `json:"type"`
+	Data      any    `json:"data"`
 }
 
 func (h *NativeHost) PublishHostEvent(kind string, data any) {
+	h.publish(HostEvent{Type: kind, Data: data})
+}
+
+// PublishSessionEvent tells the clients that are connected now something about
+// one chat. It is not saved, so a client that connects later never hears it.
+func (h *NativeHost) PublishSessionEvent(sessionID, kind string, data any) {
+	h.publish(HostEvent{SessionID: sessionID, Type: kind, Data: data})
+}
+
+func (h *NativeHost) publish(event HostEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for reader := range h.hostEvents {
 		select {
-		case reader <- HostEvent{Type: kind, Data: data}:
+		case reader <- event:
 		default:
 			// A slow client must not delay an updater. Its stream ends after the events
 			// it still holds, because clients read their state again when they reconnect.
