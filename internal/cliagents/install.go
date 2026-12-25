@@ -3,6 +3,7 @@ package cliagents
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"debug/elf"
 	"errors"
 	"fmt"
@@ -600,7 +601,11 @@ func (u *Use) Completed() error {
 		installed := state.Installed[u.cli]
 		// A late success must not replace a newer successful release, even when
 		// neither is current. A deliberate rollback may still prove the current one.
-		if installed.Worked == "" || installed.Version == u.Version || semver.Compare("v"+u.Version, "v"+installed.Worked) > 0 {
+		// A held version is not one to go back to, so it gives way to any other and
+		// takes no place itself.
+		isHeld := func(version string) bool { return slices.Contains(installed.Held, version) }
+		newer := installed.Worked == "" || isHeld(installed.Worked) || semver.Compare("v"+u.Version, "v"+installed.Worked) > 0
+		if installed.Version == u.Version || newer && !isHeld(u.Version) {
 			installed.Worked = u.Version
 			state.Installed[u.cli] = installed
 		}
@@ -631,7 +636,8 @@ func (u *Use) Done() {
 			// Hundreds of megabytes; the session need not wait for it.
 			go func() {
 				defer i.working.Done()
-				if err := i.prune(u.cli, i.Folders.staging(string(u.cli), "gone")); err != nil {
+				// Its own folder, because several can do this at the same time.
+				if err := i.prune(u.cli, i.Folders.staging(string(u.cli), "gone", rand.Text())); err != nil {
 					slog.Warn("remove an old version", "cli", u.cli, "error", err)
 				}
 			}()
@@ -640,7 +646,9 @@ func (u *Use) Done() {
 }
 
 // prune removes all versions but the one in use, the one before, the last one that
-// completed a run, and those that a process still runs from.
+// completed a run, and those that a process still runs from. It deletes them in old,
+// which must be the caller's own, after giving up the locks: that can take long, and a
+// new process need not wait for it.
 func (i *Installs) prune(cli CLI, old string) error {
 	i.mu.Lock()
 	unlock, err := i.lockUses(cli)
@@ -648,9 +656,9 @@ func (i *Installs) prune(cli CLI, old string) error {
 		i.mu.Unlock()
 		return err
 	}
-	defer unlock()
 	state, err := i.Store.Read()
 	if err != nil {
+		unlock()
 		i.mu.Unlock()
 		return err
 	}
@@ -671,6 +679,7 @@ func (i *Installs) prune(cli CLI, old string) error {
 		}
 		err = errors.Join(err, i.setAside(cli, version, old), lease.Close())
 	}
+	unlock()
 	i.mu.Unlock()
 	return errors.Join(err, os.RemoveAll(old))
 }

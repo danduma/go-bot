@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLateCompletionKeepsTheNewerSuccessfulVersion(t *testing.T) {
@@ -44,6 +46,86 @@ func TestLateCompletionKeepsTheNewerSuccessfulVersion(t *testing.T) {
 			same(t, "rollback", version, "1.1.0")
 		})
 	}
+}
+
+// A version is held while a process still runs from it, and that process then completes
+// its run. The version that Kami went back to must stay the one to go back to.
+func TestAHeldVersionDoesNotReplaceTheOneThatWorked(t *testing.T) {
+	for _, heldHadWorked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("held_had_worked=%t", heldHadWorked), func(t *testing.T) {
+			c := newComputer(t)
+			c.agy("1.0.0", goodAgy)
+			i := c.open()
+			c.install(i, Agy, "1.0.0")
+			good, err := i.Use(Agy)
+			must(t, err)
+			defer good.Done()
+			must(t, good.Completed())
+			c.agy("1.1.0", goodAgy)
+			c.update(i, Agy, "1.1.0")
+			bad, err := i.Use(Agy)
+			must(t, err)
+			defer bad.Done()
+			if heldHadWorked {
+				must(t, bad.Completed())
+			}
+			version, err := i.Hold(Agy, "1.1.0")
+			must(t, err)
+			same(t, "rollback", version, "1.0.0")
+			if !heldHadWorked {
+				must(t, bad.Completed())
+			}
+			c.agy("1.2.0", goodAgy)
+			c.update(i, Agy, "1.2.0")
+			if heldHadWorked {
+				must(t, good.Completed()) // proves itself after the next update
+			}
+			same(t, "successful version", c.installed(i, Agy).Worked, "1.0.0")
+			good.Done()
+			bad.Done()
+			i.working.Wait()
+			c.agy("1.3.0", goodAgy)
+			c.update(i, Agy, "1.3.0")
+			same(t, "versions on disk", c.versions(Agy), []string{"1.0.0", "1.2.0", "1.3.0"})
+			version, err = i.Hold(Agy, "1.3.0")
+			must(t, err)
+			same(t, "second rollback", version, "1.0.0")
+		})
+	}
+}
+
+func TestATaskStartsWhileAnOldVersionIsDeleted(t *testing.T) {
+	c := newComputer(t)
+	c.agy("1.0.0", goodAgy)
+	i := c.open()
+	c.install(i, Agy, "1.0.0")
+	old, err := i.Use(Agy)
+	must(t, err)
+	defer old.Done()
+	for _, version := range []string{"1.1.0", "1.2.0"} {
+		c.agy(version, goodAgy)
+		c.update(i, Agy, version)
+	}
+	folder := c.folders.Install(Agy, "1.0.0")
+	for n := range 10000 { // takes much longer to delete than a task to start
+		must(t, os.WriteFile(filepath.Join(folder, fmt.Sprint("file-", n)), nil, 0o600))
+	}
+	old.Done()
+	for exists(folder) {
+		time.Sleep(time.Millisecond)
+	}
+	begun := time.Now()
+	use, err := i.Use(Agy)
+	must(t, err)
+	defer use.Done()
+	t.Logf("the task waited %s", time.Since(begun))
+	left, err := filepath.Glob(c.folders.staging(string(Agy), "gone", "*"))
+	must(t, err)
+	if len(left) == 0 {
+		t.Error("the task waited until the old version was deleted")
+	}
+	i.working.Wait()
+	same(t, "versions on disk", c.versions(Agy), []string{"1.1.0", "1.2.0"})
 }
 
 func TestAnotherInstallerKeepsALeasedVersion(t *testing.T) {
