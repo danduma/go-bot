@@ -202,8 +202,42 @@ func TestSentMailIsSeenWhenItWasSent(t *testing.T) {
 	skewed := message(today, 2, 2, "eve@example.com", "Lunch", "My clock is fast", "INBOX")
 	skewed.Date = today.Add(5 * hour)
 	f := open(t, asoftest.Account{Until: today.Add(day), Mail: []asoftest.Mail{skewed, mine}})
-	equal(t, "while it is sent", f.find(t, today, ""), []string{skewed.ID})
-	equal(t, "sent", f.find(t, today.Add(20*time.Second), ""), []string{skewed.ID, mine.ID})
+	equal(t, "while it is sent", f.find(t, today, ""), nil)
+	equal(t, "sent", f.find(t, today.Add(20*time.Second), ""), []string{mine.ID})
+	equal(t, "received", f.find(t, skewed.Date, ""), []string{skewed.ID, mine.ID})
+}
+
+func TestReceivedMailWaitsForInternalDate(t *testing.T) {
+	old := message(today.Add(-day), 1, 1, "bob@example.com", "Trip", "Original plan", "INBOX", "UNREAD")
+	late := message(today, 2, 1, "bob@example.com", "Re: Trip", "Changed plan", "INBOX", "UNREAD")
+	laterThread := message(today, 3, 2, "eve@example.com", "Lunch", "New plan", "INBOX", "UNREAD")
+	late.Date, laterThread.Date = today.Add(5*hour), today.Add(5*hour)
+	f := open(t, asoftest.Account{Until: today.Add(day), Mail: []asoftest.Mail{old, late, laterThread}})
+
+	for _, now := range []time.Time{today, late.Date.Add(-time.Millisecond)} {
+		for _, path := range []string{"messages/" + late.ID, "messages/" + laterThread.ID, "threads/" + laterThread.Thread} {
+			if status, _ := f.call(t, now, "GET", gmailURL+path, ""); status != http.StatusNotFound {
+				t.Errorf("%s at %s answered %d, want 404", path, now, status)
+			}
+		}
+		for _, query := range []string{"", "plan", "newer_than:1y -in:spam -in:trash"} {
+			equal(t, "messages "+query, f.find(t, now, query), []string{old.ID})
+		}
+		equal(t, "existing thread", ids(f.get(t, now, gmailURL+"threads/"+old.Thread), "messages"), []string{old.ID})
+		threads := f.get(t, now, gmailURL+"threads")
+		equal(t, "thread listing", ids(threads, "threads"), []string{old.Thread})
+		equal(t, "thread snippet", threads["threads"].([]any)[0].(map[string]any)["snippet"], old.Text)
+		page := f.get(t, now, gmailURL+"messages?maxResults=1")
+		equal(t, "count", page["resultSizeEstimate"], 1)
+		equal(t, "next page", page["nextPageToken"], nil)
+		equal(t, "profile count", f.get(t, now, gmailURL+"profile")["messagesTotal"], 1)
+		equal(t, "label count", f.get(t, now, gmailURL+"labels/INBOX")["messagesTotal"], 1)
+	}
+	equal(t, "next arrival", f.Next(today).UTC(), late.Date)
+	equal(t, "at internalDate", f.get(t, late.Date, gmailURL+"messages/"+late.ID)["internalDate"], strconv.FormatInt(late.Date.UnixMilli(), 10))
+	equal(t, "thread at internalDate", ids(f.get(t, late.Date, gmailURL+"threads/"+old.Thread), "messages"), []string{old.ID, late.ID})
+	equal(t, "new thread at internalDate", ids(f.get(t, late.Date, gmailURL+"threads/"+laterThread.Thread), "messages"), []string{laterThread.ID})
+	equal(t, "listing at internalDate", f.find(t, late.Date, ""), []string{laterThread.ID, late.ID, old.ID})
 }
 
 // Two messages can be delivered in another order than Gmail stored them in.

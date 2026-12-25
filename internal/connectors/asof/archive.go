@@ -189,9 +189,9 @@ func (a *archive) readMail() error {
 			}
 			// The labels at the time of the copy, until readHistory knows better.
 			m.states = []state{{labels: now}}
-			if slices.Contains(now, "SENT") {
-				m.arrived = max(m.stored, date.Int64) // It got its id while it was being sent.
-			}
+			// A saved internalDate can be later than the time in the id,
+			// for received mail as well as mail the owner sent.
+			m.arrived = max(m.stored, date.Int64)
 			a.window = min(a.window, m.stored)
 			a.mail = append(a.mail, m)
 		}
