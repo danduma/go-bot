@@ -96,3 +96,20 @@ func TestSwitchToDeviceDoesNotRequireWorkingLocalConfiguration(t *testing.T) {
 		t.Fatalf("device fallback blocked by unused local URL: %v", err)
 	}
 }
+
+// Each Host is a container, so whisper.cpp on the owner's computer is reached by Docker's name for it.
+func TestLocalReachesTheComputerRunningTheHost(t *testing.T) {
+	s, _ := Open(filepath.Join(t.TempDir(), "speech.json"))
+	const computer = "http://host.docker.internal:8178/inference"
+	if got := s.Settings().LocalURL; got != computer {
+		t.Fatalf("default: %s", got)
+	}
+	if err := s.Save(Settings{Source: "local", LocalURL: computer}); err != nil {
+		t.Fatal(err)
+	}
+	for _, outside := range []string{"http://host.docker.internal.example.com/inference", "http://192.0.2.1/inference", "http://example.com/inference"} {
+		if err := s.Save(Settings{Source: "local", LocalURL: outside}); err == nil {
+			t.Errorf("accepted %s as local", outside)
+		}
+	}
+}

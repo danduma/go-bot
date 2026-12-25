@@ -183,7 +183,7 @@
   "Local whisper.cpp": "本地 whisper.cpp",
   "OpenAI transcription": "OpenAI 语音转文字",
   "Audio goes to your device recogniser. Its privacy settings apply.": "音频交给设备的语音识别服务，其隐私设置适用。",
-  "Audio stays on the Host and goes to your local whisper.cpp service.": "音频留在 Host，交给本地 whisper.cpp 服务。",
+  "Audio goes to whisper.cpp on the computer that runs your Host. It is not sent to an outside service.": "音频会交给运行 Host 的电脑上的 whisper.cpp，不会发送到外部服务。",
   "Audio goes through the Host to OpenAI. Your key stays on the Host.": "音频经 Host 发送给 OpenAI，密钥保存在 Host。",
   "Local service URL": "本地服务地址",
   "Recording keeps going through pauses. Tap the microphone again to stop.": "停顿不会结束录音。再次轻点麦克风即可停止。",

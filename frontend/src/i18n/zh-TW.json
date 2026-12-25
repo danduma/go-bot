@@ -1409,7 +1409,7 @@
   "Local whisper.cpp": "本機 whisper.cpp",
   "OpenAI transcription": "OpenAI 語音轉文字",
   "Audio goes to your device recogniser. Its privacy settings apply.": "音訊交給裝置的語音辨識服務，其隱私設定適用。",
-  "Audio stays on the Host and goes to your local whisper.cpp service.": "音訊留在 Host，交給本機 whisper.cpp 服務。",
+  "Audio goes to whisper.cpp on the computer that runs your Host. It is not sent to an outside service.": "音訊會交給執行 Host 的電腦上的 whisper.cpp，不會傳送到外部服務。",
   "Audio goes through the Host to OpenAI. Your key stays on the Host.": "音訊經 Host 傳送給 OpenAI，金鑰儲存在 Host。",
   "Local service URL": "本機服務網址",
   "Recording keeps going through pauses. Tap the microphone again to stop.": "停頓不會結束錄音。再次輕點麥克風即可停止。",

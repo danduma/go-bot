@@ -1224,7 +1224,7 @@ paths:
         '200': {description: 'source (device, local, outside), localUrl and hasApiKey; new accounts use device recognition'}
     put:
       summary: Choose device recognition, local whisper.cpp or outside OpenAI transcription
-      description: Outside audio requires this explicit selection and a Host-held key. An empty key keeps the saved key. Local URLs must address Host loopback.
+      description: Outside audio requires this explicit selection and a Host-held key. An empty key keeps the saved key. Local URLs must address the computer running the Host (host.docker.internal) or Host loopback.
       requestBody:
         required: true
         content:

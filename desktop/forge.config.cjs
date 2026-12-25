@@ -8,6 +8,7 @@ module.exports = {
     appBundleId: 'io.kami.desktop',
     icon: require('node:path').join(__dirname, 'assets/icon'),
     appCategoryType: 'public.app-category.productivity',
+    extraResource: ['en', 'zh-Hans', 'zh-Hant', 'es', 'ja', 'pt-BR', 'fr', 'de', 'ko'].map(locale => require('node:path').join(__dirname, 'assets/privacy', locale + '.lproj')),
     extendInfo: { NSMicrophoneUsageDescription: 'Kami uses the microphone for dictation when you tap the microphone button.' },
     // Sign the App here. release:mac notarizes the final DMG once, including its
     // nested code, instead of submitting the App and DMG separately.

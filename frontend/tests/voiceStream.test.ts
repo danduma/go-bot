@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { wav, DictationStream, DeviceTranscript } from '../src/chat/voiceStream.ts'
+import { wav, DictationStream, DeviceTranscript, joinSpeech } from '../src/chat/voiceStream.ts'
 
 test('PCM chunks are complete mono WAV files at their actual sample rate', () => {
  const data=wav(new Float32Array([-1,0,1]),24000)
@@ -76,4 +76,18 @@ test('a device recogniser ending with interim words retains them when it restart
  transcript.update('after the pause',true)
  transcript.endPhrase()
  assert.equal(transcript.update('third phrase',false),'before the pause after the pause third phrase')
+})
+
+test('Chinese and Japanese join without spaces; other languages keep them', async () => {
+ for (const [before,after,joined] of [
+  ['今天','天气','今天天气'],['コーヒー','を飲む','コーヒーを飲む'],['好。','Hello','好。Hello'],['今天','3点','今天3点'],['𠮷','野','𠮷野'],
+  ['hello','world','hello world'],['오늘','날씨','오늘 날씨'],[' first\n',' second\n','first second'],['','天气','天气'],['今天','','今天'],
+ ]) assert.equal(joinSpeech(before,after),joined)
+ const heard:string[]=[], chunks=['今天','天气']
+ const stream=new DictationStream(async (_chunk,emit)=>emit({text:chunks.shift()!,final:true}),text=>heard.push(text))
+ stream.push(new ArrayBuffer(1)); stream.push(new ArrayBuffer(1)); await stream.stop()
+ assert.deepEqual(heard,['今天','今天天气'])
+ const device=new DeviceTranscript()
+ device.update('今天',true); assert.equal(device.update('天气',false),'今天天气')
+ device.endPhrase(); assert.equal(device.update('很好',true),'今天天气很好')
 })

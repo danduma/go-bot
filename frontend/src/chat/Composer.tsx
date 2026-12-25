@@ -4,6 +4,7 @@ import { useLocale } from '../locale'
 import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
 import { Drafts, joinText, MessageIds } from './drafts'
 import { useListening, voiceAvailable } from './voice'
+import { joinSpeech } from './voiceStream'
 
 export const drafts = new Drafts<{ text: string; files: File[] }>()
 export const messageIds = new MessageIds()
@@ -48,7 +49,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
 
   const beforeDictation = useRef('')
   const dictation = useListening(language, {
-    onText: text => setInput((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
+    onText: text => setInput(joinSpeech(beforeDictation.current, text)),
     onProblem, onEnd: () => box.current?.focus({ preventScroll: true }),
   })
 

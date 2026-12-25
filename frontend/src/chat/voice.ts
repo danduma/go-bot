@@ -2,7 +2,7 @@ import { platform } from '../platform'
 import { request } from '../api/controller'
 import { useEffect, useRef, useState } from 'react'
 import { captureVoice } from './voiceCapture'
-import { DictationStream, readSpeech, speechPath, voiceProblem, type SpeechSettings } from './voiceStream'
+import { DictationStream, joinSpeech, readSpeech, speechPath, voiceProblem, type SpeechSettings } from './voiceStream'
 export { spokenText } from './plainText'
 
 type Recognition = {
@@ -25,7 +25,7 @@ export function useListening(language: string, listener: Listener, options?: { u
     if (active.current) return
     const own = ++attempt.current, life = new AbortController()
     const alive = () => attempt.current === own
-    active.current = { stop: () => cancel(), cancel: () => life.abort() }
+    active.current = { stop: () => { cancel(); current.current.onEnd() }, cancel: () => life.abort() }
     const problem = (message = voiceProblem) => { if (alive()) { cancel(); current.current.onProblem(message) } }
     const end = () => { if (alive()) { active.current = undefined; setListening(false); current.current.onEnd() } }
     try {
@@ -38,15 +38,16 @@ export function useListening(language: string, listener: Listener, options?: { u
         recognition.lang = language; recognition.interimResults = true; recognition.continuous = true
         recognition.onresult = event => {
           if (!alive()) return
-          phrase = Array.from(event.results, result => result[0].transcript).join(' ')
-          current.current.onText([committed, phrase].filter(Boolean).join(' '))
+          // The browser puts any spaces its results need into the results.
+          phrase = Array.from(event.results, result => result[0].transcript).join('')
+          current.current.onText(joinSpeech(committed, phrase))
         }
         recognition.onerror = event => {
           if (alive() && !['aborted', 'no-speech'].includes(event.error)) problem(event.error === 'not-allowed' ? 'Allow microphone access to talk to Kami.' : voiceProblem)
         }
         recognition.onend = () => {
           if (!alive()) return
-          committed = [committed, phrase].filter(Boolean).join(' '); phrase = ''
+          committed = joinSpeech(committed, phrase); phrase = ''
           if (wanted) { try { recognition.start() } catch { problem() } } else end()
         }
         active.current = { stop: () => { wanted = false; recognition.stop() }, cancel: () => { wanted = false; life.abort(); recognition.abort() } }

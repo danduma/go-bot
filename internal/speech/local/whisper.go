@@ -1,4 +1,4 @@
-// Package local talks to a whisper.cpp server running on the Host.
+// Package local talks to a whisper.cpp server on the computer running the Host.
 package local
 
 import (
@@ -15,7 +15,7 @@ func (p Whisper) Request(ctx context.Context, a speech.Audio) (*http.Request, er
 		return nil, errors.New("invalid_local_speech_url")
 	}
 	r, err := speech.MultipartRequest(ctx, p.URL, a, map[string]string{"response_format": "json"})
-	// localhost is always the Host loopback, independent of name-service configuration.
+	// localhost is always the Host's own loopback, independent of name-service configuration.
 	if err == nil && r.URL.Hostname() == "localhost" {
 		if port := r.URL.Port(); port != "" {
 			r.URL.Host = "127.0.0.1:" + port

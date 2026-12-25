@@ -33,6 +33,7 @@ import { useTranscript } from './useTranscript'
 import { Replies } from './Replies'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
+import { joinSpeech } from '../../frontend/src/chat/voiceStream'
 import { splitReplies } from '../../frontend/src/chat/replies'
 import { useStable } from '../../frontend/src/useStable'
 import { reconnectNoticeDelay, useDelayed } from '../../frontend/src/useDelayed'
@@ -198,7 +199,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   useEffect(() => setCalling(false), [id])
   const beforeDictation = useRef('')
   const dictation = useListening(language, {
-    onText: text => setDraft((beforeDictation.current ? beforeDictation.current + ' ' : '') + text),
+    onText: text => setDraft(joinSpeech(beforeDictation.current, text)),
     onProblem: setNotice, onEnd: () => {},
   }, { api })
   useEffect(() => dictation.cancel, [id])

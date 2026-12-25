@@ -19,7 +19,8 @@ public class VoiceCaptureModule: Module {
   private func start() throws {
     if engine != nil { return }
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.record, mode: .measurement)
+    // Spoken replies use this session too, and .record would silence them. Same setup as the device recogniser.
+    try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
     try session.setActive(true)
     let capture = AVAudioEngine()
     let input = capture.inputNode

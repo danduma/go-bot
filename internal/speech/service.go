@@ -45,7 +45,7 @@ type Service struct {
 }
 
 func Open(path string, providers ...Factory) (*Service, error) {
-	s := &Service{path: path, settings: Settings{Source: "device", LocalURL: "http://127.0.0.1:8178/inference"}}
+	s := &Service{path: path, settings: Settings{Source: "device", LocalURL: "http://host.docker.internal:8178/inference"}}
 	if len(providers) > 0 {
 		s.provider = providers[0]
 	}
@@ -70,14 +70,16 @@ func (s *Service) Settings() Settings {
 	return c
 }
 
-// LocalURL admits only a service running on the Host. It cannot opt into outside audio.
+// LocalURL admits only a service on the computer running the Host. Each Host is a container, so
+// that computer is host.docker.internal and loopback is the container itself. Neither can opt into
+// outside audio.
 func LocalURL(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" || u.User != nil {
 		return false
 	}
 	host := u.Hostname()
-	return host == "localhost" || net.ParseIP(host).IsLoopback()
+	return host == "localhost" || host == "host.docker.internal" || net.ParseIP(host).IsLoopback()
 }
 func (s *Service) Save(c Settings) error {
 	s.mu.Lock()

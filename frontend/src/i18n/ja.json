@@ -1409,7 +1409,7 @@
   "Local whisper.cpp": "ローカル whisper.cpp",
   "OpenAI transcription": "OpenAI 文字起こし",
   "Audio goes to your device recogniser. Its privacy settings apply.": "音声は端末の音声認識サービスに送られます。そのプライバシー設定が適用されます。",
-  "Audio stays on the Host and goes to your local whisper.cpp service.": "音声は Host 内に留まり、ローカルの whisper.cpp サービスに送られます。",
+  "Audio goes to whisper.cpp on the computer that runs your Host. It is not sent to an outside service.": "音声は Host を実行しているコンピューター上の whisper.cpp に送られます。外部サービスには送信されません。",
   "Audio goes through the Host to OpenAI. Your key stays on the Host.": "音声は Host を経由して OpenAI に送られます。キーは Host に保存されます。",
   "Local service URL": "ローカルサービスの URL",
   "Recording keeps going through pauses. Tap the microphone again to stop.": "間が空いても録音は続きます。もう一度マイクをタップすると停止します。",

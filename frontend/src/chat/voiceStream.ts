@@ -1,7 +1,7 @@
 export const speechSources = { device: 'Device recognition', local: 'Local whisper.cpp', outside: 'OpenAI transcription' } as const
 export const speechDestinations = {
   device: 'Audio goes to your device recogniser. Its privacy settings apply.',
-  local: 'Audio stays on the Host and goes to your local whisper.cpp service.',
+  local: 'Audio goes to whisper.cpp on the computer that runs your Host. It is not sent to an outside service.',
   outside: 'Audio goes through the Host to OpenAI. Your key stays on the Host.',
 } as const
 
@@ -51,6 +51,16 @@ export class PCMChunks {
   }
 }
 
+// Chinese and Japanese characters and their punctuation. Korean puts spaces between words.
+const unspaced = '[\\u2e80-\\u312f\\u31f0-\\u31ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff01-\\uff9f\\u{20000}-\\u{3ffff}]'
+const endsUnspaced = new RegExp(unspaced + '$', 'u'), startsUnspaced = new RegExp('^' + unspaced, 'u')
+/** Join separately recognised pieces the way their language writes them. */
+export function joinSpeech(before: string, after: string) {
+  before = before.trim(); after = after.trim()
+  if (!before || !after) return before || after
+  return before + (endsUnspaced.test(before) || startsUnspaced.test(after) ? '' : ' ') + after
+}
+
 export class DictationStream {
   private pending = Promise.resolve()
   private cancelled = false
@@ -69,9 +79,9 @@ export class DictationStream {
         if (this.cancelled) return
         if (update.error) throw new Error(update.error)
         current = update.text
-        this.onText([this.text, current].filter(Boolean).join(' '))
+        this.onText(joinSpeech(this.text, current))
       })
-      if (!this.cancelled) this.text = [this.text, current].filter(Boolean).join(' ')
+      if (!this.cancelled) this.text = joinSpeech(this.text, current)
     }).catch(error => { this.failure = error })
   }
   async check() { await this.pending; if (this.failure && !this.cancelled) throw this.failure }
@@ -82,9 +92,9 @@ export class DictationStream {
 export class DeviceTranscript {
   private final = ''
   private interim = ''
-  endPhrase() { if (this.interim) this.final = [this.final, this.interim].filter(Boolean).join(' '); this.interim = '' }
+  endPhrase() { this.final = joinSpeech(this.final, this.interim); this.interim = '' }
   update(text: string, final: boolean) {
-    const result = [this.final, text].filter(Boolean).join(' ')
+    const result = joinSpeech(this.final, text)
     this.interim = final ? '' : text
     if (final) this.final = result
     return result

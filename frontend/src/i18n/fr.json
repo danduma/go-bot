@@ -1409,7 +1409,7 @@
   "Local whisper.cpp": "whisper.cpp local",
   "OpenAI transcription": "Transcription OpenAI",
   "Audio goes to your device recogniser. Its privacy settings apply.": "L’audio est envoyé au service de reconnaissance de votre appareil. Ses paramètres de confidentialité s’appliquent.",
-  "Audio stays on the Host and goes to your local whisper.cpp service.": "L’audio reste sur le Host et est envoyé à votre service whisper.cpp local.",
+  "Audio goes to whisper.cpp on the computer that runs your Host. It is not sent to an outside service.": "L’audio est envoyé à whisper.cpp sur l’ordinateur qui exécute votre Host. Il n’est envoyé à aucun service externe.",
   "Audio goes through the Host to OpenAI. Your key stays on the Host.": "L’audio passe par le Host vers OpenAI. Votre clé reste sur le Host.",
   "Local service URL": "URL du service local",
   "Recording keeps going through pauses. Tap the microphone again to stop.": "L’enregistrement continue pendant les pauses. Touchez à nouveau le microphone pour l’arrêter.",

@@ -17,7 +17,7 @@ export function VoiceCall({ reply, busy, send, close }: { reply?: { id: string; 
   const heard = useRef(''), answered = useRef(reply?.id), sent = useRef(false), started = useRef(false), open = useRef(true)
   const listen = useListening(language, {
     onText: text => { heard.current = text; setCaption(text) },
-    onProblem: message => setCaption(t(message)),
+    onProblem: message => { heard.current = ''; setCaption(t(message)); setPhase('idle') },
     onEnd: () => {
       const text = heard.current.trim()
       heard.current = ''

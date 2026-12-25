@@ -38,7 +38,7 @@ export function useListening(language: string, listener: Listener, options?: { a
     if (active.current) return
     const own = ++attempt.current, life = new AbortController()
     const alive = () => attempt.current === own
-    active.current = { stop: cancel, cancel: () => life.abort() }
+    active.current = { stop: () => { cancel(); current.current.onEnd() }, cancel: () => life.abort() }
     try {
       const settings = options?.api ? await options.api.request<SpeechSettings>(speechPath + '/settings', { signal: life.signal }) : { source: 'device' }
       if (!alive()) return

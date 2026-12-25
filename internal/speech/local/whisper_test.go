@@ -26,3 +26,14 @@ func TestWhisperRequest(t *testing.T) {
 		t.Fatal("local model belongs to whisper-server")
 	}
 }
+
+func TestWhisperOnTheComputerRunningTheHost(t *testing.T) {
+	p := Whisper{URL: "http://host.docker.internal:8178/inference"}
+	r, err := p.Request(context.Background(), speech.Audio{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.URL.String() != p.URL {
+		t.Fatal(r.URL)
+	}
+}

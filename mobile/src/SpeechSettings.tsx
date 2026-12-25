@@ -18,8 +18,8 @@ export function SpeechSettings({ api }: { api: Controller }) {
       <Text style={s.body}>{t('Speech service')}</Text>
       {Object.entries(speechSources).map(([id, label]) => <Button disabled={busy} key={id} primary={value.source === id} label={t(label)} onPress={() => setValue({ ...value, source: id as Settings['source'] })} />)}
       <Hint>{t(speechDestinations[value.source])}</Hint>
-      {value.source === 'local' && <><Text style={s.caption}>{t('Local service URL')}</Text><Field editable={!busy} label={t('Local service URL')} value={value.localUrl} onChangeText={localUrl => setValue({ ...value, localUrl })} autoCapitalize="none" autoCorrect={false} /></>}
-      {value.source === 'outside' && <><Text style={s.caption}>{t('API key')}</Text><Field editable={!busy} label={t('API key')} secureTextEntry value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} placeholder={value.hasApiKey ? t('API key saved') : ''} /></>}
+      {value.source === 'local' && <><Field editable={!busy} label={t('Local service URL')} value={value.localUrl} onChangeText={localUrl => setValue({ ...value, localUrl })} autoCapitalize="none" autoCorrect={false} /></>}
+      {value.source === 'outside' && <><Field editable={!busy} label={t('API key')} secureTextEntry value={key} onChangeText={setKey} autoCapitalize="none" autoCorrect={false} placeholder={value.hasApiKey ? t('API key saved') : ''} /></>}
       <Hint>{t('Recording keeps going through pauses. Tap the microphone again to stop.')}</Hint>
       <Button label={t('Save')} disabled={busy} onPress={() => void save()} />
     </Panel>}
