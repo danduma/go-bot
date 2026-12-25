@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 import kamis
 import pytest
 
-from kamisim import compare, judge, private
+from kamisim import compare, judge, life, private
 from kamisim.cli import Spent
 from kamisim.host import Call, ScriptedModel, build, plain_answer
 from kamisim.report import comparison
@@ -601,6 +601,103 @@ def test_the_measured_numbers_hold_no_words(known):
     measured = compare.Comparison(known.folder, "today").measured()
     assert measured["mails a day"] == 1.5 and measured["share of each kind"] == {"personal": 0.833, "promotions": 0.167} and measured["minutes until the owner answers"] == 7.5
     assert not re.search("ferry|port|berlenga|choir|example", json.dumps(measured), re.I)
+
+
+@pytest.fixture
+def listed(tmp_path, monkeypatch):
+    """The same account, with the versions of its entries written down, so that no Host is built."""
+    versions = [(int(datetime.fromisoformat(e["updated"]).timestamp() * 1000), e) for e in calendar() if e["status"] != "cancelled"]
+    monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: versions)
+    known = Known(tmp_path / "account", binary="none")
+    yield known
+    known.close()
+
+
+def marked(known, *wanted, without=()):
+    mails = [e for e in known.folder.events if e.kind == "mail"]
+    compare.put(known.folder.path / "marks.json", {e.id: {"wanted": e.title in wanted, "soon": "today" if e.title in wanted else ""} for e in mails if e.title not in without})
+    return compare.Comparison(known.fresh(), "today").measured()
+
+
+# What no mailbox shows. These are made up for the tests.
+CHOSEN = {"sorts": {"personal": {area: 1 / 6 for area in life.AREAS}, "promotions": {"routine": 1}}, "spam": 0.2, "mind": 0.25}
+
+
+def test_what_was_measured_makes_a_life(listed, capsys):
+    marked(listed, "Berlenga ferry cancelled", "Choir rehearsal")
+    assert compare.main(["report", "today", "--folder", str(listed.private)]) == 0
+    found = json.loads((listed.folder.path / "measured.json").read_text())
+    assert found["what became of an entry"] == {"kept": 2, "changed": 1, "cancelled": 1}  # The budget meeting too, for which a mail stands.
+    assert found["days with so many mails"] == {"1": 2, "2": 2} and found["mails in a thread"] == {"1": 6}
+    assert found["share of all mails that matter"] == 0.333 and found["share of days without a mail that matters"] == 0.5
+    assert found["hours until a mail that matters is answered"] == {"6.0": 1, "never": 1}
+
+    measured = life.Measured.of(found, source="a made-up account", **CHOSEN)
+    assert measured.kinds == pytest.approx({**{area: 0.8 * 0.833 / 6 for area in life.AREAS}, "routine": 0.8 * 0.167, "spam": 0.2}, abs=0.001)
+    # The account was saved without spam, which therefore comes on top: 6 mails in 4 days become 7.5.
+    assert sum(n * share for n, share in measured.mails.items()) == pytest.approx(7.5 / 4) and measured.threads == {1: 1}
+    assert measured.hours == pytest.approx({8: 1 / 6, 9: 1 / 6, 10: 2 / 6, 12: 1 / 6, 14: 1 / 6}, abs=0.001)
+    assert measured.matters == pytest.approx(0.333 * 0.8) and measured.dull == 0.5 and measured.answers == {6.0: 0.5, None: 0.5}
+    assert measured.changes == {"kept": 0.5, "moved": 0.25 * 0.75, "mind": 0.25 * 0.25, "cancelled": 0.25}
+    assert min(measured.places) >= 1 and "a made-up account" in measured.source and "spam 0.2" in measured.source and "dull" not in measured.source
+    built = life.build(measured, seed=1, begins=date(2031, 3, 3), weeks=6)
+    assert life.problems(built) == [] and built.source == measured.source
+    assert life.proportions(built).matters == pytest.approx(measured.matters, abs=0.02)
+
+
+def test_marks_on_some_mails_stand_for_all_and_what_they_leave_open_is_chosen(listed):
+    # Of the mails that nobody raised only one is marked, so it stands for the others.
+    found = compare.Comparison(listed.fresh(), "today")
+    quiet = sorted(e.title for e in found.events if e.kind == "mail" and e.id not in found.raised())
+    assert len(quiet) >= 2
+    some = marked(listed, quiet[0], without=quiet[1:])
+    assert some["share of all mails that matter"] == round(len(quiet) / 6, 3) and sum(some["hours until a mail that matters is answered"].values()) == len(quiet)
+    assert some["share of days without a mail that matters"] is None
+    with pytest.raises(ValueError, match="not measured, so choose: dull$"):
+        life.Measured.of(some, source="a made-up account", **CHOSEN)
+    assert "dull" in life.Measured.of(some, source="a made-up account", dull=0.3, **CHOSEN).source
+
+
+ACCEPTED, STOOD = ("accepted0", at(8, 9), at(10, 9), at(11, 9), {}), ("stood0000", at(10, 9), at(10, 9), at(11, 10), {})
+
+
+@pytest.mark.parametrize("versions, became, changes", [
+    # Google keeps the newest version alone. That it is newer than the entry can also mean that somebody accepted it.
+    ([ACCEPTED], None, None),
+    ([ACCEPTED, STOOD], {"kept": 1, "changed": 0, "cancelled": 0}, 0),
+    # Both versions are known: the words changed, then the time, then the place.
+    ([STOOD, ("stood0000", at(10, 9), at(10, 12), at(11, 10), {"description": "Bring the plans."})], {"kept": 1, "changed": 0, "cancelled": 0}, 0),
+    ([STOOD, ("stood0000", at(10, 9), at(10, 12), at(11, 15), {})], {"kept": 0, "changed": 1, "cancelled": 0}, 1),
+    ([STOOD, ("stood0000", at(10, 9), at(10, 12), at(11, 10), {"location": "Harbour 4"})], {"kept": 0, "changed": 1, "cancelled": 0}, 1),
+    # What came before the first known version stays open, but what came after it is known.
+    ([ACCEPTED, ("accepted0", at(8, 9), at(10, 12), at(11, 15), {})], {"kept": 0, "changed": 1, "cancelled": 0}, 1),
+    ([ACCEPTED, ("accepted0", at(8, 9), at(10, 12), at(11, 9), {"status": "cancelled"})], {"kept": 0, "changed": 0, "cancelled": 1}, 1),
+])
+@pytest.mark.parametrize("mailed", [False, True])  # A mail can stand for the version.
+def test_only_a_known_move_is_measured_as_a_change(tmp_path, monkeypatch, versions, became, changes, mailed):
+    entries = [event(id, made, updated, start, "Roof inspection", organizer={"email": "eve@example.com"}) | more for id, made, updated, start, more in versions]
+    monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: [(int(updated.timestamp() * 1000), entry) for (_, _, updated, _, _), entry in zip(versions, entries) if entry["status"] != "cancelled"])
+    more = [message(updated, 20 + n, "Eve <eve@example.com>", "News", "See the calendar.", invitation=invitation("Roof inspection", f"{id}@google.com")) for n, (id, _, updated, _, _) in enumerate(versions)] if mailed else []
+    known = Known(tmp_path / "account", [*mails(), *more], entries, binary="none")
+    try:
+        found = marked(known, "Berlenga ferry cancelled", "Choir rehearsal")
+        assert (found["what became of an entry"], found["changes of an entry"]) == (became, changes)
+        if became:
+            shares = life.Measured.of(found, source="a made-up account", **CHOSEN).changes
+            assert sum(shares.get(name, 0) for name in ("moved", "mind")) == became["changed"]
+        else:
+            with pytest.raises(ValueError, match="not measured, so choose: changes$"):
+                life.Measured.of(found, source="a made-up account", **CHOSEN)
+    finally:
+        known.close()
+
+
+def test_without_marks_nothing_is_said_about_what_matters(listed):
+    found = compare.Comparison(listed.fresh(), "today").measured()
+    with pytest.raises(ValueError, match="not measured, so choose: matters, dull, answers$"):
+        life.Measured.of(found, source="a made-up account", **CHOSEN)
+    with pytest.raises(ValueError, match="promotions"):
+        life.Measured.of(found, source="a made-up account", **CHOSEN | {"sorts": {"personal": {"company": 1}}})
 
 
 @pytest.mark.parametrize("text, source, unsure", [

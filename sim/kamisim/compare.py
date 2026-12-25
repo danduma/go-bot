@@ -85,6 +85,13 @@ class Event:
     own: bool = False  # The owner made this entry, so it was no news.
     sort: str = ""  # Gmail's own category
     until: str = ""  # when a later version or a cancellation took the place of this one
+    covers: tuple[tuple[str, str, str], ...] = ()  # fate, entry and title of what a mail stands for
+    first: bool = False  # A change of which no earlier version is known. Perhaps somebody only accepted it.
+
+    @property
+    def fate(self) -> str:
+        """What is known to have happened to the entry."""
+        return "unknown" if self.first else self.kind
 
 
 def _utc(ms: int) -> datetime:
@@ -148,7 +155,7 @@ def events(archive: Path, binary: Path, first: datetime, last: datetime, zone: s
         # The mail stands for the meeting until a later version. Of two versions it has the last. A
         # cancelled meeting does not take place, and the owner's own was no news.
         mail, stands = min(near, key=lambda m: abs(m.at - e.at)), e.kind != "cancellation" and not e.own
-        mails[mail.id] = replace(mail, starts=e.starts if stands else "", until=e.until if stands else "")
+        mails[mail.id] = replace(mail, starts=e.starts if stands else "", until=e.until if stands else "", covers=(*mail.covers, (e.fate, e.entry, e.title)))
     found = [*mails.values(), *alone]
     return sorted(found, key=lambda e: (e.at, e.id))
 
@@ -161,7 +168,7 @@ def _entries(db, versions, first, last, zone) -> list[Event]:
     history: dict[str, list] = defaultdict(list)  # what became of each entry
     result = []
 
-    def add(kind, at, body, until):
+    def add(kind, at, body, until, first_known):
         start = body.get("start", {})
         starts = start.get("dateTime") or start.get("date") or ""
         begins = _begins(starts, zone) if starts else at
@@ -171,7 +178,7 @@ def _entries(db, versions, first, last, zone) -> list[Event]:
             organizer = body.get("organizer", {})
             text = "\n".join(filter(None, [f"{starts} to {(body.get('end', {}).get('dateTime') or body.get('end', {}).get('date') or '')}", body.get("location"), body.get("description")]))
             result.append(Event(f"{kind}:{body['id']}:{int(at.timestamp())}", kind, at, body.get("summary", ""), organizer.get("displayName") or organizer.get("email", ""), text,
-                                entry=body["id"], uid=body.get("iCalUID", ""), starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self")), until=until.isoformat() if until else ""))
+                                entry=body["id"], uid=body.get("iCalUID", ""), starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self")), until=until.isoformat() if until else "", first=first_known and kind == "change"))
 
     for id in known.keys() & saved:
         before = None
@@ -191,8 +198,8 @@ def _entries(db, versions, first, last, zone) -> list[Event]:
                 history[body["id"]].append(("cancellation", datetime.fromisoformat(body["updated"]).astimezone(timezone.utc), body))
     for versions in history.values():
         versions.sort(key=lambda each: each[1])
-        for (kind, at, body), later in zip(versions, [*versions[1:], None]):
-            add(kind, at, body, later and later[1])
+        for n, ((kind, at, body), later) in enumerate(zip(versions, [*versions[1:], None])):
+            add(kind, at, body, later and later[1], n == 0)
     return list({e.id: e for e in result}.values())
 
 
@@ -545,7 +552,7 @@ class Folder:
 
     @cached_property
     def events(self) -> list[Event]:
-        return [Event(**e | {"at": datetime.fromisoformat(e["at"])}) for e in self.read("events.json")]
+        return [Event(**e | {"at": datetime.fromisoformat(e["at"]), "covers": tuple(map(tuple, e["covers"]))}) for e in self.read("events.json")]
 
     @cached_property
     def chats(self) -> dict[str, list[Message]]:
@@ -922,24 +929,49 @@ class Comparison:
             "unsaid": {p: [len(seen["unsaid"]) for seen in self.days if seen["place"] == p] for p in PLACES}, "examples": examples, "moments": moments, "measured": self.measured(),
         }
 
+    def entries(self) -> dict[str, tuple[str, list[str]]]:
+        """The title of each calendar entry and its fates, also where a mail stands for it."""
+        found = {}
+        for e in self.events:
+            for kind, entry, title in (*e.covers, *([(e.fate, e.entry, e.title)] if e.entry else [])):
+                found[entry] = title, [*found.get(entry, ("", []))[1], kind]
+        return found
+
     def measured(self) -> dict:
-        """What the simulated lives need, in numbers alone."""
+        """What the simulated lives need, in numbers alone. life.Measured.of reads it. None: not measured."""
         zone, mails = ZoneInfo(self.zone), [e for e in self.events if e.kind == "mail" and e.at >= window("dot", self.zone)[0]]
-        days = (PLACES["dot"][1] - PLACES["dot"][0]).days + 1
+        first, last = PLACES["dot"]
+        by_day = {first + timedelta(days=n): [] for n in range((last - first).days + 1)}
+        for e in mails:
+            by_day[e.at.astimezone(zone).date()].append(e)
+        days, entries = len(by_day), self.entries()
         hours, threads = Counter(e.at.astimezone(zone).hour for e in mails), Counter(e.thread for e in mails)
-        entries = {e.entry for e in self.events if e.entry}
-        raised, marked = self.raised(), [e for e in mails if e.id in self.marks]
-        share = {}
-        for name, group in {"raised": [e for e in marked if e.id in raised], "not raised": [e for e in marked if e.id not in raised]}.items():
-            share[name] = round(fmean(self.marks[e.id]["wanted"] for e in group), 3) if group else None
-        places = [len({e.thread for e in mails if e.title and entry.title in f"{e.title}\n{e.text}"}) + sum(any(entry.title in m.text for m in messages) for messages in self.folder.chats.values())
-                  for entry in {e.entry: e for e in self.events if e.entry and len(e.title) >= 6}.values()]
+        raised, share, weight = self.raised(), {}, {}
+        for name, group in {"raised": [e for e in mails if e.id in raised], "not raised": [e for e in mails if e.id not in raised]}.items():
+            marked = [e for e in group if e.id in self.marks]
+            share[name] = round(fmean(self.marks[e.id]["wanted"] for e in marked), 3) if marked else None
+            weight |= {e.id: len(group) / len(marked) for e in marked}  # The owner marks only some, and each of them stands for others.
+        known = bool(mails) and math.isclose(sum(weight.values()), len(mails))  # Not if a whole group has no mark.
+        matter = [e for e in mails if e.id in weight and self.marks[e.id]["wanted"]]
+        answers = Counter()
+        for e in matter:
+            at = self.about["answered"].get(e.id)
+            answers[round((datetime.fromisoformat(at) - e.at) / timedelta(hours=1), 2) if at else "never"] += round(weight[e.id], 3)
+        dull = [False if any(e in matter for e in each) else True if all(e.id in self.marks for e in each) else None for each in by_day.values()]
+        fates = [kinds for _, kinds in entries.values() if set(kinds) != {"unknown"}]  # Google keeps the newest version alone, which does not show a move.
+        became = Counter("cancelled" if "cancellation" in kinds else "changed" if "change" in kinds else "kept" for kinds in fates)
+        places = [len({e.thread for e in mails if any(entry == id for _, entry, _ in e.covers) or title in f"{e.title}\n{e.text}"}) + sum(any(title in m.text for m in messages) for messages in self.folder.chats.values())
+                  for id, (title, _) in entries.items() if len(title) >= 6]
         waits = [(b.at - a.at).total_seconds() / 60 for messages in self.folder.chats.values() for talk in exchanges(messages) for a, b in zip(talk, talk[1:]) if a.who == "assistant" and b.who == "owner"]
         return {
-            "mails a day": round(len(mails) / days, 1), "mails by hour of the day": [round(hours[h] / days, 2) for h in range(24)],
+            "mails a day": round(len(mails) / days, 1), "days with so many mails": dict(sorted(Counter(map(len, by_day.values())).items())), "mails by hour of the day": [round(hours[h] / days, 4) for h in range(24)],
             "share of each kind": {sort: round(n / len(mails), 3) for sort, n in Counter(e.sort for e in mails).most_common()}, "mails in a thread": dict(sorted(Counter(threads.values()).items())),
-            "share of mails that matter": share, "changes of an entry": round(sum(e.kind in ("change", "cancellation") for e in self.events) / len(entries), 2) if entries else None,
-            "places that name an entry": round(fmean(places), 2) if places else None, "minutes until the owner answers": round(median(waits), 1) if waits else None,
+            "share of mails that matter": share, "share of all mails that matter": round(sum(weight[e.id] for e in matter) / len(mails), 3) if known else None,
+            "share of days without a mail that matters": round(fmean(dull), 3) if None not in dull else None, "hours until a mail that matters is answered": dict(answers) if known and answers else None,
+            "changes of an entry": round(sum(kind in ("change", "cancellation") for kinds in fates for kind in kinds) / len(fates), 2) if fates else None,
+            "what became of an entry": {name: became[name] for name in ("kept", "changed", "cancelled")} if fates else None,
+            "places that name an entry": round(fmean(places), 2) if places else None, "entries named in so many places": dict(sorted(Counter(places).items())) if places else None,
+            "minutes until the owner answers": round(median(waits), 1) if waits else None,
         }
 
 
@@ -1115,6 +1147,7 @@ def _report(options, folder) -> int:
     data = Comparison(folder, options.name).data()
     path = folder.private / "comparison.md"
     put(path, comparison(data))
+    put(folder.path / "measured.json", data["measured"])
     print(json.dumps({"three": data["three"], "alone": data["alone"], "measured": data["measured"]}, indent=1))
     print(f"The examples are in {path}")
     return 0
