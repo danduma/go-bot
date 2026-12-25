@@ -399,7 +399,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const inView = active && foreground && !calling && !preview
   useLayoutEffect(() => {
     if (!inView) { timings.leave(id); return }
-    timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, following: following.current, connecting }))
+    timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, following: () => following.current, connecting }))
   })
   useLayoutEffect(() => () => timings.leave(id), [timings, id])
 

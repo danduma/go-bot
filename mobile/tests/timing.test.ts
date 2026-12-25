@@ -34,7 +34,7 @@ test('the phone keeps a timing in its file and sends it once, long after the ans
   const timings = phoneTimings(store, async timing => { sent.push(timing) })
   const base: Transcript = emptyTranscript()
   const look = (transcript: Transcript, change: Partial<Screen> = {}) => timings.look('chat', () => ({
-    transcript, playback: { messages: transcript.messages, pending: false }, queue: [], sign: false, following: true, connecting: false, ...change }))
+    transcript, playback: { messages: transcript.messages, pending: false }, queue: [], sign: false, following: () => true, connecting: false, ...change }))
 
   timings.tap('chat', 'm', 0, base, true)
   look(base, { pending: 'm', sign: true })

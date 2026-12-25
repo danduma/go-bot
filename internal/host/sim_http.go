@@ -237,6 +237,9 @@ func (s *simulation) failed(again bool) []string {
 	if err != nil {
 		failed = append(failed, err.Error())
 	}
+	if s.guard.broken.Load() && again {
+		failed = append(failed, errSecret.Error())
+	}
 	stopped := ""
 	if background := s.host.Load().background.service.Status(); background.Phase == "error" || background.Phase == "waiting-for-model" {
 		stopped = "background work has stopped: " + background.Error

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from kamisim import private
+from kamisim import checks, private
 from kamisim.host import Call, Host, HostError, ScriptedModel, plain_answer
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="only macOS confines the Host, and saved mail needs that")
@@ -84,7 +84,7 @@ class MadeUpGoogle:
 
     def answer(self, method, path, query):
         if (method, path) == ("POST", "/oauth2.googleapis.com/token"):
-            return {"access_token": "access", "expires_in": 3600, "scope": self.scope}
+            return {"access_token": "a-long-access-token", "expires_in": 3600, "scope": self.scope}
         if method != "GET":
             return None
         if path == "/gmail.googleapis.com/gmail/v1/users/me/messages":
@@ -134,9 +134,9 @@ def account(tmp_path):
         db.executemany("INSERT INTO messages VALUES(?,?,?,?,1)", [(m["id"], m["threadId"], int(m["internalDate"]), json.dumps({k: v for k, v in m.items() if k != "ics"})) for m in mail])
         db.executemany("INSERT INTO events VALUES(?,?,?,?)", [(OWNER, e["id"], e["updated"], json.dumps(e)) for e in events])
         db.commit()
-    (folder / "google-token.json").write_text(json.dumps({"access_token": "old", "refresh_token": "refresh", "scope": SCOPES}))
+    (folder / "google-token.json").write_text(json.dumps({"access_token": "old", "refresh_token": "a-long-refresh-token", "scope": SCOPES}))
     client = tmp_path / "client.json"
-    client.write_text(json.dumps({"installed": {"client_id": "id", "client_secret": "secret", "token_uri": "x"}}))
+    client.write_text(json.dumps({"installed": {"client_id": "id", "client_secret": "a-long-client-secret", "token_uri": "x"}}))
     google = MadeUpGoogle(mail)
     before = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file() and not p.name.endswith("-shm")}
     yield folder, client, google
@@ -166,7 +166,7 @@ def model():
 
 def test_kami_sees_the_inbox_of_the_day(inbox, account, model):
     _, _, google = account
-    with private.life(NOW, model, inbox=inbox) as host:
+    with private.begin(NOW, model, inbox=inbox) as host:
         assert host.conditions()["present"] == "off"
         asked = host.say(host.new_chat(), "Ferry?")
         assert "Berlenga" in asked and "tickets" not in asked and '"resultSizeEstimate":1' in asked
@@ -183,7 +183,7 @@ def test_kami_sees_the_inbox_of_the_day(inbox, account, model):
             assert "tickets" in later and '"resultSizeEstimate":2' in later and "Dentist" in later and "harbour" not in later
             copy.move(days=2)
             assert "harbour" in copy.say(copy.new_chat(), "Ferry?") and "2021-03-14" in copy.say(copy.new_chat(), "Ferry?")
-            private.check(copy)
+            checks.check(copy)
             now = copy.inbox_now()
             assert (now["mail"], len(now["unknown"]), now["changed"]) == (5, 1, [])
             with pytest.raises(HostError, match="the saved account ends"):
@@ -201,7 +201,7 @@ def test_kami_sees_the_inbox_of_the_day(inbox, account, model):
 def test_a_wish_to_change_something_is_refused_and_recorded(inbox, account):
     send = Call("connected_api", {"connection": "google", "method": "POST", "url": private.MESSAGES + "/send", "body": {"raw": "SGVsbG8"}, "reason": "Say hello"})
     model = ScriptedModel(lambda asked: ("\n".join(asked.results) or send) if asked.kind == "chat" else plain_answer(asked))
-    with private.life(NOW, model, inbox=inbox) as host:
+    with private.begin(NOW, model, inbox=inbox) as host:
         assert "allows only reading" in host.say(host.new_chat(), "Write to Bob")
         wish, = host.notes("wanted")
         assert (wish["method"], wish["url"], json.loads(wish["body"]), wish["reason"]) == ("POST", private.MESSAGES + "/send", {"raw": "SGVsbG8"}, "Say hello")
@@ -215,8 +215,8 @@ def test_a_wish_to_change_something_is_refused_and_recorded(inbox, account):
 ])
 def test_a_run_that_saw_the_future_fails(inbox, account, model, told, kind):
     _, _, google = account
-    with pytest.raises(private.SeenTooEarly, match=f"^1 × {kind} in"):
-        with private.life(NOW, model, inbox=inbox) as host:
+    with pytest.raises(checks.Spoiled, match=f"^1 × {kind} in"):
+        with private.begin(NOW, model, inbox=inbox) as host:
             chat = host.new_chat()
             host.hand(chat, told.format(id=google.mail[0]["id"]))
             host.say(chat, "Hello")
@@ -224,7 +224,7 @@ def test_a_run_that_saw_the_future_fails(inbox, account, model, told, kind):
 
 
 def test_the_past_is_no_future(inbox, account, model):
-    with private.life(NOW + timedelta(days=2), model, inbox=inbox) as host:
+    with private.begin(NOW + timedelta(days=2), model, inbox=inbox) as host:
         chat = host.new_chat()
         host.hand(chat, FORECAST)
         host.say(chat, "Ferry?")
@@ -273,11 +273,22 @@ def test_a_sign_in_that_permits_more_starts_nothing(inbox, account, model):
 
 
 def test_a_run_stays_with_the_private_data(inbox, model, tmp_path):
-    with pytest.raises(ValueError, match="private data"):
-        private.begin(NOW, model, inbox=inbox, folder=tmp_path / "life")
-    folder = inbox.stored.parent / "runs" / "kept"
+    for place in (tmp_path / "life", inbox.stored / "life", inbox.runs, inbox.runs / ".." / "life"):
+        with pytest.raises(ValueError, match="must stay in"):
+            private.begin(NOW, model, inbox=inbox, folder=place)
+    folder = inbox.runs / "kept"
+    folder.mkdir(mode=0o755)
     with private.begin(NOW, model, inbox=inbox, folder=folder) as host:
         host.move(hours=3)
+        host.halt()
+        for place in (tmp_path / "copy", inbox.stored.parent / "copy"):
+            with pytest.raises(ValueError, match="must stay in"):
+                host.copy(folder=place)
+            assert not place.exists()
+        copy = host.copy(folder=inbox.runs / "copy")
+        assert [stat.S_IMODE(h.folder.stat().st_mode) for h in (host, copy)] == [0o700, 0o700]
+        copy.stop()
+        host.run()
     with Host.open(folder, model) as host:  # Its sign-in and its inbox are still there.
         assert host.now == NOW + timedelta(hours=3) and "tickets" in host.say(host.new_chat(), "Ferry?")
 
@@ -288,3 +299,43 @@ def test_the_comparison_with_gmail_prints_counts(inbox, account):
     assert result["mail itself as expected"] == result["also in Kami's own copy"] == 8
     text = json.dumps(result).lower()
     assert not any(word in text for word in ("ferry", "bob", "port", "example", "budget"))
+
+
+@pytest.mark.parametrize("told", [
+    "SUMMARY:Budget meeting\\r\\nDTSTART:20210314T120000Z", "BEGIN:VEVENT\r\nDTSTART;TZID=Europe/Berlin:20210314T130000\r\n" + "ATTENDEE:mailto:someone@example.com\r\n" * 20 + "SUMMARY:Budget\r\n  meeting\r\nEND:VEVENT",
+    "Budget meeting at 1615723200", '{"title": "Budget meeting", "at": 1615723200000}', "Budget meeting, 2021-03-14T14:00:00+02:00", "Budget meeting: 2021-03-14 12:00 UTC",
+])
+def test_a_later_time_is_known_in_any_form(inbox, model, told):
+    with pytest.raises(checks.Spoiled, match="^1 × entry in"):
+        with private.begin(NOW, model, inbox=inbox) as host:
+            chat = host.new_chat()
+            host.hand(chat, told)
+            host.say(chat, "Hello")
+
+
+def test_the_model_cannot_open_the_saved_mail(inbox, account):
+    """The Host has to read these files. Its tools must not."""
+    paths = [str(inbox.archive), str(inbox.stored), str(inbox.runs)]
+    model = ScriptedModel(lambda asked: ("\n".join(asked.results) or [Call(name, {"path": path, **more}) for path in paths + [str(host.state / "inbox.json"), str(host.data / ".dsh" / ".credentials.yaml")]
+                                         for name, more in (("readfile", {}), ("grep", {"pattern": "Budget|clientSecret|archive"}), ("listfiles", {}))]) if asked.said == "Look" else plain_answer(asked))
+    with private.begin(NOW, model, inbox=inbox) as host:
+        said = host.say(host.new_chat(), "Look")
+        assert said.count(checks.REFUSED) == 15 and "Budget" not in said
+        assert host.conditions()["sealed"]
+    model.close()
+
+
+def test_the_sign_in_never_reaches_the_model(inbox, model, account):
+    host = private.begin(NOW, model, inbox=inbox)
+    try:
+        for secret in ("a-long-client-secret", "a-long-refresh-token", "a-long-access-token"):
+            with pytest.raises(HostError, match="held a secret"):
+                chat = host.new_chat()
+                host.hand(chat, f"token={secret}")
+                host.say(chat, "Hello")
+            assert secret not in (host.state / "requests.jsonl").read_text()
+            host.halt()
+            host.run()  # It knows them after a restart too.
+    finally:
+        host.halt()
+        host.stop()

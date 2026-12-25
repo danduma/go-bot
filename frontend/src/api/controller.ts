@@ -231,7 +231,7 @@ export function sendMessage(userId: string, id: string, content: string, files: 
 
 /** Writes how long one message took to the Host's log. The answer does not depend on it. */
 export function logChatTiming(userId: string, timing: Timing) {
-  return request<void>('/v1/host/chat-timings', { ...write('POST', { client: platform.desktop ? 'desktop' : 'web', ...timing }), keepalive: true }, userId)
+  return request<void>('/v1/host/chat-timings', { ...write('POST', { client: platform.desktop ? 'desktop' : 'web', ...timing }), keepalive: !platform.desktop }, userId)
 }
 
 export function readTranscript(userId: string, id: string, before: number | null, signal?: AbortSignal) {

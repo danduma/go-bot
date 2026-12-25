@@ -41,6 +41,10 @@ type Builder struct {
 	// BrowserRoot holds the browser sockets of every Session. It is empty in the
 	// image, where only one Host uses the usual place.
 	BrowserRoot string
+	// Within limits every tool that takes a path to one folder and turns the
+	// shell off. Only a simulation sets it: it runs without the container that
+	// is the boundary otherwise.
+	Within string
 }
 
 // NewVerifiedBuilder performs the Host-wide mount and file-semantics check
@@ -66,6 +70,11 @@ func (b Builder) BuildNative(ctx context.Context, identity assembly.NativeRuntim
 	}
 	if !filepath.IsAbs(cwd) || len(cwd) > 4096 {
 		return assembly.Resources{}, errors.New("native container Agent cwd must be absolute")
+	}
+	if b.Within != "" {
+		if err := agentfs.Inside(b.Within, cwd); err != nil {
+			return assembly.Resources{}, err
+		}
 	}
 	return b.build(ctx, identity.UserID, identity.SessionID, cwd)
 }
@@ -99,7 +108,7 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		bounds = b.Bounds(sessionID)
 	}
 	resources := assembly.Resources{
-		Files:           agentfs.ContainerView{DefaultWorkdir: cwd},
+		Files:           agentfs.ContainerView{DefaultWorkdir: cwd, Within: b.Within},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
 		Shell:           Executor{verified: true, home: home, environment: environment, bounds: bounds},
@@ -113,6 +122,9 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 			return jobsErr
 		},
 	}
+	if b.Within != "" {
+		resources.Shell = noShell{}
+	}
 	if b.WebFetcher != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.WebFetch{Fetcher: b.WebFetcher, SpillWorkdir: cwd})
 	}
@@ -120,8 +132,8 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		resources.ExtraTools = append(resources.ExtraTools, tools.WebSearch{Searcher: b.WebSearcher, SpillWorkdir: cwd})
 	}
 	resources.ExtraTools = append(resources.ExtraTools,
-		tools.RipgrepSearch{Name: "glob", Workdir: cwd},
-		tools.RipgrepSearch{Name: "grep", Workdir: cwd},
+		tools.RipgrepSearch{Name: "glob", Workdir: cwd, Within: b.Within},
+		tools.RipgrepSearch{Name: "grep", Workdir: cwd, Within: b.Within},
 	)
 	if b.ImageAttachments != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.ReadImage{View: resources.Files, Attachments: b.ImageAttachments, ImageInputEnabled: b.ImageInputEnabled})
@@ -132,4 +144,11 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		})
 	}
 	return resources, nil
+}
+
+// noShell stands where a command could reach everything on the computer.
+type noShell struct{}
+
+func (noShell) Run(context.Context, string, string, int) (tools.ShellResult, error) {
+	return tools.ShellResult{}, errors.New("this simulation has no shell")
 }

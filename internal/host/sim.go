@@ -49,6 +49,7 @@ type simulation struct {
 	failures  *failureList
 	model     simModel
 	present   *present
+	guard     *guard
 	inbox     *simInbox // nil without the owner's saved account
 
 	// moving holds one item while time moves or the Host is waited for.
@@ -110,6 +111,7 @@ func openSimulation() (*simulation, error) {
 	if s.inbox != nil && !s.present.closed {
 		return nil, errors.New("with the owner's saved account, today's internet must be off")
 	}
+	s.guard = &guard{known: s.secrets}
 	clock.Start(now)
 	sessiontitle.BeforeAnswer.Store(true)
 	failed := s.failures.add
@@ -223,7 +225,7 @@ func (s *simulation) useModel(ctx context.Context, account *accountsettings.Stor
 // builder does without the image's checks of its Linux container. On a Mac the
 // shell and changes to files therefore answer that they need one.
 func (s *simulation) builder(string) (executor.Builder, error) {
-	return executor.Builder{BrowserRoot: filepath.Join(os.TempDir(), "agent-browser"), Skills: &skills.Registry{DSHHome: filepath.Join(s.where.data, skills.UserDSHHomeDir), AgentsHome: s.where.agentsHome}}, nil
+	return executor.Builder{Within: filepath.Join(s.where.data, "workspaces"), BrowserRoot: filepath.Join(os.TempDir(), "agent-browser"), Skills: &skills.Registry{DSHHome: filepath.Join(s.where.data, skills.UserDSHHomeDir), AgentsHome: s.where.agentsHome}}, nil
 }
 
 // homes are made without the image's Python. openPersistentHomes would tell
@@ -241,7 +243,7 @@ func (s *simulation) homes(_ context.Context, root string) (*persistentHomes, er
 }
 
 func (s *simulation) record(transport http.RoundTripper) http.RoundTripper {
-	return s.present.only(recordingTransport{s.requests, transport})
+	return guardedTransport{s.guard, s.present.only(recordingTransport{s.requests, transport})}
 }
 
 func (s *simulation) openTurn(chat string) uint64 {

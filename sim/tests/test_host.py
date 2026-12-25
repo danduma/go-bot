@@ -369,9 +369,9 @@ def test_a_run_without_the_present(model, tmp_path):
         host.say(host.new_chat(), "Hello")
         return {t["name"] for t in host.requests(purpose="chat")[-1]["body"]["tools"]}
 
-    with Host.start(START, model) as host:
+    with Host.start(START, model, present=True) as host:
         assert {"web_search", "web_fetch"} <= tools(host) and host.conditions()["present"] == "on"
-    with Host.start(START, model, folder=folder, present=False) as host:
+    with Host.start(START, model, folder=folder) as host:
         assert not {"web_search", "web_fetch"} & tools(host)
         said = host.conditions()
         assert said["present"] == "off" and {"web_search", "web_fetch"} <= set(said["off"])

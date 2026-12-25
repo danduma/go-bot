@@ -46,7 +46,7 @@ function device() {
       const messages = [...state.messages, ...view.pending.filter(id => !state.messages.some(message => message.id === id)).map(id => textMessage(id, 'x'))]
       if (state.draft) messages.push(attemptMessage(state.draft))
       player.sync(messages, view.typing, 0, now)
-      const screen = (): Screen => ({ transcript: state, playback: player.view(), queue: visibleQueue(state, messages), sign: view.sign, following: view.following, connecting: view.connecting })
+      const screen = (): Screen => ({ transcript: state, playback: player.view(), queue: visibleQueue(state, messages), sign: view.sign, following: () => view.following, connecting: view.connecting })
       timings.look(chat, screen)
       return it
     },
@@ -214,6 +214,16 @@ test('what appears below the visible part was not seen', () => {
   d.commit().paint(5000)
   d.answer(1, 'Hi').end(1).commit().paint(5100)
   assert.deepEqual(only(d.saved), { kind: 'plain', end: 'finished', bubble: 10, finished: 5100 })
+})
+
+test('a chat that scrolls to its end before the frame is drawn was seen', () => {
+  const d = device()
+  d.view.following = false
+  d.tap('m').commit()
+  d.view.following = true
+  d.paint(10)
+  d.timings.leave(chat)
+  assert.deepEqual(only(d.saved), { kind: 'plain', end: 'left', bubble: 10 })
 })
 
 test('a question to the owner ends the measurement: the rest waits for them', () => {

@@ -17,6 +17,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/output"
+	"kami/internal/agentfs"
 )
 
 const (
@@ -36,6 +37,7 @@ type RipgrepSearch struct {
 	Name    string
 	Workdir string
 	Binary  string // empty selects the ripgrep binary from PATH
+	Within  string // limits the search to a folder; only a simulation sets it
 }
 
 func (RipgrepSearch) RetainsOutput() bool { return true }
@@ -126,6 +128,17 @@ func (t RipgrepSearch) Execute(ctx context.Context, raw json.RawMessage) (string
 	args, err := t.parse(raw)
 	if err != nil {
 		return "", err
+	}
+	if t.Within != "" {
+		where := t.Workdir
+		if args.Path != nil && filepath.IsAbs(*args.Path) {
+			where = *args.Path
+		} else if args.Path != nil {
+			where = filepath.Join(t.Workdir, *args.Path)
+		}
+		if err := agentfs.Inside(t.Within, where); err != nil {
+			return "", err
+		}
 	}
 	argv := []string{"--no-config"}
 	if t.Name == "glob" {

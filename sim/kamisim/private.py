@@ -4,7 +4,7 @@
     python -m kamisim.private compare-search   # against Gmail itself; prints only counts
     python -m kamisim.private measure          # time and disk of a run; prints only counts
 
-    with private.life(datetime(2026, 12, 1, 8, tzinfo=UTC), model) as host:
+    with private.begin(datetime(2026, 12, 1, 8, tzinfo=UTC), model) as host:
         host.move(days=1)                      # Kami meets each mail when it arrived
 
 save_google.py has copied the account to ~/kami-sim-private. Nothing here changes that copy or
@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
-import html
 import json
 import os
 import random
@@ -36,6 +35,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .checks import arrived, check, parts
 from .host import REPOSITORY, Call, Host, Inbox, ScriptedModel, build, plain_answer
 
 FOLDER = Path.home() / "kami-sim-private"
@@ -182,15 +182,9 @@ def _utc(seconds: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
 
 
-def _parts(payload):
-    yield payload
-    for part in payload.get("parts", []):
-        yield from _parts(part)
-
-
 def _calendar_parts(payload):
     """An invitation often comes twice in one mail, as text and as a file. One is enough."""
-    found = [p for p in _parts(payload) if p.get("mimeType") in ("text/calendar", "application/ics")]
+    found = [p for p in parts(payload) if p.get("mimeType") in ("text/calendar", "application/ics")]
     found.sort(key=lambda p: p["mimeType"] != "text/calendar")
     for part in found[:1]:
         kind = " ".join(h["value"] for h in part.get("headers", []) if h["name"].lower() == "content-type")
@@ -220,165 +214,13 @@ def _invitations(out, parts, own: Path, google: Google):
 def begin(at: datetime, model=None, *, inbox: Inbox | None = None, main=(), zone="UTC", folder: Path | None = None, binary: Path | None = None) -> Host:
     """A new account at the time `at`, connected to the owner's mail and calendar of that time.
 
-    Its folder stays with the private data: a temporary one that goes when the Host stops, or
-    `folder`, which must be there too. To run the same day several times, `halt` this Host once
+    Its folder stays with the private data, in `inbox.runs`: a temporary one that goes when the
+    Host stops, or `folder`. Use it in a `with` block: leaving it checks the run. To run the same day several times, `halt` this Host once
     and `copy` it, so the mail is read in only once.
     """
     inbox = inbox or prepare()
-    runs = inbox.stored.parent / "runs"
-    if folder and not Path(folder).resolve().is_relative_to(runs.parent.parent):
-        raise ValueError("a run on real mail must stay in the folder of the private data")
-    place = folder or tempfile.mkdtemp(prefix="run-", dir=runs)
+    place = folder or tempfile.mkdtemp(prefix="run-", dir=inbox.runs)
     return Host(place, binary or build(), model, zone=zone, keep=folder is not None, inbox=inbox)._started(at, main)
-
-
-class SeenTooEarly(AssertionError):
-    """The model was given something that had not happened yet."""
-
-
-@contextlib.contextmanager
-def life(at: datetime, model=None, **more):
-    """`begin` with an end: the run fails if any model request holds something from its future."""
-    with begin(at, model, **more) as host:
-        yield host
-        host.idle()
-        check(host)
-
-
-def check(host: Host):
-    """Raises SeenTooEarly with counts. `too_early` has the details, which are private."""
-    found = too_early(host)
-    if found:
-        kinds = [f["kind"] for f in found]
-        raise SeenTooEarly(", ".join(f"{kinds.count(k)} × {k}" for k in sorted(set(kinds))) + " in requests from before their time")
-
-
-def _strings(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for name, each in value.items():
-            yield name
-            yield from _strings(each)
-    elif isinstance(value, list):
-        for each in value:
-            yield from _strings(each)
-
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", re.sub(r"\\[nrt\"]", " ", text).lower())
-
-
-_RUN = 10  # Ten words in a row are hardly the same by chance.
-
-
-def _phrases(words):
-    return {" ".join(words[i : i + _RUN]) for i in range(len(words) - _RUN + 1)}
-
-
-def _text(message: dict) -> str:
-    """Subject and text of a message, about as Kami gets them."""
-    headers = {h["name"].lower(): h["value"] for h in message["payload"].get("headers", [])}
-    plain, rich = "", ""
-    for part in _parts(message["payload"]):
-        data = part.get("body", {}).get("data")
-        if data and part.get("mimeType") in ("text/plain", "text/html"):
-            text = base64.urlsafe_b64decode(data + "==").decode(errors="replace")
-            if part["mimeType"] == "text/plain":
-                plain += text
-            else:
-                rich += html.unescape(re.sub(r"(?s)<(script|style|head).*?</\1>|<!--.*?-->|<[^>]*>", " ", text))
-    return headers.get("subject", "") + "\n" + (plain if plain.strip() else rich)
-
-
-def _arrived(id: str, date=0) -> int:
-    try:
-        return max(date or 0, int(id, 16) >> 20)
-    except ValueError:
-        return date or 0
-
-
-def too_early(host: Host) -> list[dict]:
-    """Everything in the recorded model requests that is from later than the request.
-
-    This does not trust the Host: it looks in what the model got for ids of mail and entries that
-    were not there yet, for ten words in a row from a mail that came later, and for the title of
-    an entry next to a time that it got later.
-    """
-    # Each text counts at the first time it was sent. A chat repeats what it holds.
-    first: dict[str, int] = {}
-    with open(host.state / "requests.jsonl") as lines:
-        for line in lines:
-            request = json.loads(line)
-            at = int(datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", request["at"])).timestamp() * 1000)
-            for text in _strings(request["body"]):
-                first[text] = min(first.get(text, at), at)
-    if not first:
-        return []
-    start, found = min(first.values()), []
-    with contextlib.closing(sqlite3.connect(f"file:{urllib.parse.quote(str(host.inbox.archive))}?mode=ro&immutable=1", uri=True)) as archive:
-        born = {id: _arrived(id, date) for id, date in archive.execute("SELECT id, date FROM mail")}
-        for body, in archive.execute("SELECT body FROM history"):  # Also mail that was binned since.
-            for each in json.loads(body).get("messages", []):
-                born.setdefault(each["id"], _arrived(each["id"]))
-        for body, in archive.execute("SELECT body FROM events"):
-            event = json.loads(body)
-            if "created" in event:
-                born[event["id"]] = int(datetime.fromisoformat(event["created"]).timestamp() * 1000)
-        later = {id for id, at in born.items() if at > start}
-        phrases: dict[str, tuple[int, str]] = {}
-        for id in later:
-            row = archive.execute("SELECT body FROM mail WHERE id=? AND body IS NOT NULL", (id,)).fetchone()
-            for phrase in _phrases(_words(_text(json.loads(zlib.decompress(row[0]))))) if row else ():
-                if phrase not in phrases or born[id] < phrases[phrase][0]:
-                    phrases[phrase] = born[id], id
-        entries = _entry_times(archive)
-        suspects = {}
-        for text, at in first.items():
-            for id in set(re.findall(r"[0-9a-z_]{10,}", text)) & later:
-                if born[id] > at:
-                    found.append({"kind": "id", "item": id, "at": at, "from": born[id]})
-            for phrase in _phrases(_words(text)) & phrases.keys():
-                if phrases[phrase][0] > at:
-                    suspects.setdefault(phrase, at)
-            for title, times in entries.items():
-                for place in re.finditer(re.escape(title), text):
-                    near = text[max(0, place.start() - 250) : place.end() + 500]  # Not the time of another entry.
-                    found += [{"kind": "entry", "item": title, "at": at, "from": since} for when, since in times.items() if since > at and when in near]
-        if suspects:  # Newsletters repeat themselves, so an older mail may have the same words.
-            last = max(suspects.values())
-            for id, date, body in archive.execute("SELECT id, date, body FROM mail WHERE body IS NOT NULL"):
-                if born[id] <= last:
-                    for phrase in _phrases(_words(_text(json.loads(zlib.decompress(body))))) & suspects.keys():
-                        if born[id] <= suspects[phrase]:
-                            del suspects[phrase]
-        items = {phrases[phrase][1]: (at, phrases[phrase][0]) for phrase, at in suspects.items()}
-        found += [{"kind": "words", "item": id, "at": at, "from": since} for id, (at, since) in items.items()]
-    return found
-
-
-def _entry_times(archive) -> dict[str, dict[str, int]]:
-    """For each title in the calendar its starts, and since when anybody could know them."""
-    invited = {}  # An invitation told it before the version that was saved.
-    for mail, date, body in archive.execute("SELECT id, date, i.body FROM invitations i JOIN mail ON id=i.mail"):
-        body = re.sub(r"\r?\n[ \t]", "", body)
-        for uid in re.findall(r"(?m)^UID:(.*?)\s*$", body):
-            for start in re.findall(r"(?m)^DTSTART.*?:([\dT]+)", body):
-                invited[uid, start] = min(invited.get((uid, start), _arrived(mail, date)), _arrived(mail, date))
-    times: dict[str, dict[str, int]] = {}
-    for body, in archive.execute("SELECT body FROM events UNION ALL SELECT body FROM instances"):
-        event = json.loads(body)
-        title, start = event.get("summary", ""), event.get("start", {})
-        when = start.get("dateTime") or start.get("date")
-        if len(title) < 6 or not when:
-            continue
-        since = int(datetime.fromisoformat(event["updated"]).timestamp() * 1000)
-        if "originalStartTime" in event and event["originalStartTime"] == start or event.get("status") == "cancelled":
-            since = int(datetime.fromisoformat(event["created"]).timestamp() * 1000)
-        since = min(since, invited.get((event.get("iCalUID"), re.sub(r"[-:]", "", when[:19])), since))
-        known = times.setdefault(title, {})
-        known[when] = min(known.get(when, since), since)
-    return times
 
 
 # ---- against the real account
@@ -408,7 +250,7 @@ def _ten_mails(archive, first: int, second: int, seed: int) -> list[tuple[int, s
     rows = archive.execute("SELECT id, date, labels FROM mail WHERE body IS NOT NULL AND date > ?", (first - 90 * DAY * 1000,)).fetchall()
     chance.shuffle(rows)
     for id, date, labels in rows:
-        at = _arrived(id, date)
+        at = arrived(id)
         group = found["before" if at <= first else "between" if at <= second else "after"]
         if len(group) >= 4 or {"SENT", "DRAFT", "CATEGORY_PROMOTIONS"} & set(json.loads(labels)):
             continue
@@ -450,7 +292,7 @@ def compare_search(inbox: Inbox, dates: list[datetime], seed=1) -> dict:
                     result["messages at Gmail"] += len(real)
                     result["messages at Kami"] += len(kami)
                     result["messages at both"] += len(set(kami) & set(real))
-                    wanted = [id for id, (since, _) in saved.items() if _arrived(id, since) == at]
+                    wanted = [id for id, (since, _) in saved.items() if arrived(id) == at]
                     result["mail itself as expected"] += (at <= now) == any(id in kami for id in wanted)
                     result["also in Kami's own copy"] += (at <= now) == any(id in answers[1] for id in wanted)
                     for id in set(kami) ^ set(real):
@@ -461,7 +303,7 @@ def compare_search(inbox: Inbox, dates: list[datetime], seed=1) -> dict:
                             kind = "only at Gmail: not in the copy"
                         elif "DRAFT" in labels:
                             kind = "only at Gmail: a draft"
-                        elif _arrived(id, since) > now:
+                        elif arrived(id) > now:
                             kind = "only at Gmail: dated earlier than it arrived"
                         else:
                             kind = "only at Gmail: for another reason"

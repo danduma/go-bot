@@ -279,7 +279,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   useLayoutEffect(() => {
     if (!id) return
     if (!inView) { timings.leave(id); return }
-    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: following.current, connecting }))
+    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: () => following.current, connecting }))
   })
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
 

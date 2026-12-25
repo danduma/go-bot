@@ -4,10 +4,12 @@ package host
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -208,5 +210,37 @@ func TestARunThatBeganWithoutThePresentStaysSo(t *testing.T) {
 	t.Setenv("KAMI_SIM_REACHABLE", "")
 	if _, err := openPresent(state); err == nil {
 		t.Error("began without knowing what it can reach")
+	}
+}
+
+func TestASecretEndsTheRun(t *testing.T) {
+	const secret = "1//0gVery-long/refresh+token"
+	sent := 0
+	model := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent++ }))
+	defer model.Close()
+	ask := func(g *guard, body string) error {
+		request, _ := http.NewRequest("POST", model.URL, strings.NewReader(body))
+		response, err := guardedTransport{g, http.DefaultTransport}.RoundTrip(request)
+		if err == nil {
+			response.Body.Close()
+		}
+		return err
+	}
+	known := func() []string { return []string{"", "scripted", secret} }
+	calm := &guard{known: known}
+	if err := ask(calm, `{"text":"a scripted answer"}`); err != nil || sent != 1 {
+		t.Error("an ordinary request was refused", err)
+	}
+	for _, form := range []string{secret, url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte("a: " + secret)), base64.URLEncoding.EncodeToString([]byte("ab: " + secret)), base64.StdEncoding.EncodeToString([]byte("abc: " + secret))} {
+		g := &guard{known: known}
+		if err := ask(g, `{"text":"`+form+`"}`); err == nil {
+			t.Errorf("%s was sent", form)
+		}
+		if err := ask(g, `{}`); err == nil {
+			t.Error("the run went on")
+		}
+	}
+	if sent != 1 {
+		t.Error(sent, "requests arrived")
 	}
 }

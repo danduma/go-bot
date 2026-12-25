@@ -14,10 +14,16 @@ ends, when this program ends, and when this program is killed.
 The model is a scripted one unless `model` names a real one. Every request that any model
 gets is in `requests()`.
 
-Today's internet knows how the simulated days went on. With `present=False` a Host has no web
-search and no page reader, its model gets no tool that runs at the provider, and the system lets
-it reach only the model. With the owner's saved mail (`inbox`, see private.py) that is always so.
-What was off is in `conditions()`.
+Three limits are always on, whoever starts the Host and whichever model it has:
+
+- Today's internet knows how the simulated days went on. A Host has no web search and no page
+  reader, its model gets no tool that runs at the provider, and on a Mac the system lets it reach
+  only the model. `present=True` gives all that back, except with the owner's saved mail (`inbox`,
+  see private.py). `conditions()` says what was so, and `sealed` in it that it was so all along.
+- Tools read and write only in the workspaces, and there is no shell. A request that holds a key
+  or a sign-in is not sent, and ends the run.
+- `stop`, which a `with` block does by itself, goes through all that models got (checks.py) and
+  raises Spoiled if a limit did not hold. The result of such a run is worthless.
 
 Kami goes on when a turn, a title, a summary, a reminder or its background work fails, so
 `run`, `idle`, `say` and `move` raise a HostError 502 for it. Each failure is told once, also
@@ -52,6 +58,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import checks
 from .door import Door
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -307,6 +314,11 @@ class Inbox:
     sign_in: dict | None = field(default=None, repr=False)  # clientId, clientSecret and refresh
     google: str = ""  # A made-up Google on this computer, for tests.
 
+    @property
+    def runs(self) -> Path:
+        """Where all runs with this mail stay, because they hold much of it."""
+        return Path(self.stored).resolve().parent / "runs"
+
 
 def _way_out(model, inbox) -> tuple[list[int], list[str]]:
     """What a Host without the present may still reach: ports here, and hosts elsewhere."""
@@ -407,8 +419,10 @@ def _despite(error, step):
 class Host:
     """One Host with its folder. Make it with `start`, `open` or `copy`."""
 
-    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False, inbox: Inbox | None = None, present=True):
+    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False, inbox: Inbox | None = None, present=False):
         self.folder = Path(folder).resolve()
+        if inbox and not (self.folder.is_relative_to(inbox.runs) and self.folder != inbox.runs):
+            raise ValueError(f"a run on the owner's mail must stay in {inbox.runs}")
         room = DATA_PATH_LENGTH - len(str(self.folder)) - 1
         if room < len("data"):
             raise ValueError(f"{self.folder} is too long for the folder of a Host")
@@ -422,17 +436,18 @@ class Host:
         self.token = secrets.token_hex(16)
         self.process: subprocess.Popen | None = None
         self.port = 0
+        self._checked = 0  # how much of the record
         self._not_copied = ""  # Why a copy would lack something of this Host.
         _open.add(self)
 
     # -- starting and stopping
 
     @classmethod
-    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None, present=True) -> Host:
+    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None, present=False) -> Host:
         """A new account at the time `at`. A folder of your own is kept; a temporary one is deleted.
 
         `main` are the messages of the main chat so far, as for `write_chat`. Without them it starts
-        with Kami's welcome. `present=False` cuts it off from today's internet.
+        with Kami's welcome. `present=True` lets it use today's internet.
         """
         host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None, present=present)
         return host._started(at, main)
@@ -488,7 +503,9 @@ class Host:
 
     def _lock(self) -> int:
         """Reserves the folder. A Host keeps the lock until its process ends, however it does."""
-        self.state.mkdir(parents=True, exist_ok=True)
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.folder.chmod(0o700)  # It holds keys, and may hold the owner's mail.
+        self.state.mkdir(exist_ok=True)
         lock = os.open(self.state / "lock", os.O_CREAT | os.O_RDWR, 0o600)
         limit = time.monotonic() + 1  # A process that was just killed may take a moment.
         while True:
@@ -531,7 +548,9 @@ class Host:
                 self.door = Door(hosts)
                 ports.append(self.door.port)
                 environment["HTTPS_PROXY"] = f"http://127.0.0.1:{self.door.port}"
-            environment |= {"KAMI_SIM_PRESENT": "off", "KAMI_SIM_REACHABLE": json.dumps([f"127.0.0.1:{port}" for port in ports] + hosts)}
+            # Elsewhere nothing confines the Host, and a result must not claim it.
+            reachable = [f"127.0.0.1:{port}" for port in ports] + hosts if sys.platform == "darwin" else ["everything"]
+            environment |= {"KAMI_SIM_PRESENT": "off", "KAMI_SIM_REACHABLE": json.dumps(reachable)}
         with open(self.folder / "log", "ab") as log:
             self._begin = log.tell()
             self.process = subprocess.Popen(_confined(self.binary, self.folder, self.model, self.inbox, ports), stdin=subprocess.PIPE, stdout=log, stderr=log,
@@ -569,9 +588,12 @@ class Host:
             path.write_text(json.dumps(inbox.sign_in))
 
     def stop(self):
-        """Stops the Host and deletes a temporary folder. Stopping twice is fine."""
+        """Stops the Host, checks the run and deletes a temporary folder. Stopping twice is fine.
+
+        Raises Spoiled if the model got something that it could not have had.
+        """
         failing = sys.exc_info()[0] is not None  # Then the reader has a better error than the script's.
-        _all([self.halt, self._close_model, self._delete] + ([] if failing else [self._check_script]))
+        _all([self.halt, self._close_model] + ([] if failing else [self._check_run]) + [self._delete] + ([] if failing else [self._check_script]))
 
     def _close_model(self):
         if self._own_model:
@@ -584,6 +606,13 @@ class Host:
             if self.folder.exists():  # Something wrote until now, or it cannot be deleted.
                 shutil.rmtree(self.folder)
         _open.discard(self)
+
+    def _check_run(self):
+        record = self.state / "requests.jsonl"
+        size = record.stat().st_size if record.exists() else 0
+        if size != self._checked:
+            self._checked = size
+            checks.check(self)
 
     def _check_script(self):
         if self.model.errors:
@@ -667,10 +696,11 @@ class Host:
             os.close(lock)
 
     def _copy(self, folder, model) -> Host:
-        # Saved mail stays where the owner keeps it.
-        folder_or_temporary = folder or tempfile.mkdtemp(prefix="kami-sim-", dir=self.folder.parent if self.inbox else None)
+        folder_or_temporary = folder or tempfile.mkdtemp(prefix="kami-sim-", dir=self.inbox.runs if self.inbox else None)
         new = Host(folder_or_temporary, self.binary, model, zone=self.zone, keep=folder is not None, inbox=self.inbox, present=self.present)
         try:
+            new.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            new.folder.chmod(0o700)
             _clone(self.data, new.data)
             new.state.mkdir()
             for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json"):
@@ -808,7 +838,8 @@ class Host:
         return [r for r in lines if all(r.get(k) == v for k, v in wanted.items())]
 
     def conditions(self) -> dict:
-        """What this run could reach of today: `present` is on or off."""
+        """What this run could reach of today: `present` is on or off now, and `sealed` is true if
+        it was off from the start and the system enforced it."""
         return json.loads((self.state / "conditions.json").read_text())
 
     def inbox_now(self) -> dict:

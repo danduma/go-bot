@@ -33,8 +33,8 @@ export type Screen = {
   pending?: string
   /** The first thing that shows Kami is working. */
   sign: boolean
-  /** The end of the chat is in view. */
-  following: boolean
+  /** The end of the chat is in view. Asked when the frame is drawn, since a render can still scroll there. */
+  following: () => boolean
   connecting: boolean
 }
 
@@ -114,7 +114,7 @@ export class ChatTimings {
   }
 
   private compare(message: Message, screen: Screen): News {
-    const { transcript, playback, following } = screen
+    const { transcript, playback } = screen, following = screen.following()
     const news: News = { now: [], missed: [] }
     const show = (mark: Mark, inView: boolean) => {
       if (!(mark in message.seen) && !(mark in message.guess)) (inView ? news.now : news.missed).push(mark)
@@ -146,6 +146,7 @@ export class ChatTimings {
     return news
   }
 
+  /** Finds the turn that answers a message. Before the Host says so, the running one is a guess. */
   private findTurn(message: Message, transcript: Transcript) {
     const index = transcript.messages.findIndex(item => item.id === message.id)
     const turn = index < 0 ? transcript.activeTurn ?? message.turn : transcript.messages[index].turn

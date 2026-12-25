@@ -70,6 +70,7 @@ type Gate struct {
 	noted   map[string]bool
 	refused string // why this sign-in may not be used
 	checked bool   // its permissions are known to be harmless
+	secrets []string
 }
 
 func Open(o Options) (*Gate, error) {
@@ -267,6 +268,9 @@ func respond(r *http.Request, status int, header http.Header, body []byte) *http
 // renew passes a request for a new access token on to Google. The answer says
 // what the sign-in permits, and with more than reading it is not used at all.
 func (g *Gate) renew(r *http.Request, body []byte) (*http.Response, error) {
+	if form, err := url.ParseQuery(string(body)); err == nil {
+		g.remember(form.Get("client_secret"), form.Get("refresh_token"))
+	}
 	next := r.Clone(r.Context())
 	next.Body = io.NopCloser(bytes.NewReader(body))
 	res, err := g.google.RoundTrip(next)
@@ -278,11 +282,17 @@ func (g *Gate) renew(r *http.Request, body []byte) (*http.Response, error) {
 		return nil, err
 	}
 	if res.StatusCode == 200 {
-		var granted struct{ Scope string }
+		var granted struct {
+			Scope   string `json:"scope"`
+			Access  string `json:"access_token"`
+			Refresh string `json:"refresh_token"`
+			ID      string `json:"id_token"`
+		}
 		problem := ""
 		if err := json.Unmarshal(raw, &granted); err != nil || granted.Scope == "" {
 			problem = "Google did not say what this sign-in permits"
 		}
+		g.remember(granted.Access, granted.Refresh, granted.ID)
 		for _, scope := range strings.Fields(granted.Scope) {
 			if !slices.Contains(harmless, scope) {
 				problem = "this sign-in permits more than reading mail and calendar: " + scope
@@ -301,6 +311,25 @@ func (g *Gate) renew(r *http.Request, body []byte) (*http.Response, error) {
 		}
 	}
 	return respond(r, res.StatusCode, res.Header, raw), nil
+}
+
+// remember keeps what the sign-in consists of. A Host renews it at each start,
+// before anything else happens, so nothing of it stays unknown.
+func (g *Gate) remember(secrets ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, secret := range secrets {
+		if secret != "" && !slices.Contains(g.secrets, secret) {
+			g.secrets = append(g.secrets, secret)
+		}
+	}
+}
+
+// Secrets are the parts of the sign-in that no model may see.
+func (g *Gate) Secrets() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.secrets)
 }
 
 func (g *Gate) answer(r *http.Request, body []byte) (any, error) {

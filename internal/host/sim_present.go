@@ -31,6 +31,8 @@ const simPresent = "KAMI_SIM_PRESENT"
 // without the internet never gets it back.
 type present struct{ closed bool }
 
+const everything = "everything"
+
 const conditionsFile = "conditions.json"
 
 func openPresent(state string) (*present, error) {
@@ -39,23 +41,31 @@ func openPresent(state string) (*present, error) {
 		Present   string   `json:"present"`
 		Off       []string `json:"off"`
 		Reachable []string `json:"reachable"`
+		// Sealed runs cannot know anything of today: they were closed from the
+		// start, and the system itself refuses other addresses.
+		Sealed bool `json:"sealed"`
 	}
 	raw, err := os.ReadFile(path)
+	first := errors.Is(err, os.ErrNotExist)
 	if err == nil {
 		err = json.Unmarshal(raw, &said)
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err != nil && !first {
 		return nil, fmt.Errorf("read the conditions of this simulation: %w", err)
 	}
 	p := &present{closed: said.Present == "off" || os.Getenv(simPresent) == "off"}
-	said.Present, said.Off, said.Reachable = "on", []string{}, []string{"everything"}
+	said.Present, said.Off, said.Reachable = "on", []string{}, []string{everything}
 	if p.closed {
 		said.Present = "off"
-		said.Off = []string{"web_search", "web_fetch", "tools that a model runs at its provider", "every other address"}
+		said.Off = []string{"web_search", "web_fetch", "tools that a model runs at its provider"}
 		if err := json.Unmarshal([]byte(os.Getenv("KAMI_SIM_REACHABLE")), &said.Reachable); err != nil {
 			return nil, fmt.Errorf("say in KAMI_SIM_REACHABLE what the system lets this Host reach: %w", err)
 		}
+		if !slices.Contains(said.Reachable, everything) {
+			said.Off = append(said.Off, "every other address")
+		}
 	}
+	said.Sealed = (first || said.Sealed) && p.closed && !slices.Contains(said.Reachable, everything)
 	if raw, err = json.Marshal(said); err == nil {
 		err = localstate.WritePrivate(path, raw)
 	}

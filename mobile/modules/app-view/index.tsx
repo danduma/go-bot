@@ -45,7 +45,7 @@ export type AppViewProps = {
   paused: boolean
   /** Runs in the page before the app's own code, in a function of its own. A change is used at the next start and does not restart the app. */
   startScript: string
-  /** A page has loaded and can be spoken to. */
+  /** A page starts, with this new number. What is sent before the app has set `kamiNative.onmessage` is lost, so let the app speak first. */
   onReady?(event: Event): void
   /** Text the page sent with `kamiNative.postMessage`, never empty. The app wrote it: check it before use. */
   onMessage?(event: Event<{ data: string }>): void
