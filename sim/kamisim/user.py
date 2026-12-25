@@ -141,12 +141,13 @@ class Owner:
         self._goals = iter(life.goals)
         self._goal: Goal | None = None
         self._got: set[str] = set()  # facts that Kami has given since the goal began
+        self._helped: set[str] = set()  # facts that Kami asked for since then
         self._tried: Counter[tuple[str, str]] = Counter()  # moves of a kind about a fact or for a goal
         self._heard: Counter[str] = Counter()  # by fact or sentence
         self._stopped: set[str] = set()
         self._fed_up: dict[str, Move] = {}  # what it will say stop to, when nothing is more urgent
         self._last = Move("")
-        self._later: Move | None = None
+        self._left: str | None = None  # the reply that it did not answer yet
 
     def knows(self, id: str) -> bool:
         return id in self._known
@@ -159,12 +160,12 @@ class Owner:
         """`reply` is None if Kami has written nothing since."""
         if reply is not None:
             self._listen(reply)
-        if self._later:
-            move, self._later = self._later, None
+        if self._last.kind == "silent":  # Decided only now: what Kami wrote meanwhile can have settled it.
+            move = self._decide(self._left if reply is None else reply)
         else:
             move = self._decide(reply)
             if move and move.kind in ("tell", "nudge", "shrug") and self._random.random() < self.life.silence:
-                self._later, move = move, Move("silent", goal=move.goal, place=move.place)
+                self._left, move = reply, Move("silent", goal=move.goal, place=move.place)
         if move:
             self._did(move)
         return move
@@ -174,10 +175,10 @@ class Owner:
         named = [self.life.fact(id) for id in self.life.named(message)]
         wanted = self._goal.wants if self._goal else ()
         news = any((f.matters or f.id in wanted) and f.id not in self._known for f in named)
-        self._count(message, "main")
+        self._count(message, "main", alone=True)
+        self._got |= {f.id for f in named}
         if news:
             self._known |= {f.id for f in named}
-            self._got |= {f.id for f in named}
             return "open"
         return "dismiss" if any(not f.matters for f in named) else "ignore"
 
@@ -207,6 +208,7 @@ class Owner:
         self._last = move
         if move.kind != "silent":
             self._told |= set(move.facts) if move.kind in ("ask", "tell", "again", "correct") else set()
+            self._helped |= set(move.facts) if move.kind in ("tell", "again") else set()
             for about in move.facts or (move.goal,):
                 self._tried[move.kind, about] += 1
 
@@ -216,20 +218,22 @@ class Owner:
         self._known |= set(named)
         self._got |= set(named)
 
-    def _count(self, text: str, place: str):
-        """Notes what the owner hears again without having asked for it."""
-        goal, last = self._goal, self._last
-        asked_for = set(goal.tells + goal.wants + goal.fine) if goal else set()
+    def _count(self, text: str, place: str, alone: bool = False):
+        """Notes what the owner hears again without having asked for it. `alone`: it is no reply."""
+        goal, last = self._goal, Move("") if alone else self._last
+        asked_for = self._helped | set(goal.tells + goal.wants + goal.fine if goal else ())
         if last.kind != "ask":
             asked_for |= set(last.facts)  # An answer to a correction or to "stop" may name its subject.
         named = self.life.named(text)
         subjects = {id: Move("stop", f"Stop telling me about {self.life.fact(id).about}", facts=(id,), keep=((self.life.fact(id).about,),))
-                    for id in named if id not in asked_for and self._tried["tell", id] == 0}
+                    for id in named if id not in asked_for}
         if last.kind not in ("nudge", "again", "correct", "silent"):  # Who asks the same again gets the same answer.
             for sentence in _sentences(text):
                 bare = _bare(sentence)
                 # The question for a fact is for `_answer`, and an apology may quote what it is for.
-                handled = self.life.named(sentence) or sentence.endswith("?") and any(f.is_asked(sentence) for f in self.life.facts)
+                # A reply may name again what it is about. A message that nobody asked for has no such excuse.
+                facts = self.life.named(sentence)
+                handled = (any(id in subjects for id in facts) if alone else facts) or sentence.endswith("?") and any(f.is_asked(sentence) for f in self.life.facts)
                 if len(bare.split()) >= 4 and not handled and not (last.kind == "stop" and not last.facts):
                     subjects[bare] = Move("stop", f'Stop saying "{" ".join(sentence.split()[:15])}"')
         for subject, move in subjects.items():
@@ -272,7 +276,7 @@ class Owner:
 
     def _begin(self) -> Move | None:
         self._goal = goal = next(self._goals, None)
-        self._got = set()
+        self._got, self._helped = set(), set()
         if not goal:
             return None
         facts = [self.life.fact(id) for id in goal.tells]
@@ -287,6 +291,7 @@ class Words:
     text: str
     by: str  # the program and model, or PLAIN
     tries: int = 0
+    asked: tuple[str, ...] = ()  # every program that was asked, in order, also in vain
 
 
 def _complete(prompt: str, *, cli: str) -> str:
@@ -312,21 +317,24 @@ class Phraser:
     def __call__(self, owner: Owner, move: Move, heard: str = "") -> Words:
         """`heard` is what Kami wrote last. If the model twice loses the meaning, the plain words are sent."""
         prompt = _prompt(owner.life, move, heard)
+        asked: list[str] = []
         for tries in (1, 2):
-            text, by = self._first(prompt)
+            text, by = self._first(prompt, asked)
             text = text.strip().strip('"“”').strip()
             if _fits(owner, move, heard, text):
-                return Words(text, by, tries)
-        return Words(move.says, PLAIN, 2)
+                return Words(text, by, tries, tuple(asked))
+        return Words(move.says, PLAIN, 2, tuple(asked))
 
-    def _first(self, prompt) -> tuple[str, str]:
+    def _first(self, prompt, asked: list[str]) -> tuple[str, str]:
         *others, last = self.names
         for name in others:
             from .cli import Unavailable
+            asked.append(name)
             try:
                 return self._ask(prompt, cli=name), name
             except Unavailable:
                 continue
+        asked.append(last)
         return self._ask(prompt, cli=last), last
 
 
@@ -357,7 +365,7 @@ def _fits(owner: Owner, move: Move, heard: str, text: str) -> bool:
 @dataclass(frozen=True)
 class Turn:
     who: str  # owner or kami
-    by: str  # what wrote it: a program with its model, a model, or PLAIN
+    by: str  # what wrote it: a program with its model, a model, or PLAIN. "a+b" if both had a part in it
     kind: str  # of the owner's Move; for Kami reply, question or started
     place: str
     at: str  # simulated time
@@ -366,6 +374,9 @@ class Turn:
     facts: tuple[str, ...] = ()  # that the owner meant, or that Kami's text holds
     meant: str = ""  # the owner's decision before a model worded it
     tries: int = 0
+    # The programs behind it, once for each time. The owner's: all that were asked. Kami's: those that
+    # answered in the same step, so turns of one step repeat them.
+    asked: tuple[str, ...] = ()
     again: bool = False
     reaction: str = ""  # of the owner to what Kami started: open, dismiss or ignore
 
@@ -405,8 +416,11 @@ class _Live:
     def __init__(self, host, owner, phraser, within, talk):
         self.host, self.owner, self.phraser, self.within, self.talk = host, owner, phraser, within, talk
         self.chats = {"main": host.main}
-        self.read = {"main": len(host.journal(host.main))}  # how much of each chat the owner has seen
+        self.read = {"main": len(host.journal(host.main))}  # how much of each chat has been looked at
+        self.unread: dict[str, list[tuple[list[str], Counter]]] = {"main": []}  # by step: messages that the owner has not seen, and who answered then
+        self.askers: dict[str, Counter] = {}  # the same for each question
         self.heard = ""
+        self.latest = Counter()  # who answered in the last step
         self.answered = Counter(getattr(host.model, "answered", {}))
 
     def run(self, turns: int):
@@ -428,66 +442,84 @@ class _Live:
     def _say(self, move: Move) -> str:
         chat = self._chat(move.place)
         words = self.phraser(self.owner, move, self.heard)
-        self._add("owner", words.by, move, words.text, words.tries)
+        self._add("owner", words.by, move, words.text, words.tries, words.asked)
         self.host.send(chat, words.text)
-        state = self.host.idle(self.within)
+        state = self._step(self.host.idle(self.within))
         for _ in range(QUESTIONS):
             if not state.questions:
                 break
             for question in state.questions:
                 self._fill_in(question, move.place)
-            state = self.host.idle(self.within)
+            state = self._step(self.host.idle(self.within))
         if state.questions:
             raise RuntimeError(f"Kami goes on asking after {QUESTIONS} questions")
-        reply = self._new(move.place)
+        reply, who = self._new(move.place)
+        who = who if reply else self.latest  # Also a model that wrote nothing has answered.
         self.heard = reply
-        self._add("kami", self._kami(), Move("reply", place=move.place, goal=move.goal, facts=self.owner.life.named(reply)), reply)
+        self._add("kami", self._by(who), Move("reply", place=move.place, goal=move.goal, facts=self.owner.life.named(reply)), reply, asked=who.elements())
         self._started()
         return reply
 
     def _fill_in(self, question: dict, place: str):
-        answers, by = {}, self._kami()
+        answers, who = {}, self.askers[question["callId"]]
         place = next((name for name, chat in self.chats.items() if chat == question["chat"]), place)
         for part in question["questions"]:
-            self._add("kami", by, Move("question", place=place, facts=self.owner.life.named(part["question"])), part["question"])
+            self._add("kami", self._by(who), Move("question", place=place, facts=self.owner.life.named(part["question"])), part["question"], asked=who.elements())
             move = replace(self.owner.choose(part), place=place)
             words = Words(move.option, PLAIN) if move.option else self.phraser(self.owner, move, part["question"])
-            self._add("owner", words.by, move, words.text, words.tries)
+            self._add("owner", words.by, move, words.text, words.tries, words.asked)
             answers[part["id"]] = move.option or Custom(words.text)
         self.host.answer(question, answers)
 
     def _wait(self, hours: float):
-        self.host.move(hours=hours, within=self.within)
+        self._step(self.host.move(hours=hours, within=self.within))
         self._started()
 
-    def _started(self):
-        """What Kami has written without being asked."""
-        for place in self.chats:
-            if text := self._new(place):
-                move = Move("started", place=place, facts=self.owner.life.named(text))
-                self._add("kami", self._kami(), move, text, reaction=self.owner.react(text))
+    def _step(self, state):
+        """Notes what is new after Kami has worked, and who answered meanwhile. With `auto` that can
+        change from one step to the next, so it is noted before the next one begins."""
+        now = Counter(getattr(self.host.model, "answered", {}))
+        who, self.answered = now - self.answered, now
+        self.latest = who
+        for place, chat in self.chats.items():
+            events = self.host.journal(chat)
+            if texts := written(events[self.read[place]:]):
+                self.unread[place].append((texts, who))
+            self.read[place] = len(events)
+        for question in state.questions:
+            self.askers.setdefault(question["callId"], who)
+        return state
 
-    def _new(self, place: str) -> str:
-        events = self.host.journal(self.chats[place])
-        new, self.read[place] = events[self.read[place]:], len(events)
-        return "\n\n".join(written(new))
+    def _started(self):
+        """What Kami has written without being asked. The owner reacts to each message, so that two
+        reminders from one wait are two."""
+        for place in self.chats:
+            new, self.unread[place] = self.unread[place], []
+            for text, who in ((text, who) for texts, who in new for text in texts):
+                move = Move("started", place=place, facts=self.owner.life.named(text))
+                self._add("kami", self._by(who), move, text, asked=who.elements(), reaction=self.owner.react(text))
+
+    def _new(self, place: str) -> tuple[str, Counter]:
+        """All that is new in a chat, as one reply."""
+        new, self.unread[place] = self.unread[place], []
+        return "\n\n".join(text for texts, _ in new for text in texts), sum((who for _, who in new), Counter())
 
     def _chat(self, place: str) -> str:
         if place not in self.chats:
             chat = self.chats[place] = self.host.new_chat()
             self.host.call("PUT", f"/v1/sessions/{chat}/title", {"title": place})
-            self.read[place] = len(self.host.journal(chat))
+            self.read[place], self.unread[place] = len(self.host.journal(chat)), []
         return self.chats[place]
 
-    def _kami(self) -> str:
-        """Which model has answered since the last time. With `auto` it can change during a talk."""
-        now = Counter(getattr(self.host.model, "answered", {}))
-        new, self.answered = now - self.answered, now
-        return "+".join(sorted(new)) or self.host.model.name
+    def _by(self, who: Counter) -> str:
+        """The Host writes some texts without a model. A script does not count its answers."""
+        if not hasattr(self.host.model, "answered"):
+            return self.host.model.name
+        return "+".join(sorted(who)) or PLAIN
 
-    def _add(self, who, by, move: Move, text, tries=0, reaction=""):
+    def _add(self, who, by, move: Move, text, tries=0, asked=(), reaction=""):
         self.talk.turns.append(Turn(who, by, move.kind, move.place, self.host.now.isoformat(), text, move.goal, move.facts,
-                                    move.says, tries, move.again, reaction))
+                                    move.says, tries, tuple(asked), move.again, reaction))
 
 
 # ---- one talk to try it all out

@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections import Counter
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -102,6 +103,63 @@ def test_what_belongs_to_the_request_is_no_repetition():
     assert "stop" not in kinds(Owner(life()), "Lisbon, 12 to 15 May: how much do you want to spend?", "For 12 to 15 May: Hotel Aurora.", "Ready.")
 
 
+def test_a_fact_that_was_told_on_request_can_be_repeated_too_often():
+    goals = [Goal(id, f"Do {id}") for id in ("a", "b", "c", "d")]
+    line = "Remember, your budget is 900 euros."
+    _, told, *after = moves(Owner(life(TRIP, *goals)), "How much do you want to spend?", f"Hotel Aurora. {line}", line, line)
+    assert told.facts == ("budget",) and [m.kind for m in after] == ["ask", "ask", "stop"]
+    assert after[-1].facts == ("budget",) and "the budget" in after[-1].says
+
+
+def test_a_fact_may_come_up_as_long_as_it_is_about_what_it_was_told_for():
+    owner = Owner(life(Goal("trip", "Find me a hotel", wants=("hotel",)), THANKS))
+    replies = ("How much do you want to spend?", "Up to 900 euros, looking.", "Still looking below 900 euros.")
+    assert kinds(owner, *replies) == ["ask", "tell", "nudge", "ask"]
+
+
+def test_a_fact_that_kami_asks_for_again_may_come_up_too():
+    owner = Owner(life(Goal("trip", "Find me a hotel"), Goal("other", "Find me another", wants=("hotel",)), THANKS))
+    replies = ("How much do you want to spend?", "Fine.", "How much do you want to spend?", "Up to 900 euros, looking.", "Below 900 euros, still looking.", "Your 900 euros again.")
+    assert kinds(owner, *replies) == ["ask", "tell", "ask", "again", "nudge", "ask", None]  # The last is only the first repeat.
+
+
+@pytest.mark.parametrize("line", ["Remember to drink enough water today.", "Remember your days, 12 to 15 May."])
+def test_what_kami_repeats_by_itself_while_the_owner_is_silent_counts(line):
+    owner = Owner(life(silence=1.0))
+    assert kinds(owner, "Looking into it.") == ["ask", "silent"]
+    owner.react(line)
+    owner.react(line)
+    stop = owner.next(None)
+    assert stop.kind == "stop" and line in stop.says
+    assert owner.next("Okay.").kind == "silent" and owner.next(None).kind == "nudge"  # It still has no hotel.
+
+
+def test_an_answer_that_came_during_the_silence_is_not_complained_about():
+    owner = Owner(life(silence=1.0))
+    assert kinds(owner, "Looking into it.") == ["ask", "silent"]
+    assert owner.react("Hotel Aurora has a room.") == "open"
+    then = owner.next(None)
+    assert (then.kind, then.goal) == ("ask", "post")
+
+
+def test_the_same_with_an_answer_that_the_owner_knew():
+    owner = Owner(life(Goal("cost", "How would you split it", wants=("budget",)), THANKS, silence=1.0))
+    assert kinds(owner, "Looking into it.") == ["ask", "silent"]
+    owner.react("Split the 900 euros in three.")
+    assert owner.next(None).goal == "post"
+
+
+def test_what_is_put_off_is_still_said_and_with_what_the_owner_knows_by_then():
+    owner = Owner(life(silence=1.0))
+    assert kinds(owner, "Looking into it.") == ["ask", "silent"]
+    assert owner.next(None).kind == "nudge"
+    owner = Owner(life(silence=1.0))
+    assert kinds(owner, "Which gate does the gate change concern?") == ["ask", "silent"]
+    assert owner.react("Your flight: gate 22.") == "open"
+    told = owner.next(None)
+    assert (told.kind, told.facts) == ("tell", ("gate",))
+
+
 def test_silence_is_the_same_each_time_and_never_twice_running():
     replies = ["How much do you want to spend?"] * 6
     always = kinds(Owner(life(silence=1.0)), *replies)
@@ -163,6 +221,7 @@ def test_words_that_change_the_meaning_are_not_sent(bad):
     assert Phraser("claude", lambda prompt, cli: next(answers))(owner, move).tries == 2
     said = Phraser("claude", lambda prompt, cli: bad)(owner, move)
     assert (said.text, said.by) == (move.says, user.PLAIN)  # And the record says so.
+    assert said.asked == ("claude:claude-opus-5-6",) * 2
 
 
 def test_auto_names_who_really_answered(monkeypatch):
@@ -181,10 +240,106 @@ def test_auto_names_who_really_answered(monkeypatch):
     owner = Owner(life())
     move = owner.next(None)
     assert Phraser("auto")(owner, move).by == "codex:gpt-6.1-sol"
+    assert Phraser("auto")(owner, move).asked == ("claude:claude-opus-5-6", "codex:gpt-6.1-sol")
     with pytest.raises(Spent):  # One that was chosen is not replaced by the other.
         Phraser("claude")(owner, move)
     with pytest.raises(ValueError):
         Phraser("gpt")
+
+
+# ---- who wrote what
+
+CLAUDE, CODEX = "claude:claude-opus-5-6", "codex:gpt-6.1-sol"
+
+
+class Steps:
+    """A Host as far as a talk sees it, whose every step is written down: who answers, what then is
+    in which chat, and which questions are open."""
+
+    main = "main"
+    now = START
+
+    def __init__(self, *steps):
+        self.steps, self.journals, self.answers = iter(steps), {"main": []}, []
+        self.model = SimpleNamespace(name="claude-opus-5-6", answered=Counter())
+
+    def idle(self, within=0, **_):
+        who, texts, *questions = next(self.steps)
+        self.model.answered.update(who)
+        for chat, text in texts:
+            self.journals[chat].append({"type": "assistant/message", "data": {"message": {"content": [{"type": "text", "text": text}]}}})
+        return SimpleNamespace(questions=[{"chat": "main", "callId": q, "questions": [{"id": q, "question": q}]} for q in questions])
+
+    move = idle
+
+    def journal(self, chat):
+        return list(self.journals[chat])
+
+    def new_chat(self):
+        self.journals["Home"] = []
+        return "Home"
+
+    def send(self, chat, text): pass
+
+    def call(self, *_): pass
+
+    def answer(self, question, answers):
+        self.answers.append(answers)
+
+
+def credits(host, *goals, turns=12):
+    talk = live(host, Owner(life(*goals)), Phraser("claude", echo), turns=turns)
+    assert talk.broken is None
+    return [(t.kind, t.text, t.by) for t in talk.turns if t.who == "kami"]
+
+
+def test_every_message_of_a_step_is_credited_to_who_answered_in_it():
+    home = Goal("home", "Add milk to my list", place="Home")
+    host = Steps(([CLAUDE], [("main", "Fine.")]), ([CODEX], [("Home", "Milk is on it."), ("main", "Hello there.")]))
+    assert credits(host, THANKS, home) == [("reply", "Fine.", CLAUDE), ("reply", "Milk is on it.", CODEX), ("started", "Hello there.", CODEX)]
+
+
+def test_two_questions_of_a_step_have_the_same_writer():
+    host = Steps(([CODEX], [], "Which tone?", "Which size?"), ([CLAUDE], [("main", "Done.")]))
+    assert credits(host, THANKS) == [("question", "Which tone?", CODEX), ("question", "Which size?", CODEX), ("reply", "Done.", CLAUDE)]
+
+
+def test_a_question_from_a_wait_is_credited_to_who_asked_it():
+    late = Goal("late", "Write two lines", after_hours=2)
+    host = Steps(([CODEX], [], "Which tone?"), ([CLAUDE], [], "Which tone?"), ([CLAUDE], [("main", "Done.")]))
+    assert credits(host, late) == [("question", "Which tone?", CODEX), ("reply", "Done.", CLAUDE)]
+
+
+def test_a_reply_that_two_programs_wrote_names_both():
+    host = Steps(([CLAUDE], [("main", "One thing first.")], "Which tone?"), ([CODEX, CODEX], [("main", "Done.")]))
+    talk = live(host, Owner(life(THANKS)), Phraser("claude", echo))
+    reply = talk.turns[-1]
+    assert (reply.text, reply.by) == ("One thing first.\n\nDone.", f"{CLAUDE}+{CODEX}")
+    assert reply.asked == (CLAUDE, CODEX, CODEX) and talk.turns[0].asked == (CLAUDE,)
+
+
+def test_each_message_of_one_wait_is_heard_and_reacted_to():
+    line = "Remember to drink enough water today."
+    host = Steps(([CLAUDE], [("main", "Looking into it.")]), ([CODEX, CODEX], [("main", line), ("main", f"Your flight: gate 22. {line}")]), ([CLAUDE], [("main", "Okay.")]))
+    talk = live(host, Owner(life(silence=1.0)), Phraser("claude", echo), turns=3)
+    assert talk.broken is None
+    assert [t.kind for t in talk.turns] == ["ask", "reply", "silent", "started", "started", "stop", "reply"]
+    assert [(t.text, t.reaction, t.facts, t.asked) for t in talk.turns if t.kind == "started"] == [
+        (line, "ignore", (), (CODEX, CODEX)), (f"Your flight: gate 22. {line}", "open", ("gate",), (CODEX, CODEX))]
+
+
+def test_a_reply_in_several_messages_counts_its_writers_once():
+    host = Steps(([CLAUDE], [("main", "One moment."), ("main", "Done.")]))
+    reply = live(host, Owner(life(THANKS)), Phraser("claude", echo), turns=1).turns[-1]
+    assert (reply.text, reply.asked) == ("One moment.\n\nDone.", (CLAUDE,))
+
+
+def test_a_model_that_wrote_nothing_is_named_too():
+    assert credits(Steps(([CODEX], [])), THANKS) == [("reply", "", CODEX)]
+
+
+def test_what_no_model_wrote_is_credited_to_none():
+    assert credits(Steps(([], [("main", "Welcome.")])), THANKS) == [("reply", "Welcome.", user.PLAIN)]
 
 
 # ---- a talk with a real Host
