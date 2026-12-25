@@ -90,19 +90,10 @@ func taggedAppIDs(events []sessionformat.Event) (ids []string) {
 	return ids
 }
 
-// taggedApps gives Kami the Apps that the owner's last messages are about.
+// taggedApps gives Kami the Apps that the owner's last messages are about. The turn asks
+// while it holds the Agent, so this must not wait for the runtime.
 func taggedApps(ctx context.Context, store *apps.Store, runtime *hostruntime.NativeRuntime) []agent.RuntimeContextSection {
-	events, err := runtime.DurableSessionEvents()
-	if err != nil {
-		return nil // The chat is still opening.
-	}
-	// The message that began this turn may not be saved yet.
-	for _, event := range runtime.OpenTurnEvents() {
-		if event.Seq >= uint64(len(events)) {
-			events = append(events, event)
-		}
-	}
-	return taggedAppSections(ctx, store, taggedAppIDs(events))
+	return taggedAppSections(ctx, store, taggedAppIDs(runtime.WrittenEvents()))
 }
 
 func taggedAppSections(ctx context.Context, store *apps.Store, ids []string) []agent.RuntimeContextSection {

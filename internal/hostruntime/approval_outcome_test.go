@@ -75,6 +75,7 @@ func TestATurnReadsItselfWhileAMessageArrives(t *testing.T) {
 	go func() {
 		runtime.OpenTurn()
 		runtime.OpenTurnEvents()
+		runtime.WrittenEvents()
 		close(read)
 	}()
 	select {

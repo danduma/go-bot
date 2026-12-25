@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -143,6 +144,87 @@ func TestATaggedAppIsGivenToKamiForSixMessages(t *testing.T) {
 		if strings.Contains(section, "Notes") {
 			t.Error("an app that was not tagged was given")
 		}
+	}
+}
+
+// A turn asks for its tagged Apps while it holds the Agent. A changed reminder holds the
+// runtime then and waits for the Agent, so asking must not wait for the runtime.
+func TestATurnFindsItsTaggedAppsWhileAReminderChanges(t *testing.T) {
+	root, service, store := placedApps(t)
+	budget, err := store.CreateIn(t.Context(), "Travel budget", "finance", "travel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const chat = "00000000-0000-4000-8000-000000000092"
+	native := &hostruntime.NativeHost{UserID: "owner"}
+	t.Cleanup(func() { _ = native.Close(context.Background()) })
+	asking, ask := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var given []agent.RuntimeContextSection
+	model := appPresetModelFunc(func(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error) {
+		return modeldata.AssistantMessage{Content: "ok"}, nil
+	})
+	claims := &sessionformat.ProcessClaims{}
+	native.Build = func(id string, _ bool) (*hostruntime.NativeRuntime, error) {
+		var runtime *hostruntime.NativeRuntime
+		runtime = &hostruntime.NativeRuntime{
+			Identity: assembly.NativeRuntimeIdentity{UserID: "owner", SessionID: id, Workspace: root},
+			Factory: assembly.NativeFactory{Presets: newHostPresetRegistry(), Storage: executor.NativeFileStorage{Store: sessionformat.FileStore{Root: filepath.Join(root, "journals"), ProjectCWD: root, Claim: claims.Acquire}, SessionID: id},
+				PresetToolProviders: map[string]assembly.NativePresetToolProvider{"app": newAppToolProvider(store)},
+				Builder:             backgroundTestBuilder{root: root}, Model: model, Provider: "test", ModelID: "test", SystemPrompt: assembly.DefaultCoreSystemPrompt, Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4, MaxModelCalls: 4},
+				ContextSource: func(ctx context.Context, _ string) (sections []agent.RuntimeContextSection, _ error) {
+					first := false
+					once.Do(func() { first = true })
+					if !first {
+						return taggedApps(ctx, store, runtime), nil
+					}
+					close(asking)
+					<-ask
+					read := make(chan []agent.RuntimeContextSection, 1)
+					go func() { read <- taggedApps(ctx, store, runtime) }()
+					select {
+					case given = <-read:
+					case <-time.After(5 * time.Second):
+						t.Error("the turn waits for the changed reminder")
+					}
+					return given, nil
+				}},
+			PrepareUserMessage: prepareTopicMessage(service, store),
+		}
+		return runtime, nil
+	}
+	runtime, err := native.Activate(t.Context(), chat, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.SubmitText(t.Context(), "How much is left in @travel budget?"); err != nil {
+		t.Fatal(err)
+	}
+	<-asking
+	changed := make(chan error, 1)
+	go func() { changed <- native.NotifyScheduleChange(t.Context(), chat, "the reminder has a new title") }()
+	// The change is certain to hold the runtime once nobody else can read through it.
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		read := make(chan struct{})
+		go func() { _, _ = runtime.DurableSessionEvents(); close(read) }()
+		select {
+		case <-read:
+			if time.Now().After(deadline) {
+				close(ask)
+				t.Fatal("the change never reached the runtime")
+			}
+			continue
+		case <-time.After(200 * time.Millisecond):
+		}
+		break
+	}
+	close(ask)
+	if err := <-changed; err != nil {
+		t.Fatal(err)
+	}
+	waitForAnswers(t, runtime, 1)
+	if len(given) != 1 || !strings.Contains(given[0].Text, budget.ID) {
+		t.Fatalf("the message being answered tagged the app: %+v", given)
 	}
 }
 

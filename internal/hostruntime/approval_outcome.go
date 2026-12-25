@@ -71,3 +71,13 @@ func (r *NativeRuntime) OpenTurnEvents() []sessionformat.Event {
 	}
 	return session.EventsFrom(boundary.OpenTurnStartSeq)
 }
+
+// WrittenEvents is the whole conversation, with what the running turn has not saved yet, or
+// nothing before the chat is open. Like OpenTurn, it takes no runtime lock.
+func (r *NativeRuntime) WrittenEvents() []sessionformat.Event {
+	session := r.written.Load()
+	if session == nil {
+		return nil
+	}
+	return session.Events()
+}
