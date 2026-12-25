@@ -11,19 +11,28 @@ shows whether the way through works. `report NAME` writes the report again.
 Kami's model and the judge are the `claude` and `codex` programs of this computer, on the owner's
 subscriptions (cli.py). There is no way to use a key or to pay for a call. When a plan is used up,
 the measurement stops and goes on later.
+
+    uv run python -m kamisim exercise smoke --go
+
+is the small trial of all three roles: a simulated owner with a made-up life talks with Kami on a real
+Host, and the judge is asked once about the answers. The talk and the record of every model call are
+then in runs/smoke~1/, the next time in runs/smoke~2/. `models NAME` compares the models of all
+runs of that name, also of a measurement.
 """
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+import json
+import re
 import shutil
 import subprocess
 import sys
 from functools import partial
 from pathlib import Path
 
-from . import cases, cli, estimate, judge, score
+from . import attempts, cases, cli, estimate, judge, score, user
 from . import host as hosts
 from .host import ScriptedModel, plain_answer
 from .play import Limits
@@ -39,11 +48,17 @@ PROGRAMS_SIDE_BY_SIDE = 2
 # A program takes longer to answer than a provider, and a mail can need fifteen answers.
 PATIENCE = 1800.0
 
+# The exercise is to stay small. The calls to the judge are for one question list, and leave room for
+# a program that fails.
+TURNS = 2
+KAMI_CALLS = 20
+EXERCISE_JUDGE_CALLS = 4
+
 
 def main(arguments=None, runs=RUNS) -> int:
     options = _options(arguments)
     try:
-        return {"score": _score, "report": _report}[options.command](options, Path(runs))
+        return {"score": _score, "report": _report, "exercise": _exercise, "models": _models}[options.command](options, Path(runs))
     except (Refused, judge.Unavailable) as error:
         print(f"Not done: {error}.", file=sys.stderr)
         return 2
@@ -54,7 +69,7 @@ def main(arguments=None, runs=RUNS) -> int:
 
 def _options(arguments):
     parser = argparse.ArgumentParser(prog="python -m kamisim", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True, metavar="score | report")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="score | report | exercise | models")
     one = commands.add_parser("score", help="say what a measurement takes, and with --go do it or go on with it")
     one.add_argument("name", help="of the measurement: small letters, digits, hyphens")
     one.add_argument("--go", action="store_true", help="really do it")
@@ -72,7 +87,17 @@ def _options(arguments):
     size.add_argument("--commit", help="measure the Kami of this commit or tag, not of the files here")
     two = commands.add_parser("report", help="write the report again")
     two.add_argument("name")
-    for each in (one, two):
+    three = commands.add_parser("exercise", help="say what a short talk with a simulated owner takes, and with --go have it")
+    three.add_argument("name", help="of the exercise: small letters, digits, hyphens")
+    three.add_argument("--go", action="store_true", help="really do it")
+    for role, about in {"owner": "words what the simulated owner says", "kami": "is Kami's model"}.items():
+        three.add_argument(f"--{role}", default="auto", metavar="PROGRAM", help=f"{about}: {' or '.join(cli.PROGRAMS)}, also with a model; if not given, claude, and codex when claude cannot")
+    three.add_argument("--turns", type=int, default=TURNS, help=f"messages of the owner; {TURNS} if not given")
+    three.add_argument("--seed", type=int, default=0, help="another one is another talk")
+    three.add_argument("--host", type=Path, metavar="FILE", help="a simulated Host that is built already; if not given, the files here are built")
+    four = commands.add_parser("models", help="compare the models that were asked, by role")
+    four.add_argument("name", help="of a measurement or an exercise")
+    for each in (one, two, three):
         each.add_argument("--judge", default="auto", help=f"{' or '.join(cli.PROGRAMS)}, also with a model as in claude:NAME; if not given, claude, and codex when claude cannot")
     one.add_argument("--judge-calls", type=int, default=0, metavar="N", help="how often the judge may be asked in all; 0 leaves it out for now")
     options = parser.parse_args(arguments)
@@ -118,6 +143,63 @@ def _score(options, runs: Path) -> int:
 
 def _report(options, runs: Path) -> int:
     _write_report(Measurement.open(runs / options.name), options)
+    return 0
+
+
+def _exercise(options, runs: Path) -> int:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", options.name) or options.turns < 1:
+        raise Refused("a name is made of small letters, digits and hyphens, and --turns starts at 1")
+    try:
+        asked = {role: " or ".join(program.name for program in cli.programs(getattr(options, role))) for role in ("owner", "kami", "judge")}
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    print(f"{options.name}: a talk of {options.turns} messages from a made-up owner. It uses the subscription, and never a key or credits.")
+    # The owner's words are tried twice. A question of Kami's can need some more.
+    print(f"  Owner      {asked['owner']}, about {2 * options.turns} calls at most\n  Kami       {asked['kami']}, {KAMI_CALLS} calls at most\n  Judge      {asked['judge']}, 1 call, and {EXERCISE_JUDGE_CALLS} at most if a program fails")
+    if not options.go:
+        print("\nNothing was started. Add --go to do it.")
+        return 0
+    folder = next(path for n in range(1, 10_000) if not (path := runs / f"{options.name}~{n}").exists())
+    folder.mkdir(parents=True)
+    talk = user.exercise(options.owner, options.kami, seed=options.seed, turns=options.turns, binary=options.host, folder=folder, calls=KAMI_CALLS)
+    saved = folder / "talk.json"
+    _save(saved, talk.record() | {"judged": []})  # Before the judge, who can fail too.
+    failed = f"The talk broke off: {talk.broken}" if talk.broken else ""
+    items = _to_judge(talk)
+    try:
+        if items:
+            with attempts.about(run=folder.name):
+                bench = judge.first_that_can(judge.benches(options.judge, folder, EXERCISE_JUDGE_CALLS), lambda bench: bench.put(items))
+            _save(saved, talk.record() | {"judged": [{"judge": bench.name, "ask": ask, "answer": answer.yes, "quote": answer.quote, "why": answer.why} for each in items for ask, answer in bench.answers(each).items()]})
+        else:
+            failed = failed or "Kami answered nothing, so there was nothing to ask the judge"
+    except judge.Unavailable as error:
+        failed = "; ".join(filter(None, [failed, f"The judge did not answer: {error}"]))
+    if (folder / attempts.FILE).exists():
+        print(f"\n{attempts.table(attempts.read(folder / attempts.FILE))}")
+    print(f"\nThe talk is in {saved}, and every call to a model in {folder / attempts.FILE}")
+    if failed:
+        print(f"Not done: {failed}.", file=sys.stderr)
+    return 1 if failed else 0
+
+
+def _save(path: Path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=1))
+
+
+def _to_judge(talk: user.Talk) -> list[judge.Item]:
+    """Kami's replies, each with the message before it. As many as fit in one call.
+
+    This tries the judge out. It has not read the clear texts, so its answers are no score."""
+    pairs = [(one, two) for one, two in zip(talk.turns, talk.turns[1:]) if one.who == "owner" and two.kind == "reply" and two.text]
+    return [judge.item(f"The owner of an assistant wrote to it:\n{one.text}", {"answer": two.text}, [score.ANSWERS]) for one, two in pairs][:judge.BATCH]
+
+
+def _models(options, runs: Path) -> int:
+    files = [path for folder in (options.name, f"{options.name}~*") for path in sorted(runs.glob(f"{folder}/{attempts.FILE}"))]
+    if not files:
+        raise Refused(f"there is no record of model calls of {options.name}")
+    print(attempts.table([line for path in files for line in attempts.read(path)]))
     return 0
 
 

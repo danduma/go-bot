@@ -191,6 +191,7 @@ class _Life:
     def step(self, name, step, patience):
         """Adds what there was to see to `steps`, also if it breaks off."""
         host, at = self.host, self.moment(step.at)
+        host.model.where["turn"] = name
         chat = host.main if step.mail else self._chat(step.place)
         if not step.mail and host.now < at:
             host.move(at, within=patience)

@@ -8,6 +8,7 @@ each run, so the runner continues after a stop, a crash or a restart of the comp
     attempts/    what does not count, with the reason: runs that were done again, and old wordings
     evidence/    what each run got and wrote, packed
     started/     runs under way. One that is left over counts as the most that it could have used
+    models.jsonl every call to a real model, without its words; see attempts.py
     live/        the Hosts of the runs under way. A key is in them, so leftovers are deleted at once
 
 Nothing that Kami does wrong gets another try. A run gets one only if Kami had written, saved and
@@ -35,7 +36,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import cases
+from . import attempts, cases
 from . import host as hosts
 from .play import Limits, play
 
@@ -355,6 +356,7 @@ class Runner:
         started = self.folder / "started" / f"{job.id}.json"
         _write(started, {"job": job.id, "wording": job.wording, "most": self.limits.most})
         model = self.make_model(job)
+        model.where |= {"file": self.folder / attempts.FILE, "run": job.id, "case": job.case.id}
         live = self.folder / "live" / _digest(job.id)[:8]  # Short: the folder of a Host has a limited length.
         try:
             seen = play(job.pair, job.case, job.account, model, live, binary=self.measurement.host, limits=self.limits)

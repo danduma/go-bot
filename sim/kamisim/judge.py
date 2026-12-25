@@ -23,12 +23,13 @@ import re
 import threading
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from . import cases, cli
+from . import attempts, cases, cli
 from .cli import Spent, Unavailable
 
 BATCH = 8  # items in one call. Each is a stranger to the others, and one call costs less than eight.
@@ -224,7 +225,7 @@ class Bench:
         items = [i for i in {i.key: i for i in items}.values() if self.answers(i, round) is None]
         batches = _batches(items, seed=f"{round}/{len(items)}")
         with ThreadPoolExecutor(self.side_by_side) as pool:
-            waiting = [pool.submit(self._put, batch, round) for batch in batches]
+            waiting = [pool.submit(copy_context().run, self._put, batch, round) for batch in batches]
             try:
                 for each in waiting:
                     each.result()
@@ -238,7 +239,8 @@ class Bench:
         for attempt in range(3):
             call = self._reserve()
             try:
-                said, tokens = self.ask(prompt)
+                with attempts.about(file=self.path.parent / attempts.FILE, role="judge", round=round, call=call, attempt=attempt + 1):
+                    said, tokens = self.ask(prompt)
                 break
             except Unavailable as error:  # Nobody has answered, so asking again changes no answer.
                 self._write([{"call": call, "tokens": 0, "round": "failed", "item": "", "answers": [], "why": str(error)}])
@@ -323,16 +325,19 @@ def benches(names: str, folder: Path, calls: int) -> list[Bench]:
 
 def first_that_can(found: list[Bench], work) -> Bench:
     """Does the work with the first judge whose program works, and returns that one."""
+    instead = {}
     for bench in found:
         bench.others = sum(other.used for other in found if other is not bench)
         try:
-            work(bench)
+            with attempts.about(**instead):
+                work(bench)
             return bench
         except Enough:
             raise
-        except Unavailable:
+        except Unavailable as error:
             if bench is found[-1]:
                 raise
+            instead = {"fallback": attempts.instead_of(bench.name, error)}
     raise ValueError("there is no judge")
 
 

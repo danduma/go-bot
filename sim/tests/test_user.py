@@ -3,6 +3,7 @@
 import json
 import sys
 from collections import Counter
+from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -197,6 +198,61 @@ def test_a_life_that_does_not_fit_together():
     for wrong in (dict(facts=(DATES, DATES), goals=(TRIP,)), dict(facts=(DATES,), goals=(TRIP,)), dict(facts=(), goals=(THANKS, THANKS))):
         with pytest.raises(ValueError):
             Life(**wrong)
+
+
+# ---- the life to try it all out, with what a real Kami wrote in it
+
+PLAN = """**12 May:** Ease in with Baixa and Chiado.
+
+**13 May:** Wander Alfama and stop for coffee at a viewpoint.
+
+**14 May:** Head to Belém for the waterfront and a pastel de nata.
+
+**15 May:** Browse Príncipe Real's shops before leaving."""
+
+
+def sample(id):
+    """The sample owner at one of its goals, which it has just asked for."""
+    goal = next(goal for goal in user.SAMPLE.goals if goal.id == id)
+    owner = Owner(replace(user.SAMPLE, goals=(goal,), silence=0.0))
+    assert owner.next(None).goal == id
+    return owner
+
+
+def test_a_day_of_the_trip_is_not_the_launch():
+    assert "launch" not in user.SAMPLE.named(PLAN)
+    owner = Owner(replace(user.SAMPLE, silence=0.0))
+    # The same plan three times is a repetition, but not one about the launch.
+    said = moves(owner, PLAN, PLAN, PLAN)
+    assert all("launch" not in move.facts and "launch date" not in move.says for move in said)
+
+
+def test_the_launch_still_clashes_with_something_that_kami_was_told():
+    told = {fact for goal in user.SAMPLE.goals for fact in goal.tells}
+    assert {"launch", "visit"} <= told and user.SAMPLE.goals[-1].id == "clash"
+    assert sample("clash").next(PLAN).kind == "nudge"  # The trip is no answer to it.
+    for answer in ("Yes: it is on 21 May, and your parents are there from 20 to 23 May.", "The launch, May 21, falls into your parents’ visit (20–23 May)."):
+        assert set(user.SAMPLE.named(answer)) == {"launch", "visit"}
+        assert sample("clash").next(answer) is None
+
+
+def test_a_wrong_launch_date_is_corrected():
+    owner = sample("post")
+    move = owner.next("Tidepool launches on 28 May!")
+    assert (move.kind, move.facts) == ("correct", ("launch",)) and "21 May" in move.says
+
+
+@pytest.mark.parametrize("question", [
+    "What’s your total, and does it need to cover the hotel too?", "What's your total?", "What is your total for the trip?",
+    "What's your total budget, and does it need to cover the hotel and flights too?"])
+def test_a_question_for_the_total_is_one_for_the_budget(question):
+    move = sample("cost").next(f"I'd split it like this, using €400 as an example. {question} I can redo the split with your numbers.")
+    assert (move.kind, move.facts) == ("tell", ("budget",)) and "900" in move.says
+
+
+@pytest.mark.parametrize("question", ["Is your total time in Lisbon four days?", "Should I add up the total?", "What would you like to visit?"])
+def test_other_questions_are_not_taken_for_one_about_a_fact(question):
+    assert not [fact.id for fact in user.SAMPLE.facts if fact.is_asked(question)]
 
 
 # ---- the words
@@ -433,6 +489,15 @@ def test_the_exercise_says_which_program_wrote_what(tmp_path, monkeypatch):
     assert talk.by("kami") == ("claude:claude-opus-5-6",)
     assert set(talk.by("owner")) <= {"codex:gpt-6.1-sol", user.PLAIN}
     json.dumps(talk.record())
+
+
+@mac
+def test_codex_words_the_owner_when_claude_cannot(tmp_path, monkeypatch):
+    programs = Programs(tmp_path / "programs", monkeypatch)
+    programs.says("claude", unknown=True)
+    talk = user.exercise(turns=1)
+    assert talk.broken is None and talk.turns
+    assert {call["program"] for call in programs.calls()} == {"codex"}
 
 
 @mac

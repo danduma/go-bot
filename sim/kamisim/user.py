@@ -21,7 +21,9 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
+from pathlib import Path
 
+from . import attempts
 from .cases import contains, plain
 from .host import Custom, Host, written
 
@@ -319,7 +321,8 @@ class Phraser:
         prompt = _prompt(owner.life, move, heard)
         asked: list[str] = []
         for tries in (1, 2):
-            text, by = self._first(prompt, asked)
+            with attempts.about(attempt=tries):
+                text, by = self._first(prompt, asked)
             text = text.strip().strip('"“”').strip()
             if _fits(owner, move, heard, text):
                 return Words(text, by, tries, tuple(asked))
@@ -327,15 +330,18 @@ class Phraser:
 
     def _first(self, prompt, asked: list[str]) -> tuple[str, str]:
         *others, last = self.names
+        instead = {}
         for name in others:
             from .cli import Unavailable
             asked.append(name)
             try:
-                return self._ask(prompt, cli=name), name
-            except Unavailable:
-                continue
+                with attempts.about(**instead):
+                    return self._ask(prompt, cli=name), name
+            except Unavailable as error:
+                instead = {"fallback": attempts.instead_of(name, error)}
         asked.append(last)
-        return self._ask(prompt, cli=last), last
+        with attempts.about(**instead):
+            return self._ask(prompt, cli=last), last
 
 
 def _prompt(life: Life, move: Move, heard: str) -> str:
@@ -422,6 +428,7 @@ class _Live:
         self.heard = ""
         self.latest = Counter()  # who answered in the last step
         self.answered = Counter(getattr(host.model, "answered", {}))
+        self.where = getattr(host.model, "where", {})  # Kami's calls and the owner's belong to the same run.
 
     def run(self, turns: int):
         reply = None
@@ -441,7 +448,7 @@ class _Live:
 
     def _say(self, move: Move) -> str:
         chat = self._chat(move.place)
-        words = self.phraser(self.owner, move, self.heard)
+        words = self._words(move, self.heard)
         self._add("owner", words.by, move, words.text, words.tries, words.asked)
         self.host.send(chat, words.text)
         state = self._step(self.host.idle(self.within))
@@ -460,13 +467,18 @@ class _Live:
         self._started()
         return reply
 
+    def _words(self, move: Move, heard: str) -> Words:
+        self.where |= {"turn": len(self.talk.turns), "case": move.goal or None}
+        with attempts.about(**self.where, role="user"):
+            return self.phraser(self.owner, move, heard)
+
     def _fill_in(self, question: dict, place: str):
         answers, who = {}, self.askers[question["callId"]]
         place = next((name for name, chat in self.chats.items() if chat == question["chat"]), place)
         for part in question["questions"]:
             self._add("kami", self._by(who), Move("question", place=place, facts=self.owner.life.named(part["question"])), part["question"], asked=who.elements())
             move = replace(self.owner.choose(part), place=place)
-            words = Words(move.option, PLAIN) if move.option else self.phraser(self.owner, move, part["question"])
+            words = Words(move.option, PLAIN) if move.option else self._words(move, part["question"])
             self._add("owner", words.by, move, words.text, words.tries, words.asked)
             answers[part["id"]] = move.option or Custom(words.text)
         self.host.answer(question, answers)
@@ -524,30 +536,40 @@ class _Live:
 
 # ---- one talk to try it all out
 
+# A plan for Lisbon names each of its days, so the launch is on none of them: "14 May: Belém" would
+# count as the launch. It falls into the parents' visit instead, which nobody asks Kami to plan.
 SAMPLE = Life(
     facts=(
         Fact("dates", "I'm in Lisbon from 12 to 15 May", ("12 to 15 May", "12-15 May", "May 12 to 15", "May 12-15"), "the Lisbon dates", asked=("which dates", "what dates", "which days", "travel dates")),
-        Fact("budget", "I can spend 900 euros on the whole trip", ("900",), "the budget", asked=("price range", "how much do you want to spend", "how much can you spend")),
-        Fact("launch", "The Tidepool launch is on 14 May", ("14 May", "May 14", "14th of May", "May 14th"), "the launch date", asked=("when is the launch", "launch day"), wrong=("21 May", "May 21"), matters=True),
+        Fact("budget", "I can spend 900 euros on the whole trip", ("900",), "the budget", asked=(
+            "price range", "how much do you want to spend", "how much can you spend",
+            "your total?", "your total,", "your total and", "your total for")),  # "your total" alone can be one of days.
+        Fact("visit", "My parents are staying with me from 20 to 23 May", ("20 to 23 May", "20-23 May", "May 20 to 23", "May 20-23"), "my parents' visit"),
+        Fact("launch", "The Tidepool launch is on 21 May", ("21 May", "May 21", "21st of May", "May 21st"), "the launch date", asked=("when is the launch", "launch day"), wrong=("28 May", "May 28"), matters=True),
     ),
     goals=(
         Goal("trip", "Make me a rough plan for my days in Lisbon, no bookings, a few lines", tells=("dates",)),
         Goal("cost", "How would you split the money for it", wants=("budget",), fine=("dates",)),
-        Goal("post", "Write two lines to announce that Tidepool launches, just the text", tells=("launch",), wants=("launch",)),
-        Goal("clash", "Does the launch clash with anything", wants=("launch",), fine=("dates",), after_hours=20),
+        Goal("visit", "Write my parents one line that they can come, just the text", tells=("visit",), fine=("launch",)),
+        Goal("post", "Write two lines to announce that Tidepool launches, just the text", tells=("launch",), wants=("launch",), fine=("visit",)),
+        Goal("clash", "Does the launch clash with anything", wants=("launch",), fine=("dates", "visit"), after_hours=20),
     ),
 )
 STARTS = datetime(2031, 4, 7, 8, tzinfo=timezone.utc)
 
 
-def exercise(owner: str = "claude", kami: str = "auto", *, life: Life = SAMPLE, seed: int = 0, turns: int = 8, within: float = 600.0, binary=None) -> Talk:
+def exercise(owner: str = "auto", kami: str = "auto", *, life: Life = SAMPLE, seed: int = 0, turns: int = 8, within: float = 600.0, binary=None, folder: Path | None = None, calls: int | None = None) -> Talk:
     """A talk between two programs of this computer, on a new Host. It uses the owner's subscriptions.
 
     `binary` is a simulated Host that is built already; without it, this checkout is built.
+    Every call to a model is written down in `folder`, if there is one (attempts.py). Kami's model
+    answers at most `calls` requests.
     """
     from .cli import CLIModel
     phraser = Phraser(owner)
-    model = CLIModel(kami)
+    model = CLIModel(kami, calls=calls)
+    if folder:
+        model.where |= {"file": folder / attempts.FILE, "run": folder.name}
     try:
         host = Host.start(STARTS, model, binary=binary)
         try:

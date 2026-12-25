@@ -64,6 +64,8 @@ def _claude(says, note):
         request = json.loads(sys.stdin.readline())
         assert request["request"]["subtype"] == "get_usage"
         limits = {"five_hour": {"utilization": says.get("used", 10)}, "seven_day": {"utilization": 20}, "seven_day_opus": None, "extra_usage": {"is_enabled": says.get("pays", False)}}
+        for part in says.get("without", ()):
+            limits[part] = None
         signed_in = not says.get("key")
         _print({"type": "system", "subtype": "ui_invalidate"}, {"type": "control_response", "response": {"subtype": "success", "request_id": request["request_id"], "response": {
             "subscription_type": "max" if signed_in else None, "rate_limits_available": signed_in, "rate_limits": limits if signed_in and not says.get("unknown") else None}}})
@@ -80,10 +82,11 @@ def _claude(says, note):
     if says.get("fails"):
         print("it fell over", file=sys.stderr)
         raise SystemExit(3)
-    answer = _answer(prompt, schema)
+    answer = says.get("answers") or _answer(prompt, schema)
+    model = says.get("model", _argument("--model"))
     usage = {"input_tokens": 100, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 1000, "output_tokens": 30}
     _print({"type": "system", "subtype": "init"}, {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": bool(says.get("overage"))}},
-           {"type": "assistant", "message": {"id": "one", "usage": usage}}, {"type": "assistant", "message": {"id": "two", "usage": usage}},
+           {"type": "assistant", "message": {"id": "one", "model": model, "usage": usage}}, {"type": "assistant", "message": {"id": "two", "model": model, "usage": usage}},
            {"type": "result", "subtype": "success", "is_error": False, "result": answer if isinstance(answer, str) else "", "usage": {k: 2 * v for k, v in usage.items()},
             **({} if isinstance(answer, str) else {"structured_output": answer})})
 
@@ -98,8 +101,10 @@ def _codex(says, note):
             elif request["method"] == "account/read":
                 _print({"id": request["id"], "result": {"account": None if says.get("key") else {"type": "chatgpt"}, "requiresOpenaiAuth": True}})
             elif request["method"] == "account/rateLimits/read":
-                _print({"method": "something/else"}, {"id": request["id"], "result": {"rateLimits": {
-                    "primary": {"usedPercent": says.get("used", 10)}, "secondary": None, "credits": {"hasCredits": says.get("pays", False), "unlimited": False}}}})
+                limits = {"primary": {"usedPercent": says.get("used", 10)}, "secondary": None, "credits": {"hasCredits": says.get("pays", False), "unlimited": False}}
+                for part in says.get("without", ()):
+                    limits[part] = None
+                _print({"method": "something/else"}, {"id": request["id"], "result": {"rateLimits": None if says.get("unknown") else limits}})
         return
     if sys.argv[1:] == ["debug", "models"]:
         _print({"models": [{"slug": "another"}, {"slug": "gpt-6.1-sol", "context_window": 500000, "tool_mode": "code_mode_only", "experimental_supported_tools": ["clock"]}]})
@@ -113,7 +118,7 @@ def _codex(says, note):
     if says.get("refused"):
         _print({"type": "thread.started"}, {"type": "turn.failed", "error": {"message": "You've hit your usage limit."}})
         raise SystemExit(1)
-    answer = _answer(prompt, schema)
+    answer = says.get("answers") or _answer(prompt, schema)
     _print({"type": "thread.started"}, {"type": "error", "message": "Reconnecting... 1/5"},
            {"type": "item.completed", "item": {"type": "agent_message", "text": answer if isinstance(answer, str) else json.dumps(answer)}},
            {"type": "turn.completed", "usage": {"input_tokens": 1120, "cached_input_tokens": 1000, "output_tokens": 30}})

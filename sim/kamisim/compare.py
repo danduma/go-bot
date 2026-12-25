@@ -48,7 +48,7 @@ from pathlib import Path
 from statistics import fmean, median
 from zoneinfo import ZoneInfo
 
-from . import checks, cli, judge, play, private
+from . import attempts, checks, cli, judge, play, private
 from .__main__ import PATIENCE, build_commit, one_model
 from .cases import plain
 from .host import REPOSITORY, Custom, Host, HostError, Inbox
@@ -671,6 +671,7 @@ def run(folder: Folder, name: str, inbox: Inbox, binary: Path, make_model, place
                 base.move(m.at, within=1800)
             base.halt()
             model = make_model()
+            model.where |= {"file": target / attempts.FILE, "run": id, "case": m.id if m else place}
             try:
                 if m:
                     seen = {"place": place, "message": m.id} | moment(base, model, messages[:messages.index(m)], m, tokens=tokens, patience=patience)

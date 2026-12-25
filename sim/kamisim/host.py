@@ -184,6 +184,7 @@ class ScriptedModel:
     def __init__(self, answer=plain_answer):
         self.answer = answer
         self.errors: list[BaseException] = []
+        self.where: dict = {}  # What a real model writes down with each call: the file, run, case and turn. See attempts.py.
         model = self
 
         class Handler(BaseHTTPRequestHandler):

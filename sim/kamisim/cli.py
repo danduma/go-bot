@@ -4,12 +4,15 @@
     CLIModel("claude:claude-opus-5-6")               # the model of a Host, with its tools
 
 They answer from the owner's subscriptions. No simulation uses an API key, a model's address or paid
-credits: a program gets nothing of this shell, is asked how it is signed in and how much of the plan
-is used before it gets any work, and stops before credits would pay (`Spent`). That question costs
-nothing, because no model answers it.
+credits: a program gets nothing of this shell, and is asked how it is signed in, how much of the plan
+is used and whether credits can pay for more, before it gets any work. It gets none if they can
+(`Spent`), or if it does not know (`Unavailable`). That question costs nothing, because no model
+answers it.
 
 A program is only made to write. It has no tools, files, settings or saved sessions. When Kami's
 model wants to use a tool, it says so in its answer, and the Host does it, as with any model.
+
+Every call that belongs to a run is written down beside it, without its words (attempts.py).
 """
 
 from __future__ import annotations
@@ -28,22 +31,31 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from .host import Call, ScriptedModel
+from . import attempts
+from .host import Asked, Call, ScriptedModel
 
 EFFORT = "medium"
 ORDER = ("claude", "codex")  # Who is asked first, and who takes over.
 
 LOOK_AGAIN = 600.0  # seconds until a plan is looked at again, used up or not
-UNKNOWN = 60.0  # the same if the program could not say how much is used
-NEAR = 95  # percent. Where credits would pay for the rest, one long answer must still fit.
 
 
 class Unavailable(Exception):
-    """The program did not work: it is not there, fell over or hangs. Another try can help."""
+    """The program did not work: it is not there, fell over or hangs. Another try can help.
+
+    `kind` is what was wrong in one word, for the record of attempts."""
+
+    kind = "failed"
+
+    def __init__(self, text: str = "", kind: str = ""):
+        super().__init__(text)
+        self.kind = kind or self.kind
 
 
 class Spent(Unavailable):
     """The subscription does not pay for more now, or there is none. Another try does not help."""
+
+    kind = "quota"
 
 
 @dataclass(frozen=True)
@@ -53,15 +65,16 @@ class Said:
     cached: int = 0
     out: int = 0
     tokens: int = 0  # all that the call used; a program can ask its model twice for one answer
+    model: str = ""  # that has answered, if the program says so
 
 
 @dataclass(frozen=True)
 class Plan:
     used: float  # percent of the limit that is nearest
-    pays: bool  # whether credits would pay for more
+    pays: bool  # whether credits can pay for more
 
 
-_known: dict[str, tuple[float, str]] = {}  # by program and model: until when, and why it is not asked
+_known: dict[str, tuple[float, str, str]] = {}  # by program and model: until when, and why it is not asked, in a sentence and in a word
 _looking = threading.Lock()
 
 _OWN = ("HOME", "USER", "LOGNAME", "LANG", "TMPDIR")
@@ -86,7 +99,23 @@ class Program:
 
     def ask(self, prompt: str, system: str, schema: dict | None = None) -> Said:
         """The answer to a prompt: a text, or with a schema what has that form."""
-        self._look()
+        said, began, result, seconds = None, None, "", None
+        try:
+            self._look()
+            began = time.monotonic()
+            said = self._ask(prompt, system, schema)
+            result = "ok" if _usable(said.value, schema) else "no_answer"
+            return said
+        except BaseException as error:
+            result = attempts.why(error)
+            raise
+        finally:
+            if began is not None:
+                seconds = round(time.monotonic() - began, 2)
+            attempts.note(requested=self.name, reported=said and said.model or None, effort=self.effort, called=began is not None, result=result, seconds=seconds,
+                          tokens=said and {"context": said.context, "cached": said.cached, "out": said.out, "total": said.tokens})
+
+    def _ask(self, prompt, system, schema) -> Said:
         try:
             with tempfile.TemporaryDirectory(prefix="kami-cli-") as folder:
                 place = Path(folder)
@@ -95,10 +124,10 @@ class Program:
                 ended, printed, complaint = self._run(self.arguments(place, schema), prompt, place / "empty")
             said = self.read(printed, schema is not None)
         except Spent as spent:
-            _known[self.name] = time.monotonic() + LOOK_AGAIN, str(spent)
+            _known[self.name] = time.monotonic() + LOOK_AGAIN, str(spent), spent.kind
             raise
         if said is None or ended:
-            raise Unavailable(f"{self.program} ended with {ended}: {(complaint or printed).strip()[-300:]}")
+            raise Unavailable(f"{self.program} ended with {ended}: {(complaint or printed).strip()[-300:]}", "stopped" if self._stopped else "")
         return said
 
     def stop(self):
@@ -108,29 +137,35 @@ class Program:
             _end(process)
 
     def _look(self):
-        """Raises Spent if the subscription would not pay for a call."""
+        """Raises Spent if the subscription would not pay for a call, or credits could. Unavailable if that is not known."""
         with _looking:
-            until, why = _known.get(self.name, (0.0, ""))
+            until, why, kind = _known.get(self.name, (0.0, "", ""))
             if time.monotonic() >= until:
                 try:
-                    plan, why = self.plan(), ""
+                    plan, why, kind = self.plan(), "", Spent.kind
                 except Spent as spent:
-                    plan, why = None, str(spent)
-                if plan and plan.used >= (NEAR if plan.pays else 100):
-                    why = f"{plan.used:.0f}% of the plan of {self.program} is used" + (", and paid credits would come next" if plan.pays else "")
-                wait = LOOK_AGAIN if why or plan and not plan.pays else 0.0 if plan else UNKNOWN
-                _known[self.name] = time.monotonic() + wait, why
+                    why, kind = str(spent), spent.kind
+                else:
+                    if not plan:  # Not kept, so that the next call looks again.
+                        raise Unavailable(f"{self.program} does not say how much of its plan is used, or whether credits can pay for more", "unknown")
+                    # No program has a switch to keep one call off credits, and no share of the plan is
+                    # safe: the size of an answer is not known before, and several can run at once.
+                    if plan.pays:
+                        why = f"paid credits are turned on for {self.program}, so a call could cost money"
+                    elif plan.used >= 100:
+                        why = f"{plan.used:.0f}% of the plan of {self.program} is used"
+                _known[self.name] = time.monotonic() + LOOK_AGAIN, why, kind
         if why:
-            raise Spent(why)
+            raise Spent(why, kind)
 
     # -- running it
 
     def _start(self, arguments, place) -> subprocess.Popen:
         path = shutil.which(self.program)
         if not path:
-            raise Unavailable(f"there is no program {self.program}")
+            raise Unavailable(f"there is no program {self.program}", "missing")
         if self._stopped:
-            raise Unavailable(f"{self.program} was stopped")
+            raise Unavailable(f"{self.program} was stopped", "stopped")
         # Nothing else of this shell: a key in it would be used instead of the owner's sign-in.
         environment = {k: os.environ[k] for k in _OWN if k in os.environ} | self.settings
         environment["PATH"] = os.pathsep.join([str(Path(path).parent), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
@@ -144,7 +179,7 @@ class Program:
             printed, complaint = process.communicate(text, timeout=self.patience)
             return process.returncode, printed, complaint
         except subprocess.TimeoutExpired:
-            raise Unavailable(f"{self.program} did not answer within {self.patience:.0f} seconds") from None
+            raise Unavailable(f"{self.program} did not answer within {self.patience:.0f} seconds", "timeout") from None
         finally:
             _end(process)
             self._running.discard(process)
@@ -192,6 +227,18 @@ class Program:
         raise NotImplementedError
 
 
+def _plan(used: list, pays: list) -> Plan | None:
+    """`used` in percent, and what says whether credits can pay. None if the program left one of them out."""
+    used = [each for each in used if each is not None]
+    return Plan(max(used), any(pays)) if used and None not in pays else None
+
+
+def _usable(value, schema: dict | None) -> bool:
+    if schema:
+        return isinstance(value, dict) and set(schema["required"]) <= set(value)
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _end(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)  # Also what it has started itself.
@@ -222,7 +269,7 @@ class Claude(Program):
         return [*self.alone, "--model", self.model, "--effort", self.effort, "--system-prompt-file", str(place / "system.txt"), *(("--json-schema", json.dumps(schema)) if schema else ())]
 
     def read(self, printed, form):
-        said, asked = None, []
+        said, asked, model = None, [], ""
         for event in _events(printed.splitlines()):
             if event.get("type") == "rate_limit_event":
                 info = event.get("rate_limit_info") or {}
@@ -230,9 +277,12 @@ class Claude(Program):
                     raise Spent(f"the plan of claude has reached its {str(info.get('rateLimitType') or 'usage').replace('_', ' ')} limit")
                 if info.get("isUsingOverage") or info.get("overageInUse"):
                     # This answer is there already. There is no next one.
-                    _known[self.name] = time.monotonic() + LOOK_AGAIN, "claude has begun to use paid credits"
+                    _known[self.name] = time.monotonic() + LOOK_AGAIN, "claude has begun to use paid credits", Spent.kind
             elif event.get("type") == "assistant":
-                asked.append((event.get("message") or {}).get("usage") or {})
+                message = event.get("message") or {}
+                asked.append(message.get("usage") or {})
+                if (name := message.get("model")) and name != "<synthetic>":  # The program itself, such as with an error.
+                    model = name
             elif event.get("type") == "result":
                 said = event
         if not said:
@@ -240,24 +290,22 @@ class Claude(Program):
         used = said.get("usage") or {}
         if said.get("is_error") or str(said.get("subtype", "")).startswith("error"):
             if said.get("subtype") == "error_max_structured_output_retries":
-                return Said(None, tokens=_given(used) + _count(used, "output_tokens"))
+                return Said(None, tokens=_given(used) + _count(used, "output_tokens"), model=model)
             text = str(said.get("result") or said.get("errors"))[:300]
             raise (Spent if _LIMIT.search(text) else Unavailable)(f"claude: {text}")
         one = max(asked, key=_given, default=used)
         return Said(said.get("structured_output") if form else said.get("result"), context=_given(one), cached=_count(one, "cache_read_input_tokens"),
-                    out=_count(used, "output_tokens"), tokens=_given(used) + _count(used, "output_tokens"))
+                    out=_count(used, "output_tokens"), tokens=_given(used) + _count(used, "output_tokens"), model=model)
 
     def plan(self):
         ask = {"type": "control_request", "request_id": "plan", "request": {"subtype": "get_usage", "skip_behaviors": True}}
         answer = self._talk([*self.alone, "--input-format", "stream-json"], [ask], lambda line: line.get("type") == "control_response")[-1]
         found = (answer.get("response") or {}).get("response") or {}
         if not found.get("subscription_type"):
-            raise Spent("claude is not signed in with a subscription, so a call could cost money")
-        limits = found.get("rate_limits")
-        if not limits:
-            return None
+            raise Spent("claude is not signed in with a subscription, so a call could cost money", "no_subscription")
+        limits = found.get("rate_limits") or {}
         windows = [each for name, each in limits.items() if name in ("five_hour", "seven_day") or name.startswith("seven_day_") and name.removeprefix("seven_day_") in self.model]
-        return Plan(max((each.get("utilization") or 0 for each in windows if each), default=0), bool((limits.get("extra_usage") or {}).get("is_enabled")))
+        return _plan([each.get("utilization") for each in windows if each], [(limits.get("extra_usage") or {}).get("is_enabled")])
 
 
 def _count(used, *names) -> int:
@@ -343,12 +391,10 @@ class Codex(Program):
 
         found = {line["id"]: line.get("result") or {} for line in self._talk(["app-server"], lines, last) if "id" in line}
         if (found[2].get("account") or {}).get("type") != "chatgpt":
-            raise Spent("codex is not signed in with a subscription, so a call could cost money")
-        limits = found[3].get("rateLimits")
-        if not limits:
-            return None
+            raise Spent("codex is not signed in with a subscription, so a call could cost money", "no_subscription")
+        limits = found[3].get("rateLimits") or {}
         credits = limits.get("credits") or {}
-        return Plan(max((each.get("usedPercent") or 0 for each in (limits.get("primary"), limits.get("secondary")) if each), default=0), bool(credits.get("hasCredits") or credits.get("unlimited")))
+        return _plan([each.get("usedPercent") for each in (limits.get("primary"), limits.get("secondary")) if each], [credits.get("hasCredits"), credits.get("unlimited")])
 
 
 PROGRAMS = {"claude": (Claude, "claude-opus-5-6"), "codex": (Codex, "gpt-6.1-sol")}
@@ -368,12 +414,14 @@ def programs(cli: str = "auto", effort: str = EFFORT) -> list[Program]:
 
 def first_answer(asked: list[Program], prompt: str, system: str, schema: dict | None = None) -> tuple[Program, Said]:
     """The answer of the first one that can. Spent if all of them are used up."""
-    errors = []
+    errors, instead = [], {}
     for program in asked:
         try:
-            return program, program.ask(prompt, system, schema)
+            with attempts.about(**instead):
+                return program, program.ask(prompt, system, schema)
         except Unavailable as error:
             errors.append(error)
+            instead = {"fallback": attempts.instead_of(program.name, error)}
     raise (Spent if all(isinstance(e, Spent) for e in errors) else Unavailable)("; ".join(map(str, errors)))
 
 
@@ -442,12 +490,14 @@ class CLIModel(ScriptedModel):
     """A program of this computer as the model of a Host.
 
     With one program named it is always that one, as a measurement needs. With `auto` the other one
-    takes over when the first is used up; `answered` says how often each did.
+    takes over when the first is used up; `answered` says how often each did. After `calls` requests
+    it is used up, whatever the plan would still pay for.
     """
 
     local = False  # The Host must be confined: its model is no script, and could ask for any file.
 
-    def __init__(self, cli: str = "auto", effort: str = EFFORT):
+    def __init__(self, cli: str = "auto", effort: str = EFFORT, calls: int | None = None):
+        self.calls, self._asked = calls, 0
         self.programs, self.effort = programs(cli, effort), effort
         self.answered: Counter[str] = Counter()
         self._counting = threading.Lock()
@@ -458,8 +508,14 @@ class CLIModel(ScriptedModel):
     def _reply(self, body):
         if self.spent:
             return _refusal(403)
+        with self._counting:
+            self._asked += 1
+            if self.calls is not None and self._asked > self.calls:
+                self.spent = f"the limit of {self.calls} calls to Kami's model is reached"
+                return _refusal(403)
         try:
-            program, said = first_answer(self.programs, *_in_order(as_text(body)))
+            with attempts.about(**self.where, role="kami", purpose=Asked(body).kind):
+                program, said = first_answer(self.programs, *_in_order(as_text(body)))
             parts = _parts(said.value, bool(body.get("tools")))
         except Spent as error:
             self.spent = str(error)

@@ -55,23 +55,45 @@ def test_a_plan_that_is_used_up_is_not_asked(programs, name):
 
 
 @BOTH
-def test_credits_are_never_reached(programs, name):
-    """Where credits can pay for what goes beyond the plan, it stops before, and looks each time."""
-    programs.says(name, used=96)
+@pytest.mark.parametrize("used", [1, 96])
+def test_credits_are_never_reached(programs, name, used):
+    """No share of the plan is safe where credits can pay: one long answer, or several at once, can go beyond it."""
+    programs.says(name, used=used, pays=True)
+    for _ in range(2):
+        with pytest.raises(Spent, match="credits"):
+            complete("Hello", cli=name)
+    assert not programs.calls()
+
+
+@BOTH
+def test_a_plan_without_credits_is_used_to_its_end(programs, name):
+    programs.says(name, used=99)
     complete("Hello", cli=name)
     complete("Hello", cli=name)
-    assert len(programs.calls(kind="limits")) == 1  # Nothing can cost money here, so once is enough.
-    cli._known.clear()
-    programs.says(name, used=50, pays=True)
-    complete("Hello", cli=name)
-    programs.says(name, used=96)
-    with pytest.raises(Spent, match="credits"):
+    assert len(programs.calls()) == 2 and len(programs.calls(kind="limits")) == 1
+
+
+@pytest.mark.parametrize("name, says", [
+    ("claude", {"unknown": True}), ("claude", {"without": ["extra_usage"]}), ("claude", {"without": ["five_hour", "seven_day"]}),
+    ("codex", {"unknown": True}), ("codex", {"without": ["credits"]}), ("codex", {"without": ["primary"]})])
+def test_a_plan_that_cannot_be_seen_is_not_used_until_it_can(programs, name, says):
+    programs.says(name, **says)
+    with pytest.raises(Unavailable, match="how much") as error:
         complete("Hello", cli=name)
-    assert len(programs.calls()) == 3
+    assert not isinstance(error.value, Spent) and not programs.calls()
+    programs.says(name, unknown=False, without=[])
+    assert complete("Hello", cli=name) and len(programs.calls(name)) == 1
+
+
+@pytest.mark.parametrize("says", [{"unknown": True}, {"pays": True}])
+def test_codex_takes_over_where_claude_could_cost_money(programs, says):
+    programs.says("claude", **says)
+    assert complete("Say hello")
+    assert [call["program"] for call in programs.calls()] == ["codex"]
 
 
 def test_a_program_that_uses_credits_all_the_same_is_not_asked_again(programs):
-    programs.says("claude", overage=True, unknown=True)
+    programs.says("claude", overage=True)
     assert complete("Hello", cli="claude")
     with pytest.raises(Spent, match="credits"):
         complete("Hello", cli="claude")
