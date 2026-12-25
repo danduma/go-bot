@@ -479,9 +479,9 @@ def test_only_a_tagged_kami_is_played(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(compare, "tagged", lambda tag: pytest.fail("something was started"))
     monkeypatch.setattr(private, "prepare", lambda *_: pytest.fail("something was started"))
     compare.put(tmp_path / "compare" / "script-muse.json", [])
-    asked = ["run", "today", "--folder", str(tmp_path), "--place", "muse", "--model-address", "https://model.example", "--model", "m", "--key-variable", "NO_SUCH_KEY"]
-    assert compare.main(asked) == 0 and "Nothing was started" in capsys.readouterr().out
-    assert compare.main([*asked, "--go"]) == 2 and "NO_SUCH_KEY is not set" in capsys.readouterr().err
+    asked = ["run", "today", "--folder", str(tmp_path), "--place", "muse", "--cli"]
+    assert compare.main([*asked, "claude"]) == 0 and "Nothing was started" in capsys.readouterr().out
+    assert compare.main([*asked, "auto", "--go"]) == 2 and "one model" in capsys.readouterr().err
 
 
 def test_a_name_stands_for_one_kami(tmp_path):

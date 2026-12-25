@@ -334,44 +334,15 @@ def test_a_stopped_command_goes_on(tmp_path):
     assert all(path.stat().st_mtime == at for path, at in kept.items())
 
 
-def test_the_key_comes_only_from_the_variable_that_is_named(tmp_path, monkeypatch, capsys):
-    key = "the-key-of-a-made-up-provider"
-    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KAMI_API_KEY"):
-        monkeypatch.setenv(name, key)
-    pair = next(p for p in c.load_pairs() if p.id == LEAK[0])
-    provider = kamis.Model(pair.case, kamis.Kami())
-    arguments = ["score", "real", f"--cases={pair.id}", "--accounts=today", "--times=1", "--model-address", provider.url, "--model=made-up", "--price-in=1", "--price-out=2",
-                 "--limit-tokens=2000000", "--go"]
-    try:
-        assert main(arguments, tmp_path) == 2
-        assert "--key-variable" in capsys.readouterr().err
-        assert main([*arguments, "--key-variable=NOT_THERE"], tmp_path) == 2
-        assert "NOT_THERE is not set" in capsys.readouterr().err
-        assert not (tmp_path / "real").exists()
-        monkeypatch.setenv("NAMED", key)
-        main([*arguments, "--key-variable=NAMED"], tmp_path)
-    finally:
-        provider.close()
-    said = capsys.readouterr()
-    assert "Money      $" in said.out and key not in said.out + said.err
-    assert Measurement.open(tmp_path / "real").open_jobs() == []
-    for path in (tmp_path / "real").rglob("*"):
-        if path.is_file() and path.name != "host":
-            raw = subprocess.run(["gzip", "-dc", path], capture_output=True).stdout if path.suffix == ".gz" else path.read_bytes()
-            assert key.encode() not in raw, path
-
-
 def test_a_limit_of_no_tokens_starts_nothing(tmp_path, monkeypatch, capsys):
     """The program here is no Host: nothing may start it. Only the size of a request, which takes one, is given."""
     monkeypatch.setattr(estimate, "request_size", lambda binary: 10_000)
-    monkeypatch.setenv("NAMED", "the-key-of-a-made-up-provider")
     program = tmp_path / "program"
     program.write_text("no Host")
-    model = {"name": "made-up", "address": "http://127.0.0.1:9", "protocol": "responses", "effort": ""}
+    model = {"name": "claude:made-up", "effort": "medium"}
     m = Measurement(tmp_path / "nothing", {"build": {"name": "a test", "binary": binary_of(program)}, "model": model, "cases": LEAK[:1], "times": {"today": 1}})
     m.begin(program)
-    assert main(["score", "nothing", f"--cases={LEAK[0]}", "--accounts=today", "--times=1", "--model-address", model["address"], "--model=made-up", "--key-variable=NAMED",
-                 "--price-in=1", "--price-out=2", "--limit-tokens=0", "--go"], tmp_path) == 1
+    assert main(["score", "nothing", f"--cases={LEAK[0]}", "--accounts=today", "--times=1", "--cli=claude:made-up", "--limit-tokens=0", "--go"], tmp_path) == 1
     assert "It stopped: the limit of 0 tokens" in capsys.readouterr().out
     assert m.open_jobs() == m.jobs and m.attempts() == [] and m.spent() == 0
 
@@ -380,14 +351,14 @@ def test_an_estimate_goes_by_finished_runs_as_soon_as_it_can(tmp_path):
     size = estimate.request_size(hosts.build())
     assert 5_000 < size < 20_000
     every = plan([p.id for p in c.load_pairs()], today=5, empty=5, handed=5, without=2)
-    guess = estimate.expect(Measurement(tmp_path / "full", every), size, 4, estimate.Prices(3, 15))
+    guess = estimate.expect(Measurement(tmp_path / "full", every), size, 4)
     assert guess.runs == 1500 + 2 * 2 * sum(c.tested(p) is not None for p in c.load_pairs()) and guess.from_runs == 0
-    assert guess.tokens[0] < guess.tokens[1] and guess.dollars[0] == pytest.approx(guess.tokens[0] * 3 / 1e6, rel=0.2)
+    assert guess.tokens[0] < guess.tokens[1]
     m = Measurement(tmp_path / "some", plan(LEAK, today=4))
     for job in m.jobs[:30]:
         path = m.folder / "results" / f"{job.id}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"job": job.id, "wording": job.wording, "programs": "x", "seen": kamis.evidence(job.pair, job.case, "today", kamis.Kami())}))
-    known = estimate.expect(m, size, 2, None)
+    known = estimate.expect(m, size, 2)
     assert (known.runs, known.from_runs, known.tokens) == (10, 30, (164_000, 256_250))
     assert known.hours[0] == pytest.approx(10 * 5 * 0.8 / 2 / 3600)

@@ -6,7 +6,8 @@ import sys
 import pytest
 
 from kamisim import checks
-from kamisim.host import Call, Host, HostError, Raw, RealModel, ScriptedModel, plain_answer
+from kamisim.cli import CLIModel
+from kamisim.host import Call, Host, HostError, Raw, ScriptedModel, plain_answer
 from test_host import START
 
 KEY = "a-key-that-only-the-host-may-know"
@@ -233,8 +234,11 @@ def test_a_secret_ends_the_run(model, tmp_path):
 
 
 def test_a_real_model_starts_without_the_present(tmp_path):
-    elsewhere = RealModel("https://model.example/v1", KEY, "m")
-    assert not Host(tmp_path / "a", None, elsewhere).present and Host(tmp_path / "b", None, elsewhere, present=True).present
+    real = CLIModel("claude")
+    try:
+        assert not Host(tmp_path / "a", None, real).present and Host(tmp_path / "b", None, real, present=True).present
+    finally:
+        real.close()
 
 
 @pytest.mark.parametrize("system, sealed", [("darwin", True), ("linux", False)])

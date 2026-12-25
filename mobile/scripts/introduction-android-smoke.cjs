@@ -1,10 +1,15 @@
 // A newcomer on a phone names Kami, designs it and chooses how it talks. Runs on the
 // device in ANDROID_SERIAL with a debug build and Metro on port 8093. Clears the app's data.
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, fork } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { startFixture } = require('../../desktop/scripts/controller-fixture.cjs')
+if (process.argv[2] === 'serve') {
+  // Its own process, since waiting for adb would keep it from answering the phone.
+  void startFixture({ newcomer: true }).then(fixture => { process.on('message', () => process.send(fixture.assistant)); process.send(fixture.origin) })
+  return
+}
 const out = path.resolve(__dirname, '../../test-results/introduction')
 const serial = process.env.ANDROID_SERIAL
 if (!serial) throw Error('Set ANDROID_SERIAL to the phone to use.')
@@ -38,38 +43,43 @@ async function find(label, match = () => true, seconds = 30) {
   }
   throw Error('Not on screen: ' + label)
 }
-async function press(node) { const [a, b, c, d] = node.bounds.match(/\d+/g).map(Number); input('tap', String((a + c) >> 1), String((b + d) >> 1)); await wait(350) }
+// Low in the button, because a debug build's warning bar can cover the rest.
+async function press(node) { const [a, b, c, d] = node.bounds.match(/\d+/g).map(Number); input('tap', String((a + c) >> 1), String(Math.round(b + (d - b) * .85))); await wait(350) }
 const tap = async label => press(await find(label, n => n.clickable === 'true'))
 const type = async (label, text) => { await press(await find(label, n => n.class === 'android.widget.EditText')); input('text', text); await wait(200) }
+
+async function hideKeyboard() { if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) { input('keyevent', 'KEYCODE_BACK'); await wait(500) } }
+
+// The bot in the chat never rests, and the screen can only be read at rest. Reduced motion stills it.
+const motion = 'transition_animation_scale'
+const setMotion = value => value === 'null' ? adb('shell', 'settings', 'delete', 'global', motion) : adb('shell', 'settings', 'put', 'global', motion, value)
 
 async function run() {
   fs.mkdirSync(out, { recursive: true })
   assert.equal(adb('get-state').trim(), 'device')
-  const fixture = await startFixture({ newcomer: true }), port = new URL(fixture.origin).port
+  const server = fork(__filename, ['serve']), next = () => new Promise(resolve => server.once('message', resolve))
+  const port = new URL(await next()).port, moving = adb('shell', 'settings', 'get', 'global', motion).trim()
   try {
     adb('shell', 'pm', 'clear', 'com.kami.mobile'); adb('logcat', '-c')
     adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:' + port, 'tcp:' + port)
     adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await wait(2500); started = true
-    const first = await find(/./, n => n.class === 'android.widget.EditText', 90)
-    shot('sign-in'); assert.ok(first)
-    const fields = nodes().filter(n => n.class === 'android.widget.EditText')
-    for (const [i, text] of ['http://127.0.0.1:' + port, 'desktop-fixture', 'fixture-password'].entries()) { await press(nodes().filter(n => n.class === 'android.widget.EditText')[i]); input('text', text); await wait(200) }
-    assert.equal(fields.length, 3); shot('filled')
-    if (nodes().some(n => n.text === 'Sign in' || n['content-desc'] === 'Sign in')) await tap('Sign in')
-    else { input('keyevent', 'KEYCODE_ENTER'); await wait(500) }
+    await find('Server address', undefined, 90)
+    // The keyboard covers the lower fields, so it is closed after each one.
+    for (const [label, text] of [['Server address', 'http://127.0.0.1:' + port], ['Account', 'desktop-fixture'], ['Password', 'fixture-password']]) { await type(label, text); await hideKeyboard() }
+    shot('filled'); await tap('Sign in')
 
     await find('introduction', undefined, 45); await find('Hi, I’m Kami!'); shot('hello')
-    await type('Name', 'Luna'); await find('Hi, I’m Luna!'); await wait(500); shot('named')
+    await type('Name', 'Luna'); await wait(500); shot('named'); await find('Hi, I’m Luna!')
     const button = await find('Continue', n => n.clickable === 'true')
     assert.ok(button, 'Continue stays above the keyboard'); await press(button)
     await find('Now make me yours'); await tap('Teal'); await tap('Capsule'); await wait(700); shot('design')
     await tap('Continue'); await find('How should I talk to you?'); shot('manner')
     await tap('Playful'); await find(/do we clone you/); await wait(600); shot('manner-playful')
     await tap('Continue'); await find('I run your marketing')
-    await tap('Skip'); await find('floating-bit-idle'); await find('Luna'); await wait(600); shot('chat')
-    await find(/^Hi, I'm Luna, your personal/)
-    const { name, look, personality, introduced } = fixture.assistant
+    await tap('Skip'); setMotion('0'); await find('floating-bit-idle'); await find('Luna'); await wait(600); shot('chat')
+    await find(/^Hi, I['’]m Luna, your personal/)
+    const { name, look, personality, introduced } = await (server.send('assistant'), next())
     assert.deepEqual([name, look, introduced], ['Luna', 'bit:capsule.dot.sort.teal', true]); assert.match(personality, /^Be playful/)
     await tap('Open chat list'); await find('Luna', n => n.clickable === 'true'); await wait(400); shot('sidebar')
 
@@ -80,6 +90,9 @@ async function run() {
     assert.ok(!/FATAL EXCEPTION|TypeError|ReferenceError/.test(errors), errors)
     console.log('The phone names, designs and tunes Kami once, and keeps it after a restart.')
   } catch (error) { try { mine(); shot('failure') } catch { /* The phone may be gone. */ } throw error }
-  finally { try { adb('shell', 'rm', '-f', dump); adb('reverse', '--remove', 'tcp:' + port) } catch { /* It ends with the connection. */ } await fixture.close() }
+  finally {
+    try { setMotion(moving) } catch { console.error('Set ' + motion + ' back to ' + moving + ' on the phone.') }
+    try { adb('shell', 'rm', '-f', dump); adb('reverse', '--remove', 'tcp:' + port) } catch { /* It ends with the connection. */ } server.kill()
+  }
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })

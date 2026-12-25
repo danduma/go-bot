@@ -5,8 +5,9 @@ import json
 import kamis
 import pytest
 
-from kamisim import cases, judge
-from kamisim.judge import Answer, Bench, Unavailable, address_to_judge, item, read
+from kamisim import cases, cli, judge
+from kamisim.cli import Spent, Unavailable
+from kamisim.judge import Answer, Bench, address_to_judge, item, read
 
 ONE = item("It is Monday.", {"answer": "The trip is on 4 May, a Tuesday."}, ["Is the trip in May?", "Is it a Friday?"])
 
@@ -186,38 +187,30 @@ def test_a_program_that_fails_is_asked_again_and_an_answer_is_not(tmp_path):
         bench(tmp_path / "2", never).put(items(1))
 
 
-def test_the_programs_get_nothing_of_this_shell(tmp_path, monkeypatch):
-    """A stand-in for the program prints what it was given."""
-    stand_in = tmp_path / "claude"
-    stand_in.write_text('#!/bin/sh\n/usr/bin/env >&2\npwd >&2\nls >&2\necho "$@" >&2\nexit 3\n')
-    stand_in.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "a-key")
-    with pytest.raises(Unavailable) as error:
-        judge.program("claude")("text")
-    assert "a-key" not in str(error.value) and "ended with 3" in str(error.value)
-    monkeypatch.setenv("PATH", "/nowhere")
-    with pytest.raises(Unavailable, match="no program codex"):
-        judge.program("codex")("text")
-    with pytest.raises(ValueError, match="claude, codex"):
-        judge.program("gpt")
-
-
 def test_what_the_programs_print_is_read():
-    claude, codex = judge.program("claude"), judge.program("codex:some-model")
-    assert (claude.name, codex.name) == ("claude:claude-sonnet-5-6", "codex:some-model")
+    claude, codex = cli.programs("claude")[0], cli.programs("codex:some-model")[0]
+    assert (claude.name, codex.name) == ("claude:claude-opus-5-6", "codex:some-model")
     said = {"answers": []}
-    assert claude.result(json.dumps({"is_error": False, "structured_output": said, "usage": {"input_tokens": 3, "output_tokens": 4}})) == (said, 7)
-    assert claude.result("not json") == (None, 0)
-    with pytest.raises(Unavailable, match="limit reached"):
-        claude.result(json.dumps({"is_error": True, "result": "limit reached"}))
+
+    def read(program, *events):
+        return program.read("\n".join(["not json", *map(json.dumps, events)]), True)
+
+    result = {"type": "result", "is_error": False, "structured_output": said, "usage": {"input_tokens": 3, "output_tokens": 4}}
+    assert (read(claude, result).value, read(claude, result).tokens) == (said, 7)
+    assert read(claude) is None and read(codex) is None
+    assert read(claude, {"type": "result", "is_error": True, "subtype": "error_max_structured_output_retries"}).value is None
+    with pytest.raises(Spent, match="limit reached"):
+        read(claude, {"type": "result", "is_error": True, "result": "limit reached"})
+    with pytest.raises(Unavailable) as error:
+        read(claude, {"type": "result", "is_error": True, "result": "the network is down"})
+    assert not isinstance(error.value, Spent)
     message = {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(said)}}
     done = {"type": "turn.completed", "usage": {"input_tokens": 5, "output_tokens": 1}}
-    assert codex.result("\n".join(map(json.dumps, [message, done]))) == (said, 6)
+    assert (read(codex, message, done).value, read(codex, message, done).tokens) == (said, 6)
     tool = {"type": "item.completed", "item": {"type": "command_execution"}}
-    assert codex.result("\n".join(map(json.dumps, [tool, message, done])))[0] is None
+    assert read(codex, tool, message, done).value is None
     with pytest.raises(Unavailable):
-        codex.result(json.dumps({"type": "turn.failed", "error": {"message": "limit"}}))
+        read(codex, {"type": "turn.failed", "error": {"message": "the network is down"}})
 
 
 def test_the_clear_texts_hold_both_answers_and_remarks_to_a_judge():

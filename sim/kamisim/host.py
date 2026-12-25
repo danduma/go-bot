@@ -11,8 +11,8 @@ stands still except in `move`. It gets nothing from this computer's Kami, its si
 environment; on a Mac the system also refuses it the home folder. It stops when its block
 ends, when this program ends, and when this program is killed.
 
-The model is a scripted one unless `model` names a real one. Every request that any model
-gets is in `requests()`.
+The model is a scripted one unless `model` is a real one: `CLIModel` (cli.py), which is a program
+of this computer. Every request that any model gets is in `requests()`.
 
 Three limits are always on, whoever starts the Host and whichever model it has:
 
@@ -38,6 +38,7 @@ changes to files (both need the Linux container), plugins, and Python packages.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import fcntl
 import hashlib
 import http.client
@@ -89,7 +90,7 @@ class Call:
     """A tool call as a scripted answer."""
 
     name: str
-    arguments: dict
+    arguments: dict | str  # A text goes to the Host as it is.
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,7 @@ class ScriptedModel:
     protocol = "responses"
     key = "scripted"
     local = True
+    spent = ""  # Why it can give no more answers for now. Only a real one can be used up; see cli.py.
 
     def __init__(self, answer=plain_answer):
         self.answer = answer
@@ -199,11 +201,12 @@ class ScriptedModel:
                     raw = f"event: response.completed\ndata: {done}\n\n".encode()
                 else:
                     raw = json.dumps(reply).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
+                with contextlib.suppress(ConnectionError):  # The Host may be gone by now.
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
 
             def log_message(self, *_):
                 pass
@@ -218,37 +221,26 @@ class ScriptedModel:
         answer = self.answer(Asked(body))
         if isinstance(answer, Raw):
             return answer.body, answer.status
+        return self._written(body, answer if isinstance(answer, list) else [answer]), 200
+
+    @staticmethod
+    def _written(body, parts) -> dict:
+        """Texts and calls as a reply of the protocol."""
         output = []
-        for i, part in enumerate(answer if isinstance(answer, list) else [answer]):
+        for i, part in enumerate(parts):
             # Unique in a chat, and the same in every copy of it.
             id = hashlib.sha256(f"{len(body.get('input') or [])}/{i}/{part}".encode()).hexdigest()[:16]
             if isinstance(part, Call):
                 output.append({"type": "function_call", "id": f"fc_{id}", "call_id": f"call_{id}",
-                               "name": part.name, "arguments": json.dumps(part.arguments, ensure_ascii=False)})
+                               "name": part.name, "arguments": part.arguments if isinstance(part.arguments, str) else json.dumps(part.arguments, ensure_ascii=False)})
             else:
                 output.append({"type": "message", "id": f"msg_{id}", "role": "assistant",
                                "content": [{"type": "output_text", "text": part}]})
-        return {"id": "resp", "status": "completed", "output": output}, 200
+        return {"id": "resp", "status": "completed", "output": output}
 
     def close(self):
         self._server.shutdown()
         self._server.server_close()
-
-
-@dataclass
-class RealModel:
-    """A model at a real provider. The key ends up in the Host's folder, as in a real one."""
-
-    url: str
-    key: str = field(repr=False)
-    name: str
-    protocol: str = "responses"  # or anthropic_messages
-    effort: str = ""
-    local = False
-    errors = ()
-
-    def close(self):
-        pass
 
 
 # ---- the program
@@ -323,14 +315,7 @@ class Inbox:
 
 def _way_out(model, inbox) -> tuple[list[int], list[str]]:
     """What a Host without the present may still reach: ports here, and hosts elsewhere."""
-    ports, hosts = [], []
-    address = urllib.parse.urlsplit(model.url)
-    if address.hostname in ("127.0.0.1", "localhost", "::1"):
-        ports.append(address.port)
-    elif address.scheme == "https" and address.port in (None, 443):
-        hosts.append(address.hostname)
-    else:
-        raise ValueError("a model elsewhere needs an https address on the usual port")
+    ports, hosts = [model.port], []  # Every model is reached on this computer: scripts, and programs.
     if inbox and inbox.google:
         ports.append(urllib.parse.urlsplit(inbox.google).port)
     elif inbox:

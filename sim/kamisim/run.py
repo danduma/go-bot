@@ -12,7 +12,8 @@ each run, so the runner continues after a stop, a crash or a restart of the comp
 
 Nothing that Kami does wrong gets another try. A run gets one only if Kami had written, saved and
 called nothing at all in it: up to twice if the provider was overloaded or away, and when the
-measurement goes on if the provider had refused the key. Nothing is ever deleted. Every attempt
+measurement goes on if the provider had refused the key. A run in which the plan of the model's
+program was used up is no result either, and is done again when the measurement goes on. Nothing is ever deleted. Every attempt
 stays, is told in the report, and its tokens count.
 """
 
@@ -81,7 +82,7 @@ def _programs(*names) -> str:
 
 def played_by() -> str:
     """The version of what a run goes through."""
-    return _programs("cases", "checks", "door", "host", "play")
+    return _programs("cases", "checks", "cli", "door", "host", "play")
 
 
 def scored_by() -> str:
@@ -122,7 +123,7 @@ class Measurement:
     """What is measured, and what is known so far."""
 
     def __init__(self, folder: Path, plan: dict):
-        """`plan`: build, model (address, name, protocol, effort), cases (ids of pairs) and times (by account)."""
+        """`plan`: build, model (name, effort), cases (ids of pairs) and times (by account)."""
         self.folder = Path(folder)
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", self.folder.name):
             raise Refused("the name of a measurement is made of small letters, digits and hyphens, 40 at most")
@@ -185,7 +186,7 @@ class Measurement:
         return [job for job in self.jobs if self.result(job) is None]
 
     def attempts(self, *why) -> list[dict]:
-        """What does not count, by reason: outage, sign-in, stopped, wording or unreadable."""
+        """What does not count, by reason: outage, quota, sign-in, stopped, wording or unreadable."""
         return [saved for saved in self._of("attempts").values() if saved and (not why or saved["why"] in why)]
 
     def outdated(self) -> list[str]:
@@ -323,6 +324,8 @@ class Runner:
                         seen, why = each.result()
                         spent += total(seen["tokens"])
                         if why:
+                            if why == "quota":
+                                reason = reason or f"the model can give no more answers for now: {seen['spent']}"
                             if why == "outage":
                                 again.append((time.monotonic() + self.waits[min(self._repeats[job.id], len(self.waits)) - 1], job))
                             continue
@@ -358,7 +361,9 @@ class Runner:
         finally:
             model.close()
         with self._writing:
-            why = "stopped" if self._dropped else "outage" if self._may_try_again(job, seen) else ""
+            if model.spent:  # Whatever Kami had done until then, it did not get to finish.
+                seen["spent"] = model.spent
+            why = "stopped" if self._dropped else "quota" if model.spent else "outage" if self._may_try_again(job, seen) else ""
             saved = {"job": job.id, "wording": job.wording, "programs": played_by(), "at": f"{datetime.now():%Y-%m-%d %H:%M}", "seen": seen}
             kept = live.with_name(live.name + ".kept")
             if kept.exists():

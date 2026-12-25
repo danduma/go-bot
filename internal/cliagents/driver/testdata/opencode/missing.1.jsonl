@@ -1,0 +1,2 @@
+{"event":{"id":"evt_2ac1c9f5f00134H4WEz6AXra4p","type":"server.connected","data":{"stream":"7b92bc64-92ea-48e5-8a93-c5cdffaa4edd"}}}
+{"method":"GET","path":"/api/session/ses_missing","status":404,"answer":{"_tag":"SessionNotFoundError","sessionID":"ses_missing","message":"Session not found: ses_missing"}}

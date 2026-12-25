@@ -3,7 +3,7 @@
     python -m kamisim.private prepare                   # the saved mail and calendar
     python -m kamisim.private chats                     # what Muse and the dot wrote
     python -m kamisim.compare prepare                   # events, and what the owner will say to Kami
-    python -m kamisim.compare run today --place muse --times 5 --model-address … --model … --key-variable …
+    python -m kamisim.compare run today --place muse --times 5 --cli claude:claude-opus-5-6
     python -m kamisim.compare judge today --judge-calls 100
     python -m kamisim.compare mark                      # the owner says what they wanted to hear about
     python -m kamisim.compare report today
@@ -18,8 +18,9 @@ writes only the next answer.
 
 Everything here is private and stays in ~/kami-sim-private/compare. Two files there are for the
 owner to correct, and are never overwritten: `script-*.json`, what is said to Kami in a free run,
-and `corrections.json`, which message is about which event. `judge` sends messages and mails to
-the judge's provider; nothing else does, apart from the model that Kami uses.
+and `corrections.json`, which message is about which event. `judge` gives messages and mails to
+`claude` or `codex`; nothing else does, apart from Kami's own model, which is one of them too. Both
+use the owner's subscriptions, and never a key or paid credits (cli.py).
 """
 
 from __future__ import annotations
@@ -47,10 +48,10 @@ from pathlib import Path
 from statistics import fmean, median
 from zoneinfo import ZoneInfo
 
-from . import checks, judge, play, private
-from .__main__ import build_commit
+from . import checks, cli, judge, play, private
+from .__main__ import PATIENCE, build_commit, one_model
 from .cases import plain
-from .host import REPOSITORY, Custom, Host, HostError, Inbox, RealModel
+from .host import REPOSITORY, Custom, Host, HostError, Inbox
 from .private import Message, chat, exchanges, opened, put
 from .report import comparison
 from .run import Refused, binary_of
@@ -461,13 +462,13 @@ class Days:
         raise RuntimeError("Kami did not come to rest")
 
 
-def free_run(base: Host, model, lines, talked, links, first, last, *, name, tokens) -> dict:
+def free_run(base: Host, model, lines, talked, links, first, last, *, name, tokens, patience=600.0) -> dict:
     """Lives through the days on a copy of `base`, and never raises for what Kami did."""
-    return _guarded(base, model, tokens, lambda host, seen: _days(host, seen, lines, talked, links, first, last, name))
+    return _guarded(base, model, tokens, lambda host, seen: _days(host, seen, lines, talked, links, first, last, name, patience))
 
 
-def _days(host, seen, lines, talked, links, first, last, name):
-    days = Days(host, lines, talked, links, name)
+def _days(host, seen, lines, talked, links, first, last, name, patience):
+    days = Days(host, lines, talked, links, name, patience)
     try:
         days.live(first, last)
     finally:
@@ -505,13 +506,13 @@ def _message(saved: dict) -> Message:
     return Message(saved["id"], datetime.fromisoformat(saved["at"]), saved["who"], saved["text"], own=saved["own"])
 
 
-def moment(base: Host, model, before: list[Message], said: Message, *, tokens) -> dict:
+def moment(base: Host, model, before: list[Message], said: Message, *, tokens, patience=600.0) -> dict:
     """Kami's next answer in the real conversation. `base` stands at the time of the message."""
     def what(host, seen):
         lines = [("owner" if m.who == "owner" else "kami", m.at, _with_buttons(m)) for m in before if m.text]
         chat = host.write_chat(lines) if lines else host.new_chat()
         already = len(host.journal(chat))
-        host.say(chat, said.text, within=600)
+        host.say(chat, said.text, within=patience)
         seen |= {"answer": play._text(host.journal(chat)[already:]), "looked": _looked_up(host, said.at), "wanted": host.notes("wanted")}
     return _guarded(base, model, tokens, what)
 
@@ -644,8 +645,8 @@ def plan(place: Path, wanted: dict):
         put(path, wanted)
 
 
-def run(folder: Folder, name: str, inbox: Inbox, binary: Path, make_model, place: str, *, times: int, moments=False, tokens: int, say=print) -> int:
-    """Plays what is still missing. Returns how many runs broke."""
+def run(folder: Folder, name: str, inbox: Inbox, binary: Path, make_model, place: str, *, times: int, moments=False, tokens: int, patience=600.0, say=print) -> int:
+    """Plays what is still missing. Returns how many runs broke. Unavailable if the model is used up."""
     zone, broken = folder.zone, 0
     first, last = window(place, zone)
     last = min(last, datetime.fromisoformat(folder.read("about.json")["until"]))  # Later nobody knows what the account held.
@@ -672,11 +673,14 @@ def run(folder: Folder, name: str, inbox: Inbox, binary: Path, make_model, place
             model = make_model()
             try:
                 if m:
-                    seen = {"place": place, "message": m.id} | moment(base, model, messages[:messages.index(m)], m, tokens=tokens)
+                    seen = {"place": place, "message": m.id} | moment(base, model, messages[:messages.index(m)], m, tokens=tokens, patience=patience)
                 else:
-                    seen = {"place": place} | free_run(base, model, lines, messages, links, first, last, name=f"kami-{place}-{id.partition('~')[2]}", tokens=tokens)
+                    seen = {"place": place} | free_run(base, model, lines, messages, links, first, last, name=f"kami-{place}-{id.partition('~')[2]}", tokens=tokens, patience=patience)
             finally:
                 model.close()
+            if model.spent:  # What Kami did until then is not all that it would have done.
+                put(target / "broken" / f"{id}~{secrets.token_hex(4)}.json", seen | {"run": id, "broken": model.spent})
+                raise cli.Spent(f"{id} was not finished: {model.spent}")
             if seen["broken"]:
                 broken += 1
                 put(target / "broken" / f"{id}~{secrets.token_hex(4)}.json", seen | {"run": id})
@@ -1033,14 +1037,11 @@ def _options(arguments):
             one.add_argument("--moments", action="store_true", help="only the next answer, at each message of the owner")
             one.add_argument("--times", type=int, default=5)
             one.add_argument("--go", action="store_true", help="really do it")
-            one.add_argument("--model-address", required=True)
-            one.add_argument("--model", required=True)
-            one.add_argument("--key-variable", required=True, metavar="NAME", help="the name of the variable that holds the key, not the key")
-            one.add_argument("--protocol", choices=("responses", "anthropic_messages"), default="responses")
-            one.add_argument("--effort", default="")
+            one.add_argument("--cli", required=True, metavar="PROGRAM:MODEL", help="claude:claude-opus-5-6 or codex:gpt-6.1-sol")
+            one.add_argument("--effort", default=cli.EFFORT)
             one.add_argument("--limit-tokens", type=int, default=20_000_000, help="for one run of days, or one moment")
         if name == "judge":
-            one.add_argument("--judge", default="claude", help=" or ".join(judge.PROGRAMS))
+            one.add_argument("--judge", default="auto", help=f"{' or '.join(cli.PROGRAMS)}; if not given, claude, and codex when claude cannot")
             one.add_argument("--judge-calls", type=int, required=True)
     return p.parse_args(arguments)
 
@@ -1068,35 +1069,34 @@ def _prepare(options, folder) -> int:
 def _run(options, folder) -> int:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", options.name) or options.times < 1:
         raise Refused("a name is made of small letters, digits and hyphens, and --times starts at 1")
+    model = one_model(options.cli, options.effort)
     lines = folder.read(f"script-{options.place}.json")
     many = f"{len(lines)} moments, {options.times} times each" if options.moments else f"{options.times} runs from {PLACES[options.place][0]} to {PLACES[options.place][1]}"
-    print(f"{options.name}: {options.tag} with {options.model}, {many}. Each may use {options.limit_tokens:,} tokens.\nThe model's provider gets the owner's mail, calendar and chats, as far as Kami reads them.")
+    print(f"{options.name}: {options.tag} with {options.cli}, {many}. Each may use {options.limit_tokens:,} tokens.\nThe program's provider gets the owner's mail, calendar and chats, as far as Kami reads them. It uses the subscription, and never a key or credits.")
     if not options.go:
         print("Nothing was started. Add --go to do it.")
         return 0
-    key = os.environ.get(options.key_variable)
-    if not key:
-        raise Refused(f"the variable {options.key_variable} is not set")
     binary, tag = tagged(options.tag)
     with folder.alone(options.name) as place:
-        plan(place, {"kami": tag, "binary": binary_of(binary), "model": options.model, "address": options.model_address, "protocol": options.protocol, "effort": options.effort})
+        plan(place, {"kami": tag, "binary": binary_of(binary), "model": model["name"], "effort": model["effort"]})
         inbox = private.prepare(options.folder, options.client)
         if str(inbox.archive) != folder.read("about.json")["archive"]:
             raise Refused("the mail has been saved again since `prepare`; run `prepare` again")
-        broken = run(folder, options.name, inbox, binary, lambda: RealModel(options.model_address, key, options.model, options.protocol, options.effort), options.place,
-                     times=options.times, moments=options.moments, tokens=options.limit_tokens)
+        broken = run(folder, options.name, inbox, binary, lambda: cli.CLIModel(options.cli, options.effort), options.place,
+                     times=options.times, moments=options.moments, tokens=options.limit_tokens, patience=PATIENCE)
     if broken:
         print(f"{broken} broke. The same command tries them again.")
     return 1 if broken else 0
 
 
 def _judge(options, folder) -> int:
-    try:
-        ask = judge.program(options.judge)
-    except ValueError as error:
-        raise Refused(str(error)) from None
+    found = {}
     with folder.alone(options.name) as place:
-        found = judged(folder, options.name, judge.Bench(ask.name, ask, place, options.judge_calls))
+        try:
+            benches = judge.benches(options.judge, place, options.judge_calls)
+        except ValueError as error:
+            raise Refused(str(error)) from None
+        judge.first_that_can(benches, lambda bench: found.update(judged(folder, options.name, bench)))
     print(f"{len(found)} messages were judged.")
     return 0
 

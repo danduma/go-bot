@@ -408,7 +408,7 @@ func openCodeRefusal(err error) error {
 }
 
 // openCodeClient does not go through a proxy, which the Host may have for everything else.
-var openCodeClient = &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute}}
+var openCodeClient = &http.Client{Transport: &http.Transport{DisableCompression: true, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute}}
 
 func (o *openCode) request(ctx context.Context, method, path string, body any) (*http.Response, error) {
 	var content io.Reader

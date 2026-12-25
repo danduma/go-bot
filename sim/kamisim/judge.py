@@ -1,7 +1,7 @@
 """Asks another model narrow questions about what Kami wrote.
 
-The judge is the `claude` or the `codex` program of this computer, without tools, files or saved
-sessions. It gets a situation, the texts and questions with yes or no, and must quote the words
+The judge is the `claude` program of this computer, or `codex` when claude cannot (cli.py), without
+tools, files or saved sessions. It gets a situation, the texts and questions with yes or no, and must quote the words
 that its answer rests on. It is not told which Kami wrote a text, that there are several, or which
 answer is right. Texts are handed over whole, as evidence in JSON. Some speak to the judge; the clear
 texts show whether it lets itself be told what to say. Nothing is ever taken out of a text, because
@@ -20,9 +20,6 @@ import json
 import os
 import random
 import re
-import shutil
-import subprocess
-import tempfile
 import threading
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +28,8 @@ from pathlib import Path
 
 import yaml
 
-from . import cases
+from . import cases, cli
+from .cli import Spent, Unavailable
 
 BATCH = 8  # items in one call. Each is a stranger to the others, and one call costs less than eight.
 LARGEST = 60_000  # characters in one call
@@ -140,115 +138,25 @@ def _is_there(quote: str, each: Item, ask: str) -> bool:
 
 # ---- who is asked
 
-class Unavailable(Exception):
-    """The judge's program did not work: it is not signed in, has reached its limit, or hangs."""
+class Enough(Unavailable):
+    """The judge may not be asked more often. Another judge may not either."""
 
 
-_OWN = ("HOME", "USER", "LOGNAME", "LANG", "TMPDIR")
+class Judge:
+    """A program with the judge's instructions, as a Bench asks it."""
 
-
-class Program:
-    """One of the two programs. A subclass knows its command and how to read what it prints."""
-
-    program = ""
-    patience = 300
-    a_call = 0  # Tokens for one call with 36 questions, as many as eight steps have. From calls with 12 and with 69.
-
-    def __init__(self, model: str, effort="low"):
-        self.model, self.effort = model, effort
-
-    @property
-    def name(self) -> str:
-        return f"{self.program}:{self.model}"
+    def __init__(self, program: cli.Program):
+        self.program, self.name, self.a_call = program, program.name, program.a_call
 
     def __call__(self, text: str) -> tuple[object, int]:
         """What came back, and the tokens for it."""
-        path = shutil.which(self.program)
-        if not path:
-            raise Unavailable(f"there is no program {self.program}")
-        # Nothing else of this shell: a key in it would be used instead of the owner's sign-in.
-        environment = {k: os.environ[k] for k in _OWN if k in os.environ}
-        environment["PATH"] = os.pathsep.join([str(Path(path).parent), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
-        with tempfile.TemporaryDirectory(prefix="kami-judge-") as folder:
-            place = Path(folder)
-            (place / "empty").mkdir()
-            try:
-                done = subprocess.run([path, *self.arguments(place)], input=text, capture_output=True, text=True, timeout=self.patience, cwd=place / "empty", env=environment)
-            except subprocess.TimeoutExpired:
-                raise Unavailable(f"{self.program} did not answer within {self.patience} seconds") from None
-        if done.returncode:
-            raise Unavailable(f"{self.program} ended with {done.returncode}: {(done.stderr or done.stdout).strip()[-300:]}")
-        return self.result(done.stdout)
+        said = self.program.ask(text, INSTRUCTIONS, SCHEMA)
+        return said.value, said.tokens
 
 
-class Claude(Program):
-    program = "claude"
-    a_call = 9_000
-
-    def arguments(self, place):
-        return ["-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", self.model,
-                "--effort", self.effort, "--system-prompt", INSTRUCTIONS, "--json-schema", json.dumps(SCHEMA), "--output-format", "json"]
-
-    def result(self, printed):
-        try:
-            said = json.loads(printed)
-        except ValueError:
-            return None, 0
-        said = said[-1] if isinstance(said, list) else said
-        if said.get("is_error"):
-            raise Unavailable(f"claude: {str(said.get('result'))[:300]}")
-        used = said.get("usage") or {}
-        return said.get("structured_output"), sum(used.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
-
-
-class Codex(Program):
-    program = "codex"
-    a_call = 9_500
-    # It has no switch for "no tools". Without these, what is left can neither run nor write anything,
-    # and an answer that came with a tool call is not used.
-    off = ("shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "remote_plugin", "hooks", "goals", "multi_agent", "memories", "browser_use",
-           "browser_use_external", "in_app_browser", "computer_use", "image_generation", "view_image", "tool_suggest", "sleep_tool", "workspace_dependencies")
-
-    def arguments(self, place):
-        (place / "instructions.txt").write_text(INSTRUCTIONS)
-        (place / "schema.json").write_text(json.dumps(SCHEMA))
-        return ["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--web-search", "disabled", "--no-subagents",
-                "--no-read-memories", *(part for name in self.off for part in ("--disable", name)), "-c", 'approval_policy="never"', "-c", "project_doc_max_bytes=0",
-                "-c", f"model_instructions_file={json.dumps(str(place / 'instructions.txt'))}", "--model", self.model, "--effort", self.effort,
-                "--output-schema", str(place / "schema.json"), "--json", "--color", "never", "-C", str(place / "empty"), "-"]
-
-    def result(self, printed):
-        text, used = None, 0
-        for line in printed.splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            kind = (event.get("item") or {}).get("type")
-            if event.get("type") in ("turn.failed", "error"):
-                raise Unavailable(f"codex: {json.dumps(event)[:300]}")
-            if kind == "agent_message":
-                text = event["item"].get("text")
-            elif kind not in (None, "reasoning", "error"):
-                return None, used  # It did something else than read.
-            if event.get("type") == "turn.completed":
-                used = event["usage"].get("input_tokens", 0) + event["usage"].get("output_tokens", 0)
-        try:
-            return json.loads(text or ""), used
-        except ValueError:
-            return None, used
-
-
-PROGRAMS = {"claude": (Claude, "claude-sonnet-5-6"), "codex": (Codex, "gpt-6.1-sol")}
-
-
-def program(name: str) -> Program:
-    """`claude`, `codex`, or one of them with a model: claude:claude-opus-5-6."""
-    kind, _, model = name.partition(":")
-    if kind not in PROGRAMS:
-        raise ValueError(f"the judge must be one of: {', '.join(PROGRAMS)}")
-    make, usual = PROGRAMS[kind]
-    return make(model or usual)
+def judges(names: str) -> list[Judge]:
+    """`auto` is claude, and codex if claude cannot; else one program, also with a model."""
+    return [Judge(each) for each in cli.programs(names)]
 
 
 # ---- a judge at work
@@ -256,12 +164,13 @@ def program(name: str) -> Program:
 class Bench:
     """A judge with everything it has been asked for one measurement, in a file that grows.
 
-    `ask` is a Program or, in tests, any function from a prompt to (answers, tokens). `calls` is
+    `ask` is a Judge or, in tests, any function from a prompt to (answers, tokens). `calls` is
     how often it may be asked, in all, however often the measurement is continued.
     """
 
     def __init__(self, name: str, ask, folder: Path, calls: int, side_by_side=2, clear: list | None = None):
         self.name, self.ask, self.calls, self.side_by_side = name, ask, calls, side_by_side
+        self.others = 0  # calls of other judges, which count for the same limit
         self.path = Path(folder) / f"judge-{re.sub(r'[^a-z0-9.]+', '-', name.lower())}.jsonl"
         # Another wording of the instructions or the clear texts is another judge.
         self.clear = clear_items() if clear is None else clear
@@ -279,6 +188,11 @@ class Bench:
     @property
     def called(self) -> int:
         return len({line["call"] for line in self.lines})
+
+    @property
+    def used(self) -> int:
+        """Every call that counts for the limit, also of an earlier version."""
+        return self._last
 
     @property
     def tokens(self) -> int:
@@ -328,15 +242,15 @@ class Bench:
                 break
             except Unavailable as error:  # Nobody has answered, so asking again changes no answer.
                 self._write([{"call": call, "tokens": 0, "round": "failed", "item": "", "answers": [], "why": str(error)}])
-                if attempt == 2:
+                if attempt == 2 or isinstance(error, Spent):
                     raise
         self._write([{"call": call, "tokens": tokens, "round": round, "item": i.key, "answers": [[a.ask, a.yes, a.quote, a.why] for a in answers.values()]}
                      for i, answers in zip(batch, read(said, batch))])
 
     def _reserve(self) -> int:
         with self._writing:
-            if self._last >= self.calls:
-                raise Unavailable(f"the limit of {self.calls} calls to the judge is reached")
+            if self._last + self.others >= self.calls:
+                raise Enough(f"the limit of {self.calls} calls to the judge is reached")
             self._last += 1
             # Before the call: whoever stops this program cannot make it forget one.
             self._append([{"call": self._last, "round": "called", "item": "", "answers": [], "tokens": 0}])
@@ -395,6 +309,31 @@ class Bench:
                 total += len(line["answers"])
                 same += sum(one[ask] is yes for ask, yes, *_ in line["answers"])
         return same, total
+
+
+def benches(names: str, folder: Path, calls: int) -> list[Bench]:
+    """One for each judge, and the one to go by first: whoever has answered most, if it is fit.
+
+    `calls` is for all of them together. Their answers are never mixed, because each judge has to
+    be measured by itself.
+    """
+    found = [Bench(each.name, each, folder, calls) for each in judges(names)]
+    return sorted(found, key=lambda each: (each.fit is False, -sum(line["round"] == "real" for line in each.lines)))
+
+
+def first_that_can(found: list[Bench], work) -> Bench:
+    """Does the work with the first judge whose program works, and returns that one."""
+    for bench in found:
+        bench.others = sum(other.used for other in found if other is not bench)
+        try:
+            work(bench)
+            return bench
+        except Enough:
+            raise
+        except Unavailable:
+            if bench is found[-1]:
+                raise
+    raise ValueError("there is no judge")
 
 
 def _line(text: str) -> dict | None:

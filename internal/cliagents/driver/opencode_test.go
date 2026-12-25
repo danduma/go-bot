@@ -15,6 +15,7 @@ import (
 
 	"kami/enginebridge"
 	"kami/internal/cliagents/driver"
+	"kami/internal/executor"
 	"kami/internal/testsupport/clifixture"
 )
 
@@ -94,7 +95,9 @@ func (k *openCodeTalk) open() *openCodeTalk { k.Helper(); return k.openFor(time.
 
 func (k *openCodeTalk) openFor(rest time.Duration) *openCodeTalk {
 	k.Helper()
-	conn, err := driver.OpenOpenCode(k.Context(), k.options, rest)
+	ctx, cancel := context.WithTimeout(k.Context(), 30*time.Second)
+	defer cancel()
+	conn, err := driver.OpenOpenCode(ctx, k.options, rest)
 	if err != nil {
 		k.Fatal(err)
 	}
@@ -132,7 +135,8 @@ func (k *openCodeTalk) expect(lines ...string) {
 func (k *openCodeTalk) compare(events []driver.Event, lines ...string) {
 	k.Helper()
 	background := 0
-	for _, e := range events {
+	for at, e := range events {
+		events[at].Text = openCodeVaries.ReplaceAllString(e.Text, "$1")
 		if e.Kind == driver.TurnStarted && !slices.Contains(k.names, e.TurnID) {
 			background++
 			k.names = append(k.names, e.TurnID, fmt.Sprintf("own%d", background))
@@ -140,6 +144,9 @@ func (k *openCodeTalk) compare(events []driver.Event, lines ...string) {
 	}
 	k.want(slices.DeleteFunc(events, func(e driver.Event) bool { return e.Kind == driver.UsageChanged || e.Kind == driver.Reasoning }), lines...)
 }
+
+// openCodeVaries finds what a tool says with names of files and numbers that differ each time.
+var openCodeVaries = regexp.MustCompile(`(?s)^(\[no output|Command moved to the background|Created file).*`)
 
 var openCodeKept = regexp.MustCompile(`^(server\.connected|session\.(inbox|execution|text|tool|step|retry)\..*|permission\.asked|form\.created|experimental\.job\.updated)$`)
 
@@ -176,12 +183,15 @@ func (k *openCodeTalk) save() {
 			}
 		}
 		var out strings.Builder
+		last := ""
 		for _, step := range steps {
 			if step.Method != "" && step.Status == 0 {
 				continue // The end came before the answer.
 			}
-			line, _ := json.Marshal(step)
-			out.Write(append(line, '\n'))
+			if line, _ := json.Marshal(step); string(line) != last { // It asks again until the tools have started.
+				last = string(line)
+				out.WriteString(last + "\n")
+			}
 		}
 		path := filepath.Join("testdata", "opencode", fmt.Sprintf("%s.%d.jsonl", k.name, index+1))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -217,7 +227,7 @@ func TestOpenCodeTurns(t *testing.T) {
 			k.say("Also this.")
 			k.say("And this.")
 			k.ended()
-		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 1 @m1", "tool.ended shell: (no output) completed @m1",
+		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 1 @m1", "tool.ended shell: (no output, exit code 0) completed @m1",
 			"applied m2 @m1", "applied m3 @m1", "message The work is done. @m1", "turn.ended completed @m1"}},
 		// The message comes while the model writes its last answer.
 		"late": {[]openCodeReply{{text: "One.", delay: time.Second}, {text: "Two."}}, nil, func(k *openCodeTalk) {
@@ -235,7 +245,7 @@ func TestOpenCodeTurns(t *testing.T) {
 			k.say("Go on.")
 			k.ended()
 			k.ended()
-		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 60 @m1", "refused m2 cancelled", "tool.ended shell: cancelled @m1", "turn.ended cancelled @m1",
+		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 60 @m1", "refused m2 cancelled", "tool.ended shell: [no output cancelled @m1", "turn.ended cancelled @m1",
 			"turn.started @m3", "applied m3 @m3", "message The work is done. @m3", "turn.ended completed @m3"}},
 		"background": {[]openCodeReply{{tool: "shell", arguments: fields{"command": "sleep 2; echo built", "background": true}}, {text: "It is building."}, {text: "It is built."}}, nil,
 			func(k *openCodeTalk) { k.say("Build it."); k.ended(); k.ended() },
@@ -247,7 +257,7 @@ func TestOpenCodeTurns(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(k.options.Workspace, "opencode.json"), []byte(settings), 0o600); err != nil {
 				k.Fatal(err)
 			}
-		}, hello, []string{"turn.started @m1", "applied m1 @m1", "tool.started edit: made.txt @m1", "tool.ended edit: Wrote file completed @m1", "message The work is done. @m1", "turn.ended completed @m1"}},
+		}, hello, []string{"turn.started @m1", "applied m1 @m1", "tool.started edit: made.txt @m1", "tool.ended edit: Created file completed @m1", "message The work is done. @m1", "turn.ended completed @m1"}},
 		"signed-out": {refuses(401, `{"error":{"message":"bad key"}}`), nil, hello,
 			[]string{"turn.started @m1", "applied m1 @m1", "turn.ended failed authentication_required @m1"}},
 		"quota": {refuses(429, `{"error":{"message":"You exceeded your current quota","code":"insufficient_quota"}}`), nil, hello,
@@ -264,7 +274,7 @@ func TestOpenCodeTurns(t *testing.T) {
 			k.ended()
 			k.say("Go on.")
 			k.ended()
-		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 1 @m1", "tool.ended shell: (no output) completed @m1", "applied m2 @m1", "message The work is done. @m1", "turn.ended completed @m1",
+		}, []string{"turn.started @m1", "applied m1 @m1", "tool.started shell: sleep 1 @m1", "tool.ended shell: (no output, exit code 0) completed @m1", "applied m2 @m1", "message The work is done. @m1", "turn.ended completed @m1",
 			"turn.started @m3", "applied m3 @m3", "message The work is done. @m3", "turn.ended completed @m3"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -333,26 +343,29 @@ func TestOpenCodeIsKilledWithAMessageInItsInbox(t *testing.T) {
 // Two sessions run at the same time on one account.
 func TestOpenCodeSessionsHaveTheirOwnTools(t *testing.T) {
 	t.Parallel()
+	asks := openCodeReply{tool: "kami_whoami", arguments: fields{}, delay: time.Second}
 	var both [2]*openCodeTalk
 	for index := range both {
 		name := fmt.Sprintf("tools-%d", index+1)
-		k := newOpenCodeTalk(t, name, openCodeReply{tool: "kami_whoami", arguments: fields{}})
+		k := newOpenCodeTalk(t, name, asks, asks)
 		if index == 1 {
-			k.home = both[0].home // the same account
+			k.home, k.messages = both[0].home, 1 // the account knows each message of all its sessions
 			if os.Getenv(recordOpenCodeVariable) != "" {
-				k.env.Variables, k.model = append(slices.Clone(both[0].env.Variables), driver.SessionVariable+"=second-"+filepath.Base(k.env.Files)), both[0].model
-				k.model.answers = append(k.model.answers, openCodeReply{tool: "kami_whoami", arguments: fields{}})
+				k.env.Variables = append(slices.Clone(both[0].env.Variables), driver.SessionVariable+"=second-"+filepath.Base(k.env.Files))
 			}
 		}
 		program, _ := os.Executable()
 		k.options.Tools = driver.ToolServer{Command: program, Arguments: []string{"-test.run=^TestOpenCodeProcess$"}, Variables: []string{openCodeRole + "=tools", "KAMI_TOKEN=" + name}}
 		both[index] = k.open()
 	}
-	for index, k := range both {
+	for _, k := range both {
 		k.say("Who are you?")
+	}
+	for index, k := range both {
 		k.ended()
-		k.expect("turn.started @m1", "applied m1 @m1", "tool.started kami.whoami: {} @m1", fmt.Sprintf("tool.ended kami.whoami: You are tools-%d completed @m1", index+1),
-			"message The work is done. @m1", "turn.ended completed @m1")
+		m := fmt.Sprintf("m%d", index+1)
+		k.expect("turn.started @"+m, "applied "+m+" @"+m, "tool.started kami.whoami: {} @"+m, fmt.Sprintf("tool.ended kami.whoami: You are tools-%d completed @%s", index+1, m),
+			"message The work is done. @"+m, "turn.ended completed @"+m)
 	}
 }
 
@@ -418,5 +431,56 @@ func TestOpenCodeQuota(t *testing.T) {
 	if err != nil || !quota.Known || !quota.Blocked || quota.Plan != "OpenCode Go" || len(quota.Windows) != 4 ||
 		quota.Windows[0] != (driver.Window{Name: "5h", UsedPercent: 100, ResetsAt: time.Unix(1798189199, 0).UTC()}) || quota.Windows[3].UsedPercent != 25 {
 		t.Errorf("%+v %v", quota, err)
+	}
+}
+
+// started keeps the variables that a CLI is started with.
+type started struct {
+	clifixture.Unconfined
+	variables *[]string
+}
+
+func (s started) Program(access executor.Access, variables []string, path string, arguments ...string) (*executor.Program, error) {
+	*s.variables = variables
+	return s.Unconfined.Program(access, variables, path, arguments...)
+}
+
+func TestOpenCodeSettingsAreForOneProcess(t *testing.T) {
+	t.Parallel()
+	var variables []string
+	k := newOpenCodeTalk(t, "tools-1")
+	k.env.Programs = started{variables: &variables}
+	k.env.Variables = append(k.env.Variables, "OPENCODE_CONFIG_CONTENT={}")
+	k.options.Tools = driver.ToolServer{Command: "/bin/kami", Arguments: []string{"mcp"}, Variables: []string{"KAMI_TOKEN=a=b"}}
+	if os.Getenv(recordOpenCodeVariable) != "" {
+		t.Skip("it replays another one")
+	}
+	k.open()
+	content := slices.DeleteFunc(variables, func(entry string) bool { return !strings.HasPrefix(entry, "OPENCODE_CONFIG_CONTENT=") })
+	if len(content) != 1 {
+		t.Fatal(content)
+	}
+	var settings struct {
+		Instructions []string
+		Permissions  []struct{ Action, Resource, Effect string }
+		MCP          struct {
+			Servers map[string]struct {
+				Command     []string
+				Environment map[string]string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(content[0], "OPENCODE_CONFIG_CONTENT=")), &settings); err != nil {
+		t.Fatal(err)
+	}
+	tools := settings.MCP.Servers["kami"]
+	if !slices.Equal(tools.Command, []string{"/bin/kami", "mcp"}) || tools.Environment["KAMI_TOKEN"] != "a=b" {
+		t.Errorf("%+v", tools)
+	}
+	if len(settings.Permissions) != 2 || settings.Permissions[0].Effect != "allow" || settings.Permissions[1].Action != "question" || settings.Permissions[1].Effect != "deny" {
+		t.Errorf("%+v", settings.Permissions)
+	}
+	if data, err := os.ReadFile(settings.Instructions[0]); err != nil || string(data) != k.options.Context {
+		t.Errorf("%q %v", data, err)
 	}
 }

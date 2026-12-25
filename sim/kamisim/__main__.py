@@ -1,31 +1,32 @@
 """Measures how well a build of Kami uses what it knows, on the written cases.
 
-    uv run python -m kamisim score NAME --model-address https://… --model … --key-variable … \\
-        --price-in 3 --price-out 15 --limit-tokens 20000000
+    uv run python -m kamisim score NAME --cli claude:claude-opus-5-6 --limit-tokens 20000000
 
-says what that takes: tokens, money and time. The same with `--go` does it. The report is then in
+says what that takes: tokens and time. The same with `--go` does it. The report is then in
 runs/NAME/report.md. After a stop, the same command goes on where it was.
 
 `--practice` does everything with a model that only repeats what it is told. It costs nothing and
 shows whether the way through works. `report NAME` writes the report again.
 
-The key of the model is read from the variable that you name, and from nowhere else.
+Kami's model and the judge are the `claude` and `codex` programs of this computer, on the owner's
+subscriptions (cli.py). There is no way to use a key or to pay for a call. When a plan is used up,
+the measurement stops and goes on later.
 """
 
 from __future__ import annotations
 
 import argparse
 import fcntl
-import os
 import shutil
 import subprocess
 import sys
 from functools import partial
 from pathlib import Path
 
-from . import cases, estimate, judge, score
+from . import cases, cli, estimate, judge, score
 from . import host as hosts
-from .host import RealModel, ScriptedModel, plain_answer
+from .host import ScriptedModel, plain_answer
+from .play import Limits
 from .report import Results, report
 from .run import RUNS, STOPPED, TIMES, Measurement, Refused, Runner, binary_of
 
@@ -33,6 +34,10 @@ from .run import RUNS, STOPPED, TIMES, Measurement, Refused, Runner, binary_of
 # seconds: a run took 6.4 s alone, 6.7 s beside three others, 7.3 s beside seven and 8.5 s beside
 # eleven. A Host takes about 60 MB. More than eight would spoil the times in the report.
 SIDE_BY_SIDE = 8
+# Each `claude` or `codex` that answers takes a few hundred MB more.
+PROGRAMS_SIDE_BY_SIDE = 2
+# A program takes longer to answer than a provider, and a mail can need fifteen answers.
+PATIENCE = 1800.0
 
 
 def main(arguments=None, runs=RUNS) -> int:
@@ -55,28 +60,25 @@ def _options(arguments):
     one.add_argument("--go", action="store_true", help="really do it")
     model = one.add_argument_group("the model that Kami uses")
     model.add_argument("--practice", action="store_true", help="no real model, and no cost")
-    model.add_argument("--model-address", help="such as https://api.example.com/v1")
-    model.add_argument("--model", help="its name at the provider")
-    model.add_argument("--key-variable", metavar="NAME", help="the name of the environment variable that holds the key, not the key")
-    model.add_argument("--protocol", choices=("responses", "anthropic_messages"), default="responses")
-    model.add_argument("--effort", default="")
-    model.add_argument("--price-in", type=float, metavar="DOLLARS", help="for a million tokens")
-    model.add_argument("--price-out", type=float, metavar="DOLLARS")
-    model.add_argument("--price-cached", type=float, metavar="DOLLARS", help="for a million that the provider still had; as --price-in if not given")
+    model.add_argument("--cli", metavar="PROGRAM:MODEL", help="claude:claude-opus-5-6 or codex:gpt-6.1-sol, on the subscription that this computer is signed in with")
+    model.add_argument("--effort", default=cli.EFFORT, help=f"{cli.EFFORT} if not given")
     size = one.add_argument_group("how much")
     size.add_argument("--limit-tokens", type=int, metavar="N", help="for all runs of this measurement together; it stops before it")
     size.add_argument("--cases", type=_list, help="ids of pairs, with commas; all if not given")
     size.add_argument("--families", type=_list, help=f"of {', '.join(cases.FAMILIES)}")
     size.add_argument("--accounts", type=_list, default=list(TIMES), help=f"of {', '.join(TIMES)}")
     size.add_argument("--times", type=int, help=f"runs of each case in each account; {TIMES['today']} if not given, and {TIMES['without']} without the one fact")
-    size.add_argument("--side-by-side", type=int, default=SIDE_BY_SIDE, metavar="N")
+    size.add_argument("--side-by-side", type=int, metavar="N", help=f"{PROGRAMS_SIDE_BY_SIDE} if not given, and {SIDE_BY_SIDE} with --practice")
     size.add_argument("--commit", help="measure the Kami of this commit or tag, not of the files here")
     two = commands.add_parser("report", help="write the report again")
     two.add_argument("name")
     for each in (one, two):
-        each.add_argument("--judge", default="claude", help=f"{' or '.join(judge.PROGRAMS)}, also with a model as in claude:NAME")
+        each.add_argument("--judge", default="auto", help=f"{' or '.join(cli.PROGRAMS)}, also with a model as in claude:NAME; if not given, claude, and codex when claude cannot")
     one.add_argument("--judge-calls", type=int, default=0, metavar="N", help="how often the judge may be asked in all; 0 leaves it out for now")
-    return parser.parse_args(arguments)
+    options = parser.parse_args(arguments)
+    if options.command == "score" and options.side_by_side is None:
+        options.side_by_side = SIDE_BY_SIDE if options.practice else PROGRAMS_SIDE_BY_SIDE
+    return options
 
 
 def _list(text):
@@ -93,22 +95,19 @@ def _score(options, runs: Path) -> int:
     build, binary = _build(options, folder)
     times = {account: TIMES[account] if options.times is None else min(options.times, TIMES[account]) if account == "without" else options.times for account in _accounts(options)}
     measurement = Measurement(folder, {"build": build, "model": model, "cases": _chosen(options), "times": times})
-    prices = None if options.practice else estimate.Prices(options.price_in, options.price_out, options.price_cached)
-    _say_what_it_takes(measurement, estimate.expect(measurement, estimate.request_size(binary), options.side_by_side, prices), options)
+    _say_what_it_takes(measurement, estimate.expect(measurement, estimate.request_size(binary), options.side_by_side), options)
     if not options.go:
         print("\nNothing was started. Add --go to do it.")
         return 0
 
-    key = "" if options.practice else _key(options)
     def make_model(job):
-        if options.practice:
-            return ScriptedModel(plain_answer)
-        return RealModel(options.model_address, key, options.model, options.protocol, options.effort)
+        return ScriptedModel(plain_answer) if options.practice else cli.CLIModel(options.cli, options.effort)
 
     with measurement.alone():
         measurement.begin(binary)
         limit = sys.maxsize if options.limit_tokens is None else options.limit_tokens
-        ended = Runner(measurement, make_model, side_by_side=options.side_by_side, limit=limit, say=partial(print, flush=True)).run()
+        limits = Limits() if options.practice else Limits(patience=PATIENCE)
+        ended = Runner(measurement, make_model, side_by_side=options.side_by_side, limit=limit, limits=limits, say=partial(print, flush=True)).run()
         if ended:
             print(f"\nIt stopped: {ended}. The same command goes on from here.")
         if ended != STOPPED:
@@ -122,21 +121,20 @@ def _report(options, runs: Path) -> int:
     return 0
 
 
-def _bench(measurement, options) -> judge.Bench:
+def _benches(measurement, options) -> list[judge.Bench]:
+    """The judges, and first the one whose answers count."""
     try:
-        ask = judge.program(options.judge)
+        return judge.benches(options.judge, measurement.folder, getattr(options, "judge_calls", 0))
     except ValueError as error:
         raise Refused(str(error)) from None
-    return judge.Bench(ask.name, ask, measurement.folder, getattr(options, "judge_calls", 0))
 
 
 def _ask_the_judge(measurement, options):
-    bench = _bench(measurement, options)
     if not options.judge_calls:
         print("The judge was not asked. Give --judge-calls to ask it.")
         return
     try:
-        ask_everything(bench, measurement)
+        judge.first_that_can(_benches(measurement, options), partial(ask_everything, measurement=measurement))
     except judge.Unavailable as error:
         print(f"The judge has not finished: {error}. The same command goes on from here.")
 
@@ -155,29 +153,31 @@ def ask_everything(bench: judge.Bench, measurement: Measurement):
 
 def _write_report(measurement, options):
     path = measurement.folder / "report.md"
-    path.write_text(report(Results(measurement, _bench(measurement, options))))
+    path.write_text(report(Results(measurement, _benches(measurement, options)[0])))
     print(f"The report is in {path}")
 
 
 # ---- what is asked for
 
 def _model(options) -> dict:
-    given = {"--model-address": options.model_address, "--model": options.model, "--key-variable": options.key_variable, "--price-in": options.price_in,
-             "--price-out": options.price_out, "--limit-tokens": options.limit_tokens}
     if options.practice:
-        if any(value is not None for name, value in given.items() if name != "--limit-tokens"):
-            raise Refused("--practice uses no real model, so it goes with none of its options")
+        if options.cli:
+            raise Refused("--practice uses no real model, so it does not go with --cli")
         return {"name": "practice"}
-    if missing := [name for name, value in given.items() if value is None]:
+    if missing := [name for name, value in {"--cli": options.cli, "--limit-tokens": options.limit_tokens}.items() if value is None]:
         raise Refused(f"a real model needs {', '.join(missing)} too. --practice works without one")
-    return {"name": options.model, "address": options.model_address, "protocol": options.protocol, "effort": options.effort}
+    return one_model(options.cli, options.effort)
 
 
-def _key(options) -> str:
-    key = os.environ.get(options.key_variable)
-    if not key:
-        raise Refused(f"the variable {options.key_variable} is not set")
-    return key
+def one_model(name: str, effort: str) -> dict:
+    """The model of a measurement. It is the same to the end, so none takes over from another."""
+    try:
+        program, *others = cli.programs(name, effort)
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    if others:
+        raise Refused("a measurement is of one model, so --cli names one program")
+    return {"name": program.name, "effort": effort}
 
 
 def _accounts(options) -> list[str]:
@@ -257,11 +257,11 @@ def _say_what_it_takes(measurement, expected: estimate.Expected, options):
         print("  Tokens     none that cost anything")
     else:
         print(f"  Tokens     {span([round(n, -5) for n in expected.tokens], '{:,}')} still to come, {measurement.spent():,} used. The limit is {options.limit_tokens:,}.")
-        print(f"  Money      {span(expected.dollars, '${:,.2f}')} still to come" + ("" if options.price_cached is not None else ", without what the provider takes off for repeated text"))
+        print("  Money      none. It uses the subscription, and stops when that is used up")
         print(f"  Time       {span(expected.hours, '{:.1f}')} hours with {options.side_by_side} side by side")
         if expected.tokens[1] > options.limit_tokens - measurement.spent():
             print("  It may stop at the limit before everything is done.")
-    ask = _bench(measurement, options).ask
+    ask = _benches(measurement, options)[0].ask
     print(f"  Judge      about {expected.judge_calls:,} calls of {ask.name} in all, {expected.judge_calls * ask.a_call:,} tokens, from its own sign-in on this computer. Allowed are {options.judge_calls:,} calls.")
     print("  This is " + (f"from {expected.from_runs:,} finished runs." if expected.from_runs else "a guess from the size of a request. After some runs, the same command knows it better."))
 

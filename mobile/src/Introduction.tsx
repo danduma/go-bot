@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, Animated, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native'
 import { X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CAST, COLOURS } from '../../frontend/src/bots/bits'
@@ -30,7 +30,13 @@ export function Introduction({ close }: { close: (prompt?: string) => void }) {
   const manner = mannerOf(personality, t), [own, setOwn] = useState('')
   // What the user wrote in Settings stays one of the choices.
   useEffect(() => { if (!manner) setOwn(personality) }, [manner, personality])
-  const step = steps[index], last = index === steps.length - 1, size = height < 740 ? 150 : 200
+  // While the user types a name, Kami and its words shrink so that the greeting stays above the keyboard.
+  const [typing, setTyping] = useState(false)
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setTyping(true)), hidden = Keyboard.addListener('keyboardDidHide', () => setTyping(false))
+    return () => { shown.remove(); hidden.remove() }
+  }, [])
+  const step = steps[index], last = index === steps.length - 1, size = typing ? 92 : height < 740 ? 150 : 200
   const progress = useRef(new Animated.Value(1 / steps.length)).current
   useEffect(() => {
     const value = (index + 1) / steps.length
@@ -51,7 +57,7 @@ export function Introduction({ close }: { close: (prompt?: string) => void }) {
           <Animated.View style={[styles.bar, { backgroundColor: PAINT.main, width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}><View style={[styles.shine, { backgroundColor: PAINT.shine }]} /></Animated.View></View>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={styles.scene}>
-        <Pop key={step.id} style={{ alignItems: 'center' }}><View style={styles.bubble}><Text accessibilityRole="header" style={styles.title}>{t(step.title, { name: called })}</Text><Text style={styles.text}>{t(step.text)}</Text></View><View style={styles.tail} /></Pop>
+        <Pop key={step.id} style={{ alignItems: 'center' }}><View style={styles.bubble}><Text accessibilityRole="header" style={styles.title}>{t(step.title, { name: called })}</Text>{!typing && <Text style={styles.text}>{t(step.text)}</Text>}</View><View style={styles.tail} /></Pop>
         <View style={{ alignItems: 'center' }}><View style={[styles.shadow, { backgroundColor: COLOURS[look.colour][0] + '30', width: size * .86, height: size * .86, borderRadius: size, bottom: 17 - size * .43 }]} /><Bit look={shown} state={blocked || !last ? step.state : 'done'} shifts={step.id === 'team' && shifts} size={size} /></View>
         <View key={step.id + '-props'} style={[styles.props, (step.id === 'customers' || last) && { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' }]}>
           {step.cards?.map((card, i) => <Pop key={card.title} delay={350 + i * 550} style={[styles.card, card.from === 'them' && { alignSelf: 'flex-start', borderBottomLeftRadius: 4 }, card.from === 'kami' && { alignSelf: 'flex-end', borderBottomRightRadius: 4, backgroundColor: PAINT.main, borderColor: PAINT.edge }]}>
@@ -67,7 +73,7 @@ export function Introduction({ close }: { close: (prompt?: string) => void }) {
             <Bit look={{ ...look, body: body(item) }} size={36} still /><Text style={[styles.cardTitle, { flex: 1 }]}>{t(item.label)}</Text></Pressable>)}
         </View>
       </ScrollView>
-      <View style={[styles.footer, { paddingBottom: Math.max(inset.bottom, 16) }]}>
+      <View style={[styles.footer, { paddingBottom: typing ? 12 : Math.max(inset.bottom, 16) }]}>
         {index > 0 && <Pressable accessibilityRole="button" onPress={() => go(index - 1)} style={({ pressed }) => [styles.button, styles.back, pressed && styles.down]}><Text style={[styles.buttonText, { color: muted }]}>{t('Back')}</Text></Pressable>}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={() => last ? finish(goal?.prompt ? t(goal.prompt) : undefined) : go(index + 1)}
           style={({ pressed }) => [styles.button, { flex: 1 }, blocked ? styles.off : { backgroundColor: PAINT.main, borderColor: PAINT.edge }, pressed && styles.down]}><Text style={[styles.buttonText, { color: blocked ? muted : PAINT.on }]}>{t(last ? 'Let’s go' : 'Continue')}</Text></Pressable>

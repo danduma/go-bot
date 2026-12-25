@@ -26,6 +26,7 @@ FAMILIES = {
 }
 WHY = {
     "outage": "the provider was overloaded or away, and Kami had done nothing until then, so it was tried again",
+    "quota": "the plan of the model's program was used up, so it was done again later",
     "sign-in": "the provider refused the key, and Kami had done nothing until then, so it was done again",
     "stopped": "it was under way when the runner was stopped. Its tokens are counted as the most that it could have used",
     "wording": "the case was changed since",
@@ -212,6 +213,7 @@ def _done(r: Results):
     yield from _table(["", "Runs"], [
         ["Planned", f"{len(r.runs):,}"], ["Lived through to the end", f"{counted:,}"], ["Broken on the way (count as failures)", f"{broken:,}"], ["Never done (count as failures)", f"{r.missing():,}"],
         ["Waiting for the judge (count as failures)", f"{r.unjudged():,}"], ["Tried again after a short outage at the provider", f"{len(m.attempts('outage')):,}"], ["Under way when the runner was stopped, and done again", f"{m.interrupted():,}"],
+        ["Done again because the plan of the model's program was used up", f"{len(m.attempts('quota')):,}"],
         ["Done again after the provider had refused the key", f"{len(m.attempts('sign-in')):,}"], ["Done again because the case was changed", f"{len(m.outdated()):,}"],
     ])
     yield f"Kami's build: {m.plan['build']['name']} (`{m.plan['build']['binary']}`). Its model: {model['name']}{', effort ' + model['effort'] if model.get('effort') else ''}. Tokens used in all, also by what does not count: {m.spent():,}. Version of the test programs: {played_by()} for the runs, {scored_by()} for the score."

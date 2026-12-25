@@ -1,4 +1,4 @@
-"""What a measurement will take, before it starts: tokens, money and time.
+"""What a measurement will take, before it starts: tokens and time.
 
 A request of today's Kami is mostly instructions and tools, so its size is measured on the build
 with a scripted model. How many requests a real model makes for one message nobody knows before,
@@ -24,28 +24,14 @@ ENOUGH = 20  # runs, to go by them and not by the guess
 MESSAGE, MAIL = (1, 4), (2, 15)
 GROWS = (1.0, 1.3)  # A request holds what tools have returned before.
 ANSWER = (150, 1500)  # tokens, with thinking
-SECONDS = (3, 15)  # for one request
+SECONDS = (6, 40)  # for one request to a program, which takes some seconds to start
 STARTING = 3  # seconds for a Host
-
-
-@dataclass(frozen=True)
-class Prices:
-    """Dollars for a million tokens."""
-
-    input: float
-    output: float
-    cached: float | None = None  # As much as the others, unless it is known.
-
-    def of(self, used: dict) -> float:
-        cached = self.input if self.cached is None else self.cached
-        return (used["in"] * self.input + used["cached"] * cached + used["out"] * self.output) / 1e6
 
 
 @dataclass(frozen=True)
 class Expected:
     runs: int
     tokens: tuple[int, int]
-    dollars: tuple[float, float] | None
     hours: tuple[float, float]
     from_runs: int  # How many finished runs it goes by. 0: a guess.
     judge_calls: int
@@ -68,7 +54,7 @@ def request_size(binary: Path) -> int:
     return round(fmean(sizes))
 
 
-def expect(measurement: Measurement, size: int, side_by_side: int, prices: Prices | None) -> Expected:
+def expect(measurement: Measurement, size: int, side_by_side: int) -> Expected:
     jobs = measurement.open_jobs()
     done = defaultdict(list)
     for job in measurement.jobs:
@@ -92,7 +78,7 @@ def expect(measurement: Measurement, size: int, side_by_side: int, prices: Price
                 end["seconds"] += STARTING + requests * SECONDS[n]
     questions = sum(step.expect.tell is not False for job in measurement.jobs for step in job.case.steps)  # Every answer is read.
     return Expected(
-        runs=len(jobs), tokens=(round(total(low)), round(total(high))), dollars=prices and (prices.of(low), prices.of(high)),
+        runs=len(jobs), tokens=(round(total(low)), round(total(high))),
         hours=tuple(end["seconds"] / side_by_side / 3600 for end in (low, high)), from_runs=count if count >= ENOUGH else 0,
         judge_calls=judge.calls_for(questions) if questions else 0,
     )
