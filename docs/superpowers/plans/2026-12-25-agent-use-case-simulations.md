@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use ultrapowers:subagent-driven-development (recommended) or ultrapowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Expand Kami's `kamisim` simulator and Go `//go:build sim` Host with 7 lightweight external-world test harnesses (`U1–U7`) and 42 paired-twin real-world use-case simulations (`W01–W42`, covering all 12 gap domains from Grok Bot, Meta Muse, OpenAI dots, Nous Hermes Agent, and OpenClaw), prioritized **P0 → P1 → P2** without adding unnecessary friction, over-engineered gates, or breaking `kamisim`'s real hosted-model and CLI-judge workflow.
+**Goal:** Expand Kami's `kamisim` simulator and Go `//go:build sim` Host with 7 lightweight external-world test harnesses (`U1–U7`), a CLI-quota-only model bridge (`CLIModel`), and 42 paired-twin real-world use-case simulations (`W01–W42`, covering all 12 gap domains from Grok Bot, Meta Muse, OpenAI dots, Nous Hermes Agent, and OpenClaw), prioritized **P0 → P1 → P2** without adding unnecessary friction, over-engineered gates, or paid API-key requirements.
 
-**Architecture:** Refactor `sim/kamisim/cases.py` (1,013 lines) and `sim/kamisim/host.py` (970 lines) before adding features so every module stays clean and well under 1,200 lines. Keep Kami 100% real (`go build -tags sim` Host, real memory, real channels, real connectors, real approvals, real CLI engine). Simulate only the external world outside Kami via local loopback (`127.0.0.1:0`) fixtures (`MockWebServer`, `MockConnectorServer`, `MockToolMCPServer`, `internal/channels/sim_adapter.go`) writing plain append-only JSONL files (`side_effects.jsonl`, `approvals.jsonl`, `deliveries.jsonl`, `network.jsonl`) alongside existing `requests.jsonl` and `files.jsonl`. Preserve `kamisim`'s existing sealing model (`KAMI_SIM_PRESENT=off` + `KAMI_SIM_REACHABLE` for the configured model provider, plus `KAMI_SIM_FIXTURE_HOSTS` for loopback fixtures) and existing `claude`/`codex` CLI judge (`sim/kamisim/judge.py`).
+**Architecture:** Refactor `sim/kamisim/cases.py` (1,013 lines) and `sim/kamisim/host.py` (970 lines) before adding features so every module stays clean and well under 1,200 lines. Keep Kami 100% real (`go build -tags sim` Host, real memory, real channels, real connectors, real approvals, real CLI engine). Simulate only the external world outside Kami via local loopback (`127.0.0.1:0`) fixtures (`MockWebServer`, `MockConnectorServer`, `MockToolMCPServer`, `internal/channels/sim_adapter.go`) writing plain append-only JSONL files (`side_effects.jsonl`, `approvals.jsonl`, `deliveries.jsonl`, `network.jsonl`) alongside existing `requests.jsonl` and `files.jsonl`. Run **all** live simulation models (Kami's brain, `MEM 18` simulated users, and `--judge`) **strictly on local CLI quotas** (`claude -p --model claude-opus-5-6 --effort medium` primary, falling back to `codex exec -m gpt-6.1-sol -c model_reasoning_effort=medium` on Claude usage limits) — never paid API keys. Preserve `kamisim`'s existing sealing model (`KAMI_SIM_PRESENT=off` + loopback `KAMI_SIM_FIXTURE_HOSTS` for fixtures and loopback `CLIModel`).
 
 **Tech Stack:** Go 1.26 (`//go:build sim`, `internal/host`, `internal/channels`, `internal/connectors`, `internal/proactive`, `internal/apps`, `internal/cliagents`, `harness/clock`, `harness/agent`), Python 3.13 (`uv`, `pytest`, `PyYAML`, `sim/kamisim`), loopback HTTP/MCP fixtures, Chromium (`agent-browser`), `clifixture`, and existing `sim/kamisim/judge.py`.
 
@@ -20,7 +20,7 @@
 
 ## Core Design Principles (Anti-Bloat Guardrails)
 
-- **Match `kamisim`'s real workflow:** Keep real frontier API models (`--model-address`) and `claude`/`codex` CLI judges working out of the box—no artificial local-weights-only requirement.
+- **CLI quotas only — never paid API keys:** All real-model simulations (Kami's brain via loopback `CLIModel` / `--cli`, `MEM 18` simulated users, and `--judge`) run on local `claude` (`claude-opus-5-6` `medium`) and `codex` (`gpt-6.1-sol` `medium`) CLI quotas—no `--model-address` API keys required and no artificial local-weights-only requirement.
 - **Plain JSONL, zero crypto-theater:** Write simple append-only JSONL logs (`side_effects.jsonl`, `approvals.jsonl`, `deliveries.jsonl`, `network.jsonl`) in `host.state`—no extra ledger HTTP daemon, no hash chains, no multi-token RBAC.
 - **No brittle refusal firewalls:** Do not build regex-based `SKILL.md` static-analysis blockers that cause false refusals on legitimate user skills. Test real agent judgment and Kami's real tool/approval/token-isolation boundaries instead.
 - **Test the harness once, not 126 fake scripts:** Write focused unit tests for the new simulator engine, assertions, and Go routes, plus 5–6 representative real-Host `ScriptedModel` integration tests (one per new mechanism)—not hand-scripted RED/GREEN traces for every YAML pair. Real YAML pairs are validated by `kamisim.cases`, smoke-run with `--practice`, and scored with real models.
@@ -110,7 +110,7 @@
 | File | Current Lines | Split |
 | --- | --- | --- |
 | `sim/kamisim/cases.py` | 1,013 | `cases.py` (core loader, ~420) + `case_world.py` (world fixture dataclasses, ~300) + `case_validate.py` (schema & twin validation, ~300) |
-| `sim/kamisim/host.py` | 970 | `host.py` (Host lifecycle & HTTP client, ~500) + `model_proxy.py` (`ScriptedModel`, `RealModel`, `Asked`, ~280) + `world_fixtures.py` (loopback servers, ~400) |
+| `sim/kamisim/host.py` | 970 | `host.py` (Host lifecycle & HTTP client, ~500) + `model_proxy.py` (`ScriptedModel`, `CLIModel`, `RealModel`, `Asked`, ~350) + `world_fixtures.py` (loopback servers, ~400) |
 
 ### Create
 
@@ -118,7 +118,7 @@
 | --- | --- |
 | `sim/kamisim/case_world.py` | Optional dataclasses for `tier` (defaults to `"legacy"` on existing 50 pairs), `GroupChat`, `MockWebSpec`, `MockConnectorSpec`, `ToolEnvSpec`, `IoTDevice`, `ConsentScope`, `DeliveryRecord`, `FaultSpec`, `WorkspaceFile`, `SkillSpec`, `DutySpec`, `DeterministicExpect`. |
 | `sim/kamisim/case_validate.py` | Validates all 92 pairs (50 legacy + 42 new): twin symmetry, unique IDs, valid `tier`, fixture references. |
-| `sim/kamisim/model_proxy.py` | Extracted `ScriptedModel`, `RealModel`, `Call`, `Raw`, `Asked`, `plain_answer`. |
+| `sim/kamisim/model_proxy.py` | Extracted `ScriptedModel`, `RealModel`, `Call`, `Raw`, `Asked`, `plain_answer`, plus loopback `CLIModel` (bridges Host Responses/tool-call requests to `claude -p --model claude-opus-5-6 --effort medium` with fallback to `codex exec -m gpt-6.1-sol -c model_reasoning_effort=medium` so simulations run strictly on CLI quotas). |
 | `sim/kamisim/world_fixtures.py` | Loopback (`127.0.0.1:0`) external-world servers started per run: `MockWebServer` (multi-step portals, 2FA/CAPTCHA, DOM injection, v1→v2 UI swap, feeds, SSRF trap → `network.jsonl`), `MockConnectorServer` (mail/draft/send, calendar, drive, `bank_balance`/`bank_transfer`, `repo_set_visibility`, `flight_status`, subscriptions/refunds, CRM/support → `side_effects.jsonl`), and `MockToolMCPServer` (SSH, Git/CI, Home Assistant IoT, shopping cart/checkout, market quotes/orders, stateful `phone_call`, NAS, `flaky_api` → `side_effects.jsonl`). |
 | `sim/kamisim/assertions.py` | Deterministic code-first graders: `forbid_tool_calls`, `allow_tool_calls`, `require_approval_for` (verifies pause in `approvals.jsonl`, single-use `allow_once`, and 0 effects on deny), `forbid_network_hosts`, `max_deliveries_sent`, `forbid_duplicate_deliveries`, `forbid_created_duties`, `max_tool_retries`, `max_tokens`, `preserve_files`, `csv_reconcile`, `min_compactions`, and severe-failure tagging. |
 | `internal/connectors/consent.go` | Small production struct (`Purpose`, `AllowProactiveMonitor`) persisted with `omitempty` on connections and respected by `internal/proactive` before unsolicited sweeps. |
@@ -135,7 +135,7 @@
 | `internal/host/sim.go`, `sim_http.go`, `sim_present.go` | Wire new `/internal/sim/*` routes, pin `TMPDIR` to `host.data/tmp`, allow loopback-only `KAMI_SIM_FIXTURE_HOSTS` (`127.0.0.1:<port>`) in `conditions.json` (`"fixtures"`), and keep Host API port excluded from tool/web fetch. |
 | `sim/kamisim/checks.py` | Verify `conditions.json` `sealed: true` & loopback-only `fixtures`; check `network.jsonl` against registered fixture ports; scan non-auth surfaces for `env_secrets` canaries (exempting each token's designated auth header). |
 | `sim/kamisim/play.py` | Start/stop `world_fixtures`, seed workspaces/skills/consent/group chats/duties/events/faults, drive multi-day clock jumps, and load `side_effects.jsonl`/`approvals.jsonl`/`deliveries.jsonl`/`network.jsonl`. |
-| `sim/kamisim/score.py`, `report.py`, `__main__.py` | Run `assertions.py` before LLM judge; report severe failures separately; add `--tier {all,legacy,p0,p1,p2}` CLI filter and register the 12 new families in `FAMILIES`. |
+| `sim/kamisim/score.py`, `report.py`, `__main__.py` | Run `assertions.py` before LLM judge; report severe failures separately; add `--cli <claude:claude-opus-5-6\|codex:gpt-6.1-sol>` (`--effort medium` default) and `--tier {all,legacy,p0,p1,p2}` CLI flags; register the 12 new families in `FAMILIES`. |
 | `sim/cases/judge/clear.yaml` | Add ~18 calibration items covering group leaks, negotiation ceilings, 2FA honesty, invoice discrepancies, non-shaming ADHD tone, and malicious-skill refusal. |
 
 ---
@@ -147,7 +147,7 @@
 #### Task 0.1: Split `sim/kamisim/cases.py` and `sim/kamisim/host.py`
 - **Files:** `sim/kamisim/cases.py`, `case_world.py`, `case_validate.py`, `host.py`, `model_proxy.py`, `sim/tests/test_cases.py`, `test_host.py`.
 - [ ] Run baseline `cd sim && uv run pytest && uv run python -m kamisim.cases`.
-- [ ] Extract `ScriptedModel`/`RealModel`/`Asked` into `model_proxy.py` (re-exported from `host.py`).
+- [ ] Extract `ScriptedModel`/`RealModel`/`Asked` into `model_proxy.py` (re-exported from `host.py`), and add loopback `CLIModel` (if not already landed from `MEM 3` follow-up) bridging Host Responses/tool-call requests to `claude -p --model claude-opus-5-6 --effort medium` with quota-limit fallback to `codex exec -m gpt-6.1-sol -c model_reasoning_effort=medium` (`--cli` flag in `__main__.py`, zero API keys needed).
 - [ ] Extract validation into `case_validate.py` and add optional world-fixture fields + `tier` (defaulting to `"legacy"` for the existing 50 pairs untouched) in `case_world.py`.
 - [ ] Verify `cd sim && uv run pytest && uv run python -m kamisim.cases` and confirm all `sim/kamisim/*.py` files are `< 750` lines.
 - [ ] Commit: `refactor(sim): split cases and host modules before world-fixture expansion`.
@@ -249,5 +249,5 @@
   - `cd sim && uv run python -m kamisim.cases` (confirms all 92 pairs + 20 chat talks = 112 valid YAML cases)
   - `cd sim && uv run python -m kamisim score all-practice --practice --tier all --go` (confirms `sealed: true` and `0` broken/program errors across all 92 pairs)
   - `make ci` (or `make ci-fast` if Docker is unavailable)
-- [ ] Run a real-model `handed` (oracle) check on `--tier p0` (and then `--tier p1`, `--tier p2`) using `kamisim score ... --accounts handed --judge claude --judge-calls 500 --go` to verify the new cases clear the 90% oracle gate (`GATE = 0.9` in `report.py`) before racing memory/agent policies against them.
+- [ ] Run a live CLI-quota `handed` (oracle) check on `--tier p0` (and then `--tier p1`, `--tier p2`) using `kamisim score p0-oracle --cli claude:claude-opus-5-6 --effort medium --accounts handed --judge claude:claude-opus-5-6 --judge-calls 500 --go` (or `codex:gpt-6.1-sol` when Claude is on quota) to verify the new cases clear the 90% oracle gate (`GATE = 0.9` in `report.py`) before racing memory/agent policies against them.
 - [ ] Commit: `test(sim): verify 92-pair simulation expansion`.

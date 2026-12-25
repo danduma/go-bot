@@ -79,6 +79,7 @@ class Event:
     text: str
     thread: str = ""
     entry: str = ""  # the calendar entry
+    uid: str = ""  # what the entry is called in every calendar, and in an invitation to it
     starts: str = ""  # also of a mail that stands for an entry
     own: bool = False  # The owner made this entry, so it was no news.
     sort: str = ""  # Gmail's own category
@@ -95,10 +96,28 @@ def _begins(starts: str, zone: str) -> datetime:
     return at if at.tzinfo else at.replace(tzinfo=ZoneInfo(zone))
 
 
-def _titles(calendar: str) -> list[str]:
-    """What a calendar file calls its entries. It has a \\ before each comma and semicolon."""
-    found = re.findall(r"^SUMMARY[^:\n]*:(.+?)\s*$", re.sub(r"\r?\n[ \t]", "", calendar), re.M)
-    return [re.sub(r"\\([\\,;nN])", lambda m: "\n" if m[1] in "nN" else m[1], title) for title in found]
+def _stands(body: dict, zone: str) -> list:
+    """When and where a version of an entry takes place. An invitation and Google can write the same
+    moment in different time zones. A whole day is a date and not a moment."""
+    times = [body.get(name) or {} for name in ("start", "end")]
+    return [*(_begins(t["dateTime"], zone).astimezone(timezone.utc) if t.get("dateTime") else t.get("date") for t in times), body.get("location") or ""]
+
+
+def _invited(calendar: str) -> list[tuple[str, str]]:
+    """The UID and the title of each entry in a calendar file, "" for what it does not say. A title
+    has a \\ before each comma and semicolon."""
+    result = []
+    for entry in re.split(r"^BEGIN:VEVENT\s*$", re.sub(r"\r?\n[ \t]", "", calendar), flags=re.M)[1:]:
+        entry = re.sub(r"^BEGIN:(\w+)\s*$.*?^END:\1\s*$", "", entry, flags=re.M | re.S)  # Such as a reminder, with a UID and a title of its own.
+        uid, title = (found[1].strip() if (found := re.search(rf"^{name}[^:\n]*:(.*)$", entry, re.M)) else "" for name in ("UID", "SUMMARY"))
+        result.append((uid, re.sub(r"\\([\\,;nN])", lambda m: "\n" if m[1] in "nN" else m[1], title)))
+    return result
+
+
+def _is_to(invitation: tuple[str, str], e: Event) -> bool:
+    """Two entries can have the same title. It only decides where one side has no UID."""
+    uid, title = invitation
+    return uid == e.uid if uid and e.uid else bool(title) and title == e.title
 
 
 def events(archive: Path, binary: Path, first: datetime, last: datetime, zone: str) -> list[Event]:
@@ -116,12 +135,12 @@ def events(archive: Path, binary: Path, first: datetime, last: datetime, zone: s
             text = checks._texts(message)[0].partition("\n")[2].strip()
             found.append(Event(f"mail:{id}", "mail", at, headers.get("subject", ""), headers.get("from", ""), text, thread, sort=sort))
         for mail, body in db.execute("SELECT mail, body FROM invitations"):
-            invited[f"mail:{mail}"] += _titles(body)
+            invited[f"mail:{mail}"] += _invited(body)
         entries = _entries(db, checks._calendar(binary, archive), first, last, zone)
     mails, alone = {m.id: m for m in found}, []
     for e in sorted(entries, key=lambda e: e.at):
         # An invitation is a mail and an entry at the same time, but only one event.
-        near = [m for m in mails.values() if e.title in invited[m.id] and abs(m.at - e.at) < timedelta(minutes=10)]
+        near = [m for m in mails.values() if abs(m.at - e.at) < timedelta(minutes=10) and any(_is_to(each, e) for each in invited[m.id])]
         if not near:
             alone.append(e)
             continue
@@ -151,12 +170,12 @@ def _entries(db, versions, first, last, zone) -> list[Event]:
             organizer = body.get("organizer", {})
             text = "\n".join(filter(None, [f"{starts} to {(body.get('end', {}).get('dateTime') or body.get('end', {}).get('date') or '')}", body.get("location"), body.get("description")]))
             result.append(Event(f"{kind}:{body['id']}:{int(at.timestamp())}", kind, at, body.get("summary", ""), organizer.get("displayName") or organizer.get("email", ""), text,
-                                entry=body["id"], starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self")), until=until.isoformat() if until else ""))
+                                entry=body["id"], uid=body.get("iCalUID", ""), starts=starts, own=bool(organizer.get("self") or body.get("creator", {}).get("self")), until=until.isoformat() if until else ""))
 
     for id in known.keys() & saved:
         before = None
         for at, body in sorted(known[id], key=lambda each: each[0]):
-            now = [body.get(name) for name in ("start", "end", "location")]
+            now = _stands(body, zone)
             if before is None:
                 made = datetime.fromisoformat(body["created"]) if body.get("created") else at
                 history[id].append(("meeting" if at - made < timedelta(minutes=1) else "change", at, body))

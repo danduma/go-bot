@@ -128,12 +128,13 @@ type openCode struct {
 	connected chan struct{} // closed when the first stream of events has begun
 	halting   int           // requests to stop that have not been answered
 
-	accepted map[string]bool  // messages that OpenCode has in its inbox, or had
-	failures map[string]error // of messages that are taken back, because nothing can run
-	asleep   []*rpcMessage    // left in the inbox by an earlier server, which nothing goes on with
-	seen     map[string]bool  // steps that were told, because a stream that broke is made up for
-	names    map[string]string
-	notice   string // to give once the session is open
+	accepted map[string]bool   // messages that OpenCode has in its inbox, or had
+	failures map[string]error  // of messages that are taken back, because nothing can run
+	asleep   []*rpcMessage     // left in the inbox by an earlier server, which nothing goes on with
+	seen     map[string]bool   // steps that were told, because a stream that broke is made up for
+	names    map[string]string // of tools whose calls are being written
+	past     string            // the last entry of the conversation when it was resumed
+	notice   string            // to give once the session is open
 }
 
 type openCodeRequest struct {
@@ -281,7 +282,7 @@ func (o *openCode) enterSession(ctx context.Context, resume string) (string, err
 	o.session.mu.Lock()
 	defer o.session.mu.Unlock()
 	for _, message := range last.Data {
-		o.seen[message.ID] = true // Everything up to here is the past.
+		o.past = message.ID
 	}
 	for _, item := range inbox {
 		if item.Type == "user" {

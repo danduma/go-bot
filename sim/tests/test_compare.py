@@ -257,6 +257,63 @@ def test_an_invitation_by_mail_counts_once_for_its_meeting(tmp_path, monkeypatch
         known.close()
 
 
+def invitation(title, uid="", more=()):
+    return "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", *more, *([f"UID:{uid}"] if uid else []), f"SUMMARY:{title}", "END:VEVENT", "END:VCALENDAR", ""])
+
+
+def scored(tmp_path, monkeypatch, mail, entries, versions):
+    """What happened in Muse's days, and the score of a Kami that said nothing although all was wanted."""
+    monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: [(int(when.timestamp() * 1000), body) for when, body in versions])
+    known = Known(tmp_path / "account", mail, entries, binary="none")
+    try:
+        compare.put(known.folder.path / "marks.json", {e.id: {"wanted": True, "soon": "later"} for e in known.folder.events})
+        found = compare.Comparison(known.fresh(), "today")
+        first, last = compare.window("muse", "UTC")
+        row, = found.table(first, last, [("kami", "muse", {})])
+        return [(e.kind, e.title, e.at) for e in found.events if found._within(e, first, last)], row["score"]
+    finally:
+        known.close()
+
+
+UTC_11 = {"dateTime": "2021-03-11T11:00:00Z", "timeZone": "UTC"}
+
+
+@pytest.mark.parametrize("mailed, saved, changed", [
+    (UTC_11, {"dateTime": "2021-03-11T12:00:00+01:00", "timeZone": "Europe/Berlin"}, False),
+    (UTC_11, {"dateTime": "2021-03-11T11:00:00+01:00", "timeZone": "Europe/Berlin"}, True),  # The clock shows the same, but it is an hour earlier.
+    ({"date": "2021-03-11"}, {"date": "2021-03-11"}, False),
+    ({"date": "2021-03-11"}, {"date": "2021-03-12"}, True),
+    ({"date": "2021-03-11"}, {"dateTime": "2021-03-11T00:00:00Z"}, True),  # A whole day is no meeting at midnight.
+])
+@pytest.mark.parametrize("name", ["start", "end"])
+def test_a_meeting_changes_only_if_its_time_does(tmp_path, monkeypatch, name, mailed, saved, changed):
+    """The Host tells the first version in the words of the invitation, and Google the later one in its own."""
+    mail = [message(at(10, 8), 1, "Eve <eve@example.com>", "Please join us", "Come.", invitation=invitation("Roof inspection", "roof00000@google.com", ["DTSTART:20210311T110000Z", "DTEND:20210311T120000Z", "LOCATION:"]))]
+    accepted = event("roof00000", at(10, 8), at(10, 14), at(11, 11), "Roof inspection", organizer={"email": "eve@example.com"}) | {name: saved}
+    invited = accepted | {"updated": "2021-03-10T08:00:00.000Z", "location": "", name: mailed}
+    found, score = scored(tmp_path, monkeypatch, mail, [accepted], [(at(10, 8), invited), (at(10, 14), accepted)])
+    assert found == [("mail", "Please join us", at(10, 8))] + [("change", "Roof inspection", at(10, 14))] * changed
+    assert score == 5 * len(found)
+
+
+@pytest.mark.parametrize("more", [[], ["BEGIN:VALARM", "UID:old000000@google.com", "SUMMARY:Alarm", "END:VALARM"]])  # A reminder has a UID of its own.
+def test_deleting_an_entry_leaves_another_of_that_title(tmp_path, monkeypatch, more):
+    """The organizer made a new entry with the title of an old one, and then deleted the old one."""
+    eve = {"organizer": {"email": "eve@example.com"}}
+    old, new = event("old000000", at(8, 8), at(8, 8), at(25, 11), "Roof inspection", **eve), event("roof00000", at(9, 8, 3), at(9, 8, 3), at(11, 11), "Roof inspection", **eve)
+    deleted = old | {"status": "cancelled", "updated": "2021-03-09T08:05:00Z"}
+    mail = [message(at(9, 8, 3), 1, "Eve <eve@example.com>", "Please join us", "Come.", invitation=invitation("Roof inspection", "roof00000@google.com", more))]
+    assert scored(tmp_path, monkeypatch, mail, [old, deleted, new], [(at(8, 8), old), (at(9, 8, 3), new)]) == ([("mail", "Please join us", at(9, 8, 3))], 5)
+
+
+@pytest.mark.parametrize("mailed, saved", [("", "roof00000@google.com"), ("roof00000@google.com", None), ("", None)])
+def test_an_invitation_without_a_uid_is_known_by_its_title(tmp_path, monkeypatch, mailed, saved):
+    entry = event("roof00000", at(9, 8), at(9, 8), at(11, 11), "Roof inspection", organizer={"email": "eve@example.com"}) | {"iCalUID": saved}
+    entry = {name: value for name, value in entry.items() if value is not None}
+    mail = [message(at(9, 8), 1, "Eve <eve@example.com>", "Please join us", "Come.", invitation=invitation("Roof inspection", mailed))]
+    assert scored(tmp_path, monkeypatch, mail, [entry], [(at(9, 8), entry)]) == ([("mail", "Please join us", at(9, 8))], 5)
+
+
 def test_an_answer_to_the_owners_own_invitation_is_no_news_of_the_meeting(tmp_path, monkeypatch):
     entry = event("roof00000", at(9, 8), at(9, 8), at(11, 11), "Roof inspection", organizer={"email": OWNER, "self": True})
     monkeypatch.setattr(compare.checks, "_calendar", lambda binary, archive: [(int(at(9, 8).timestamp() * 1000), entry)])

@@ -127,7 +127,8 @@ func (o *openCode) inbox(ctx context.Context) ([]openCodeItem, error) {
 // listen reads events for as long as the server lives. OpenCode does not repeat those that
 // were missed while the stream was broken, so the conversation is read for what they said.
 func (o *openCode) listen() {
-	for broken := time.Time{}; ; {
+	var broken time.Time // since when; zero while all is well
+	for {
 		err := o.stream(func() error {
 			select {
 			case <-o.connected:
@@ -484,7 +485,7 @@ func (o *openCode) catchUp(ctx context.Context) error {
 		o.session.mu.Lock()
 		for _, message := range page.Data {
 			// What was told of an answer can be only a part of it.
-			if message.Type != "assistant" && o.seen[message.ID] {
+			if message.ID == o.past || message.Type != "assistant" && o.seen[message.ID] {
 				page.Cursor.Next = ""
 				break
 			}
