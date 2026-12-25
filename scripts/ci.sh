@@ -76,7 +76,11 @@ simulation() {
   go vet -tags sim ./...
   # shellcheck disable=SC2086 # one word per package
   go test -tags sim $packages
-  (cd sim && uv run --locked pytest)
+  # Bash starts background stages with Ctrl-C ignored, which programs inherit and `trap - INT`
+  # does not undo. The tests interrupt real programs, so give them the usual handling back.
+  (cd sim && python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' uv run --locked pytest)
 }
 images() { make image image-controller; }
 installer() { python3 scripts/test-install.py; }
