@@ -150,7 +150,10 @@ func (e *Engine) load(id string) (*session, error) {
 		return nil, fmt.Errorf("CLI journal %s has no session record", id)
 	}
 	for _, r := range s.data.Runs {
-		if !r.State.Terminal() && (s.data.SessionID != "" || r.Sent || r.State.Execution == "running" || r.State.Execution == "waiting") {
+		// Without a conversation there is no turn to look up for a waiting run. It goes on
+		// with the message that begins the new one, such as the owner's answer.
+		inFlight := r.State.Execution != "waiting" && (r.Sent || r.State.Execution == "running")
+		if !r.State.Terminal() && (s.data.SessionID != "" || inFlight) {
 			s.recover = true
 		}
 	}

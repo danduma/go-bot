@@ -373,8 +373,9 @@ func TestACopyThatCannotBeDeletedIsTriedAgain(t *testing.T) {
 	})
 }
 
-func TestForgettingKeepsAnOpenQuestionAndUsesItsAnswer(t *testing.T) {
-	e, _ := testEngine(t, t.TempDir(), fixture(t, anyTurn(endTurn)))
+// waitForOwner stages a task whose turn has ended with a question to the owner.
+func waitForOwner(t *testing.T, e *Engine) (*session, enginebridge.RunRef) {
+	t.Helper()
 	e.pause = true
 	s := newSession(t, e).(*session)
 	ref, err := s.Submit(t.Context(), input("Move my things from "+marker+"\nBook a van."))
@@ -382,6 +383,7 @@ func TestForgettingKeepsAnOpenQuestionAndUsesItsAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	r, _ := s.find(ref)
 	s.data.Picked = &cliagents.Picked{Account: cliagents.Account{ID: "first", CLI: cliagents.Codex, Enabled: true}}
 	s.data.SessionID = "fixture"
@@ -390,7 +392,30 @@ func TestForgettingKeepsAnOpenQuestionAndUsesItsAnswer(t *testing.T) {
 	r.Sent, r.Turn, r.State.Execution, r.State.Context = true, "turn-old", "waiting", "applied"
 	s.data.Questions = map[string]enginebridge.Interaction{"q1": {ID: "q1", Kind: "question", Title: "Which day suits you?"}}
 	s.release()
-	s.mu.Unlock()
+	return s, ref
+}
+
+var friday = enginebridge.InteractionAnswer{ID: "q1", Answers: map[string][]string{"q1": {"Friday"}}}
+
+// checkAnswerHandover looks at the message that carried the answer to the new conversation.
+func checkAnswerHandover(t *testing.T, s *session) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sent := s.data.Runs[len(s.data.Runs)-1].Message.Text
+	for _, want := range []string{"Book a van.", "Which day suits you?", "Friday"} {
+		if !strings.Contains(sent, want) {
+			t.Fatalf("the handover lost %q: %s", want, sent)
+		}
+	}
+	if strings.Contains(sent, marker) {
+		t.Fatal(sent)
+	}
+}
+
+func TestForgettingKeepsAnOpenQuestionAndUsesItsAnswer(t *testing.T) {
+	e, _ := testEngine(t, t.TempDir(), fixture(t, anyTurn(endTurn)))
+	s, ref := waitForOwner(t, e)
 	if removed, pending, err := e.ForgetSessions(t.Context(), []string{s.ref.Handle}, holdsMarker); err != nil || len(removed) != 1 {
 		t.Fatal(removed, pending, err)
 	}
@@ -404,22 +429,83 @@ func TestForgettingKeepsAnOpenQuestionAndUsesItsAnswer(t *testing.T) {
 	e.mu.Lock()
 	e.pause = false
 	e.mu.Unlock()
-	if err := e.AnswerQuestion(t.Context(), ref, enginebridge.InteractionAnswer{ID: "q1", Answers: map[string][]string{"q1": {"Friday"}}}); err != nil {
+	if err := e.AnswerQuestion(t.Context(), ref, friday); err != nil {
 		t.Fatal(err)
 	}
 	if st := await(t, s, ref); st.Execution != "completed" {
 		t.Fatal(st)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sent := s.data.Runs[len(s.data.Runs)-1].Message.Text
-	for _, want := range []string{"Book a van.", "Which day suits you?", "Friday"} {
-		if !strings.Contains(sent, want) {
-			t.Fatalf("the handover lost %q: %s", want, sent)
-		}
-	}
-	if strings.Contains(sent, marker) {
-		t.Fatal(sent)
+	checkAnswerHandover(t, s)
+}
+
+// The Host restarts after the old conversation was left. Only the owner's answer may
+// begin the new one, whenever the restart comes.
+func TestForgettingKeepsAnOpenQuestionAcrossRestarts(t *testing.T) {
+	for _, stopped := range []string{"before the answer", "after the answer", "after the handover"} {
+		t.Run(stopped, func(t *testing.T) {
+			root := t.TempDir()
+			e, _ := testEngine(t, root)
+			s, ref := waitForOwner(t, e)
+			if removed, pending, err := e.ForgetSessions(t.Context(), []string{s.ref.Handle}, holdsMarker); err != nil || len(removed) != 1 {
+				t.Fatal(removed, pending, err)
+			}
+			answered := stopped != "before the answer"
+			if answered {
+				if err := e.AnswerQuestion(t.Context(), ref, friday); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if stopped == "after the handover" { // Its row is saved before the CLI is opened.
+				s.mu.Lock()
+				s.data.Handover = false
+				s.handover(s.data.Runs[1], afterForgetting)
+				err := s.save("forgotten.handover", true)
+				s.mu.Unlock()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var b *fixtureBackend
+			for restart := 1; restart <= 2; restart++ {
+				if err := e.Close(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				e, b = testEngine(t, root, fixture(t, anyTurn(endTurn)))
+				raw, err := e.Resume(t.Context(), ref.Session)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s = raw.(*session)
+				if answered {
+					break // It goes on by itself.
+				}
+				s.mu.Lock()
+				r, _ := s.find(ref)
+				b.mu.Lock()
+				if s.recover || b.opened != 0 || r.State.Execution != "waiting" || len(s.data.Questions) != 1 || len(s.data.Runs) != 1 {
+					t.Errorf("restart %d did not leave the task waiting: recover=%v opened=%d run=%+v questions=%d", restart, s.recover, b.opened, r, len(s.data.Questions))
+				}
+				b.mu.Unlock()
+				s.mu.Unlock()
+				if t.Failed() {
+					return
+				}
+			}
+			if !answered {
+				if err := e.AnswerQuestion(t.Context(), ref, friday); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if st := await(t, s, ref); st.Execution != "completed" {
+				t.Fatal(st)
+			}
+			checkAnswerHandover(t, s)
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if b.opened != 1 {
+				t.Fatalf("CLI was opened %d times", b.opened)
+			}
+		})
 	}
 }
 
