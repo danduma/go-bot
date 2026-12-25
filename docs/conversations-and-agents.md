@@ -1,6 +1,6 @@
 # Conversations, topics, apps and agents
 
-Status: agreed direction, 24 December 2026; not built yet. It sets one model for four plans:
+Status: agreed direction, 24 December 2026, with the owner's corrections of 25 December; not built yet. It sets one model for four plans:
 [CLI agents](superpowers/plans/2026-12-24-cli-agents.md),
 [memory and topics](superpowers/plans/2026-12-24-memory-and-topics.md),
 [Kami Apps](kami-apps-plan.md) and [chat experience](chat-experience-plan.md).
@@ -13,7 +13,7 @@ answering one question:
 | Idea | Question | What it is |
 | --- | --- | --- |
 | Kami | Who am I talking to? | One assistant with one identity and one memory, everywhere |
-| Place | What is this about? | The main chat, a topic, or an app. Each has one lasting conversation, and can have short side chats |
+| Place | What is this about? | The main chat, a topic, a chat inside a topic, a side chat, or an app's chat. None of them disappears by itself |
 | Task | What is being done? | One job, led by a CLI agent that can start helpers. A small animated bot stands for each while it runs |
 
 A topic can also have **duties**: work Kami does there without being asked each
@@ -24,9 +24,16 @@ time. That is what "a marketing team" or "someone in charge of support" becomes.
 | Place | Made by | Its conversation | What it knows from the start |
 | --- | --- | --- | --- |
 | Main chat | Always there | Anything | About you, and one line per topic |
-| Topic: Personal, Work, Travel, Development | You, or offered by Kami when a subject keeps returning | That part of life | About you, plus the topic's notes and rules |
+| Topic: Personal, Work, Travel, Development | Some are there from the start; you add others, or Kami offers one when a subject keeps returning | That part of life, for good | About you, plus the topic's notes and rules |
+| Chat in a topic: "Night trains" in Travel | You, with "New chat" in that topic | One specific thing within the topic | The same as its topic |
+| Side chat | You, with "New chat" | Anything that belongs to no topic | About you, and one line per topic |
 | App | Asking for one | Using and changing that app | About you, the app's own rules and, if it belongs to a topic, that topic's notes and rules |
 
+- **A topic is a project and a chat at once.** Travel is a lasting conversation of its own,
+  which `@Travel` brings into any other chat. It also holds chats about specific things,
+  listed under it. All of them share the topic's notes and rules.
+- **A few topics are there from the start:** Personal, Work, Travel and Development. They can be
+  renamed or archived like any other, and an empty one costs nothing.
 - **Topics are few and flat.** There are no topics inside topics. Several coding
   projects share Development; each is a folder that tasks work in.
 - **Topics organise, they do not wall off.** Kami can look anywhere when leaving
@@ -36,12 +43,14 @@ time. That is what "a marketing team" or "someone in charge of support" becomes.
   apps, goals and tasks together.
 - **App conversations stay out of the way.** They open from the app, and sit in
   one folded "Apps" group in the chat list. An app is not a topic.
-- **Side chats stay.** "New chat" makes one: an empty conversation with the same
-  Kami and the same memory. Use it for a long tangent or a clean start. One started
-  in a topic belongs to that topic and starts with its notes.
-- **Side chats fade.** After a quiet week one leaves the list and stays searchable.
-  What it taught Kami is in memory by then. One that keeps going can become a topic.
-  This is what prevents a pile of one conversation per thing.
+- **An app's chat holds its whole history.** Every change to an app is worked on and reported in
+  that app's chat, with its Undo, wherever it was asked for. In the chat where you asked, Kami
+  answers in one line with a link to the app's chat.
+- **Side chats are a group of their own.** "New chat" outside a topic makes one: an empty
+  conversation with the same Kami and the same memory. It belongs to no topic. It can be moved
+  into one, or become one.
+- **No chat disappears by itself.** Side chats and chats in a topic stay in the list until the
+  owner deletes them. The newest come first, and a long list loads more as you scroll.
 - **What is said in the wrong place still lands right.** A flight mentioned in
   Work is saved under Travel.
 
@@ -64,8 +73,7 @@ first. It is set by telling Kami, and listed in the topic's header with its last
 result and a pause switch. Schedules, mail wake-ups and skills already do the work;
 a duty is the one place where they are seen together.
 
-**A face, not a person.** A topic with duties may have a bot as its picture, and a
-nickname if the owner likes. It is still Kami, with the same memory and character.
+**No other face.** In every topic you talk to Kami, with the name and look the owner gave it.
 
 **Tagging.** Typing `@Marketing` in any chat brings that topic's notes and rules into
 the conversation. `@` works for apps too. This gives the feel of calling in the right
@@ -98,8 +106,7 @@ the Support topic, where Kami brings questions that need the owner.
 - Named employees clearly sell. No evidence was found that they work better than one
   assistant with the same knowledge.
 
-If owners turn out to want named employees, a topic with duties, a face and a nickname
-is already most of one. Separate access could be added to a topic later without
+If owners turn out to want named employees, a topic with duties is already most of one. Separate access could be added to a topic later without
 changing the model.
 
 ## Agents doing the work
@@ -147,9 +154,15 @@ the task when Kami starts it.
 - **A bot is a running agent.** Its look says what kind of work it does and its state
   shows progress. A task shows its orchestrator, with any helpers beside it.
   Messages between them appear in the task's log.
+- **A bot is named after its job**, such as "Researcher" or "App builder", not after a person.
+  The job decides its shape, antenna tip and movement, so they are always the same. Its color
+  varies from task to task. See [Bot avatars](bot-avatars.md#looks-for-jobs).
+- **Kami looks like Kami.** Only in the main chat does it take other shapes while it works. In
+  topics, side chats and app chats it keeps the look and name the owner gave it.
 - **You do not talk to task bots.** To redirect one, tell Kami in the same
   conversation; Kami passes it to the orchestrator mid-task.
-- **The orchestrator reports to Kami**, and Kami answers in the place where you asked.
+- **The orchestrator reports to Kami**, and Kami answers in the place where you asked. Changes to
+  an app are reported in the app's chat, and the place where you asked gets a link.
 - **Which CLI, account and model** is Kami's choice, or yours when you say so.
   The task shows it in small print.
 - **Specialists become skills.** "Review this like a security expert" is a set
@@ -219,8 +232,8 @@ nothing has to be merged.
 - **Chat** opens on the main chat. Pinned apps sit in one row at its top, as
   icons with a short live line such as "€420 left" or "3 due". The row folds away
   while scrolling. A topic shows its own pinned apps the same way.
-- **Chat list:** Kami, then Topics, then recent side chats, then the folded Apps group.
-  Unread marks on each. A topic's own side chats are listed inside it.
+- **Chat list:** Kami, then Topics, then Side chats, then the folded Apps group.
+  Unread marks on each. A topic's chats are listed under it, with "New chat" for one more.
 - **Running work:** a bot in the chat that asked, and one "2 working" button in the
   header that lists everything running, from any place.
 - **Bell:** in the header of every screen, with the number of things waiting.
@@ -233,11 +246,11 @@ the side rail.
 
 > In **Travel**: "Make me a budget app for Lisbon."
 >
-> Kami starts a task. A builder bot appears under the message. It is Claude Code,
-> working in the app's folder.
+> Kami makes the app's chat and answers in Travel with one line and a link to it. There, an app
+> builder bot is at work. It is Claude Code, working in the app's folder.
 >
-> The app arrives in the chat as a card, belongs to Travel, and gets pinned to the
-> main chat.
+> When the app is ready, Travel gets it as a card. It belongs to Travel, and gets pinned to
+> the main chat.
 >
 > Inside the app, you say "group it by day". The **app's conversation** opens
 > over it, Kami sends the change to the same worker, and the app updates.
@@ -251,6 +264,7 @@ A place is an ordinary Kami session with a label. No new conversation system:
 
 - the main session, as today;
 - a topic's session, named in its `topic.md`, as the memory plan says;
+- a chat in a topic: a session with that `topic`; a side chat: a session without one;
 - an app's session, saved with the app, and an optional `topic` on the app.
 
 An app's design rules ("always dark", "amounts in euros") live in `AGENTS.md` in
@@ -273,8 +287,8 @@ plan already has.
 | Decisions | "Helper Bots are outside this plan" becomes "Bots are tasks; see this document" |
 | Memory folder | No folder per app; its rules are in its source. An app's topic decides which notes its chat starts with |
 | Recall | `Turn` also carries the app, so its chat gets the topic's rules |
-| Tasks 8, 9 | `topic` on side chats and channels as well as goals and schedules; the Apps plan adds it to apps. Duties and topic starters. `@` brings in a topic |
-| Tasks 13, 15 | Sidebar is Kami, Topics, Chats, Apps. "New chat" and "Make this a topic" stay; quiet side chats leave the list after a week |
+| Tasks 8, 9 | `topic` on chats and channels as well as goals and schedules; the Apps plan adds it to apps. Duties and topic starters. `@` brings in a topic |
+| Tasks 13, 15 | Sidebar is Kami, Topics with their chats, Side chats, Apps. "New chat", "Move to a topic" and "Make this a topic". No chat leaves the list by itself |
 | Tasks 4, 22 | No migration: the owner has never used Kami |
 | Task 21 | There are no real Kami chats to test on. Gmail still works; chats need another source |
 
@@ -289,7 +303,13 @@ order, and names who builds each shared part. All four are released together.
 ## Decided by the owner
 
 - No data to carry over: the owner has never used Kami.
-- Side chats stay.
+- One main chat, for good.
+- Topics are projects that are also chats. Some are there from the start, the owner makes others, each can be tagged, and each holds chats about specific things.
+- Side chats are a group of their own and never disappear by themselves (25 December).
+- Changes to an app show in that app's chat; elsewhere Kami gives a link to it (25 December).
+- Bots have a fixed look for their job, with a color that varies, and are named after the job (25 December).
+- Kami takes other shapes only in the main chat. Elsewhere it looks as the owner designed and named it (25 December).
+- The introduction keeps "I bring a whole team" for now. How much people care about the team will show in use (25 December).
 - Topics with duties replace Teams entirely. No tokens spent on bots chatting in rooms.
 - Work is done by CLIs, led by an orchestrator that is also a CLI. One per task, not per topic, is the working choice.
 - Agents can message each other and see each other's work, using OmniHarness's mechanism.

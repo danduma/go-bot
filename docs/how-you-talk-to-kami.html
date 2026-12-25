@@ -48,7 +48,7 @@ button:disabled{opacity:.4;cursor:default}
 .row,.new,.fold{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;border:0;background:none;text-align:left;border-radius:11px;padding:5px 10px;font-weight:500}
 .row:hover,.new:hover,.fold:hover{background:color-mix(in srgb,var(--kami) 13%,transparent)}
 .row.on{background:var(--mine);font-weight:700}.row span:last-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.new{font-weight:600;margin-bottom:6px}.inner{padding-left:16px}.none{font-size:14.5px;color:var(--soft);margin:2px 10px}
+.new{font-weight:600;margin-bottom:6px}.inner .new{font-weight:500;color:var(--soft);margin:0;padding-left:8px;white-space:nowrap;font-size:15px}.inner .new .icon{width:16px}.inner{padding-left:16px}.none{font-size:14.5px;color:var(--soft);margin:2px 10px}
 .fold{margin-top:14px;font-size:14px;font-weight:600;color:var(--soft)}.fold .icon{width:16px;transition:transform .2s}.fold[aria-expanded=true] .icon{transform:rotate(90deg)}
 .dot{width:11px;height:11px;border-radius:50%;background:var(--butter);box-shadow:0 0 0 2px var(--ink);margin-left:auto;flex:none}
 .icon{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -71,7 +71,7 @@ button:disabled{opacity:.4;cursor:default}
 .link{border:0;background:none;padding:2px 0;color:var(--kami);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .file,.undo{display:inline-flex;gap:7px;align-items:center;margin-top:8px;font-weight:600;font-size:15px}.file{border:2px solid var(--line);border-radius:10px;padding:6px 12px}.undo{color:var(--kami)}.undo .icon{width:17px}
 .card{border:2px solid var(--line);border-radius:18px;padding:13px 16px}
-.task{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;margin-left:39px;max-width:480px}.task b,.task span,.task small{display:block}.task span.bit{display:inline-flex}.crew{display:flex;align-items:flex-end}.task small{font-size:14px}
+.task{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;margin-left:39px;max-width:480px}.task b,.task span,.task small{display:block}.task span.bit{display:inline-flex}.crew{display:flex;align-items:flex-end;gap:10px}.task .worker{display:grid;justify-items:center;gap:2px}.busy{align-items:center!important}.sheet .task{grid-template-columns:1fr}.task small{font-size:14px}
 .task details{grid-column:1/-1;font-size:15px}.task summary{cursor:pointer;font-weight:600;color:var(--kami)}.task details p{margin-top:5px}.task details b{display:inline}
 .appcard{display:flex;gap:12px;align-items:center;background:none;margin-top:8px;text-align:left;padding:10px 18px 10px 10px}.appcard:hover{border-color:var(--kami)}
 .approve{border-color:var(--butter);margin-left:39px;max-width:430px}.approve dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 14px}.approve dt{color:var(--soft)}.approve dd{margin:0}
@@ -88,7 +88,7 @@ button:disabled{opacity:.4;cursor:default}
 @container (max-width:600px){
   .side{transform:translateX(-101%);transition:transform .25s;visibility:hidden;width:270px}.pane{left:0}.iconb{display:flex}
   .tabs{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:8px 6px 14px;font-size:13px;font-weight:600;color:var(--soft)}.tabs span{display:grid;justify-items:center;gap:1px}.tabs .on{color:var(--kami)}
-  .write{margin:0 14px 10px}.task,.approve{margin-left:0}
+  .task{grid-template-columns:1fr}.write{margin:0 14px 10px}.task,.approve{margin-left:0}
   .sheet{left:8px;right:8px;width:auto;top:42%;bottom:8px}.budget{padding:18px 20px 60%}.budget .big{font-size:26px}
 }
 .frame.drawer .side{transform:none;visibility:visible}.frame.drawer .veil{display:block;position:absolute;inset:0;z-index:2;border:0;background:#2d0f5566}
@@ -130,8 +130,8 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 <body>
 <header class="top wrap">
   <h1>You talk to one Kami. The other bots are its work.</h1>
-  <p class="lead">A chat in Kami is about a subject: everything, one topic, one tangent or one app. It is never with a different bot. The small bots that appear under your message are jobs in progress, and they leave when the job is done.</p>
-  <p class="soft">This shows the design agreed on 24 December 2026. Today’s app has the main chat, one flat list of chats, and the Apps tab. Topics, fading side chats, work bots, app chats and the bell are not built yet.</p>
+  <p class="lead">A chat in Kami is about something: everything, a topic, one thing within a topic, or an app. It is never with a different bot. The small bots that appear under your message are jobs in progress, and they leave when the job is done.</p>
+  <p class="soft">This shows the design agreed on 24 December 2026, with the corrections of 25 December. Today’s app has the main chat, one flat list of chats, and the Apps tab. Topics, work bots, app chats and the bell are not built yet.</p>
 </header>
 
 <main>
@@ -157,31 +157,32 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 <section class="part"><div class="wrap">
   <h2>What the bots do, and whether they are characters</h2>
   <div class="duo">
-    <div class="fig"><span id="chief"></span><div><h3>Kami is a character</h3><p>One look, one memory and one manner in every chat. You can change its color, shape, antenna and signature move. No other bot gets exactly this purple.</p></div></div>
-    <div><h3>The others are drawings of work</h3><p>The shape tells you the kind of work, the movement tells you how it is going. They have no name, no memory and no personality of their own. What really differs is which program is running: Claude Code, Codex, Antigravity or OpenCode. “Review this like a security expert” is a set of instructions, not a person.</p></div>
+    <div class="fig"><span id="chief"></span><div><h3>Kami is a character</h3><p>One name, one look and one memory, the way you set it up. In the main chat it plays with other shapes while it works. In topics and all other chats it just looks like your Kami.</p></div></div>
+    <div><h3>The others are drawings of work</h3><p>They are named after their job, such as Researcher. The job decides the shape and the way they move, the color varies. They have no memory and no personality of their own. What really differs is which program is running: Claude Code, Codex, Antigravity or OpenCode. “Review this like a security expert” is a set of instructions, not a person.</p></div>
   </div>
-  <div class="picks" id="moods" style="margin-bottom:8px"></div>
+  <div class="bar1" style="margin-bottom:8px"><div class="picks" id="moods"></div><div class="picks"><button data-act="recolor">Start new jobs</button></div></div>
   <div id="cast"></div>
   <div class="duo" style="margin-bottom:0">
     <div class="try"><span id="made"></span><div><label for="job">Type any kind of work</label><input id="job" value="tax advisor" autocomplete="off"></div></div>
-    <div><h3>Are they consistent?</h3><p>The drawing code can make them so: the same words always give the same bot, as you can try here. But no plan says yet who chooses the words for a job, so this is still open. See the end of this page.</p></div>
+    <div><h3>Are they consistent?</h3><p>Yes, in what matters. Press Start new jobs: the colors change, the shapes stay. Whoever starts a bot also names its job. There are 32 designed looks, and any other job gets a fixed one of its own, as you can try here.</p></div>
   </div>
 </div></section>
 
 <section class="part"><div class="wrap">
-  <h2>Topic, side chat or app chat</h2>
-  <p class="lead">A topic is a place you return to. A side chat is a page you can forget about. An app’s chat belongs to the app.</p>
-  <div class="scroll"><table><thead><tr><td></td><th scope="col">Main chat</th><th scope="col">Topic</th><th scope="col">Side chat</th><th scope="col">App chat</th></tr></thead><tbody>
-    <tr><th scope="row">Example</th><td>Kami</td><td>Travel, Work, Marketing</td><td>How mortgages work</td><td>Lisbon budget</td></tr>
-    <tr><th scope="row">How it starts</th><td>Always there</td><td>You make it, or Kami offers it when a subject keeps coming back</td><td>You press New chat</td><td>You ask for an app</td></tr>
-    <tr><th scope="row">Starts with</th><td>What Kami knows about you, and a line per topic</td><td>That, plus the topic’s notes and rules</td><td>What Kami knows about you. Inside a topic, its notes too</td><td>The app’s design rules, and its topic’s notes</td></tr>
-    <tr><th scope="row">Kami writes first</th><td>Yes, when something matters</td><td>Yes. Routine news gets a quiet mark. Important news also gets a line in the main chat</td><td>Only with the result of something you started there</td><td>When a job inside the app fails or needs you</td></tr>
-    <tr><th scope="row">Standing work</th><td>No</td><td>Yes, its duties</td><td>No</td><td>The app’s own timed jobs</td></tr>
-    <tr><th scope="row">How it ends</th><td>Never</td><td>When you archive it</td><td>After a quiet week it leaves the list. Search finds it, and a new message brings it back</td><td>With the app</td></tr>
+  <h2>One main chat, topics, side chats and app chats</h2>
+  <p class="lead">A topic is a project that is also a chat: you can write in Travel itself, tag it with @Travel elsewhere, and keep chats about specific things under it. No chat disappears by itself.</p>
+  <div class="scroll"><table><thead><tr><td></td><th scope="col">Main chat</th><th scope="col">Topic</th><th scope="col">Chat in a topic</th><th scope="col">Side chat</th><th scope="col">App chat</th></tr></thead><tbody>
+    <tr><th scope="row">Example</th><td>Kami</td><td>Travel, Work, Marketing</td><td>Night trains, in Travel</td><td>How mortgages work</td><td>Lisbon budget</td></tr>
+    <tr><th scope="row">How it starts</th><td>Always there</td><td>A few are there from the start. You make more, or Kami offers one</td><td>You press New chat in the topic</td><td>You press New chat at the top</td><td>You ask for an app</td></tr>
+    <tr><th scope="row">Starts with</th><td>What Kami knows about you, and a line per topic</td><td>What Kami knows about you, plus the topic’s notes and rules</td><td>The same as its topic</td><td>What Kami knows about you, and a line per topic</td><td>The app’s design rules, and its topic’s notes</td></tr>
+    <tr><th scope="row">Kami writes first</th><td>Yes, when something matters</td><td>Yes. Routine news gets a quiet mark. Important news also gets a line in the main chat</td><td>Only with the result of something you started there</td><td>Only with the result of something you started there</td><td>When the app changed, or when something in it fails or needs you</td></tr>
+    <tr><th scope="row">Can be tagged with @</th><td>No</td><td>Yes</td><td>No</td><td>No</td><td>Yes, by the app’s name</td></tr>
+    <tr><th scope="row">Standing work</th><td>No</td><td>Yes, its duties</td><td>No</td><td>No</td><td>The app’s own timed jobs</td></tr>
+    <tr><th scope="row">How it ends</th><td>Never</td><td>When you archive it</td><td>When you delete it</td><td>When you delete it</td><td>With the app</td></tr>
   </tbody></table></div>
   <div class="list">
-    <div><h3>Are side chats like ChatGPT’s chats?</h3><p>To look at, yes: New chat, an empty page, a title made for you. The difference is their role. In ChatGPT the list of chats is the product. In Kami you mostly stay in the main chat and a few topics, and side chats clear themselves away.</p><div class="two"><button data-act="story:side" data-jump>Go through a side chat</button></div></div>
-    <div><h3>How do you change an app you made?</h3><p>Open it and press Change this app. Its one chat slides up over it, for new features, bugs and questions alike. Kami changes records itself and gives code to a worker that remembers this app. App chats stay in a folded group, so ten apps do not fill your list.</p><div class="two"><button data-act="story:fix" data-jump>Go through a bug fix</button></div></div>
+    <div><h3>Are side chats like ChatGPT’s chats?</h3><p>Yes: New chat, an empty page, a title made for you, and it stays in the list. Topics are like ChatGPT’s projects, with one difference: the project is a chat itself. It can be tagged anywhere, and Kami can have standing duties there.</p><div class="two"><button data-act="story:sub" data-jump>Go through a topic</button><button data-act="story:side" data-jump>Go through a side chat</button></div></div>
+    <div><h3>How do you change an app you made?</h3><p>Open it and press Change this app. Its one chat slides up over it, for new features, bugs and questions alike. Kami changes records itself and gives code to a worker that remembers this app. If you ask in another chat, the work still shows in the app’s chat, and Kami gives you a link to it.</p><div class="two"><button data-act="story:fix" data-jump>Go through a bug fix</button></div></div>
   </div>
 </div></section>
 
@@ -193,16 +194,6 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
   <ul class="refs" id="sources"></ul>
 </div></section>
 
-<section class="part"><div class="wrap">
-  <h2>What the plans leave open</h2>
-  <p>I found these while drawing it. The suggestions are mine, and nothing has been changed in the plans.</p>
-  <div class="list">
-    <div><h3>The introduction promises a team</h3><p>New users read “I bring a whole team” and see five specialists. Then there is no team to meet.</p><p><b>Suggestion:</b> say “For bigger jobs I start helpers” and show them arriving under a message and leaving again.</p></div>
-    <div><h3>No rule for which bot appears</h3><p>If the look changes from job to job, it says nothing. The code also still holds names such as Byte and Maya, which would turn them into people.</p><p><b>Suggestion:</b> a fixed list of kinds of work, one look each, always the same. Label them by work, and drop the names.</p></div>
-    <div><h3>Kami wears its workers’ shapes</h3><p>While it works, Kami turns into the shapes of its specialists. With real work bots on the same screen, you could mistake one for the other. Color helps only as long as you keep it purple.</p><p><b>Suggestion:</b> once work bots exist, Kami keeps its own shape in chats, and no work bot takes the color you gave it.</p></div>
-    <div><h3>An app changed from somewhere else</h3><p>You may ask for a change in any chat. The plan does not say whether the app’s own chat then shows it, so its history could have gaps.</p><p><b>Suggestion:</b> every change leaves one line in the app’s chat, with a link to where you asked and its Undo.</p></div>
-  </div>
-</div></section>
 </main>
 <footer class="wrap soft">Taken from docs/conversations-and-agents.md, docs/kami-apps-plan.md and the memory and CLI plans. The bots are drawn by frontend/src/bots/bits.ts, copied into this file. Names and numbers in the drawing are made up.</footer>
 <script>
@@ -1771,19 +1762,26 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			name: "a topic",
 			use: "A part of your life or work that keeps coming back.",
 			knows: "About you, plus this topic’s notes and rules.",
-			lasts: "For good, as one long conversation.",
-			list: "Under Topics."
+			lasts: "For good. It is a chat itself, and it holds chats about specific things.",
+			list: "Under Topics. A few are there from the start, and you add your own."
+		},
+		sub: {
+			name: "a chat in Travel",
+			use: "One specific thing within the topic.",
+			knows: "About you, plus Travel’s notes and rules.",
+			lasts: "Until you delete it.",
+			list: "Under Travel. You can move it to another topic."
 		},
 		side: {
 			name: "a side chat",
-			use: "A long tangent, or a clean page.",
-			knows: "About you. Started inside a topic, it also gets that topic’s notes.",
-			lasts: "Until it has been quiet for a week. Then it leaves the list and stays searchable.",
-			list: "Under Chats, or inside its topic."
+			use: "Anything that belongs to no topic.",
+			knows: "About you, and one line for each topic.",
+			lasts: "Until you delete it.",
+			list: "Under Side chats, a group of its own."
 		},
 		app: {
 			name: "an app’s chat",
-			use: "Using this app, fixing it and changing it.",
+			use: "Using this app, fixing it and changing it. Every change shows here, wherever you asked for it.",
 			knows: "About you, the app’s records and design rules, and the notes of its topic.",
 			lasts: "As long as the app.",
 			list: "In the folded Apps group. You normally open it from the app."
@@ -1807,11 +1805,12 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		running: 0,
 		pinned: ["lisbon", "habits"],
 		topics: [
-			"travel",
+			"personal",
 			"work",
+			"travel",
 			"marketing"
 		],
-		chats: ["wedding"],
+		chats: ["wedding", "telescope"],
 		apps: ["lisbon", "habits"],
 		marks: {},
 		budget: {
@@ -1829,10 +1828,19 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 					kami("Kept. I wrote it down in Travel.")
 				]
 			},
+			personal: {
+				kind: "topic",
+				name: "Personal",
+				msgs: [
+					day("Sunday"),
+					you("Remind me to call my sister on her birthday."),
+					kami("I will, on the morning of the 14th.")
+				]
+			},
 			travel: {
 				kind: "topic",
 				name: "Travel",
-				side: ["trains"],
+				side: ["trains", "food"],
 				msgs: [
 					day("Last week"),
 					you("There are three of us, and one doesn’t eat meat."),
@@ -1861,13 +1869,32 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 				]
 			},
 			trains: {
-				kind: "side",
+				kind: "sub",
 				name: "Night trains",
 				of: "Travel",
 				msgs: [
 					day("Two days ago"),
 					you("Which night trains still run to Spain and Portugal?"),
 					kami("Few are left, and none that suits your dates. The details are here if you want to go deeper.")
+				]
+			},
+			food: {
+				kind: "sub",
+				name: "Where to eat in Lisbon",
+				of: "Travel",
+				msgs: [
+					day("Yesterday"),
+					you("Find three places for Friday dinner."),
+					kami("Here are three with good dishes without meat, all within walking distance of your hotel.")
+				]
+			},
+			telescope: {
+				kind: "side",
+				name: "First telescope",
+				msgs: [
+					day("In May"),
+					you("Which telescope is good for a beginner?"),
+					kami("A simple 15 cm Dobsonian. It shows a lot and there is little to set up.")
 				]
 			},
 			wedding: {
@@ -1900,7 +1927,9 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			}
 		}
 	});
-	const say = (s, place, ...msgs) => s.places[place].msgs.push(...msgs);
+	const say = (s, place, ...msgs) => {
+		s.places[place].msgs.push(...msgs);
+	};
 	const drop = (s, place) => {
 		s.places[place].msgs = s.places[place].msgs.filter((m) => !m.task);
 	};
@@ -1914,13 +1943,17 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 					s.at = "work";
 					say(s, "work", day("Today"), you("Compare our three competitors and put it in a slide deck."), kami("On it."));
 				}],
-				["Kami starts a task and puts one agent in charge of it. The bot is a drawing of that running agent. Here it is Claude Code.", (s) => {
+				["Kami starts a task and puts one agent in charge of it. The bot is named after its job, and so is its shape. Kami itself keeps the look you gave it.", (s) => {
 					s.running = 1;
 					say(s, "work", task({
 						title: "Competitor slide deck",
 						step: "Planning the work",
 						small: "Claude Code",
-						lead: ["analyst", "thinking"]
+						lead: [
+							"analyst@teal",
+							"thinking",
+							"Data analyst"
+						]
 					}));
 				}],
 				["Two parts can run at the same time, so it brings in two helpers. They can message each other. Most jobs need no helpers.", (s) => {
@@ -1930,12 +1963,24 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 						title: "Competitor slide deck",
 						step: "Reading pricing pages, drawing slides",
 						small: "Claude Code with two Codex helpers",
-						lead: ["analyst", "working"],
-						helpers: [["researcher", "working"], ["motion-designer", "working"]],
+						lead: [
+							"analyst@teal",
+							"working",
+							"Data analyst"
+						],
+						helpers: [[
+							"researcher@butter",
+							"working",
+							"Researcher"
+						], [
+							"motion-designer@coral",
+							"working",
+							"Slide designer"
+						]],
 						log: [
-							["Research", "Prices are in prices.csv, one row per plan."],
-							["Slides", "Got it. Is that per month or per year?"],
-							["Research", "Per month."]
+							["Researcher", "Prices are in prices.csv, one row per plan."],
+							["Slide designer", "Got it. Is that per month or per year?"],
+							["Researcher", "Per month."]
 						]
 					}));
 				}],
@@ -1963,21 +2008,29 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 					s.at = "travel";
 					say(s, "travel", you("Make me a budget app for Lisbon."), kami("Making it. We said 900 euros, so I’ll start with that."));
 				}],
-				["A builder bot appears under your message. It works in the app’s own folder.", (s) => {
+				["The app has its own chat from the first minute, and the builder works there. In Travel you get a link to it.", (s) => {
+					s.at = "lisbon";
+					s.unbuilt = true;
 					s.running = 1;
-					say(s, "travel", task({
+					s.apps = ["lisbon", "habits"];
+					s.places.travel.msgs.at(-1).link = ["lisbon", "Follow it in the app’s chat"];
+					s.places.lisbon.msgs = [you("Make me a budget app for Lisbon."), task({
 						title: "Lisbon budget",
 						step: "Building the first version",
 						small: "Claude Code",
-						lead: ["coder", "working"]
-					}));
+						lead: [
+							"coder@mint",
+							"working",
+							"App builder"
+						]
+					})];
 				}],
-				["The app arrives as a card and belongs to Travel. It also gets its own chat, in the folded Apps group.", (s) => {
-					drop(s, "travel");
+				["When it is ready, it also arrives as a card where you asked. It belongs to Travel.", (s) => {
+					s.at = "travel";
+					s.unbuilt = false;
+					drop(s, "lisbon");
 					s.running = 0;
-					s.apps = ["lisbon", "habits"];
-					s.appsOpen = true;
-					s.places.lisbon.msgs = [];
+					say(s, "lisbon", kami("The first version is ready."));
 					say(s, "travel", kami("Here it is. I added what you have spent so far.", { app: "lisbon" }));
 				}],
 				["It is pinned to the main chat too, with a short live line. Tap it to open the app.", (s) => {
@@ -2007,7 +2060,11 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 						title: "Lisbon budget",
 						step: "Changing the list",
 						small: "Claude Code",
-						lead: ["coder", "working"]
+						lead: [
+							"coder@mint",
+							"working",
+							"App builder"
+						]
 					}));
 				}],
 				["The app switches to the new version by itself. If you do not like it, undo it.", (s) => {
@@ -2022,7 +2079,11 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 						title: "Lisbon budget",
 						step: "Adding currencies",
 						small: "Claude Code, same session as before",
-						lead: ["coder", "working"]
+						lead: [
+							"coder@mint",
+							"working",
+							"App builder"
+						]
 					}));
 				}],
 				["Fixed. The chat is now the app’s history: what you asked for and what changed.", (s) => {
@@ -2034,6 +2095,57 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 				["You do not have to go back to the app to use it. Kami reads its records from any chat.", (s) => {
 					s.at = "main";
 					say(s, "main", you("How much have we spent in Lisbon?"), kami("202 of your 900 euros. Food is the biggest part.", { link: ["lisbon", "Open Lisbon budget"] }));
+				}],
+				["You can ask for a change here too. Kami makes it in the app’s chat and sends you there with a link.", (s) => {
+					s.running = 1;
+					say(s, "main", you("Add a page for Porto to it."), kami("I’m adding it. You can follow it in the app’s chat.", { link: ["lisbon", "Open the chat of Lisbon budget"] }));
+					say(s, "lisbon", { note: "Asked in the main chat" }, you("Add a page for Porto to it."), task({
+						title: "Lisbon budget",
+						step: "Adding a page for Porto",
+						small: "Claude Code, same session as before",
+						lead: [
+							"coder@mint",
+							"working",
+							"App builder"
+						]
+					}));
+				}],
+				["So the app’s chat holds its whole history, whatever chat you asked in.", (s) => {
+					s.at = "lisbon";
+					s.running = 0;
+					drop(s, "lisbon");
+					say(s, "lisbon", kami("Porto has its own page now.", { undo: true }));
+				}]
+			]
+		},
+		{
+			id: "sub",
+			name: "A topic",
+			steps: [
+				["Travel is a project and a chat at once. This is its own conversation, and it is there for good.", (s) => {
+					s.at = "travel";
+				}],
+				["The chats under it are about specific things. New chat in Travel makes another one.", (s) => {
+					s.at = "museum";
+					s.places.travel.side = [
+						"museum",
+						"trains",
+						"food"
+					];
+					s.places.museum = {
+						kind: "sub",
+						name: "New chat",
+						of: "Travel",
+						msgs: []
+					};
+				}],
+				["It starts with everything Travel knows, so you do not have to explain the trip again.", (s) => {
+					s.places.museum.name = "Rainy day in Lisbon";
+					say(s, "museum", you("What can we do if it rains on Saturday?"), kami("For the three of you: the tile museum in the morning, then the aquarium. Both are on one bus line."));
+				}],
+				["Back in Travel, Kami knows it too. The notes belong to the topic, not to one chat.", (s) => {
+					s.at = "travel";
+					say(s, "travel", you("What is the plan for Saturday?"), kami("A walk in Alfama. If it rains, the tile museum and the aquarium.", { link: ["museum", "See Rainy day in Lisbon"] }));
 				}]
 			]
 		},
@@ -2041,9 +2153,13 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			id: "side",
 			name: "A side chat",
 			steps: [
-				["New chat gives you an empty page. It is still the same Kami with the same memory.", (s) => {
+				["New chat at the top gives you an empty page that belongs to no topic. Same Kami, same memory.", (s) => {
 					s.at = "home";
-					s.chats = ["home", "wedding"];
+					s.chats = [
+						"home",
+						"wedding",
+						"telescope"
+					];
 					s.places.home = {
 						kind: "side",
 						name: "New chat",
@@ -2055,23 +2171,22 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 					say(s, "home", you("Explain mortgages to me from zero."), kami("You borrow most of the price of a home and pay it back over many years, with interest. If you stop paying, the bank can take the home. Shall we use your own numbers?"));
 				}],
 				["What it learns goes into the one memory, so every other chat knows it too.", (s) => say(s, "home", you("Yes. We’d want to stay near the kids’ school."), kami("Noted. I’ll remember that you are looking for a home near the school."))],
-				["After a quiet week it leaves the list, together with other old ones. Search still finds it, and one message brings it back.", (s) => {
+				["Months later it is still in the list, like every other chat. Nothing disappears by itself.", (s) => {
 					s.at = "main";
-					s.chats = [];
-					s.faded = true;
-					say(s, "main", day("Ten days later"), you("Which areas should we look at?"), kami("Starting from the kids’ school, the streets north of it fit best. Shall I watch prices there?"));
+					say(s, "main", day("Three months later"), you("Which areas should we look at?"), kami("Starting from the kids’ school, the streets north of it fit best. Shall I watch prices there?"));
 				}],
-				["If the subject keeps coming back instead, make it a topic. The conversation stays, and it no longer fades.", (s) => {
+				["If the subject keeps coming back, make it a topic. Or move the chat into a topic you already have.", (s) => {
 					s.at = "home";
-					s.faded = false;
 					s.places.home.kind = "topic";
 					s.places.home.name = "Buying a home";
 					s.topics = [
-						"travel",
+						"personal",
 						"work",
+						"travel",
 						"marketing",
 						"home"
 					];
+					s.chats = ["wedding", "telescope"];
 				}]
 			]
 		},
@@ -2109,15 +2224,22 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		},
 		{
 			id: "tag",
-			name: "Calling in a topic",
-			steps: [["In any chat, @ and a topic’s name brings in its notes and rules. It feels like calling in the right person.", (s) => {
-				s.at = "main";
-				say(s, "main", {
-					who: "you",
-					tag: "@Marketing",
-					text: "what should we post about the launch?"
-				});
-			}], ["But nobody new joined. It is Kami, now with your marketing rules at hand: short, no exclamation marks.", (s) => say(s, "main", kami("“It’s here. Fewer clicks, same price.” Short and calm, the way you want it in Marketing."))]]
+			name: "Tagging a topic",
+			steps: [
+				["In any chat, @ and a topic’s name brings in its notes and rules. It feels like calling in the right person.", (s) => {
+					s.at = "main";
+					say(s, "main", {
+						who: "you",
+						tag: "@Marketing",
+						text: "what should we post about the launch?"
+					});
+				}],
+				["Kami is working on it. In the main chat, and only there, it takes other shapes while it works.", (s) => say(s, "main", { busy: true })],
+				["Nobody new joined. It is Kami, now with your marketing rules at hand: short, no exclamation marks.", (s) => {
+					s.places.main.msgs.pop();
+					say(s, "main", kami("“It’s here. Fewer clicks, same price.” Short and calm, the way you want it in Marketing."));
+				}]
+			]
 		}
 	];
 	const products = [
@@ -2127,8 +2249,9 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			chats: [
 				["Main chat", ["a0"]],
 				["Topic: Travel", ["a0"]],
+				["Chat in Travel", ["a0"]],
 				["Side chat", ["a0"]],
-				["App: Lisbon budget", ["a0"]]
+				["App’s chat", ["a0"]]
 			],
 			agents: [{
 				look: "kami",
@@ -2171,7 +2294,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			workers: [],
 			note: "Work shows as a line under the avatar and in an activity log.",
 			where: "There is no chief, because there is only one Muse. This is the closest to Kami.",
-			against: "Muse’s side chats do two jobs that Kami separates: lasting subjects (topics) and passing tangents (side chats). A Space is a page with its own conversation, much like an app and its chat in Kami."
+			against: "Muse’s side chats do two jobs that Kami separates: subjects, which are topics with their own chats inside, and loose conversations, which are side chats. A Space is a page with its own conversation, much like an app and its chat in Kami."
 		},
 		{
 			id: "dots",
@@ -2329,7 +2452,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		],
 		[
 			"Characters",
-			"You design Kami. Work bots have a look but no name",
+			"You name and design Kami. Work bots are named and shaped after their job",
 			"You choose its name and avatar",
 			"You choose its name, shape, color and accessories",
 			"Each Bot has a name, a title and an avatar",
@@ -2347,7 +2470,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		],
 		[
 			"Conversations",
-			"Main chat, topics, side chats, one chat per app",
+			"Main chat, topics with chats inside, side chats, one chat per app",
 			"Main chat, side chats, Spaces",
 			"One thread per dot. Slack and others keep their own messages",
 			"Chats with each Bot, and group chats",
@@ -2356,7 +2479,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		],
 		[
 			"Old conversations",
-			"Side chats leave the list after a quiet week. The rest stays",
+			"Stay until you delete them",
 			"You archive them. No automatic rule found",
 			"Not found",
 			"Not found",
@@ -2374,7 +2497,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		],
 		[
 			"Changing an app it made",
-			"In that app’s chat, over the app. Or from any chat",
+			"In that app’s chat, over the app. Asked elsewhere, you get a link to it",
 			"In the Space’s conversation",
 			"Ask the dot, or write in the job’s thread",
 			"Comment on the page, says a reviewer",
@@ -2445,7 +2568,16 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		shield: ["shield", "iris"],
 		slab: ["slab", "mint"]
 	};
-	const lookOf = (id) => id === "kami" ? KAMI : CAST[id] ?? (OTHERS[id] ? {
+	/** "coder@mint": the job gives the shape and movement, the task gives the color. */
+	const lookOf = (full) => {
+		const [id, colour] = full.split("@"), look = jobLook(id);
+		return colour ? {
+			...look,
+			id: full,
+			colour
+		} : look;
+	};
+	const jobLook = (id) => id === "kami" ? KAMI : CAST[id] ?? (OTHERS[id] ? {
 		id,
 		body: OTHERS[id][0],
 		bit: "dot",
@@ -2459,7 +2591,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 	const seen = new IntersectionObserver((list) => {
 		for (const e of list) e.target.shown = e.isIntersecting;
 	});
-	const bit = (key, look, state, size) => `<span class="bit" data-bit="${esc(key)}" data-look="${esc(look)}" data-state="${state}" data-size="${size}"></span>`;
+	const bit = (key, look, state, size, shifts = false) => `<span class="bit" data-bit="${esc(key)}"${shifts ? " data-shifts" : ""} data-look="${esc(look)}" data-state="${state}" data-size="${size}"></span>`;
 	function draw(b, t) {
 		const f = b.actor.frame(t, {
 			compact: b.size <= 30,
@@ -2488,7 +2620,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 				b = {
 					svg,
 					paths: [...svg.children],
-					actor: new Actor(lookOf(look), state)
+					actor: new Actor(lookOf(look), state, "shifts" in el.dataset)
 				};
 				b.actor.begin(now());
 				bits.set(key, b);
@@ -2558,9 +2690,11 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 	const appName = (id) => id === "lisbon" ? "Lisbon budget" : "Habit tracker";
 	function message(m, i, s) {
 		if (m.day) return `<p class="day">${m.day}</p>`;
+		if (m.note) return `<p class="day">${m.note}</p>`;
+		if (m.busy) return `<div class="kami busy">${bit("busy", "kami", "working", 84, true)}<div><p class="soft">Working on it</p></div></div>`;
 		if (m.task) {
 			const t = m.task, key = (r) => `task-${s.at}-${r}`;
-			return `<div class="card task"><div class="crew">${bit(key("lead"), t.lead[0], t.lead[1], 64)}${(t.helpers ?? []).map((h, k) => bit(key("h" + k), h[0], h[1], 46)).join("")}</div><div><b>${t.title}</b><span>${t.step}</span><small>${t.small}</small></div>${t.log ? `<details><summary>What they say to each other</summary>${t.log.map(([w, x]) => `<p><b>${w}</b> ${x}</p>`).join("")}</details>` : ""}</div>`;
+			return `<div class="card task"><div class="crew">${[t.lead, ...t.helpers ?? []].map(([look, state, job], k) => `<span class="worker">${bit(key(k), look, state, k ? 48 : 64)}<small>${job}</small></span>`).join("")}</div><div><b>${t.title}</b><span>${t.step}</span><small>${t.small}</small></div>${t.log ? `<details><summary>What they say to each other</summary>${t.log.map(([w, x]) => `<p><b>${w}</b> ${x}</p>`).join("")}</details>` : ""}</div>`;
 		}
 		if (m.approval) return `<div class="card approve"><b>Send this newsletter?</b><dl><dt>To</dt><dd>Newsletter list, 1,204 people</dd><dt>Text</dt><dd>It’s here. Fewer clicks, same price.</dd></dl><div class="two"><button data-act="choose:yes" class="main">Allow once</button><button data-act="choose:no">Don’t allow</button></div></div>`;
 		if (m.who === "you") return `<p class="you">${m.tag ? `<span class="tag">${m.tag}</span> ` : ""}${m.text}</p>`;
@@ -2574,12 +2708,12 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		const s = current(), p = s.places[s.at], isApp = p.kind === "app", focus = document.activeElement?.dataset?.act;
 		const side = `<nav class="side" aria-label="Chats in the drawing"><button class="new" data-act="new">${icon("plus")}New chat</button>
     ${row(s, "main", bit("side-kami", "kami", "idle", 28))}
-    <h4>Topics</h4>${s.topics.map((id) => row(s, id) + (s.places[id].side && (s.at === id || s.places[id].side.includes(s.at)) ? `<div class="inner">${s.places[id].side.map((x) => row(s, x)).join("")}</div>` : "")).join("")}
-    <h4>Chats</h4>${s.chats.filter((id) => !s.topics.includes(id)).map((id) => row(s, id)).join("") || "<p class=\"none\">None right now</p>"}${s.faded ? "<p class=\"none\">Two older chats are in Search</p>" : ""}
+    <h4>Topics</h4>${s.topics.map((id) => row(s, id) + (s.places[id].side ? `<div class="inner">${s.places[id].side.map((x) => row(s, x)).join("")}<button class="new" data-act="newsub">${icon("plus")}New chat in ${s.places[id].name}</button></div>` : "")).join("")}
+    <h4>Side chats</h4>${s.chats.map((id) => row(s, id)).join("")}
     <button class="fold" data-act="apps" aria-expanded="${s.appsOpen}">${icon("chevron-right")}Apps</button>${s.appsOpen ? s.apps.map((id) => row(s, id, `<span class="ico small ${id}">${id === "lisbon" ? "€" : "✓"}</span>`)).join("") : ""}</nav>`;
 		const head = `<header><button class="iconb menu" data-act="drawer" aria-label="Show chats">${icon("menu")}</button><div><b>${p.name}</b>${p.duty ? `<small>Duty: ${p.duty}</small>` : p.of ? `<small>Belongs to ${p.of}</small>` : ""}</div>${s.running ? `<span class="count">${s.running} working</span>` : ""}<span class="bell${s.waiting ? " on" : ""}" role="img" aria-label="${s.waiting ? s.waiting + " waiting for you" : "Nothing is waiting"}">${icon("bell")}${s.waiting ? `<i>${s.waiting}</i>` : ""}</span></header>`;
 		const pins = s.at === "main" || s.at === "travel" && s.pinned.includes("lisbon") ? `<div class="pins">${s.pinned.filter((id) => s.at === "main" || id === "lisbon").map((id) => `<button data-act="go:${id}"><span class="ico ${id}">${id === "lisbon" ? "€" : "✓"}</span><span><b>${appName(id)}</b><small>${id === "lisbon" ? left(s) : "3 due"}</small></span></button>`).join("")}</div>` : "";
-		const talk = `<div class="talk" tabindex="0" role="region" aria-label="Conversation: ${esc(p.name)}">${p.msgs.map((m, i) => message(m, i, s)).join("") || `<p class="empty">${isApp ? "Say what should be different, or what is broken." : "An empty page. Same Kami, same memory."}</p>`}</div><div class="write">${isApp ? "Change " + p.name : s.at === "main" ? "Message Kami" : `Message Kami in ${p.name}`}</div>`;
+		const talk = `<div class="talk" tabindex="0" role="region" aria-label="Conversation: ${esc(p.name)}">${p.msgs.map((m, i) => message(m, i, s)).join("") || `<p class="empty">${isApp ? "Say what should be different, or what is broken." : p.kind === "sub" ? "An empty page that already knows your trip." : "An empty page. Same Kami, same memory."}</p>`}</div><div class="write">${isApp ? "Change " + p.name : s.at === "main" || p.name === "New chat" ? "Message Kami" : `Message Kami in ${p.name}`}</div>`;
 		const tabs = `<div class="tabs" aria-hidden="true">${[
 			["message-circle", "Chat"],
 			["layout-grid", "Apps"],
@@ -2589,7 +2723,7 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		].map(([i, n]) => `<span class="${n === (isApp ? "Apps" : "Chat") ? "on" : ""}">${icon(i)}${n}</span>`).join("")}</div>`;
 		const frame = $("#frame");
 		frame.className = "frame" + (drawer ? " drawer" : "") + (isApp ? " isapp" : "");
-		frame.innerHTML = side + `<button class="veil" data-act="drawer" aria-label="Hide chats" tabindex="-1"></button><div class="pane">${head}${isApp ? `<div class="appview">${s.at === "lisbon" ? budget(s) : habits()}${s.appChat && !run?.shut ? `<div class="sheet"><div class="sheethead"><b>Change this app</b></div>${talk}</div>` : ""}</div>` : pins + talk}${tabs}</div>`;
+		frame.innerHTML = side + `<button class="veil" data-act="drawer" aria-label="Hide chats" tabindex="-1"></button><div class="pane">${head}${isApp ? `<div class="appview">${s.unbuilt ? "<div class=\"budget\"><p class=\"big\">Being built</p><p>The app opens here when its first version is ready.</p></div>" : s.at === "lisbon" ? budget(s) : habits()}${s.appChat && !run?.shut ? `<div class="sheet"><div class="sheethead"><b>${s.unbuilt ? "This app’s chat" : "Change this app"}</b></div>${talk}</div>` : ""}</div>` : pins + talk}${tabs}</div>`;
 		const k = kinds[p.kind];
 		$("#place").innerHTML = `<h3>You are in ${p.kind === "main" ? "the main chat" : `${p.name}, ${k.name}`}</h3><dl><dt>Who answers</dt><dd>Kami</dd><dt>What it is for</dt><dd>${k.use}</dd><dt>What it knows from the start</dt><dd>${k.knows}</dd><dt>How long it lasts</dt><dd>${k.lasts}</dd><dt>Where it sits</dt><dd>${k.list}</dd></dl>`;
 		const story = run && stories.find((x) => x.id === run.id), must = story?.steps[run.step][2] === "choose", end = story && run.step === story.steps.length - 1;
@@ -2617,6 +2751,10 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		},
 		new() {
 			start("side");
+		},
+		newsub() {
+			start("sub");
+			run.step = 1;
 		},
 		story: start,
 		apps() {
@@ -2662,6 +2800,11 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		const [name, arg] = el.dataset.act.split(":");
 		if (name === "product") return compare(arg);
 		if (name === "mood") return mood(arg);
+		if (name === "recolor") {
+			turn++;
+			recolor();
+			return;
+		}
 		acts[name](arg);
 		render();
 		if (el.dataset.jump !== void 0) $("#mock").scrollIntoView({ behavior: quiet.matches ? "auto" : "smooth" });
@@ -2682,7 +2825,8 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 			const x = place(p.chats.length, i);
 			curve([mid, 58], [x, 112]);
 			for (const t of to) curve([x, 154], [at[t][0], at[t][1] - 44], p.agents[t[1]]?.faint && t[0] === "a" ? "faint" : "");
-			svg.push(`<rect class="chat" x="${x - 92}" y="112" width="184" height="42" rx="21"/><text class="mid" x="${x}" y="139">${label}</text>`);
+			const w = Math.min(184, span / p.chats.length - 12);
+			svg.push(`<rect class="chat" x="${x - w / 2}" y="112" width="${w}" height="42" rx="21"/><text class="mid" x="${x}" y="139">${label}</text>`);
 		});
 		for (const [a, b, label] of p.peers ?? []) {
 			const [x1, y] = at[a], [x2] = at[b], far = Math.abs(+a[1] - +b[1]) > 1;
@@ -2750,9 +2894,31 @@ footer.wrap{padding-top:80px;padding-bottom:60px;font-size:16px}
 		for (const b of document.querySelectorAll("#moods button")) b.setAttribute("aria-pressed", String(b.dataset.act === "mood:" + id));
 	}
 	const job = $("#job");
+	const COLORS = [
+		"coral",
+		"tangerine",
+		"butter",
+		"lime",
+		"mint",
+		"teal",
+		"sky",
+		"iris",
+		"orchid",
+		"rose"
+	];
+	let turn = 0;
+	/** New tasks, new colors. Shape, antenna and movement stay with the job. */
+	function recolor() {
+		[...document.querySelectorAll("#cast [data-bit], #made [data-bit]")].forEach((el, i) => {
+			const id = el.dataset.look.split("@")[0];
+			el.dataset.look = turn ? `${id}@${COLORS[(i * 7 + turn * 3) % 10]}` : id;
+		});
+		mount($("#cast"));
+		mount($("#made"));
+	}
 	function make() {
 		const text = job.value.trim().toLowerCase() || "tax advisor", state = document.querySelector("#moods [aria-pressed=true]")?.dataset.act.slice(5) ?? "working";
-		$("#made").innerHTML = bit("made", text, state, 92);
+		$("#made").innerHTML = bit("made", turn ? `${text}@${COLORS[turn * 3 % 10]}` : text, state, 92);
 		mount($("#made"));
 	}
 	job.addEventListener("input", make);

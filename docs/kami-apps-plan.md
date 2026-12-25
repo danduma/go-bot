@@ -139,6 +139,10 @@ usable while the work runs, then switches to the new build.
 
 - **One conversation per app**, for using it as well as changing it. Any other
   place can still change or question any app.
+- **Changes always show in the app's chat.** Its chat is made together with the app. The request, the
+  worker, the result and its Undo appear there, also when the owner asked somewhere else. The
+  chat that asked gets one line from Kami with a link to the app's chat. A new app also comes back as a card to
+  the chat that asked for it.
 - **Who does the work.** Kami changes records itself. Code changes go to a CLI
   worker in the app's folder, and each app keeps one CLI session, so the worker
   remembers the code. A second request joins the running one. Until CLI workers

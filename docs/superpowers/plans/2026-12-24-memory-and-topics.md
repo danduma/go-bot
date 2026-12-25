@@ -28,9 +28,10 @@
 
 | Topic | Decision |
 | --- | --- |
-| Main chat | Permanent. Topics are optional and sit under it. Side chats ("New chat") stay. |
+| Main chat | One, permanent. |
+| Chats | A topic is a project and a chat at once, and holds chats about specific things. Side chats belong to no topic and are a group of their own. No chat leaves the list by itself. |
 | Who you talk to | Always Kami. Bots are drawings of running tasks. Topics replace Teams. |
-| Topic | A name, one lasting conversation and one memory folder. No instructions to write. It can have duties: work Kami does there without being asked each time. |
+| Topic | A name, one lasting conversation, its own chats and one memory folder. Personal, Work, Travel and Development are there from the start; the owner makes others. No instructions to write. It can have duties: work Kami does there without being asked each time. |
 | Tagging | `@Marketing` in any chat brings that topic's notes and rules in. |
 | Old memory | Nothing is carried over. Kami has not been used yet. |
 | Memory format | OKF v0.3 Markdown. No database and no embeddings. Search is ripgrep. |
@@ -117,7 +118,7 @@ Rules:
 | Always | When it is needed |
 | --- | --- |
 | `me/core.md`, `me/preferences.md` | Any other note, chosen by the recall policy |
-| In a topic, or a side chat or app that belongs to one: its `topic.md` and `preferences.md`. The same for a topic tagged with `@` in the last six turns | Commitments that overlap the dates being discussed |
+| In a topic, or a chat or app that belongs to one: its `topic.md` and `preferences.md`. The same for a topic tagged with `@` in the last six turns | Commitments that overlap the dates being discussed |
 | In the main chat: one line per topic | Past chat messages, through `session_search` |
 
 Goals move from "always" to "chosen", except goals of the current topic.
@@ -493,11 +494,12 @@ What the simulator takes from this:
 
 **Files:** `internal/topics/*`, `internal/httpapi/native_host_http.go`, `internal/controller/http.go`, `api/openapi.yaml`, tests.
 
-- [ ] Tests: create, rename, archive, turn a chat into a topic, crash between note and chat, two topics with the same title, a tag for a renamed topic, a side chat that fades and comes back.
+- [ ] Tests: create, rename, archive, turn a chat into a topic, crash between note and chat, two topics with the same title, a tag for a renamed topic, a side chat moved into a topic and out again, a chat that was quiet for a year and is still in the list, a first topic that stays archived after a restart, and a topic archived with chats in it.
 - [ ] A topic chat is an ordinary personal chat with a `topic`. Its title is the topic's name and is not generated.
 - [ ] `topics` tool for Kami: list, create, rename. Kami creates one when the owner asks, and offers one when a subject keeps returning in the main chat.
 - [ ] In the main chat, what belongs to a topic is saved in that topic's folder.
-- [ ] A side chat started in a topic belongs to it. A side chat that was quiet for a week leaves the list and stays searchable; a new message brings it back. The `topic` field on apps belongs to step 5 of the Apps plan, which needs this task.
+- [ ] A new account starts with the topics Personal, Work, Travel and Development. They are made once, so a renamed or archived one does not come back.
+- [ ] A chat started in a topic belongs to it and starts with its notes. A side chat has no `topic`. `PATCH /v1/sessions/{id}` with `topic` moves a chat into a topic or out of it. Archiving a topic hides its chats with it, and bringing it back brings them back. Chats leave the list only when the owner deletes them or archives their topic. The `topic` field on apps belongs to step 5 of the Apps plan, which needs this task.
 - [ ] `@` followed by a topic's name in a message is stored as the topic's slug, so a rename does not break it.
 
 ### Task 9: Topic labels, duties and unread marks
@@ -554,7 +556,8 @@ What the simulator takes from this:
 **Files:** `frontend/src/topics/*`, `App.tsx`, `Sidebar.tsx`, `routes.ts`, `board/*`, `tasks/*`, `i18n/*`, `frontend/tests/topics.test.ts`, `desktop/scripts/topics-smoke.cjs`.
 
 - [ ] `TopicsManager` owns topics and unread counts and takes updates from the Host stream.
-- [ ] Sidebar order: Kami (pinned), Topics, Chats, then the folded Apps group from the Apps plan. Topics show an unread mark. "New topic" asks only for a name. A chat's menu has "Make this a topic".
+- [ ] Sidebar order: Kami (pinned), Topics, Side chats, then the folded Apps group from the Apps plan. Opening a topic opens its own chat and shows the chats inside it, with "New chat" for one more. Topics and chats show an unread mark. "New topic" asks only for a name. A side chat's menu has "Move to a topic" and "Make this a topic". Long lists load more as you scroll.
+- [ ] Kami takes other shapes while working only in the main chat (`shifts` on `ChiefBit`). In every other chat it keeps the owner's look.
 - [ ] A line in the main chat about a topic links to the message in that topic.
 - [ ] Goals and Tasks show and filter by topic, and a topic's header opens its goals, tasks and duties. Each duty shows its last result and a pause switch.
 - [ ] Typing `@` in the message field lists topics; the chosen one shows as a chip in the message.
@@ -569,13 +572,14 @@ What the simulator takes from this:
 - [ ] Memory page: folders and notes, search, a Markdown view, edit and delete. Personality and check-ins stay where they are.
 - [ ] A reply's menu has "Why this?", which shows the notes used, with "Not relevant here" beside each.
 - [ ] `MemoryManager` owns the state. Typing in the editor does not re-render the sidebar.
+- [ ] The owner can give Kami another name, beside its look. The Host keeps it, so all devices, chats and notifications use it, and Kami knows it. Today "Kami" is fixed text in the screens.
 - [ ] Browser journey: edit a note, change it from a second window, and see both versions. Delete a note, reload, and it is gone.
 
 ### Task 15: Mobile
 
 **Files:** `mobile/App.tsx`, `mobile/src/{topics,memory}/*`, `WorkspaceSidebar.tsx`, `Tasks.tsx`, `api.ts`, `turnNotifier.ts`, translations.
 
-- [ ] Topics, unread marks, topic labels, duties and `@` tagging, from the same manager and types as the web.
+- [ ] Topics with their chats, side chats, unread marks, topic labels, duties and `@` tagging, from the same manager and types as the web. Kami's name, and its other shapes only in the main chat, as there.
 - [ ] The memory page and "Why this?".
 - [ ] A notification opens the main-chat line, and its link opens the topic at that message, also from a cold start.
 - [ ] Check on an Android emulator and the iOS simulator: create, switch, background and return, notification, edit a note.

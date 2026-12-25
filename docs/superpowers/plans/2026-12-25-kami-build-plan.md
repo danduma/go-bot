@@ -184,7 +184,8 @@ file again right before editing it, and commit right after.
 
 **Files:** `internal/apps/{check,undo}.go`, `internal/host/{app_tool,app_skill}.go`, `internal/host/skills/app-builder/*`, `frontend/src/apps/*`, `mobile/src/apps/*`, tests.
 
-- [ ] Each app has one conversation: a chat with `app` and the app's topic. Kami adds the app's `AGENTS.md` to it.
+- [ ] Each app has one conversation, made with the app: a chat with `app` and the app's topic. Kami adds the app's `AGENTS.md` to it.
+- [ ] A change asked for anywhere else runs in the app's chat, with its worker, result and Undo. The chat that asked gets one line with a link. Test it from the main chat, a topic and another app's chat, and with a second request while the first is running.
 - [ ] Code changes go to a CLI task in the app's folder, on the app's lasting session. A second request joins the running one.
 - [ ] Before publishing, open the build in Chromium at phone size, light and dark. A page that throws, is blank or misses files is refused, and the worker gets the reason and a picture.
 - [ ] Undo restores a build and its source. The app's CLI session is told, and reads the files again. Restoring old records replaces the current ones, so it needs the owner's tap.

@@ -396,13 +396,14 @@ Today `approve` in `internal/connectors/tool.go` needs a live chat turn, so a wo
 | Tool | What it does |
 | --- | --- |
 | `agents_status` | CLIs and versions, accounts, notes, models with efforts, quota left and reset times, running tasks. |
-| `subagent` | Starts a task and its orchestrator: `description`, `prompt`, optional `agent`, `account`, `model`, `effort`, `cwd`, `also_write` (more folders), `worktree`, `include_conversation`. Returns the id and what was chosen. |
+| `subagent` | Starts a task and its orchestrator: `description`, `job`, `prompt`, optional `agent`, `account`, `model`, `effort`, `cwd`, `also_write` (more folders), `worktree`, `include_conversation`. Returns the id and what was chosen. |
 | `send_message` | To a task's orchestrator. To a working one: joins the running turn. To an idle or waiting one: continues the same session. Optional `question_id`. |
 | `interrupt_agent`, `list_agents` | As now, with agent, account, model, current step and time running. |
 | `read_agent` | Progress, last messages, helpers, changed files, final result. |
 | `agent_account` | `add`, `submit_code`, `cancel`, `rename`, `note`, `reorder`, `enable`, `disable`, `remove`. `add` shows the sign-in card in chat. |
 | `agent_cli` | `install`, `check_updates`, `previous_version`. |
 
+- [ ] `job` is what the bot is called and what decides its look: one of the 32 jobs in `CAST`, or a short title of Kami's own. The tool description lists the 32 and says to prefer them. The task saves it, so a restart shows the same bot. An app's worker is always "App builder".
 - [ ] A finished or failed task, and a question, reach the parent session as a message that wakes it, using the notice rules above. Results over 32 KB are cut in the message; the rest is available through `read_agent`.
 - [ ] A task records the place that asked (main chat, topic or app) and, for app work, the app. The topic's notes and rules go in the orchestrator's standing context. An app keeps one session, so its next change continues it.
 - [ ] `include_conversation` writes the parent transcript to a file in the task folder and names it in the prompt. It uses the same view of the chat as the model, so forgotten facts and notes recalled for earlier turns are not in it. It replaces `subagent_fork`.
@@ -427,8 +428,8 @@ Port the design of OmniHarness's agent messaging: `src/server/agent-peers/servic
 
 **Files:** `internal/cliagents/peers/*`, `internal/cliagents/tasks/*`, `internal/kamitools/catalog.go`, tests.
 
-- [ ] An agent is `{id, taskId, role, name, cli, account, model, folder, branch, state, step}`. `role` is `orchestrator` or `helper`. A task has exactly one orchestrator. Helpers do not start helpers.
-- [ ] The orchestrator also gets `start_helper` (`name`, `prompt`, optional `agent`, `account`, `model`, `effort`, `worktree`), `read_agent` and `stop_helper`. Its standing context says: do the work yourself; start a helper only for a part that can run at the same time or needs another CLI; give each one a separate set of files; check their work before reporting.
+- [ ] An agent is `{id, taskId, role, name, job, cli, account, model, folder, branch, state, step}`. `role` is `orchestrator` or `helper`. A task has exactly one orchestrator. Helpers do not start helpers.
+- [ ] The orchestrator also gets `start_helper` (`name`, `job`, `prompt`, optional `agent`, `account`, `model`, `effort`, `worktree`), `read_agent` and `stop_helper`. Its standing context says: do the work yourself; start a helper only for a part that can run at the same time or needs another CLI; give each one a separate set of files; check their work before reporting.
 - [ ] A helper's result reaches the orchestrator as a message, with the notice rules above. Only the orchestrator's result goes to Kami.
 - [ ] `list_peers`: every live agent in the same task, and agents of other tasks whose folder is in the same repository or the same folder. Each line has id, name, role, CLI and model, state, current step, folder, branch and files changed. These come from the driver's `tool.started` events and `git status`, never from asking the agent.
 - [ ] `send_message(to, message)`: the sender is known from the `KAMI_SESSION` value, never from what the agent writes. The text arrives as `<peer-message from_agent_id="…" from_name="…" task="…">…</peer-message>`. A busy agent gets it as its next turn, an idle one wakes. A message from the orchestrator to its own helper joins the running turn instead, since it may be a correction. The call returns once the message is in the journal.
@@ -468,7 +469,7 @@ The web app has its own components and no shadcn/ui, so these follow the existin
 - [ ] Settings → Agents lists accounts grouped by CLI: name, plan, state, a bar per quota window with "resets 14:00", and the number of running tasks. Opening a row shows the note, models, version, and rename, sign in again, turn off and remove. Accounts can be reordered.
 - [ ] "Add account": choose the CLI → "Installing…" → "Open sign-in page" and a code field, or for Codex a code to copy → done. Closing the dialog keeps the attempt; reopening returns to it. An expired attempt offers a new one.
 - [ ] Empty state: "Kami needs at least one agent to do bigger work", with the four choices, and "OpenCode is ready with your API key" when that is true.
-- [ ] Task card in chat: the orchestrator's bot with its helpers beside it, current step, time running, Stop, and agent, account and model in small print. The result and the log, with messages between agents, open in place. There is no message field: the user tells Kami in the chat, and Kami passes it on. A running-task count in the chat header lists the tasks of every place. The card is the chat plan's Progress card, and the sign-in card is its Connect card: one implementation each.
+- [ ] Task card in chat: the orchestrator's bot with its helpers beside it, each named after its job ("Researcher") and drawn as [Looks for jobs](../../bot-avatars.md#looks-for-jobs) says, current step, time running, Stop, and agent, account and model in small print. The result and the log, with messages between agents, open in place. There is no message field: the user tells Kami in the chat, and Kami passes it on. A running-task count in the chat header lists the tasks of every place. The card is the chat plan's Progress card, and the sign-in card is its Connect card: one implementation each.
 - [ ] Bell in the header with the number waiting; its list opens the chat at the request. Chats with something waiting have a mark in the list. The approval card shows the exact request, **Allow once** and **Don't allow**.
 - [ ] `AgentsManager` owns snapshot, sign-ins and tasks. Components subscribe to one account or task, so a text update does not redraw the page.
 - [ ] Persistence: accounts, order, names, notes and on/off are saved in `agents.json` through the API as they change. Open rows are not saved.
