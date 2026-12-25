@@ -2665,7 +2665,7 @@ paths:
         '404':
           description: Session not found
         '409':
-          description: Session is busy or is the destination of a pending scheduled reminder
+          description: Session is busy, is the destination of a pending scheduled reminder, or is the main chat or a topic's main chat. Archive the topic instead of its main chat.
         '503':
           description: Archive storage is unavailable
     get:

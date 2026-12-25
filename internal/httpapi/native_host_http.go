@@ -360,6 +360,11 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			}
 		}
 		if r.Method == http.MethodDelete && suffix == "" && rest == id && uuid.Validate(id) == nil {
+			// A topic keeps its main chat. Archiving the topic hides both.
+			if _, fixed := primarySessionTopic(options.Topics, id); fixed {
+				writeSessionJSON(w, http.StatusConflict, map[string]string{"error": "topic_chat_fixed"})
+				return
+			}
 			err := host.ArchiveSessionWithActivity(r.Context(), id, r.URL.Query().Get("stopActivity") == "true")
 			switch {
 			case err == nil:

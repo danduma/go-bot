@@ -8,7 +8,7 @@ import (
 
 // ResolveTags resolves names when a message is accepted. The caller saves the
 // slugs with that message, so later renames cannot change what it referred to.
-// Stable @slug spellings also resolve when replaying an already stored message.
+// A @slug also resolves, unless it is now the title of another topic.
 func (s *Service) ResolveTags(text string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -18,12 +18,18 @@ func (s *Service) ResolveTags(text string) ([]string, error) {
 	}
 	type tag struct{ name, slug string }
 	var names []tag
-	// Canonical slugs win over titles: a rename cannot steal an existing tag.
+	// The owner tags the title they see now, so it wins over a slug another topic
+	// kept from its old name. Of equal titles, the topic made with it comes first.
 	for _, topic := range topics {
-		names = append(names, tag{topic.Slug, topic.Slug})
+		if topic.Slug == slugOf(topic.Title) {
+			names = append(names, tag{topic.Title, topic.Slug})
+		}
 	}
 	for _, topic := range topics {
 		names = append(names, tag{topic.Title, topic.Slug})
+	}
+	for _, topic := range topics {
+		names = append(names, tag{topic.Slug, topic.Slug})
 	}
 	slices.SortStableFunc(names, func(a, b tag) int { return len([]rune(b.name)) - len([]rune(a.name)) })
 	result := []string{}

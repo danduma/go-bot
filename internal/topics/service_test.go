@@ -1,9 +1,11 @@
 package topics
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -349,6 +351,108 @@ func TestTagsResolveToStableSlugsAcrossRename(t *testing.T) {
 	if err != nil || len(tags) != 0 {
 		t.Fatalf("archived tags = %v, %v", tags, err)
 	}
+}
+
+func TestTagPrefersCurrentTitleOverAnotherTopicsOldSlug(t *testing.T) {
+	s, _ := fixture(t)
+	ctx := context.Background()
+	clients := mustCreate(t, s, "Work")
+	if _, err := s.Rename(ctx, clients.Slug, "Clients"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(text, want string) {
+		t.Helper()
+		if tags, err := s.ResolveTags(text); err != nil || !reflect.DeepEqual(tags, []string{want}) {
+			t.Fatalf("%s = %v, %v; want %s", text, tags, err, want)
+		}
+	}
+	check("@Work", clients.Slug) // No topic has this title now, so the old tag still works.
+	work := mustCreate(t, s, "Work")
+	check("Ask @Work.", work.Slug)
+	check("@work", work.Slug)
+	check("@Clients", clients.Slug)
+	check("@"+work.Slug, work.Slug)
+	// Two topics called Work: the one made with that name keeps the tag.
+	other := mustCreate(t, s, "Archive")
+	if _, err := s.Rename(ctx, clients.Slug, "Work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rename(ctx, other.Slug, "Work"); err != nil {
+		t.Fatal(err)
+	}
+	check("@Work", clients.Slug)
+}
+
+func TestTopicChangesAreLoggedOnSuccess(t *testing.T) {
+	s, chats := fixture(t)
+	ctx := context.Background()
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	check := func(step string, want ...string) {
+		t.Helper()
+		var got []string
+		for line := range strings.Lines(log.String()) {
+			var event struct{ Msg, Topic, Session string }
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(event.Msg, "topic.") {
+				if event.Session == "" {
+					t.Fatalf("%s: no chat in %s", step, line)
+				}
+				got = append(got, event.Msg+" "+event.Topic)
+			}
+		}
+		log.Reset()
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: events = %q, want %q", step, got, want)
+		}
+	}
+	topic := mustCreate(t, s, "Travel")
+	check("create", "topic.created travel")
+	side := uuid.NewString()
+	if err := chats.EnsureTopicChat(ctx, side, "Side chat", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FromChat(ctx, "Trains", side); err != nil {
+		t.Fatal(err)
+	}
+	check("promote", "topic.created trains")
+	if _, err := s.Rename(ctx, topic.Slug, "Journeys"); err != nil {
+		t.Fatal(err)
+	}
+	check("rename", "topic.renamed travel")
+	for range 2 { // Archiving again changes nothing.
+		if _, err := s.Archive(ctx, topic.Slug, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("archive", "topic.archived travel")
+	if _, err := s.Archive(ctx, topic.Slug, false); err != nil {
+		t.Fatal(err)
+	}
+	check("restore")
+	if _, err := s.Rename(ctx, "missing", "Nothing"); err == nil {
+		t.Fatal("renamed a missing topic")
+	}
+	if _, err := s.Archive(ctx, "missing", true); err == nil {
+		t.Fatal("archived a missing topic")
+	}
+	if err := os.RemoveAll(chats.store.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(chats.store.Root, []byte("blocked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Blocked"); err == nil {
+		t.Fatal("expected filesystem failure")
+	}
+	if _, err := s.Rename(ctx, topic.Slug, "Blocked too"); err == nil {
+		t.Fatal("expected filesystem failure")
+	}
+	check("failures")
 }
 
 func TestSeedResumesAfterFirstNoteWasSaved(t *testing.T) {

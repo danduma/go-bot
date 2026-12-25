@@ -194,3 +194,54 @@ func TestCreateChatInTopicAndListMembership(t *testing.T) {
 		t.Fatalf("created in archived topic: %d %s", out.Code, out.Body)
 	}
 }
+
+func TestTopicMainChatIsArchivedOnlyWithItsTopic(t *testing.T) {
+	root := t.TempDir()
+	store := sessionformat.FileStore{Root: filepath.Join(root, "sessions"), ProjectCWD: root, Claim: (&sessionformat.ProcessClaims{}).Acquire}
+	service := topics.New(memory.NewFolder(filepath.Join(root, "memory")), filepath.Join(root, "topics.json"), topicTestChats{store})
+	topic, err := service.Create(t.Context(), "Travel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := uuid.NewString()
+	if err := (topicTestChats{store}).EnsureTopicChat(t.Context(), child, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.MoveChat(t.Context(), child, topic.Slug); err != nil {
+		t.Fatal(err)
+	}
+	marker := func(id string) string { return filepath.Join(root, "archived-"+id) }
+	host := &hostruntime.NativeHost{
+		Archived: func(id string) (bool, error) {
+			_, err := os.Stat(marker(id))
+			if errors.Is(err, os.ErrNotExist) {
+				return false, nil
+			}
+			return err == nil, err
+		},
+		SaveArchive: func(_ context.Context, id string) error { return os.WriteFile(marker(id), nil, 0600) },
+	}
+	handler := NewNativeHostHTTP(host, NativeWorkerHTTPOptions{Topics: service})
+	call := func(path string, want int) string {
+		t.Helper()
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, httptest.NewRequest("DELETE", path, nil))
+		if out.Code != want {
+			t.Fatalf("DELETE %s: %d %s", path, out.Code, out.Body)
+		}
+		return out.Body.String()
+	}
+	for _, query := range []string{"", "?stopActivity=true"} {
+		if body := call("/v1/sessions/"+topic.SessionID+query, 409); !strings.Contains(body, "topic_chat_fixed") {
+			t.Fatal(body)
+		}
+	}
+	if archived, err := host.Archived(topic.SessionID); err != nil || archived {
+		t.Fatal("the topic lost its chat", archived, err)
+	}
+	call("/v1/sessions/"+child, 204) // Other chats in the topic can still be deleted.
+	call("/v1/topics/"+topic.Slug, 204)
+	if got, err := service.Get(topic.Slug); err != nil || !got.Archived {
+		t.Fatal(got, err)
+	}
+}

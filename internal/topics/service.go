@@ -312,7 +312,11 @@ func (s *Service) create(ctx context.Context, title, sessionID, slug string) (To
 	}
 	// Return the saved identity on failure, so callers can report it and startup
 	// can complete the same operation without creating another conversation.
-	return topic, s.ensureChat(ctx, topic)
+	if err := s.ensureChat(ctx, topic); err != nil {
+		return topic, err
+	}
+	slog.Info("topic.created", "topic", topic.Slug, "session", topic.SessionID)
+	return topic, nil
 }
 func (s *Service) Rename(ctx context.Context, slug, title string) (Topic, error) {
 	s.mu.Lock()
@@ -334,7 +338,11 @@ func (s *Service) Rename(ctx context.Context, slug, title string) (Topic, error)
 		return Topic{}, err
 	}
 	topic.Title = title
-	return topic, s.ensureChat(ctx, topic)
+	if err := s.ensureChat(ctx, topic); err != nil {
+		return topic, err
+	}
+	slog.Info("topic.renamed", "topic", topic.Slug, "session", topic.SessionID)
+	return topic, nil
 }
 func (s *Service) Archive(ctx context.Context, slug string, archived bool) (Topic, error) {
 	s.mu.Lock()
@@ -353,6 +361,9 @@ func (s *Service) Archive(ctx context.Context, slug string, archived bool) (Topi
 	}
 	if _, _, err := s.folder.Save(ctx, note, memory.Source{By: "owner"}); err != nil {
 		return Topic{}, err
+	}
+	if archived && !topic.Archived {
+		slog.Info("topic.archived", "topic", topic.Slug, "session", topic.SessionID)
 	}
 	topic.Archived = archived
 	return topic, nil

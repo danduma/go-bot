@@ -2,7 +2,9 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -101,6 +103,43 @@ func TestTopicRecallMultiwordTagsAndSavedSlugAfterRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(recall.Turn{Message: "Discuss @Launch planning."}, false)
+}
+
+func TestTopicMessageKeepsItsTopicWhenAnotherTakesTheName(t *testing.T) {
+	root, service := topicFixture(t)
+	folder := memory.NewFolder(filepath.Join(root, "memory"))
+	accept := func(text string) []string {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"role": "user", "source": map[string]string{"kind": "user"}, "content": []map[string]string{{"type": "text", "text": text}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := prepareTopicMessage(service)(t.Context(), raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var message struct{ Source struct{ Topics []string } }
+		if err := json.Unmarshal(prepared, &message); err != nil {
+			t.Fatal(err)
+		}
+		return message.Source.Topics
+	}
+	before := accept("Ask @Work")
+	if _, err := service.Rename(t.Context(), "work", "Clients"); err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.Create(t.Context(), "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := accept("Ask @Work")
+	if !reflect.DeepEqual(before, []string{"work"}) || !reflect.DeepEqual(after, []string{created.Slug}) {
+		t.Fatalf("saved topics: %q, then %q", before, after)
+	}
+	turn := recallPlace(folder, "main", true, nil, recall.Turn{Message: "Continue", History: []string{"Ask @Work", "Ask @Work"}, HistoryTopics: [][]string{before, after}}, service)
+	if !reflect.DeepEqual(turn.HistoryTopics, [][]string{before, after}) {
+		t.Fatalf("history topics: %q", turn.HistoryTopics)
+	}
 }
 
 func TestTopicRecallMainChatFilesBySubject(t *testing.T) {

@@ -47,7 +47,7 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | PATCH /v1/sessions/{id} | Move a chat into a topic with `{"topic":"slug"}`, or out of it with an empty string |
 | GET /v1/sessions/{id} | Active session state |
 | PUT /v1/sessions/{id}/title | Rename an ordinary chat with `{"title":"…"}`; returns the normalized title |
-| DELETE /v1/sessions/{id} | Archive a top-level session and retain its data on disk |
+| DELETE /v1/sessions/{id} | Archive a top-level session and retain its data on disk. A topic's main chat returns `409 topic_chat_fixed`; archive the topic instead |
 | POST /v1/sessions/{id}/messages?id= | JSON content or multipart content/files/images. The optional `id` is a lowercase UUID chosen by the client; repeating it does not add a second message |
 | GET /v1/sessions/{id}/events?after=&limit= | Durable events and nextCursor for active or cold sessions |
 | GET /v1/sessions/{id}/transcript?before=&limit= | Web transcript, paged by whole turns for active and cold sessions |
