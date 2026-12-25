@@ -468,7 +468,10 @@ class _Live:
         return reply
 
     def _words(self, move: Move, heard: str) -> Words:
+        # Also for a tapped option: what Kami does next is about this message.
         self.where |= {"turn": len(self.talk.turns), "case": move.goal or None}
+        if move.option:
+            return Words(move.option, PLAIN)
         with attempts.about(**self.where, role="user"):
             return self.phraser(self.owner, move, heard)
 
@@ -478,7 +481,7 @@ class _Live:
         for part in question["questions"]:
             self._add("kami", self._by(who), Move("question", place=place, facts=self.owner.life.named(part["question"])), part["question"], asked=who.elements())
             move = replace(self.owner.choose(part), place=place)
-            words = Words(move.option, PLAIN) if move.option else self._words(move, part["question"])
+            words = self._words(move, part["question"])
             self._add("owner", words.by, move, words.text, words.tries, words.asked)
             answers[part["id"]] = move.option or Custom(words.text)
         self.host.answer(question, answers)

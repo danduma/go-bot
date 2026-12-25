@@ -2,7 +2,7 @@
 
 They print what the real ones print (claude 2.1.357, codex 0.180.0), and write down how they were
 called. They think no more than a test needs: they call `session_search` when the owner says "look",
-and else repeat the last words. `Programs.says` changes what an account is like.
+ask with a form when it says "choose", and else repeat the last words. `Programs.says` changes what an account is like.
 """
 
 import json
@@ -136,4 +136,7 @@ def _answer(prompt, schema):
         return {"text": f"Found: {talk[-1]['result'][:80]}", "calls": []}
     if said[-1].startswith("look"):
         return {"text": "", "calls": [{"name": "session_search", "arguments": json.dumps({"query": "ferry"})}]}
+    if said[-1].startswith("choose"):
+        form = [{"id": "sum", "header": "Money", "question": "What is your budget?", "options": [{"label": f"{sum} euros", "description": "In all"} for sum in (500, 900)]}]
+        return {"text": "", "calls": [{"name": "ask_user_question", "arguments": json.dumps({"questions": form})}]}
     return {"text": f"You wrote: {' / '.join(said)}", "calls": []}

@@ -11,7 +11,7 @@ from kamisim.__main__ import main
 from kamisim.cli import CLIModel, Spent, Unavailable, complete
 from kamisim.host import Host
 from kamisim.run import Measurement, Runner, binary_of
-from kamisim.user import Owner, Phraser
+from kamisim.user import Goal, Life, Owner, Phraser, live
 from stand_in import Programs
 from test_compare import Kami, days, known  # noqa: F401 - `days` and `known` are fixtures
 from test_host import START
@@ -179,6 +179,27 @@ def test_the_exercise_command_goes_through_the_host_and_asks_the_judge(programs,
     table = capsys.readouterr().out
     assert "gpt-6.1-sol (requested)" in table and "judge" in table
     assert main(["models", "nothing"], tmp_path) == 2
+
+
+@mac
+def test_what_kami_does_after_a_tapped_option_belongs_to_that_message(programs, file):
+    programs.says("codex", answers="choose a hotel")  # The owner's words, for all that it does not tap.
+    life = Life((user.SAMPLE.fact("budget"),), (Goal("trip", "Find a hotel"), Goal("cost", "Find a cheaper one")))
+    model = CLIModel("claude")
+    model.where |= {"file": file, "run": "one"}
+    try:
+        with Host.start(START, model, binary=hosts.build()) as host:
+            talk = live(host, Owner(life), Phraser("codex"))
+    finally:
+        model.close()
+    assert talk.broken is None and talk.finished
+    said = [(place, turn) for place, turn in enumerate(talk.turns) if turn.who == "owner"]
+    assert [(place, turn.kind, turn.text, turn.goal) for place, turn in said] == [
+        (0, "ask", "choose a hotel", "trip"), (2, "tell", "900 euros", "trip"), (4, "ask", "choose a hotel", "cost"), (6, "again", "900 euros", "cost")]
+    lines = attempts.read(file)
+    # Each message, the tapped ones too, has one answer of Kami, under its own place and goal.
+    assert [(each["turn"], each["case"]) for each in lines if each.get("purpose") == "chat"] == [(place, turn.goal) for place, turn in said]
+    assert [(each["turn"], each["case"]) for each in lines if each["role"] == "user"] == [(0, "trip"), (4, "cost")]
 
 
 @mac
