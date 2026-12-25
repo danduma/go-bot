@@ -3,6 +3,7 @@ package mcpclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,7 +18,9 @@ type ImageWriter interface {
 	SaveImage(context.Context, []byte, string, string, string) (content.ImageAttachment, error)
 }
 
-// Guard decides whether a chat may call a tool. It may wait for the user.
+// Guard decides whether a chat may call a tool. It may wait for the user. An error
+// with a method ToolResult() string answers in place of the tool: the agent gets
+// that text as an ordinary result.
 type Guard func(ctx context.Context, server string, tool ToolDefinition, args json.RawMessage) error
 
 type ToolOptions struct {
@@ -128,6 +131,10 @@ func (t *Tool) ExecuteResult(ctx context.Context, args json.RawMessage) (modelda
 	}
 	if t.options.Guard != nil {
 		if err := t.options.Guard(ctx, t.connection.Name, t.definition, args); err != nil {
+			var answer interface{ ToolResult() string }
+			if errors.As(err, &answer) {
+				return t.materialize(ctx, &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: answer.ToolResult()}}})
+			}
 			return output, err
 		}
 	}

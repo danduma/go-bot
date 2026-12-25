@@ -3,6 +3,7 @@ package executor
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -13,12 +14,15 @@ type Executor struct {
 	home        []string
 	environment []string
 	bounds      *Access
+	private     *privateData
 }
 
-// shellEnvironment inherits the worker container's environment. Container
-// isolation, not an environment-variable allowlist, bounds Agent shell access.
+// shellEnvironment inherits the container's environment without the Host's secrets.
 func shellEnvironment() []string {
-	return os.Environ()
+	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains(hostSecrets, name)
+	})
 }
 
 // HomeEnvironment returns the variables that make shells and CLIs work in home

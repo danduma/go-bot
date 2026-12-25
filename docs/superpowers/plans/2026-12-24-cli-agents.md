@@ -232,7 +232,7 @@ One engine is registered, with id `cli`. `AgentChoice` names the CLI, so "Kami c
 ## Named events
 
 Written to the Host log as JSON lines and sent on the existing Host event stream:
-`agent.install.started|completed|failed`, `agent.update.found|started|completed|failed|held`, `agent.models.changed`, `agent.signin.started|link|completed|failed|expired`, `agent.account.signed_out|removed`, `agent.quota.changed|exhausted|reset`, `agent.task.queued|started|steered|waiting|moved|completed|failed|cancelled|recovered`, `agent.helper.started|completed|failed|stopped`, `agent.peer.message_sent|delivered|refused|delivery_failed`.
+`agent.install.started|completed|failed`, `agent.update.found|started|completed|failed|held`, `agent.models.changed`, `agent.signin.started|link|completed|failed|expired|needed|restored`, `agent.account.signed_out|removed`, `agent.quota.changed|exhausted|reset`, `agent.task.queued|started|steered|waiting|moved|completed|failed|cancelled|recovered`, `agent.helper.started|completed|failed|stopped`, `agent.peer.message_sent|delivered|refused|delivery_failed`.
 
 Failures carry the CLI's own error text, exit code and the last 40 lines of stderr through to the UI.
 

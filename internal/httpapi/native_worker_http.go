@@ -70,6 +70,9 @@ type NativeWorkerHTTPOptions struct {
 	Files             attachments.FileStore
 	ImageInputEnabled bool
 	OnMessageAccepted func(string)
+	// OwnerTyped is called after a message was accepted that the owner typed by hand:
+	// only text, without a quote, and not taken from something that Kami offered.
+	OwnerTyped func(sessionID, messageID, text string)
 	// SessionVisible limits the personal-chat API, not engine execution.
 	SessionVisible func(string) bool
 }
@@ -462,6 +465,10 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 	// not when HTTP admits it. Do not fabricate a turnId at this boundary.
 	if options.OnMessageAccepted != nil && strings.TrimSpace(content) != "" {
 		options.OnMessageAccepted(content)
+	}
+	_, offered := c.GetQuery("from")
+	if options.OwnerTyped != nil && !offered && quote == nil && len(files) == 0 && len(images) == 0 {
+		options.OwnerTyped(c.Param("id"), acceptedID, content)
 	}
 	c.JSON(http.StatusAccepted, gin.H{"messageId": acceptedID, "files": files, "images": images})
 }

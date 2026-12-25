@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"kami/harness/clock"
+	"kami/internal/approvals"
 	"kami/internal/authorization"
 	"kami/internal/credentials"
 	mcpconfig "kami/mcp"
@@ -101,6 +102,12 @@ type Options struct {
 	MCP           MCP
 	Transport     http.RoundTripper
 	Log           *slog.Logger
+	// Approvals holds changes for the owner. Open registers what it needs there, so
+	// call its Start afterwards.
+	Approvals *approvals.Service
+	// CallTool runs a tool of a registered server for an allowed change, without a
+	// Guard. An error wraps approvals.ErrNotMade when the tool was not called.
+	CallTool func(ctx context.Context, server, tool string, args json.RawMessage) (string, error)
 	// Changed runs when agents should look at their tools again.
 	Changed func()
 	// Every is the time between two syncs of one connection.
@@ -156,6 +163,10 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	}
 	s := &Service{options: options, store: store, live: map[string]*live{}, slots: make(chan struct{}, 2)}
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	if options.Approvals != nil {
+		options.Approvals.Register(requestKind, s.sendHeld)
+		options.Approvals.Register(toolKind, s.callHeld)
+	}
 	return s, nil
 }
 
@@ -493,6 +504,9 @@ func (s *Service) signIn(session *authorization.Session, id string) error {
 		return err
 	}
 	_, err = s.store.update(id, func(c *Connection) error { c.Account, c.Error = grant.Label, ""; return nil })
+	if err == nil && c.Account != "" && c.Account != grant.Label {
+		err = s.withdraw(id, "The connection was signed in to another account.")
+	}
 	s.options.Changed()
 	s.poke(id)
 	return err
@@ -771,6 +785,12 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (Connection, 
 		}
 		err = s.store.forget(id, keep)
 	}
+	if err == nil && changedAccount {
+		err = s.withdraw(id, "The connection was signed in to another account.")
+	}
+	if err == nil && in.Access != nil && next.Access == ReadOnly {
+		err = s.withdraw(id, "The connection was set to only read.")
+	}
 	if e := s.start(c); e != nil {
 		err = errors.Join(err, e)
 	}
@@ -815,6 +835,9 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 		}
 	}
 	if err := s.options.Credentials.DeleteRecord(ctx, record(id)); err != nil {
+		return err
+	}
+	if err := s.withdraw(id, "The connection was removed."); err != nil {
 		return err
 	}
 	if err := s.store.remove(id); err != nil {

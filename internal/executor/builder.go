@@ -105,11 +105,18 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	if b.Bounds != nil {
 		bounds = b.Bounds(sessionID)
 	}
+	// A simulation has its own limit, and no shell.
+	limit, search := b.Limit, tools.SearchCommand(nil)
+	var private *privateData
+	if limit == nil {
+		private = &privateData{folder: skills.UserDSHHome}
+		limit, search = private.limit, private.command
+	}
 	resources := assembly.Resources{
-		Files:           agentfs.ContainerView{DefaultWorkdir: cwd, Limit: b.Limit},
+		Files:           agentfs.ContainerView{DefaultWorkdir: cwd, Limit: limit},
 		ConfineMutation: confineMutation,
 		ProbeSandbox:    probeSandbox,
-		Shell:           Executor{verified: true, home: home, environment: environment, bounds: bounds},
+		Shell:           Executor{verified: true, home: home, environment: environment, bounds: bounds, private: private},
 		DefaultWorkdir:  cwd,
 		Jobs:            jobRegistry,
 		Skills:          b.Skills,
@@ -123,6 +130,9 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 	if b.Limit != nil {
 		resources.Shell = noShell{}
 	}
+	if private != nil {
+		resources.InstructionLimit = private.limit
+	}
 	if b.WebFetcher != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.WebFetch{Fetcher: b.WebFetcher, SpillWorkdir: cwd})
 	}
@@ -130,8 +140,8 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 		resources.ExtraTools = append(resources.ExtraTools, tools.WebSearch{Searcher: b.WebSearcher, SpillWorkdir: cwd})
 	}
 	resources.ExtraTools = append(resources.ExtraTools,
-		tools.RipgrepSearch{Name: "glob", Workdir: cwd, Limit: b.Limit},
-		tools.RipgrepSearch{Name: "grep", Workdir: cwd, Limit: b.Limit},
+		tools.RipgrepSearch{Name: "glob", Workdir: cwd, Limit: limit, Command: search},
+		tools.RipgrepSearch{Name: "grep", Workdir: cwd, Limit: limit, Command: search},
 	)
 	if b.ImageAttachments != nil {
 		resources.ExtraTools = append(resources.ExtraTools, tools.ReadImage{View: resources.Files, Attachments: b.ImageAttachments, ImageInputEnabled: b.ImageInputEnabled})

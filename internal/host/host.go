@@ -30,6 +30,7 @@ import (
 	"kami/harness/skills"
 	"kami/harness/tools"
 	"kami/internal/appmarket"
+	"kami/internal/approvals"
 	"kami/internal/apps"
 	"kami/internal/authorization"
 	"kami/internal/board"
@@ -190,6 +191,20 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	pluginStreams := plugin.NewStreamHub()
 	native := &hostruntime.NativeHost{PluginStreams: pluginStreams, UserID: c.Host.AccountID, Mode: "host", StartedAt: time.Now().UTC(), ReserveScheduleModel: models.reserve}
 	announceApps(appStore, native)
+	desk, err := openApprovals(filepath.Join(dshHome, "approvals.sqlite"), native, pages)
+	if err != nil {
+		return fmt.Errorf("open approvals: %w", err)
+	}
+	closeDesk := sync.OnceFunc(func() {
+		finish, done := context.WithTimeout(context.Background(), 10*time.Second)
+		defer done()
+		if err := desk.Close(finish); err != nil {
+			slog.Error("close approvals", "error", err)
+		}
+	})
+	defer closeDesk()
+	// What a chat that the owner does not see in Kami asks for appears in the main one.
+	mainOrigin := func() approvals.Origin { return approvals.Origin{Chat: account.Snapshot().MainSessionID} }
 	var backgroundRef atomic.Pointer[backgroundService]
 	noteBackgroundChange := func() {
 		if background := backgroundRef.Load(); background != nil {
@@ -207,7 +222,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	defer func() { cancel(); <-restored }()
 	if sim == nil { // A simulation must not download anything.
-		defer keepAgentsCurrent(runCtx, root, builder, homes.environment, account, native.PublishHostEvent)()
+		var stop func()
+		desk.agents, stop = keepAgentsCurrent(runCtx, root, builder, homes.environment, account, desk.agentEvent)
+		defer stop()
 	}
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
@@ -215,17 +232,21 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	models.oauth = modelOAuth
 	modelSurface := authorization.NewScopedSurface(runCtx, commonAuthorization, func() { models.refresh() }, func(key string) bool { return strings.HasPrefix(key, "model/oauth-") })
 	defer modelSurface.Close()
-	capabilitiesChanged := func() { native.WakeSessions(); noteBackgroundChange() }
-	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged, Connection: mcpclient.ConnectionOptions{Environment: homes.owner.environment}})
+	capabilitiesChanged := func() { native.WakeSessions(); noteBackgroundChange(); desk.signInsChanged() }
+	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged, Approvals: desk.Service, Connection: mcpclient.ConnectionOptions{Environment: homes.owner.environment}})
 	defer mcpManager.Close()
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
 		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged, Transport: sim.google(),
+		Approvals: desk.Service, CallTool: mcpManager.CallTool,
 	})
 	if err != nil {
 		return fmt.Errorf("open connectors: %w", err)
 	}
 	connectorRef.Store(connectorService)
 	defer connectorService.Close()
+	desk.connections, desk.servers = connectorService.List, mcpManager.ListViews
+	desk.models = func() []signInState { return modelSignIns(account, modelOAuth) }
+	desk.mainChat = func() string { return mainOrigin().Chat }
 	// Plugins run on the image's Node and pnpm, whatever the owner installs.
 	extensions, err := plugins.NewManager(runCtx, plugins.ManagerConfig{
 		Directory: filepath.Join(dshHome, "plugins"),
@@ -408,7 +429,22 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				noteBackgroundChange()
 			}
 		}
-		runtime := &hostruntime.NativeRuntime{
+		var runtime *hostruntime.NativeRuntime
+		scope := func() connectors.Scope {
+			scope := connectors.Scope{All: personal, ReadOnly: !personal, Unattended: unattended, Workspace: workspace}
+			switch {
+			case personal && unattended:
+				scope.Origin = mainOrigin()
+				scope.Origin.Duty = "background"
+			case personal:
+				scope.Origin.Chat = sid
+				if turn := runtime.OpenTurn(); turn != 0 {
+					scope.Origin.Task = turnTask(turn)
+				}
+			}
+			return scope
+		}
+		runtime = &hostruntime.NativeRuntime{
 			Factory: assembly.NativeFactory{
 				Presets: presets,
 				Storage: executor.NativeFileStorage{Store: atWorkspace(workspace), SessionID: sid},
@@ -423,7 +459,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				},
 				ToolSource: extensions.Tools, PromptSource: extensions.AssemblePrompt, ToolInvocationSource: extensions.ToolInvocations,
 				ExtensionScope: func() assembly.NativeExtensionScope {
-					return mcpManager.NewGuardedScope(connectorService.Guard(connectors.Scope{ReadOnly: !personal, Unattended: unattended}))
+					return mcpManager.NewGuardedScope(desk.guard(mcpManager, connectorService, scope))
 				},
 				ContextSource: func(ctx context.Context, id string) ([]agent.RuntimeContextSection, error) {
 					record, err := metadata.Read(id)
@@ -467,6 +503,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					background.observeTurn(events)
 				}
 				if personal {
+					desk.withdrawStopped(sid, events)
 					if text := unpromptedReply(events); text != "" {
 						if err := pages.AddNotice(sid, text); err != nil {
 							slog.Warn("record phone notice", "error", err)
@@ -484,15 +521,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			} else {
 				showSigns(runtime, native, nil) // A simulation pays for no side calls.
 			}
+			announceQuestions(runtime, pages)
 		}
 		if personal {
 			runtime.Factory.LocalToolSource = func(context.Context, string) ([]agent.Tool, error) {
-				tools := pages.Tools()
-				if hosts := channelRef.Load(); hosts != nil {
-					tools = append(tools, hosts.service.OwnerTools(unattended)...)
-				}
-				tools = append(tools, connectorService.Tools(connectors.Scope{All: true, Unattended: unattended, Workspace: workspace})...)
-				return tools, nil
+				return append(pages.Tools(), heldTools(channelRef.Load(), connectorService, scope())...), nil
 			}
 		}
 		return runtime, nil
@@ -527,6 +560,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	applyAccount := func() {
 		applyAccountMu.Lock()
 		defer applyAccountMu.Unlock()
+		desk.signInsChanged() // A ChatGPT sign-in is in the settings and the credentials.
 		modelChanged := models.refresh()
 		if err := search.configure(account.ProviderSettings(false).Current(webproviders.Default)); err != nil {
 			slog.Warn("apply search settings", "error", err)
@@ -615,17 +649,25 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	channelService, err := channels.Open(runCtx, channels.Options{
 		Path: filepath.Join(dshHome, "channels", "channels.sqlite"), Credentials: credentialStore, Attachments: inputattachments.Store{Files: files, Images: images},
 		Open: channelAgents.Open, Forget: channelAgents.Forget, ReadFile: readChannelFile,
-		NotifyMain: notifyMain(native, func() string { return account.Snapshot().MainSessionID }),
+		NotifyMain: notifyMain(native, func() string { return account.Snapshot().MainSessionID }), Approvals: desk.Service,
 	})
 	if err != nil {
 		return fmt.Errorf("open channels: %w", err)
 	}
 	channelAgents.service = channelService
+	channelAgents.origin = mainOrigin
+	ownScope := func(ch channels.Channel, workspace string) connectors.Scope {
+		scope := channelScope(ch, workspace)
+		if ch.Owner {
+			scope.Origin = mainOrigin()
+		}
+		return scope
+	}
 	channelAgents.tools = func(ch channels.Channel, workspace string) []agent.Tool {
-		return connectorService.Tools(channelScope(ch, workspace))
+		return connectorService.Tools(ownScope(ch, workspace))
 	}
 	channelAgents.extensions = func(ch channels.Channel) assembly.NativeExtensionScope {
-		return mcpManager.NewGuardedScope(connectorService.Guard(channelScope(ch, "")))
+		return mcpManager.NewGuardedScope(desk.guard(mcpManager, connectorService, func() connectors.Scope { return ownScope(ch, "") }))
 	}
 	channelRef.Store(channelAgents)
 	defer func() { _ = channelService.Close(); channelAgents.Close() }()
@@ -641,6 +683,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		},
 		ReadSchedules: scheduleStore.Load,
 		Images:        images, Files: files, ImageInputEnabled: true,
+		OwnerTyped: desk.ownerTyped,
 	})
 	var draining atomic.Bool
 	ready := Ready{RunID: c.Host.RunID, APIVersion: "v1"}
@@ -698,6 +741,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := channelService.Start(); err != nil {
 		return fmt.Errorf("start channels: %w", err)
 	}
+	if err := desk.Start(); err != nil {
+		return fmt.Errorf("start approvals: %w", err)
+	}
+	defer closeDesk() // Before the services that make the changes are closed.
+	signInsWatched := make(chan struct{})
+	go func() { defer close(signInsWatched); desk.watchSignIns(runCtx) }()
+	defer func() { cancel(); <-signInsWatched }()
+	deskHTTP := desk.handler()
 	speechHTTP, err := speechHandler(root)
 	if err != nil {
 		return err
@@ -740,6 +791,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		default:
 			if r.URL.Path == channels.Path || strings.HasPrefix(r.URL.Path, channels.Path+"/") {
 				channelHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == waitingPath || strings.HasPrefix(r.URL.Path, approvals.Path+"/") {
+				deskHTTP.ServeHTTP(w, r)
 				return
 			}
 			if r.URL.Path == connectors.Path || strings.HasPrefix(r.URL.Path, connectors.Path+"/") {

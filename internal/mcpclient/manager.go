@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"kami/internal/approvals"
 	authservice "kami/internal/authorization"
 	"kami/internal/credentials"
 	mcpconfig "kami/mcp"
@@ -23,6 +24,9 @@ type ManagerOptions struct {
 	Connection           ConnectionOptions
 	Changed              func()
 	OAuthCredentialsPath string
+	// Approvals holds changes for the owner; see Manager.Guard. NewManager registers
+	// what it needs there, so call its Start afterwards.
+	Approvals *approvals.Service
 }
 
 type serverEntry struct {
@@ -87,6 +91,9 @@ func NewManager(ctx context.Context, options ManagerOptions) *Manager {
 
 	if m.options.Authorization == nil && m.oauthStore != nil {
 		m.options.Authorization = authservice.New(m.oauthStore.credentials)
+	}
+	if options.Approvals != nil {
+		options.Approvals.Register(toolKind, m.callHeld)
 	}
 	return m
 }

@@ -26,6 +26,7 @@ type Grant struct {
 	TokenType    string    `json:"tokenType,omitempty"`
 	ExpiresAt    time.Time `json:"expiresAt,omitzero"`
 	Scopes       []string  `json:"scopes,omitempty"`
+	SignedOut    bool      `json:"signedOut,omitempty"` // by the owner, and not by OpenAI
 }
 
 func Decode(record *credentials.Record) (Grant, error) {
@@ -96,7 +97,9 @@ func (s *Manager) Disconnect(ctx context.Context, key string) error {
 		if g.ClientID == "" {
 			return nil, nil
 		}
-		return g.WithoutTokens().Record(), nil
+		g = g.WithoutTokens()
+		g.SignedOut = true
+		return g.Record(), nil
 	})
 	return err
 }

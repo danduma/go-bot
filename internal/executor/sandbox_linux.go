@@ -42,21 +42,33 @@ const (
 // confinement is what the new process applies to itself before it becomes the program.
 type confinement struct {
 	Access
-	// ReadAll is an ordinary shell in a limited permission mode. It may read
-	// everything, and only its writing is limited.
+	// ReadAll is an ordinary command of Kami's. It may read everything outside
+	// Hidden, and its permission mode limits only its writing.
 	ReadAll bool `json:"readAll,omitempty"`
+	// WriteAll is the full access mode: everything outside Hidden may be changed too.
+	WriteAll bool `json:"writeAll,omitempty"`
 }
 
-// shellLimits are those of a permission mode.
-func shellLimits(scope permission.Scope, temp string) (confinement, error) {
-	limits := confinement{ReadAll: true}
+// shellLimits are those of a permission mode, and of Kami's own records in all of them.
+func shellLimits(scope permission.Scope, temp string, private *privateData) (confinement, error) {
+	limits := confinement{ReadAll: true, WriteAll: !scope.Restricted()}
+	if private != nil {
+		limits.Hidden = []string{private.folder}
+		limits.Read = private.paths(privateReadable)
+		if limits.WriteAll {
+			limits.Own = private.paths(privateEditable)
+			limits.Connect = private.paths([]string{privateSocket})
+		} else {
+			limits.Read = append(limits.Read, private.paths(privateEditable)...)
+		}
+	}
 	if scope.Mode != permission.WorkspaceWrite {
 		return limits, nil
 	}
 	if !filepath.IsAbs(scope.Root) || scope.Root == "/" {
 		return limits, errors.New("invalid writable workspace")
 	}
-	limits.Own = []string{scope.Root}
+	limits.Write = []string{scope.Root}
 	if temp != "" {
 		limits.Own = append(limits.Own, temp)
 	}
@@ -104,7 +116,10 @@ func restrictThread(limits confinement) error {
 	if err != nil {
 		return err
 	}
-	rights, scopes := landlockLimits(abi, !limits.ReadAll)
+	rights, scopes := landlockLimits(abi, !limits.ReadAll || len(limits.Hidden) > 0)
+	if limits.WriteAll {
+		scopes = 0 // A command may stop or talk to what an earlier one started.
+	}
 	// Landlock limits TCP since ABI 4, by port and not by address.
 	closePorts := abi >= 4 && !limits.ReadAll && !limits.Owner
 	attr := [3]uint64{rights, 0, scopes}
@@ -118,8 +133,8 @@ func restrictThread(limits confinement) error {
 	defer unix.Close(int(fd))
 	var rules []rule
 	if limits.ReadAll {
-		for _, path := range limits.Own {
-			rules = append(rules, rule{path: path, access: writable(rights), folder: true})
+		if rules, err = limits.shellRules(rights); err != nil {
+			return err
 		}
 	} else if rules, err = limits.rules(rights); err != nil {
 		return err
@@ -158,6 +173,71 @@ func restrictThread(limits confinement) error {
 		return errno
 	}
 	return nil
+}
+
+// fileRights are those that a rule for a single file can have.
+const fileRights = unix.LANDLOCK_ACCESS_FS_EXECUTE | unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_TRUNCATE
+
+// shellRules are the rules of an ordinary command. Because a rule holds for all that
+// lies below it, no command can make a new entry right beside a hidden folder or in
+// the folders above it.
+func (c confinement) shellRules(rights uint64) ([]rule, error) {
+	mounts, err := readMounts()
+	if err != nil {
+		return nil, err
+	}
+	hidden := mounts.placesOf(c.Hidden)
+	var out []rule
+	open := func(path string, access uint64) {
+		for _, r := range mounts.around(path, hidden) {
+			if r.access = access; !r.folder {
+				r.access &= fileRights
+			}
+			out = append(out, r)
+		}
+	}
+	change := writable(rights)
+	for _, path := range c.Write {
+		if overlap(mounts.places(path), hidden) {
+			open(path, change)
+		} else {
+			out = append(out, rule{path: path, access: change, folder: true})
+		}
+	}
+	if c.WriteAll {
+		change = rights
+	}
+	for _, path := range c.Own {
+		access, folder := change, true
+		if info, err := os.Lstat(path); err == nil && !info.IsDir() {
+			access, folder = change&fileRights, false
+		}
+		out = append(out, rule{path: path, access: access, folder: folder, found: c.WriteAll})
+	}
+	if len(c.Hidden) == 0 {
+		return out, nil
+	}
+	everywhere := uint64(landlockRead)
+	if c.WriteAll {
+		everywhere = rights
+	}
+	open("/", everywhere)
+	// Names may be listed everywhere, so that ls and search work in the folders above
+	// the hidden one. What is in a hidden file stays closed.
+	out = append(out, rule{path: "/", access: unix.LANDLOCK_ACCESS_FS_READ_DIR, folder: true})
+	for _, path := range c.Read {
+		if info, err := os.Lstat(path); err == nil {
+			seen := readRule(path, info.IsDir())
+			seen.found = true
+			out = append(out, seen)
+		}
+	}
+	if connect := rights & unix.LANDLOCK_ACCESS_FS_RESOLVE_UNIX; connect != 0 {
+		for _, path := range c.Connect {
+			out = append(out, rule{path: path, access: connect, folder: true, found: true})
+		}
+	}
+	return out, nil
 }
 
 // closeChosenPorts allows connecting to every port except those that the system
@@ -283,6 +363,11 @@ func init() {
 			os.Exit(125)
 		}
 		fail(unix.Exec("/bin/sh", []string{"/bin/sh", "-c", arguments[0]}, environment))
+	case "search":
+		if len(arguments) == 0 {
+			os.Exit(125)
+		}
+		fail(unix.Exec(arguments[0], arguments, environment))
 	case "program":
 		if len(arguments) == 0 {
 			os.Exit(125)
@@ -318,8 +403,8 @@ func init() {
 	}
 }
 
-func sandboxCommand(ctx context.Context, action, temp string, extra ...string) (*exec.Cmd, error) {
-	limits, err := shellLimits(permission.From(ctx), temp)
+func sandboxCommand(ctx context.Context, action, temp string, private *privateData, extra ...string) (*exec.Cmd, error) {
+	limits, err := shellLimits(permission.From(ctx), temp, private)
 	if err != nil {
 		return nil, sandboxUnavailable(err.Error())
 	}
@@ -331,8 +416,26 @@ func sandboxCommand(ctx context.Context, action, temp string, extra ...string) (
 	return cmd, nil
 }
 
+// command prepares a search, which only reads.
+func (p *privateData) command(ctx context.Context, binary string, arguments ...string) (*exec.Cmd, error) {
+	path, err := exec.LookPath(binary)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := shellLimits(permission.Scope{Mode: permission.ReadOnly}, "", p)
+	if err != nil {
+		return nil, err
+	}
+	cmd, err := sandboxRun(ctx, "search", limits, append([]string{path}, arguments...)...)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Env = shellEnvironment()
+	return cmd, nil
+}
+
 func probeSandbox(ctx context.Context) error {
-	cmd, err := sandboxCommand(ctx, "probe", "")
+	cmd, err := sandboxCommand(ctx, "probe", "", nil)
 	if err != nil {
 		return err
 	}
@@ -344,7 +447,7 @@ func probeSandbox(ctx context.Context) error {
 
 func confineMutation(ctx context.Context) context.Context {
 	return agentfs.WithFileEffects(ctx, func(ctx context.Context, effect agentfs.FileEffect) error {
-		cmd, err := sandboxCommand(ctx, "mutate", "")
+		cmd, err := sandboxCommand(ctx, "mutate", "", nil)
 		if err != nil {
 			return err
 		}

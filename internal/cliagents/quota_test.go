@@ -78,6 +78,8 @@ func TestWhatARunTellsAboutTheAccount(t *testing.T) {
 	same(t, "signed in, after the vendor refused", p.status(id).SignedIn, false)
 	p.accounts.Observe(id, driver.Event{Kind: driver.TurnEnded, Outcome: driver.Completed})
 	same(t, "signed in, after a turn that worked", p.status(id).SignedIn, true)
+	same(t, "news of the login", p.events("signin.n"), []string{"signin.needed"})
+	same(t, "news that it works again", p.events("signin.r"), []string{"signin.restored"})
 
 	eventually(t, "the first models", func() bool { return len(p.status(id).Models) == 1 })
 	p.accounts.Models.forget(id)
@@ -94,6 +96,8 @@ func TestAFailedReadKeepsTheLastAnswer(t *testing.T) {
 	if codeOf(err) != driver.SignInNeeded || !quota.Known {
 		t.Errorf("%+v %v", quota, err)
 	}
+	_, _ = p.accounts.askQuota(t.Context(), account)
+	same(t, "news of the login, once", p.events("signin.n"), []string{"signin.needed"})
 	status := p.status(id)
 	same(t, "signed in", status.SignedIn, false)
 	if status.QuotaError == "" || !status.Quota.Known {

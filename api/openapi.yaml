@@ -1229,6 +1229,101 @@ paths:
       responses:
         '202': {description: Started}
         '404': {description: Not found}
+  /v1/waiting:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List everything that waits for the owner, from every chat
+      operationId: listWaiting
+      description: Read it again after waiting.changed or questions.state on the Host stream, and after a reconnect.
+      responses:
+        '200':
+          description: Changes to allow, open questions and sign-ins
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approvals, questions, signIns]
+                properties:
+                  approvals: {type: array, items: {$ref: '#/components/schemas/ApprovalRequest'}}
+                  questions: {type: array, items: {$ref: '#/components/schemas/WaitingQuestion'}}
+                  signIns: {type: array, items: {$ref: '#/components/schemas/WaitingSignIn'}}
+        '503': {description: Storage unavailable}
+  /v1/approvals/settings:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Read how changes can be allowed
+      operationId: getApprovalSettings
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalSettings'}
+        '503': {description: Storage unavailable}
+    put:
+      summary: Change how changes can be allowed
+      operationId: updateApprovalSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalSettings'}
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalSettings'}
+        '400': {description: Invalid settings}
+        '503': {description: Storage unavailable}
+  /v1/approvals/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Allow or refuse a change
+      operationId: answerApproval
+      description: The Host then makes an allowed change itself, once. The outcome arrives as a message in the chat and as approval.changed on the Host stream.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [allow, hash]
+              properties:
+                allow: {type: boolean}
+                hash: {type: string, description: The hash of the card that the owner saw}
+      responses:
+        '200':
+          description: The answered request. The same answer again also succeeds.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalRequest'}
+        '400':
+          description: Invalid request (invalid_request). The request still waits.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string, enum: [invalid_request]}
+        '404': {description: Not found}
+        '409':
+          description: It was answered differently or withdrawn (already_answered), or the card has changed (request_changed)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, request]
+                properties:
+                  error: {type: string, enum: [already_answered, request_changed]}
+                  request: {$ref: '#/components/schemas/ApprovalRequest'}
+        '503': {description: Storage unavailable}
   /v1/speech/settings:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -1702,7 +1797,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again."
           content:
             text/event-stream:
               schema: {type: string}
@@ -3311,6 +3406,61 @@ components:
         user: {type: string, description: The user's emoji on a message of Kami}
         kami: {type: string, description: Kami's emoji on a message of the user}
         choice: {type: string, description: The offered answer that the user picked}
+    ApprovalSettings:
+      type: object
+      additionalProperties: false
+      required: [typedYes]
+      properties:
+        typedYes: {type: boolean, description: 'Typing just "yes" in a chat allows the only change that waits there. Off until the owner switches it on.'}
+    ApprovalRequest:
+      type: object
+      description: A change that cannot be undone and waits for the owner, or did. Times are Unix milliseconds.
+      required: [id, kind, chat, title, hash, state, createdAt, shownAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, description: What part of Kami makes the change}
+        chat: {type: string, format: uuid, description: The chat that shows the card and gets the outcome}
+        task: {type: string, description: 'What asked for it, such as turn:12 for a turn of the chat'}
+        job: {type: string}
+        duty: {type: string, description: Work that Kami does by itself}
+        connection: {type: string, description: The connected account, tool server or channel that is changed}
+        title: {type: string}
+        reason: {type: string, description: Why, in the words of the agent. A claim and not a fact.}
+        detail: {type: string, description: 'Exactly what will be done, written by the Host'}
+        hash: {type: string, description: Of this version of the card}
+        state:
+          type: string
+          enum: [waiting, allowed, refused, done, failed, unclear]
+          description: 'allowed: being made. failed: nothing was changed. unclear: it may have been made and is not tried again.'
+        answeredBy: {type: string, enum: [button, typed, withdrawn]}
+        outcome: {type: string}
+        createdAt: {type: integer, format: int64}
+        shownAt: {type: integer, format: int64, description: When this version of the card appeared}
+        answeredAt: {type: integer, format: int64}
+        finishedAt: {type: integer, format: int64}
+    WaitingQuestion:
+      type: object
+      description: An open question of a chat. Answer it in that chat.
+      required: [sessionId, callId, questions, turn, step]
+      properties:
+        sessionId: {type: string, format: uuid}
+        callId: {type: string}
+        questions: {type: array, items: {type: object, additionalProperties: true}}
+        approval: {type: object, additionalProperties: true, description: Set when a command asks for permission}
+        turn: {type: integer}
+        step: {type: integer}
+        state: {type: string, enum: [open, continued], description: 'continued: the work went on, and a message in the chat answers it'}
+    WaitingSignIn:
+      type: object
+      description: 'A sign-in that needs the owner. agent is an account of a CLI agent, and its service is the CLI; model is a ChatGPT account in the model settings, and its id is the endpoint.'
+      required: [kind, id, name]
+      properties:
+        kind: {type: string, enum: [connection, server, agent, model]}
+        id: {type: string}
+        name: {type: string}
+        service: {type: string}
+        account: {type: string}
+        error: {type: string}
     ChannelConnection:
       type: object
       description: One bot on one chat service. Tokens are never returned.

@@ -6,6 +6,7 @@ import (
 	"kami/harness/jobs"
 	"kami/harness/skills"
 	"kami/harness/tools"
+	"kami/internal/agentfs"
 )
 
 // Resources are the native Session's container-local tools and Skill catalog.
@@ -16,10 +17,12 @@ type Resources struct {
 	ProbeSandbox    func(context.Context) error
 	Shell           tools.CommandExecutor
 	DefaultWorkdir  string
-	Jobs            *jobs.Registry
-	Skills          *skills.Registry
-	ExtraTools      []agent.Tool
-	Close           func() error
+	// InstructionLimit refuses instruction files that lead to Kami's own records.
+	InstructionLimit agentfs.Limit
+	Jobs             *jobs.Registry
+	Skills           *skills.Registry
+	ExtraTools       []agent.Tool
+	Close            func() error
 }
 
 func (r Resources) close() error {

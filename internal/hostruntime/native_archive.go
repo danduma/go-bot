@@ -35,7 +35,7 @@ func (h *NativeHost) ArchiveSessionWithActivity(ctx context.Context, id string, 
 		return errors.New("session archive storage is unavailable")
 	}
 	if err := h.CheckScheduleTarget(ctx, id); errors.Is(err, ErrHostSessionArchived) {
-		return nil
+		return h.sessionDeleted(id)
 	} else if err != nil {
 		return err
 	}
@@ -93,5 +93,12 @@ func (h *NativeHost) ArchiveSessionWithActivity(ctx context.Context, id string, 
 			log.Printf("could not stop archived Session %s: %v", id, err)
 		}
 	}
-	return nil
+	return h.sessionDeleted(id)
+}
+
+func (h *NativeHost) sessionDeleted(id string) error {
+	if h.SessionDeleted == nil {
+		return nil
+	}
+	return h.SessionDeleted(id)
 }

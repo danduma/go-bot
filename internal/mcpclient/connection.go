@@ -124,9 +124,10 @@ func (c *Connection) requestError(ctx context.Context, err error) error {
 	}
 	var protocol *jsonrpc.Error
 	if errors.As(err, &protocol) {
-		return fail("MCP_PROTOCOL_ERROR", c.redact(err.Error()))
+		// The SDK reports a request that it could not send this way too, so keep why.
+		return &Error{Code: "MCP_PROTOCOL_ERROR", Message: c.redact(err.Error()), Cause: err}
 	}
-	return fail("MCP_REQUEST_FAILED", c.redact(err.Error()))
+	return &Error{Code: "MCP_REQUEST_FAILED", Message: c.redact(err.Error()), Cause: err}
 }
 
 type trackedTransport struct {

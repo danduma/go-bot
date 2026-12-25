@@ -156,3 +156,39 @@ func TestASearchUsesThePathThatWasJudged(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// ripgrep ends with an error after a single file that it cannot open, such as one of
+// Kami's own records, which an include of "*" makes it try.
+func TestASearchKeepsWhatItFoundBesideAnUnreadableFile(t *testing.T) {
+	rg := requireRipgrep(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file; TestSearchCannotReachSecrets covers it within the limits of a command")
+	}
+	root := t.TempDir()
+	writeSearchFixture(t, root, "chat/note.txt", "needle here\n")
+	writeSearchFixture(t, root, ".private/record", "needle there\n")
+	if err := os.Chmod(filepath.Join(root, ".private/record"), 0); err != nil {
+		t.Fatal(err)
+	}
+	grep := RipgrepSearch{Name: "grep", Workdir: root, Binary: rg}
+	for _, include := range []string{"*", "**/*"} {
+		output, err := grep.Execute(t.Context(), json.RawMessage(`{"pattern":"needle","include":"`+include+`"}`))
+		if err != nil || !strings.Contains(output, "chat/note.txt\nLine 1: needle here") || !strings.Contains(output, "could not be read") {
+			t.Errorf("include %s: %q, %v", include, output, err)
+		}
+	}
+	// Without a match nobody can say that there is none.
+	if output, err := grep.Execute(t.Context(), json.RawMessage(`{"pattern":"absent","include":"*"}`)); err == nil {
+		t.Errorf("an incomplete search without a match = %q", output)
+	}
+	closed := filepath.Join(root, ".private")
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(closed, 0o700)
+	glob := RipgrepSearch{Name: "glob", Workdir: root, Binary: rg}
+	output, err := glob.Execute(t.Context(), json.RawMessage(`{"pattern":"*"}`))
+	if err != nil || !strings.Contains(output, "chat/note.txt") || !strings.Contains(output, "could not be read") {
+		t.Errorf("glob = %q, %v", output, err)
+	}
+}

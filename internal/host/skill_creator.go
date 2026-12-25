@@ -24,6 +24,16 @@ func seedSkillCreator(dshHome, agentsHome string) error {
 	if err := durablefs.EnsureDirectory(dshHome); err != nil {
 		return err
 	}
+	// Commands may change the shared skills, but cannot make this folder themselves:
+	// it lies beside Kami's own records, where the sandbox allows no new entry.
+	if agentsHome != "" {
+		shared := filepath.Join(agentsHome, "skills")
+		if _, err := os.Lstat(shared); errors.Is(err, os.ErrNotExist) {
+			if err := durablefs.EnsureDirectory(shared); err != nil {
+				return err
+			}
+		}
+	}
 	root, err := os.OpenRoot(dshHome)
 	if err != nil {
 		return err

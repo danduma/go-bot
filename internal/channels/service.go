@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"kami/enginebridge"
 	"kami/harness/clock"
+	"kami/internal/approvals"
 	"kami/internal/credentials"
 )
 
@@ -38,6 +39,9 @@ type Options struct {
 	Forget func(ctx context.Context, channelID string) error
 	// NotifyMain passes a message to the owner's main chat. Repeating an ID is safe.
 	NotifyMain func(ctx context.Context, id, text string) error
+	// Approvals holds posts for the owner. Open registers what it needs there, so
+	// call its Start afterwards.
+	Approvals *approvals.Service
 	// ReadFile returns a file that the agent presented.
 	ReadFile func(path string, limit int64) ([]byte, error)
 	// Adapter builds a service connection. Tests replace it.
@@ -105,7 +109,11 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 		options.Settle = 1500 * time.Millisecond
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	return &Service{options: options, store: store, ctx: ctx, cancel: cancel, links: map[string]*link{}, workers: map[string]*worker{}, stops: map[string]bool{}}, nil
+	s := &Service{options: options, store: store, ctx: ctx, cancel: cancel, links: map[string]*link{}, workers: map[string]*worker{}, stops: map[string]bool{}}
+	if options.Approvals != nil {
+		options.Approvals.Register(postKind, s.postHeld)
+	}
+	return s, nil
 }
 
 // Start connects every enabled bot and continues interrupted work.

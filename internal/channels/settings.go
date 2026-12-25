@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"kami/harness/clock"
+	"kami/internal/approvals"
 )
 
 // Overview is everything the settings page and the agent's tool show.
@@ -193,6 +194,11 @@ func (s *Service) forget(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if s.options.Approvals != nil {
+		if err := s.options.Approvals.Withdraw(approvals.Origin{Connection: id}, "The channel was removed."); err != nil {
+			return err
+		}
+	}
 	return s.store.deleteChannel(id)
 }
 
@@ -267,17 +273,26 @@ func (s *Service) Messages(id string, before int64, limit int) ([]Message, error
 	return s.store.recent(id, before, min(max(limit, 1), 200))
 }
 
-// Post writes to a chat for the owner.
-func (s *Service) Post(id, text string) error {
+// postable checks a message for a channel and trims it.
+func (s *Service) postable(id, text string) (Channel, string, error) {
 	ch, err := s.store.channel(id)
 	if err != nil {
-		return err
+		return ch, "", err
 	}
 	if text = strings.TrimSpace(text); text == "" || !validText(text) {
-		return fmt.Errorf("%w: write 1 to 16,000 characters", ErrInvalid)
+		return ch, "", fmt.Errorf("%w: write 1 to 16,000 characters", ErrInvalid)
 	}
 	if s.link(ch.ConnectionID) == nil {
-		return errors.New("this connection is turned off")
+		return ch, "", errors.New("this connection is turned off")
+	}
+	return ch, text, nil
+}
+
+// Post writes to a chat for the owner.
+func (s *Service) Post(id, text string) error {
+	ch, text, err := s.postable(id, text)
+	if err != nil {
+		return err
 	}
 	limit := s.limits(ch.ConnectionID).Text
 	rows := []outgoing{}

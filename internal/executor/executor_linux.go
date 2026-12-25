@@ -113,7 +113,7 @@ func (e Executor) RunStreaming(ctx context.Context, command, workdir string, max
 			fmt.Errorf("command parent exited but an output pipe remained open; descendant effects may be unknown: %w", err))
 	}
 	if exit != nil {
-		if (e.bounds != nil || permission.From(ctx).Restricted()) && result.ExitCode == 125 && strings.HasPrefix(result.Stderr, sandboxFailurePrefix) {
+		if (e.bounds != nil || e.private != nil || permission.From(ctx).Restricted()) && result.ExitCode == 125 && strings.HasPrefix(result.Stderr, sandboxFailurePrefix) {
 			return result, sandboxUnavailable(result.Stderr)
 		}
 		return result, nil
@@ -134,10 +134,19 @@ func (e Executor) command(ctx context.Context, temp, command string) (*exec.Cmd,
 	}
 	if !permission.From(ctx).Restricted() {
 		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
+		if e.private != nil {
+			limits, err := shellLimits(permission.From(ctx), "", e.private)
+			if err != nil {
+				return nil, sandboxUnavailable(err.Error())
+			}
+			if cmd, err = sandboxRun(ctx, "shell", limits, command); err != nil {
+				return nil, err
+			}
+		}
 		cmd.Env = append(append(shellEnvironment(), e.home...), e.environment...)
 		return cmd, nil
 	}
-	cmd, err := sandboxCommand(ctx, "shell", temp, command)
+	cmd, err := sandboxCommand(ctx, "shell", temp, e.private, command)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,7 @@ import (
 	"kami/harness/attachments"
 	"kami/harness/schedule"
 	"kami/harness/session"
+	"kami/internal/approvals"
 	"kami/internal/channels"
 	"kami/internal/connectors"
 	"kami/internal/durablefs"
@@ -82,6 +83,8 @@ type channelHosts struct {
 	tools func(ch channels.Channel, workspace string) []agent.Tool
 	// extensions gives a channel the tools of services with the same limits.
 	extensions func(ch channels.Channel) assembly.NativeExtensionScope
+	// origin is where the owner decides about posts to other channels.
+	origin func() approvals.Origin
 }
 
 func (h *channelHosts) sessions(id string) string { return filepath.Join(h.root, id, "sessions") }
@@ -144,7 +147,12 @@ func (h *channelHosts) engine(id, workspace string) *nativehost.Engine {
 			r.Factory.ExtensionScope = func() assembly.NativeExtensionScope { return h.extensions(ch) }
 		}
 		r.Factory.MemoryPlace = func(string) string { return ch.Name }
-		local := func() []agent.Tool { return h.service.OwnerTools(false) }
+		local := func() []agent.Tool {
+			if h.origin == nil {
+				return h.service.OwnerTools(false)
+			}
+			return h.service.HeldOwnerTools(h.origin(), false)
+		}
 		if !ch.Owner {
 			local = func() []agent.Tool { return h.service.ChannelTools(id) }
 			// Plugins may add prompts and tools that know the owner.

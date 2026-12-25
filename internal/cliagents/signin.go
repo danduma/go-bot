@@ -414,7 +414,9 @@ func (a *Accounts) dropUnused(t *attempt, account Account) (unused bool, err err
 	return true, nil
 }
 
-// AccountEvent is sent as agent.account.signed_out and agent.account.removed.
+// AccountEvent is sent as agent.account.signed_out and agent.account.removed, and as
+// agent.signin.needed and agent.signin.restored when the vendor stops or begins again to
+// take a login.
 type AccountEvent struct {
 	CLI       CLI    `json:"cli"`
 	AccountID string `json:"accountId"`

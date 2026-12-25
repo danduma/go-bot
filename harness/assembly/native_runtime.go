@@ -760,7 +760,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		}
 		return f.renderPresetPrompt(identity, activeToolset, cwd, mode.Active, structured != nil)
 	})
-	instructionReader := &nativeInstructionReader{}
+	instructionReader := &nativeInstructionReader{limit: resource.InstructionLimit}
 	if !f.WithoutInstructionFiles {
 		loop.SetInstructionProvider(func(stepCtx context.Context, touched []string) (agent.NativeInstructionSnapshot, error) {
 			return instructionReader.loadCurrent(stepCtx, cwd, touched...)

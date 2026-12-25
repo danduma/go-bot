@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"kami/internal/approvals"
 	"kami/internal/authorization"
 	"kami/internal/credentials"
 	"kami/internal/mcpclient"
@@ -91,6 +92,9 @@ type fixture struct {
 	credentials   *credentials.Store
 	authorization *authorization.Service
 	dir           string
+	// These stay empty unless a test wants changes to be held.
+	approvals *approvals.Service
+	callTool  func(ctx context.Context, server, tool string, args json.RawMessage) (string, error)
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -108,7 +112,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) open(t *testing.T) {
 	t.Helper()
-	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Items: 50})
+	s, err := Open(context.Background(), Options{Path: filepath.Join(f.dir, "connectors.sqlite"), Credentials: f.credentials, Authorization: f.authorization, MCP: f.mcp, Transport: f.web, Every: time.Hour, Items: 50, Approvals: f.approvals, CallTool: f.callTool})
 	if err != nil {
 		t.Fatal(err)
 	}

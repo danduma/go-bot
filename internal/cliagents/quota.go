@@ -64,11 +64,12 @@ func (a *Accounts) askQuota(ctx context.Context, account Account) (driver.Quota,
 			if err != nil {
 				state.quotaError = err.Error()
 				if codeOf(err) == driver.SignInNeeded {
-					state.signInNeeded = true
+					a.signInNeededLocked(account, true)
 				}
 				return
 			}
-			state.quotaError, state.signInNeeded, state.quotaReset = "", false, time.Time{}
+			state.quotaError, state.quotaReset = "", time.Time{}
+			a.signInNeededLocked(account, false)
 			a.setQuotaLocked(account, quota)
 		}) {
 			a.mu.Unlock()
@@ -85,6 +86,20 @@ func (a *Accounts) askQuota(ctx context.Context, account Account) (driver.Quota,
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return state.quota, q.err
+}
+
+// signInNeededLocked keeps whether the vendor still takes the login, and tells a change.
+func (a *Accounts) signInNeededLocked(account Account, needed bool) {
+	state := a.stateLocked(account.ID)
+	if state.signInNeeded == needed {
+		return
+	}
+	state.signInNeeded = needed
+	name := "agent.signin.restored"
+	if needed {
+		name = "agent.signin.needed"
+	}
+	a.tellLocked(name, AccountEvent{account.CLI, account.ID})
 }
 
 func (a *Accounts) readQuota(account Account) (quota driver.Quota, err error) {
@@ -192,10 +207,10 @@ func (a *Accounts) Observe(id string, event driver.Event) {
 	}
 	switch {
 	case event.Outcome == driver.Completed:
-		state.signInNeeded = false
+		a.signInNeededLocked(account, false)
 	case event.Failure == nil:
 	case event.Failure.Code == driver.SignInNeeded:
-		state.signInNeeded = true
+		a.signInNeededLocked(account, true)
 	case event.Failure.Code == driver.ModelUnavailable:
 		a.goLocked(func() { a.refreshModels(account) })
 	}

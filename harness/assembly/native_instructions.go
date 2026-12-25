@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"kami/harness/agent"
+	"kami/internal/agentfs"
 	"kami/internal/instructionrender"
 )
 
@@ -31,6 +32,7 @@ type nativeInstructionFile struct {
 }
 
 type nativeInstructionReader struct {
+	limit agentfs.Limit // nil allows every file
 	cache map[string]nativeInstructionCachedFile
 	reads int // actual content reads, useful for verifying the metadata fast path
 }
@@ -276,7 +278,19 @@ func (reader *nativeInstructionReader) read(ctx context.Context, path string) (n
 	if err := ctx.Err(); err != nil {
 		return nativeInstructionProbe{}, err
 	}
-	info, err := os.Stat(path)
+	// The Host reads these files itself, outside the sandbox of commands. So a link that
+	// a command made must not lead it to what commands cannot read.
+	real, err := filepath.EvalSymlinks(path)
+	if err == nil && reader.limit != nil {
+		if _, refused := reader.limit(real); refused != nil {
+			delete(reader.cache, path)
+			return nativeInstructionProbe{status: "absent"}, nil
+		}
+	}
+	var info os.FileInfo
+	if err == nil {
+		info, err = os.Stat(real)
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			delete(reader.cache, path)
@@ -295,7 +309,7 @@ func (reader *nativeInstructionReader) read(ctx context.Context, path string) (n
 		cached.info.ModTime().Equal(info.ModTime()) && os.SameFile(cached.info, info) {
 		return nativeInstructionProbe{status: "present", content: cached.content}, nil
 	}
-	file, err := os.Open(path)
+	file, err := os.Open(real)
 	if err != nil {
 		return nativeInstructionProbe{status: "unavailable"}, nil
 	}

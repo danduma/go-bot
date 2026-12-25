@@ -195,7 +195,7 @@ func TestAuthorizationIdentityRefreshAndDisconnect(t *testing.T) {
 		t.Fatal(e)
 	}
 	g, _ = f.manager.Grant("model/oauth-fixture")
-	if g.AccessToken != "" || g.RefreshToken != "" || g.IDToken != "" || g.Status() != "reauthorization_required" || g.ClientID != "oaiapp_fixture" {
+	if g.AccessToken != "" || g.RefreshToken != "" || g.IDToken != "" || g.Status() != "reauthorization_required" || g.ClientID != "oaiapp_fixture" || !g.SignedOut {
 		t.Fatal("disconnect did not retain only registration")
 	}
 	v := f.begin(t)
@@ -250,7 +250,7 @@ func TestMissingPlanScopeAndTerminalRenewal(t *testing.T) {
 		t.Fatal("invalid refresh token accepted")
 	}
 	g, _ = f.manager.Grant("model/oauth-fixture")
-	if g.RefreshToken != "" || g.ClientID != "oaiapp_fixture" {
+	if g.RefreshToken != "" || g.ClientID != "oaiapp_fixture" || g.SignedOut {
 		t.Fatal("terminal renewal did not clear unusable tokens")
 	}
 }

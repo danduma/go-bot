@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"kami/harness/agent"
+	"kami/internal/approvals"
 )
 
 func strict(raw json.RawMessage, out any) error {
@@ -50,14 +51,22 @@ func transcript(rows []Message) string {
 // settings page, so no message can talk the agent into it.
 type ownerTool struct {
 	service *Service
-	// unattended work reads channels only: what it reads there may ask for more.
+	// unattended work does not configure channels: what it reads there may ask for
+	// that. It can post only when posts are held for the owner.
 	unattended bool
+	// origin is where held posts belong. Without a chat, nothing is held.
+	origin approvals.Origin
 }
 
 // OwnerTools belong only in sessions where the owner alone gives instructions.
 // unattended says that no person takes part, as in background work.
 func (s *Service) OwnerTools(unattended bool) []agent.Tool {
-	return []agent.Tool{ownerTool{s, unattended}}
+	return []agent.Tool{ownerTool{service: s, unattended: unattended}}
+}
+
+// HeldOwnerTools are OwnerTools whose posts wait for the owner in origin's chat.
+func (s *Service) HeldOwnerTools(origin approvals.Origin, unattended bool) []agent.Tool {
+	return []agent.Tool{ownerTool{service: s, unattended: unattended, origin: origin}}
 }
 
 type ownerArgs struct {
@@ -75,7 +84,7 @@ func (ownerTool) Spec() agent.ToolSpec {
 list: every connection and channel, with its status and instructions. A pending channel waits for the user to say what you should do there.
 read: recent messages of one channel, or those that contain text; before pages back by seq.
 configure: save the user's instructions for a channel in their words, choose whom you answer (reply: mentions = anyone who addresses you, all = read everything and decide, owner = only the user) or mute it (status: active, muted). Saving instructions activates a pending channel.
-post: write a message in a channel, visible to everyone there. Only when the user asked for it.
+post: write a message in a channel, visible to everyone there. Only when the user asked for it. If the answer is that it waits for the owner, do not post it again.
 What you may access in a channel, and connecting new services, is set by the user under Channels in Kami.`,
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["list","read","configure","post"]},"channel":{"type":"string","description":"Channel id from list"},"text":{"type":"string","description":"The message to post, or text to find"},"instructions":{"type":"string"},"reply":{"type":"string","enum":["mentions","all","owner"]},"status":{"type":"string","enum":["active","muted"]},"before":{"type":"integer","minimum":1}}}`)}
 }
@@ -104,8 +113,9 @@ func (t ownerTool) Execute(_ context.Context, raw json.RawMessage) (string, erro
 	}
 	var a ownerArgs
 	_ = json.Unmarshal(raw, &a)
-	if t.unattended && (a.Action == "configure" || a.Action == "post") {
-		return "", errors.New("background work can only read channels; suggest this to the user instead")
+	held := t.service.options.Approvals != nil && t.origin.Chat != ""
+	if t.unattended && (a.Action == "configure" || a.Action == "post" && !held) {
+		return "", errors.New("background work cannot do this in channels; suggest it to the user instead")
 	}
 	switch a.Action {
 	case "read":
@@ -127,6 +137,12 @@ func (t ownerTool) Execute(_ context.Context, raw json.RawMessage) (string, erro
 		}
 		return "Saved. " + marshal(ch), nil
 	case "post":
+		if held {
+			if err := t.service.hold(t.origin, a.Channel, a.Text); err != nil {
+				return "", err
+			}
+			return approvals.WaitText, nil
+		}
 		if err := t.service.Post(a.Channel, a.Text); err != nil {
 			return "", err
 		}

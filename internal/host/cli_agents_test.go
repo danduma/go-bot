@@ -30,7 +30,7 @@ func TestTheHostStartsAndStopsWithoutAgents(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {})
+		_, stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {})
 		began := time.Now()
 		stop()
 		if waited := time.Since(began); waited > 5*time.Second {
@@ -85,7 +85,7 @@ func TestAnAPIKeyInTheModelSettingsReachesOpenCode(t *testing.T) {
 	}
 	settings, _ := hostTestAccount(t)
 	models := make(chan cliagents.ModelsChanged, 10)
-	stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return []string{"PATH=/usr/bin:/bin"} }, settings, func(name string, data any) {
+	_, stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return []string{"PATH=/usr/bin:/bin"} }, settings, func(name string, data any) {
 		if change, ok := data.(cliagents.ModelsChanged); ok {
 			models <- change
 		}

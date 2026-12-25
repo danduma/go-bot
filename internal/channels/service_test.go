@@ -722,7 +722,7 @@ func TestStopAndUnpair(t *testing.T) {
 	}
 }
 
-func TestUnattendedWorkOnlyReadsChannels(t *testing.T) {
+func TestUnattendedWorkWithoutApprovalsOnlyReadsChannels(t *testing.T) {
 	f := newFixture(t)
 	ch := f.activate()
 	tool := f.service.OwnerTools(true)[0]

@@ -168,3 +168,31 @@ func TestSkillCreatorDoesNotShadowExistingUserDefinitions(t *testing.T) {
 		})
 	}
 }
+
+// Commands cannot make an entry beside Kami's own records, where the shared skills are.
+func TestStartupMakesTheSharedSkillsFolder(t *testing.T) {
+	account := t.TempDir()
+	dsh, agents := filepath.Join(account, ".dsh"), filepath.Join(account, ".agents")
+	shared := filepath.Join(agents, "skills")
+	for range 2 { // The second start finds the bundle in place, and the folder gone.
+		if err := seedSkillCreator(dsh, agents); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(shared); err != nil || !info.IsDir() {
+			t.Fatalf("shared skills folder: %v", err)
+		}
+		if err := os.RemoveAll(agents); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What the owner put there stays, even a link that leads nowhere now.
+	if err := errors.Join(os.Mkdir(agents, 0700), os.Symlink(filepath.Join(account, "gone"), shared)); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedSkillCreator(dsh, agents); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(shared); err != nil || target != filepath.Join(account, "gone") {
+		t.Fatalf("the owner's link: %q %v", target, err)
+	}
+}

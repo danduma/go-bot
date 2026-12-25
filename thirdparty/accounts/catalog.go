@@ -70,8 +70,11 @@ type Service struct {
 	GraphQL string `json:"-"`
 	// SafeGets lists the only GET paths that change nothing, for a service that
 	// accepts every operation as a GET.
-	SafeGets []string                                      `json:"-"`
-	Sign     func(values map[string]string, h http.Header) `json:"-"`
+	SafeGets []string `json:"-"`
+	// Undo lists the changes that can be undone, so they need no approval. All
+	// others do.
+	Undo []Change                                      `json:"-"`
+	Sign func(values map[string]string, h http.Header) `json:"-"`
 	// Whoami names the account, which also proves that the sign-in works.
 	Whoami func(context.Context, *Client) (string, error) `json:"-"`
 }
@@ -155,6 +158,7 @@ var Catalog = []Service{
 		Guide:   "Gmail https://gmail.googleapis.com/gmail/v1/users/me (send: POST /messages/send with {raw: base64url RFC 822}), Calendar https://www.googleapis.com/calendar/v3, Drive https://www.googleapis.com/drive/v3, Docs https://docs.googleapis.com/v1, Sheets https://sheets.googleapis.com/v4, Slides https://slides.googleapis.com/v1",
 		Reads:   []string{"/calendar/v3/freeBusy"},
 		Sources: []Source{{"mail", "Gmail", listGmail}, {"calendar", "Calendar", listGoogleCalendar}, {"files", "Drive", listDrive}},
+		Undo:    googleChanges,
 		Whoami:  whoami("https://openidconnect.googleapis.com/v1/userinfo", "email")},
 	{ID: "microsoft", Name: "Microsoft 365", Category: "Mail, calendar and files", About: "Outlook mail and calendar, and OneDrive",
 		Fields: []Field{{ID: "clientId", Label: "Application (client) ID"}, {ID: "tenant", Label: "Tenant", Optional: true, Default: "common", Placeholder: "common"}},
@@ -171,6 +175,7 @@ var Catalog = []Service{
 		Guide:   "Microsoft Graph https://graph.microsoft.com/v1.0 (/me/messages, /me/sendMail, /me/events, /me/drive)",
 		Reads:   []string{"/v1.0/search/query", "/v1.0/me/calendar/getSchedule"},
 		Sources: []Source{{"mail", "Outlook mail", listOutlook}, {"calendar", "Outlook calendar", listOutlookCalendar}, {"files", "OneDrive", listOneDrive}},
+		Undo:    microsoftChanges,
 		Whoami:  whoami(graph+"/me", "mail", "userPrincipalName")},
 	{ID: "dropbox", Name: "Dropbox", Category: "Files", About: "Files and folders",
 		Fields: []Field{{ID: "clientId", Label: "App key"}, {ID: "clientSecret", Label: "App secret", Secret: true, Optional: true}},
@@ -188,6 +193,7 @@ var Catalog = []Service{
 		Guide:   "Dropbox API v2: POST JSON to https://api.dropboxapi.com/2/files/...; POST https://content.dropboxapi.com/2/files/download or /upload with arguments in the Dropbox-API-Arg header",
 		Reads:   []string{"/2/files/list_folder", "/2/files/list_folder/continue", "/2/files/search_v2", "/2/files/search/continue_v2", "/2/files/get_metadata", "/2/files/list_revisions", "/2/files/download", "/2/files/export", "/2/files/get_preview", "/2/sharing/list_shared_links", "/2/users/get_current_account"},
 		Sources: []Source{{"files", "Files", listDropbox}},
+		Undo:    dropboxChanges,
 		Whoami: func(ctx context.Context, c *Client) (string, error) {
 			var out struct{ Email string }
 			// This call takes no arguments, and null is how to say so.
@@ -205,6 +211,7 @@ var Catalog = []Service{
 		Hosts:   []string{"api.box.com", "upload.box.com"},
 		Guide:   "Box API https://api.box.com/2.0",
 		Sources: []Source{{"files", "Files", listBox}},
+		Undo:    boxChanges,
 		Whoami:  whoami("https://api.box.com/2.0/users/me", "login", "name")},
 	{ID: "github", Name: "GitHub", Category: "Code", About: "Repositories, issues and pull requests",
 		Fields: []Field{token("Personal access token", "GH_TOKEN", "GITHUB_TOKEN")}, Help: "https://github.com/settings/personal-access-tokens/new",
@@ -214,6 +221,7 @@ var Catalog = []Service{
 		GraphQL: "/graphql",
 		Guide:   "GitHub REST https://api.github.com (code search: GET /search/code?q=) and GraphQL https://api.github.com/graphql",
 		Sources: []Source{{"issues", "Issues and pull requests", listGitHubIssues}, {"repositories", "Repositories", listGitHubRepositories}},
+		Undo:    githubChanges,
 		Whoami:  whoami("https://api.github.com/user", "login")},
 	{ID: "gitlab", Name: "GitLab", Category: "Code", About: "Projects, issues and merge requests", MCP: "https://gitlab.com/api/v4/mcp",
 		Fields:  []Field{{ID: "site", Label: "Server", Default: "gitlab.com", Placeholder: "gitlab.com", Env: []string{"GITLAB_HOST"}}, token("Personal access token", "GITLAB_TOKEN")},
@@ -223,6 +231,7 @@ var Catalog = []Service{
 		Sign:    signHeader("Private-Token"),
 		Guide:   "GitLab REST https://{site}/api/v4",
 		Sources: []Source{{"work", "Projects, issues and merge requests", listGitLab}},
+		Undo:    gitlabChanges,
 		Whoami:  whoami("https://{site}/api/v4/user", "username")},
 	{ID: "linear", Name: "Linear", Category: "Tasks and projects", About: "Issues, projects and documents", MCP: "https://mcp.linear.app/mcp",
 		Fields:  []Field{token("API key", "LINEAR_API_KEY")},
@@ -233,6 +242,7 @@ var Catalog = []Service{
 		GraphQL: "/graphql",
 		Guide:   "Linear GraphQL: POST {query, variables} to " + linearAPI,
 		Sources: []Source{{"issues", "Issues", listLinearIssues}, {"documents", "Projects and documents", listLinearDocuments}},
+		Undo:    linearChanges,
 		Whoami:  whoamiGraphQL(linearAPI, "{viewer{email name}}", "viewer.email", "viewer.name")},
 	{ID: "trello", Name: "Trello", Category: "Tasks and projects", About: "Boards and cards", MCP: "https://mcp.trello.com/v1",
 		Fields: []Field{{ID: "key", Label: "API key", Secret: true, Env: []string{"TRELLO_API_KEY"}}, token("Token", "TRELLO_TOKEN")},
@@ -244,6 +254,7 @@ var Catalog = []Service{
 		},
 		Guide:   "Trello REST https://api.trello.com/1",
 		Sources: []Source{{"cards", "Cards", listTrello}},
+		Undo:    trelloChanges,
 		Whoami:  whoami("https://api.trello.com/1/members/me", "username", "fullName")},
 	{ID: "notion", Name: "Notion", Category: "Notes and documents", About: "Pages and databases", MCP: "https://mcp.notion.com/mcp",
 		Fields:  []Field{token("Integration secret", "NOTION_API_KEY", "NOTION_API_TOKEN")},
@@ -254,6 +265,7 @@ var Catalog = []Service{
 		Guide:   "Notion API https://api.notion.com/v1, version 2022-06-28",
 		Reads:   []string{"/v1/search", "/v1/databases/*/query"},
 		Sources: []Source{{"pages", "Pages", listNotion}},
+		Undo:    notionChanges,
 		Whoami:  whoami("https://api.notion.com/v1/users/me", "bot.workspace_name", "name")},
 	{ID: "atlassian", Name: "Jira and Confluence", Category: "Tasks and projects", About: "Jira issues and Confluence pages", MCP: "https://mcp.atlassian.com/v2/mcp",
 		Fields: []Field{{ID: "site", Label: "Site", Placeholder: "example.atlassian.net", Env: []string{"JIRA_SITE", "ATLASSIAN_SITE"}}, {ID: "email", Label: "Email address", Env: []string{"JIRA_EMAIL", "ATLASSIAN_EMAIL"}}, token("API token", "JIRA_API_TOKEN", "ATLASSIAN_API_TOKEN")},
@@ -266,6 +278,7 @@ var Catalog = []Service{
 		Guide:   "Jira https://{site}/rest/api/3, Confluence https://{site}/wiki/api/v2",
 		Reads:   []string{"/rest/api/3/search/jql", "/rest/api/3/jql/parse"},
 		Sources: []Source{{"issues", "Jira issues", listJira}, {"pages", "Confluence pages", listConfluence}},
+		Undo:    atlassianChanges,
 		Whoami:  whoami("https://{site}/rest/api/3/myself", "emailAddress", "displayName")},
 	{ID: "asana", Name: "Asana", Category: "Tasks and projects", About: "Your tasks and projects",
 		Fields:  []Field{token("Personal access token", "ASANA_ACCESS_TOKEN")},
@@ -274,6 +287,7 @@ var Catalog = []Service{
 		Hosts:   []string{"app.asana.com"},
 		Guide:   "Asana REST https://app.asana.com/api/1.0",
 		Sources: []Source{{"tasks", "Tasks assigned to you", listAsana}},
+		Undo:    asanaChanges,
 		Whoami:  whoami("https://app.asana.com/api/1.0/users/me", "data.email", "data.name")},
 	{ID: "todoist", Name: "Todoist", Category: "Tasks and projects", About: "Tasks and projects", MCP: "https://ai.todoist.net/mcp",
 		Fields:  []Field{token("API token", "TODOIST_API_TOKEN")},
@@ -282,6 +296,7 @@ var Catalog = []Service{
 		Hosts:   []string{"api.todoist.com"},
 		Guide:   "Todoist API https://api.todoist.com/api/v1",
 		Sources: []Source{{"tasks", "Open tasks", listTodoist}},
+		Undo:    todoistChanges,
 		Whoami:  whoami("https://api.todoist.com/api/v1/user", "email", "full_name")},
 	{ID: "clickup", Name: "ClickUp", Category: "Tasks and projects", About: "Tasks and lists", MCP: "https://mcp.clickup.com/mcp",
 		Fields:  []Field{token("API token", "CLICKUP_API_TOKEN")},
@@ -291,6 +306,7 @@ var Catalog = []Service{
 		Sign:    signHeader("Authorization"),
 		Guide:   "ClickUp API https://api.clickup.com/api/v2",
 		Sources: []Source{{"tasks", "Tasks", listClickUp}},
+		Undo:    clickupChanges,
 		Whoami:  whoami("https://api.clickup.com/api/v2/user", "user.email", "user.username")},
 	{ID: "airtable", Name: "Airtable", Category: "Notes and documents", About: "Bases and records", MCP: "https://mcp.airtable.com/mcp",
 		Fields:  []Field{token("Personal access token", "AIRTABLE_API_KEY")},
@@ -300,6 +316,7 @@ var Catalog = []Service{
 		Guide:   "Airtable API https://api.airtable.com/v0",
 		Reads:   []string{"/v0/*/*/listRecords"},
 		Sources: []Source{{"records", "Records", listAirtable}},
+		Undo:    airtableChanges,
 		Whoami:  whoami("https://api.airtable.com/v0/meta/whoami", "email", "id")},
 	{ID: "slack", Name: "Slack search", Category: "Messages", About: "Your own messages and channels. To let Kami take part in channels, use Channels instead.",
 		Fields:   []Field{token("User token", "SLACK_USER_TOKEN")},
@@ -330,6 +347,7 @@ var Catalog = []Service{
 		Guide:   "HubSpot API https://api.hubapi.com (search: POST /crm/v3/objects/{type}/search)",
 		Reads:   []string{"/crm/v3/objects/*/search"},
 		Sources: []Source{{"records", "Contacts, companies and deals", listHubSpot}},
+		Undo:    hubspotChanges,
 		Whoami:  whoami("https://api.hubapi.com/account-info/v3/details", "uiDomain")},
 	{ID: "monday", Name: "Monday", Category: "Tasks and projects", About: "Boards and items", MCP: "https://mcp.monday.com/mcp",
 		Fields:  []Field{token("API token", "MONDAY_API_TOKEN")},
@@ -339,6 +357,7 @@ var Catalog = []Service{
 		Sign:    signHeader("Authorization"),
 		GraphQL: "/v2",
 		Guide:   "Monday GraphQL: POST {query, variables} to https://api.monday.com/v2",
+		Undo:    mondayChanges,
 		Whoami:  whoamiGraphQL("https://api.monday.com/v2", "{me{email name}}", "me.email", "me.name")},
 	{ID: "sentry", Name: "Sentry", Category: "Code", About: "Errors and issues", MCP: "https://mcp.sentry.dev/mcp",
 		Fields: []Field{token("User auth token", "SENTRY_AUTH_TOKEN")},
@@ -346,6 +365,7 @@ var Catalog = []Service{
 		Steps:  []string{"Create a personal token with read access to organizations, projects, issues and events."},
 		Hosts:  []string{"sentry.io", "us.sentry.io", "de.sentry.io"},
 		Guide:  "Sentry API https://sentry.io/api/0",
+		Undo:   sentryChanges,
 		Whoami: whoami("https://sentry.io/api/0/organizations/", "name", "slug")},
 	{ID: "stripe", Name: "Stripe", Category: "Business", About: "Payments and customers", MCP: "https://mcp.stripe.com",
 		Fields: []Field{token("Restricted key", "STRIPE_API_KEY")},
@@ -370,6 +390,7 @@ var Catalog = []Service{
 		Hosts:  []string{"api.intercom.io", "api.eu.intercom.io", "api.au.intercom.io"},
 		Guide:  "Intercom API https://api.intercom.io",
 		Reads:  []string{"/conversations/search", "/contacts/search"},
+		Undo:   intercomChanges,
 		Whoami: whoami("https://api.intercom.io/me", "email", "name")},
 	{ID: "figma", Name: "Figma", Category: "Notes and documents", About: "Design files and comments",
 		Fields: []Field{token("Personal access token", "FIGMA_TOKEN")},
@@ -399,12 +420,12 @@ func Find(id string) (Service, bool) {
 
 var changes = regexp.MustCompile(`(?i)\b(mutation|subscription)\b`)
 
-// ReadsOnly reports whether a request only looks something up. When that is not
-// certain the answer is no.
-func (s Service) ReadsOnly(in Request) bool {
+// target returns where a request goes, with all of its parameters. It fails when
+// the method may not be what it seems.
+func (in Request) target() (*url.URL, url.Values, bool) {
 	u, err := url.Parse(in.URL)
 	if err != nil {
-		return false
+		return nil, nil, false
 	}
 	query := u.Query()
 	for key := range in.Query {
@@ -413,8 +434,18 @@ func (s Service) ReadsOnly(in Request) bool {
 	for key := range query {
 		// Some services let a parameter replace the method.
 		if name := strings.ToLower(key); name == "$httpmethod" || name == "_method" {
-			return false
+			return nil, nil, false
 		}
+	}
+	return u, query, true
+}
+
+// ReadsOnly reports whether a request only looks something up. When that is not
+// certain the answer is no.
+func (s Service) ReadsOnly(in Request) bool {
+	u, query, ok := in.target()
+	if !ok {
+		return false
 	}
 	matches := func(patterns []string) bool {
 		return slices.ContainsFunc(patterns, func(pattern string) bool {
@@ -428,7 +459,7 @@ func (s Service) ReadsOnly(in Request) bool {
 	case "POST":
 		if s.GraphQL != "" && u.Path == s.GraphQL {
 			text, certain := graphQLText(in.Body)
-			return certain && u.RawQuery == "" && len(in.Query) == 0 && !changes.MatchString(text)
+			return certain && len(query) == 0 && !changes.MatchString(text)
 		}
 		return matches(s.Reads)
 	}

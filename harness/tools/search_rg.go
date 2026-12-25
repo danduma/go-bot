@@ -38,9 +38,18 @@ type RipgrepSearch struct {
 	Workdir string
 	Binary  string // empty selects the ripgrep binary from PATH
 	Limit   agentfs.Limit
+	Command SearchCommand // nil runs ripgrep as an ordinary child process
 }
 
+// SearchCommand prepares ripgrep to run, in the Host within the bounds of a command.
+type SearchCommand func(ctx context.Context, binary string, arguments ...string) (*exec.Cmd, error)
+
 func (RipgrepSearch) RetainsOutput() bool { return true }
+
+// errUnread means that ripgrep found something, but could not read every file.
+var errUnread = errors.New("some files could not be read")
+
+const unreadNote = "\n\n(Some files could not be read, so results from them are missing.)"
 
 type searchArgs struct {
 	Pattern string  `json:"pattern"`
@@ -156,7 +165,10 @@ func (t RipgrepSearch) Execute(ctx context.Context, raw json.RawMessage) (string
 		argv = append(argv, "--", *args.Path)
 	}
 	stdout, noMatches, err := t.run(ctx, argv)
-	if err != nil {
+	note := ""
+	if errors.Is(err, errUnread) {
+		note = unreadNote
+	} else if err != nil {
 		return "", err
 	}
 	if noMatches {
@@ -166,9 +178,9 @@ func (t RipgrepSearch) Execute(ctx context.Context, raw json.RawMessage) (string
 		return "No matches found", nil
 	}
 	if t.Name == "glob" {
-		return t.renderGlob(stdout)
+		return t.renderGlob(stdout, note)
 	}
-	return t.renderGrep(stdout)
+	return t.renderGrep(stdout, note)
 }
 
 type boundedSearchOutput struct {
@@ -192,6 +204,14 @@ func (b *boundedSearchOutput) Write(data []byte) (int, error) {
 	return b.buffer.Write(data)
 }
 
+// found tells whether ripgrep's output holds a path or a match, and not only its summary.
+func (t RipgrepSearch) found(raw []byte) bool {
+	if t.Name == "glob" {
+		return len(raw) > 0
+	}
+	return bytes.Contains(raw, []byte(`{"type":"match",`))
+}
+
 type searchStderrTail struct{ data []byte }
 
 func (t *searchStderrTail) Write(data []byte) (int, error) {
@@ -203,6 +223,7 @@ func (t *searchStderrTail) Write(data []byte) (int, error) {
 	return count, nil
 }
 
+// run returns ripgrep's output, also with errUnread. The bool means that nothing matched.
 func (t RipgrepSearch) run(ctx context.Context, argv []string) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, &SearchToolError{Code: "SEARCH_ABORTED", Err: err}
@@ -212,6 +233,12 @@ func (t RipgrepSearch) run(ctx context.Context, argv []string) ([]byte, bool, er
 		binary = "rg"
 	}
 	command := exec.CommandContext(ctx, binary, argv...)
+	if t.Command != nil {
+		var err error
+		if command, err = t.Command(ctx, binary, argv...); err != nil {
+			return nil, false, &SearchToolError{Code: "SEARCH_FAILED", Err: err}
+		}
+	}
 	command.Dir = t.Workdir
 	command.Stdin = nil
 	command.WaitDelay = 3 * time.Second
@@ -233,6 +260,11 @@ func (t RipgrepSearch) run(ctx context.Context, argv []string) ([]byte, bool, er
 		return nil, true, nil
 	}
 	message := strings.TrimSpace(string(stderr.data))
+	// ripgrep ends with 2 after any error. A wrong pattern stops it before it finds
+	// anything, so with results the error is about single files.
+	if exit != nil && exit.ExitCode() == 2 && t.found(stdout.buffer.Bytes()) {
+		return stdout.buffer.Bytes(), false, &SearchToolError{Code: "SEARCH_FAILED", Err: fmt.Errorf("%s search: %w: %s", t.Name, errUnread, message)}
+	}
 	code := "SEARCH_FAILED"
 	if strings.Contains(message, "regex parse error") || strings.Contains(message, "error parsing glob") {
 		code = "SEARCH_INVALID_PATTERN"
@@ -240,7 +272,7 @@ func (t RipgrepSearch) run(ctx context.Context, argv []string) ([]byte, bool, er
 	return nil, false, &SearchToolError{Code: code, Err: fmt.Errorf("%s search failed: %w: %s", t.Name, err, message)}
 }
 
-func (t RipgrepSearch) renderGlob(raw []byte) (string, error) {
+func (t RipgrepSearch) renderGlob(raw []byte, note string) (string, error) {
 	if !utf8.Valid(raw) {
 		return "", &SearchToolError{Code: "SEARCH_FAILED", Err: errors.New("glob output is not UTF-8")}
 	}
@@ -254,14 +286,14 @@ func (t RipgrepSearch) renderGlob(raw []byte) (string, error) {
 	if len(paths) == 0 {
 		return "No files found", nil
 	}
-	full := strings.Join(paths, "\n")
+	full := strings.Join(paths, "\n") + note
 	shown := min(len(paths), rgGlobMaxResults)
 	if shown == len(paths) && output.Estimate(full) <= output.InlineTokens {
 		return full, nil
 	}
 	fullPath := t.spill("glob-results-*.txt", full)
 	for {
-		footer := fmt.Sprintf("\n\n(Showing %d of %d paths. %s)", shown, len(paths), spillHint(fullPath, "Narrow pattern or path to see more."))
+		footer := fmt.Sprintf("\n\n(Showing %d of %d paths. %s)", shown, len(paths), spillHint(fullPath, "Narrow pattern or path to see more.")) + note
 		preview := strings.Join(paths[:shown], "\n") + footer
 		if output.Estimate(preview) <= output.InlineTokens || shown == 0 {
 			return preview, nil
@@ -355,7 +387,7 @@ func PlainSearch(ctx context.Context, folder string, words []string) ([]TextMatc
 	return matches, err
 }
 
-func (t RipgrepSearch) renderGrep(raw []byte) (string, error) {
+func (t RipgrepSearch) renderGrep(raw []byte, note string) (string, error) {
 	matches, err := t.parseGrep(raw)
 	if err != nil {
 		return "", err
@@ -363,14 +395,14 @@ func (t RipgrepSearch) renderGrep(raw []byte) (string, error) {
 	if len(matches) == 0 {
 		return "No matches found", nil
 	}
-	full := fmt.Sprintf("Found %d matches\n\n%s", len(matches), formatGrep(matches))
+	full := fmt.Sprintf("Found %d matches\n\n%s", len(matches), formatGrep(matches)) + note
 	shown := min(len(matches), rgGrepMaxMatches)
 	if shown == len(matches) && output.Estimate(full) <= output.InlineTokens {
 		return full, nil
 	}
 	fullPath := t.spill("grep-results-*.txt", full)
 	for {
-		preview := fmt.Sprintf("Found %d of %d matches\n\n%s\n\n(%s)", shown, len(matches), formatGrep(matches[:shown]), spillHint(fullPath, "Narrow pattern, path, or include to see more."))
+		preview := fmt.Sprintf("Found %d of %d matches\n\n%s\n\n(%s)", shown, len(matches), formatGrep(matches[:shown]), spillHint(fullPath, "Narrow pattern, path, or include to see more.")) + note
 		if output.Estimate(preview) <= output.InlineTokens || shown == 0 {
 			return preview, nil
 		}

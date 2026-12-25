@@ -47,6 +47,7 @@ type NativeHost struct {
 	WorkspaceForSession  func(string) string
 	Archived             func(string) (bool, error)
 	SaveArchive          func(context.Context, string) error
+	SessionDeleted       func(string) error // After its work has stopped. Runs again when a deletion is repeated.
 	ReadTitle            func(string) string
 	SaveTitle            func(string, string) error
 	Schedule             *schedule.Service

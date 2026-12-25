@@ -21,7 +21,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/interaction"
-	"kami/internal/mcpclient"
+	"kami/internal/approvals"
 	"kami/thirdparty/accounts"
 )
 
@@ -32,8 +32,12 @@ type Scope struct {
 	Connections []string
 	// ReadOnly refuses every change, for sessions that other people take part in.
 	ReadOnly bool
-	// Unattended says that nobody is there to approve a change.
+	// Unattended says that nobody is there to answer a question at once.
 	Unattended bool
+	// Origin says where this session's requests to the owner belong. With a Chat,
+	// a change that cannot be undone is held and its outcome arrives there later.
+	// Without one, the session asks with a question and waits for the answer.
+	Origin approvals.Origin
 	// Workspace is where files are saved and read. Empty means nowhere.
 	Workspace string
 }
@@ -292,7 +296,7 @@ func (t apiTool) Spec() agent.ToolSpec {
 	about := []string{}
 	for _, c := range list {
 		service, _ := accounts.Find(c.Service)
-		access := map[string]string{ReadOnly: "read only", Ask: "changes are put to the user", Write: "changes allowed"}[c.Access]
+		access := map[string]string{ReadOnly: "read only", Ask: "changes that cannot be undone are put to the user", Write: "changes allowed"}[c.Access]
 		if t.scope.ReadOnly {
 			access = "read only"
 		}
@@ -306,7 +310,7 @@ func (t apiTool) Spec() agent.ToolSpec {
 	if t.scope.Workspace != "" {
 		files = " save_as stores the answer as a file in your working directory, and body_file sends one."
 	}
-	return agent.ToolSpec{Name: "connected_api", Description: "Call the web API of one of the owner's connected accounts. Kami adds the sign-in; never ask for tokens. Ask for few fields and small pages. When a change needs the user's approval, Kami asks them itself, so just make the call and say why in reason." + files + "\nConnections:\n" + strings.Join(about, "\n"),
+	return agent.ToolSpec{Name: "connected_api", Description: "Call the web API of one of the owner's connected accounts. Kami adds the sign-in; never ask for tokens. Ask for few fields and small pages. When a change needs the user's approval, Kami asks them itself, so just make the call and say why in reason. If the answer is that it waits for the owner, do not repeat the call." + files + "\nConnections:\n" + strings.Join(about, "\n"),
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["connection","method","url"],"properties":{"connection":{"type":"string"},"method":{"type":"string","enum":["GET","HEAD","POST","PUT","PATCH","DELETE"]},"url":{"type":"string","description":"Full https address"},"query":{"type":"object","additionalProperties":{"type":"string"}},"headers":{"type":"object","additionalProperties":{"type":"string"},"description":"Only headers the call needs, such as Content-Type or Prefer"},"body":{"description":"JSON, or a string that is sent as it is"},"body_file":{"type":"string"},"save_as":{"type":"string"},"reason":{"type":"string","description":"For a change: what it does, in one sentence the user will read"}}}`)}
 }
 
@@ -374,6 +378,9 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	if !client.Allowed(in.URL) {
 		return "", fmt.Errorf("%s reaches only %s", c.ID, strings.Join(client.Hosts(), ", "))
 	}
+	if a.SaveAs != "" {
+		in.Limit = maxSaved
+	}
 	if a.BodyFile != "" {
 		if in.Body, err = load(t.scope.Workspace, a.BodyFile); err != nil {
 			return "", err
@@ -383,32 +390,44 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 		}
 	}
 	if !client.Service.ReadsOnly(in) {
-		if err := permit(ctx, c, t.scope, a.Reason, func() string { return requestDetail(a, in) }); err != nil {
+		ask, err := permit(c, t.scope, client.Service.Reversible(in))
+		if err == nil && ask {
+			if t.service.holds(t.scope) {
+				if err := t.service.hold(t.scope, c, requestKind, a.Reason, requestDetail(a, in), heldRequest{c.Account, in, t.scope.Workspace, a.SaveAs}); err != nil {
+					return "", err
+				}
+				return approvals.WaitText, nil
+			}
+			err = approve(ctx, c, t.scope, a.Reason, requestDetail(a, in))
+		}
+		if err != nil {
 			t.service.refused(ctx, c, a, in)
 			return "", err
 		}
-	}
-	if a.SaveAs != "" {
-		in.Limit = maxSaved
 	}
 	out, err := client.Do(ctx, in)
 	if err != nil {
 		return "", err
 	}
+	return describe(out, t.scope.Workspace, a.SaveAs)
+}
+
+// describe writes an answer for the agent, and saves it when saveAs names a file.
+func describe(out accounts.Response, workspace, saveAs string) (string, error) {
 	head := fmt.Sprintf("HTTP %d %s\n", out.Status, http.StatusText(out.Status))
 	for _, name := range []string{"Link", "Retry-After", "X-Next-Page", "Location"} {
 		if value := out.Header.Get(name); value != "" {
 			head += name + ": " + value + "\n"
 		}
 	}
-	if a.SaveAs != "" && out.Status < 300 {
+	if saveAs != "" && out.Status < 300 {
 		if out.Truncated {
 			return "", errors.New("the file is larger than 100 MB and was not saved")
 		}
-		if err := save(t.scope.Workspace, a.SaveAs, out.Body); err != nil {
+		if err := save(workspace, saveAs, out.Body); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%sSaved %d bytes as %s.", head, len(out.Body), a.SaveAs), nil
+		return fmt.Sprintf("%sSaved %d bytes as %s.", head, len(out.Body), saveAs), nil
 	}
 	kind, _, _ := mime.ParseMediaType(out.Header.Get("Content-Type"))
 	if !utf8.Valid(out.Body) && !out.Truncated || strings.HasPrefix(kind, "image/") || strings.HasPrefix(kind, "application/pdf") {
@@ -421,42 +440,25 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	return head + string(text), nil
 }
 
-// permit decides whether a session may make one change in a connected account.
-// Unless the user has chosen otherwise for the connection, it may not.
-func permit(ctx context.Context, c Connection, scope Scope, reason string, detail func() string) error {
+// permit decides whether a session may make a change, and whether the owner has to
+// be asked first. Unless they have chosen otherwise for the connection, it may not.
+func permit(c Connection, scope Scope, reversible bool) (ask bool, err error) {
 	switch {
 	case scope.ReadOnly:
-		return errors.New("here you may only look things up. Your owner can make changes in their own chat with you")
+		return false, errors.New("here you may only look things up. Your owner can make changes in their own chat with you")
 	case c.Access == Write:
-		return nil
+		return false, nil
 	case c.Access != Ask:
-		return errors.New("the user allows only reading in this connection. They can change that under Connections")
-	case scope.Unattended:
-		return errors.New("this change needs the user's approval, and this session works without them. Propose it in the main chat")
+		return false, errors.New("the user allows only reading in this connection. They can change that under Connections")
 	}
-	return approve(ctx, c, reason, detail())
-}
-
-// Guard applies the access of a connection to the tools its service brings.
-// Only a tool that the service itself calls read-only runs without permission.
-func (s *Service) Guard(scope Scope) mcpclient.Guard {
-	return func(ctx context.Context, server string, tool mcpclient.ToolDefinition, args json.RawMessage) error {
-		c, err := s.store.connection(server)
-		if errors.Is(err, ErrNotFound) {
-			return nil // Another part of Kami registered this server.
-		}
-		if err != nil || c.Method != SignIn || tool.ReadOnly {
-			return err
-		}
-		return permit(ctx, c, scope, "", func() string {
-			body := readableBody(args)
-			return tool.RawName + "\n\n" + shown(body, 12000, len(body))
-		})
-	}
+	return !reversible, nil
 }
 
 // approve asks the user before something changes in their account.
-func approve(ctx context.Context, c Connection, reason, detail string) error {
+func approve(ctx context.Context, c Connection, scope Scope, reason, detail string) error {
+	if scope.Unattended {
+		return errors.New("this change needs the user's approval, and this session works without them. Propose it in the main chat")
+	}
 	questions := agent.ToolQuestionsFromContext(ctx)
 	turn, step, live := agent.ToolPositionFromContext(ctx)
 	call, identified := agent.ToolCallIDFromContext(ctx)

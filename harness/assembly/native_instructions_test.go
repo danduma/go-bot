@@ -3,6 +3,7 @@ package assembly
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/session"
+	"kami/internal/agentfs"
 	"kami/internal/instructionrender"
 )
 
@@ -292,5 +294,105 @@ func TestNativeFactoryInstructionBaselineSurvivesColdResumeAndRefreshes(t *testi
 	model.mu.Unlock()
 	if len(prompts) != 2 || !strings.Contains(prompts[0], workspace) || !strings.Contains(prompts[1], workspace) {
 		t.Fatalf("effective workspace cwd was not reported: %+v", prompts)
+	}
+}
+
+// closedFolder refuses what is in a folder, except its AGENTS.md, as the limit of
+// Kami's own records does.
+func closedFolder(folder string) agentfs.Limit {
+	return func(path string) (string, error) {
+		real, err := agentfs.Inside(folder, path)
+		if err != nil || filepath.Base(real) == "AGENTS.md" {
+			return path, nil
+		}
+		return "", errors.New("closed")
+	}
+}
+
+// A command may make a link to a file that it cannot read itself.
+func TestNativeInstructionsDoNotFollowALinkIntoPrivateData(t *testing.T) {
+	root := t.TempDir()
+	dsh, cwd, shared := filepath.Join(root, ".dsh"), filepath.Join(root, "work"), filepath.Join(root, "shared")
+	for path, text := range map[string]string{
+		filepath.Join(dsh, "AGENTS.md"): "global guidance", filepath.Join(dsh, "record"): "synthetic-secret",
+		filepath.Join(shared, "rules.md"): "shared guidance", filepath.Join(cwd, "AGENTS.md"): "project guidance",
+	} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	local := filepath.Join(cwd, "AGENTS.local.md")
+	if err := errors.Join(os.Symlink(filepath.Join(shared, "rules.md"), filepath.Join(cwd, "CLAUDE.md")), os.WriteFile(local, []byte("local guidance"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	reader := &nativeInstructionReader{limit: closedFolder(dsh)}
+	load := func() agent.NativeInstructionSnapshot {
+		t.Helper()
+		snapshot, err := reader.loadFrom(t.Context(), cwd, dsh, filepath.Join(root, "no-agents"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{"global guidance", "project guidance", "shared guidance"} {
+			if !strings.Contains(snapshot.Text, part) {
+				t.Errorf("missing %q from %q", part, snapshot.Text)
+			}
+		}
+		return snapshot
+	}
+	if snapshot := load(); !strings.Contains(snapshot.Text, "local guidance") {
+		t.Fatalf("missing the local file: %q", snapshot.Text)
+	}
+	if err := os.Symlink(dsh, filepath.Join(cwd, "folder")); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{filepath.Join(dsh, "record"), filepath.Join("folder", "record")} {
+		if err := errors.Join(os.Remove(local), os.Symlink(target, local)); err != nil {
+			t.Fatal(err)
+		}
+		// The file counts as gone, so changes to the others beside it are still seen.
+		if snapshot := load(); strings.Contains(snapshot.Text, "synthetic-secret") || strings.Contains(snapshot.Text, "local guidance") || len(snapshot.UnavailableGroups) != 0 {
+			t.Errorf("link to %s: %+v", target, snapshot)
+		}
+	}
+}
+
+type limitedBuilder struct {
+	nativeTestBuilder
+	limit agentfs.Limit
+}
+
+func (b limitedBuilder) BuildNative(ctx context.Context, identity NativeRuntimeIdentity, reason string) (Resources, error) {
+	resource, err := b.nativeTestBuilder.BuildNative(ctx, identity, reason)
+	resource.InstructionLimit = b.limit
+	return resource, err
+}
+
+func TestNativeFactoryLimitsInstructionFiles(t *testing.T) {
+	workspace, private := t.TempDir(), t.TempDir()
+	if err := errors.Join(os.WriteFile(filepath.Join(private, "record"), []byte("synthetic-secret"), 0o600),
+		os.WriteFile(filepath.Join(workspace, "AGENTS.md"), []byte("project guidance"), 0o600),
+		os.Symlink(filepath.Join(private, "record"), filepath.Join(workspace, "AGENTS.local.md"))); err != nil {
+		t.Fatal(err)
+	}
+	storage := &nativeMemoryStorage{}
+	factory := NativeFactory{
+		Storage: storage, Builder: limitedBuilder{nativeTestBuilder{newContainerTestBuilder(t, workspace)}, closedFolder(private)}, Model: &observingModel{},
+		Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
+		Limits: agent.Limits{MaxSteps: 2, MaxToolCalls: 2},
+	}
+	live, err := factory.Activate(t.Context(), NativeRuntimeIdentity{UserID: "alice", SessionID: "instructions-limit", Workspace: workspace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+	if _, err := live.Agent.RunTextTurn(t.Context(), "a request"); err != nil {
+		t.Fatal(err)
+	}
+	var recorded strings.Builder
+	for _, event := range storage.events {
+		recorded.Write(event.Data)
+	}
+	if !strings.Contains(recorded.String(), "project guidance") || strings.Contains(recorded.String(), "synthetic-secret") {
+		t.Fatalf("instructions of the turn: %s", recorded.String())
 	}
 }
