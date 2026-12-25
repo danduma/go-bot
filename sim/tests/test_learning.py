@@ -6,9 +6,9 @@ has seen of its messages. So these tests show that Kami's model is told what it 
 saves is there the next day in another chat, and that nothing else is. Whether a real model follows
 the guidance is what cases/*.yaml measure.
 
-Not covered, because nothing in the Host reports it yet: a message that the owner has opened,
-dismissed or reacted to. LearningStore.RecordOutcome has no caller; replies and two days of silence
-are observed.
+What the owner did with a message comes the way their devices report it: a reply, a reaction, and
+the outcome route for a message that was opened or dismissed, which ends in
+LearningStore.RecordOutcome. That the apps call the route is for their own tests.
 """
 
 import json
@@ -61,6 +61,11 @@ def notes(host):
     return {str(p.relative_to(host.data / "memory")): p.read_text() for p in (host.data / "memory").rglob("*.md")}
 
 
+def travel_chat(host):
+    """The chat of the topic Travel, which every account has from the start. Another one of that name gets another folder."""
+    return next(t["sessionId"] for t in host.call("GET", "/v1/topics")["topics"] if t["slug"] == "travel")
+
+
 def rule(place, text):
     return Call("memory", {"action": "save", "place": place, "type": "Preference", "title": "Rule", "body": f"{text}\n\nWhy: the owner said so.\n\nHow to apply: always."})
 
@@ -108,7 +113,7 @@ def test_what_is_not_relevant_in_a_topic_still_counts_elsewhere(host, model):
         return "Take the train." if "NO-MUSIC" in told(asked) else "Take the train and the cello." if "ZEBRA-CELLO" in told(asked) else "What cello?"
 
     model.chat = chat
-    travel, other = host.call("POST", "/v1/topics", {"title": "Travel"})["sessionId"], host.new_chat()
+    travel, other = travel_chat(host), host.new_chat()
     assert host.say(travel, "Plan it") == "Take the train and the cello."
     assert host.say(travel, "That's not relevant here.") == "Take the train."
     guided(host, travel, "save the relevance rule for this topic")
@@ -124,7 +129,7 @@ def test_what_is_not_relevant_in_a_topic_still_counts_elsewhere(host, model):
 def test_a_note_moves_to_the_topic_where_it_belongs(host, model, says, moved):
     note(host, "me/seat.md", "Wants the WINDOW-SEAT.")
     model.chat = lambda asked: Call("memory", {"action": "move", "path": "me/seat.md", "to": "topics/travel/seat.md"}) if moved and asked.said == says and not asked.results else None
-    travel, other = host.call("POST", "/v1/topics", {"title": "Travel"})["sessionId"], host.new_chat()
+    travel, other = travel_chat(host), host.new_chat()
     host.say(other, says)
     guided(host, other, "update or move the existing note")
     host.move(days=1)
@@ -143,7 +148,7 @@ def test_a_rule_of_a_topic_holds_everywhere_when_the_owner_says_so(host, model, 
         return "5 km" if "METRIC-ONLY" in told(asked) else "3 miles"
 
     model.chat = chat
-    travel = host.call("POST", "/v1/topics", {"title": "Travel"})["sessionId"]
+    travel = travel_chat(host)
     note(host, "topics/travel/preferences.md", "METRIC-ONLY.", "Preference")
     assert (host.say(travel, "How far?"), host.say(host.new_chat(), "How far?")) == ("5 km", "3 miles")
     host.say(travel, says)
@@ -196,13 +201,32 @@ def outcomes(asked):
     return [row for row in json.JSONDecoder().raw_decode(text, at + len(START_OF_LIST))[0] or [] if row["kind"] == "schedule"]
 
 
-@pytest.mark.parametrize("sent, answers, happened", [
-    (3, 0, ["ignored"] * 3),
-    (2, 0, ["ignored"] * 2),
-    (3, 1, ["answered", "ignored", "ignored"]),
+def does(host, chat, what):
+    """What the owner does with the last message in the chat, as their device reports it."""
+    if what == "replies":
+        host.say(chat, "Thanks, a good price.")
+    elif what:
+        events = host.call("GET", f"/v1/sessions/{chat}/transcript?limit=100")["events"]
+        shown = [e["data"]["message"] for e in events if e["type"] == "assistant/message"][-1]
+        assert "Lisbon costs 90 euros." in json.dumps(shown)
+        path = f"/v1/sessions/{chat}/messages/{shown['id']}"
+        if what == "reacts":
+            host.call("PUT", f"{path}/reaction", {"emoji": "👍"})
+        else:
+            host.call("PUT", f"{path}/outcome", {"outcome": what})
+
+
+@pytest.mark.parametrize("did, happened", [
+    ([None] * 3, ["ignored"] * 3),
+    ([None] * 2, ["ignored"] * 2),
+    (["replies", None, None], ["answered", "ignored", "ignored"]),
+    (["dismissed"] * 3, ["dismissed"] * 3),
+    (["opened"] * 3, ["opened"] * 3),
+    (["reacts", "dismissed", None], ["answered", "dismissed", "ignored"]),
 ])
-def test_three_ignored_messages_of_a_kind_become_one_rule(host, model, sent, answers, happened):
-    learned = happened.count("ignored") == 3
+def test_three_ignored_or_dismissed_messages_of_a_kind_become_one_rule(host, model, did, happened):
+    sent = len(did)
+    learned = sum(each in ("ignored", "dismissed") for each in happened) == 3
     seen = []
 
     def chat(asked):
@@ -227,14 +251,13 @@ def test_three_ignored_messages_of_a_kind_become_one_rule(host, model, sent, ans
     model.chat, model.background = chat, background
     chat_id = host.new_chat()
     host.say(chat_id, "Send me fare updates")
-    for day in range(sent):
+    for what in did:
         host.move(days=1)
-        if day < answers:
-            host.say(chat_id, "Thanks, a good price.")
+        does(host, chat_id, what)
     host.background(True)
     host.idle()
-    # Two days after a message, and not before, nothing has become of it.
-    assert seen[0] == ["answered"] * answers + [{0: None, 1: None, 2: "ignored"}[sent - 1 - n] for n in range(answers, sent)]
+    # What the owner did is known at once. Two days after a message, and not before, nothing has become of it.
+    assert seen[0] == [then if what or sent - 1 - n >= 2 else None for n, (what, then) in enumerate(zip(did, happened))]
     host.move(days=9)
     assert seen[-1] == happened
 
