@@ -17,6 +17,15 @@ import (
 // chat without any of them, so a problem here does not keep the Host from starting;
 // status is then nil.
 func keepAgentsCurrent(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any)) (status func() ([]cliagents.AccountStatus, error), stop func()) {
+	accounts, stop := keepAgentAccounts(ctx, root, programs, home, settings, publish)
+	if accounts == nil {
+		return nil, stop
+	}
+	return accounts.Status, stop
+}
+
+// keepAgentAccounts shares the same installs, model lists and quota state with the engine.
+func keepAgentAccounts(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any)) (*cliagents.Accounts, func()) {
 	folders := cliagents.Folders{Root: root}
 	store, err := cliagents.OpenStore(folders.State())
 	if err != nil {
@@ -51,7 +60,7 @@ func keepAgentsCurrent(ctx context.Context, root string, programs driver.Program
 	var working sync.WaitGroup
 	working.Go(func() { installs.Run(ctx) })
 	working.Go(func() { shareModelSettings(ctx, accounts, settings, changed) })
-	return accounts.Status, func() {
+	return accounts, func() {
 		forget()
 		cancel()
 		accounts.Close()

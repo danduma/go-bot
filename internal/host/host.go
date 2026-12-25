@@ -221,11 +221,6 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		homes.restore(runCtx)
 	}()
 	defer func() { cancel(); <-restored }()
-	if sim == nil { // A simulation must not download anything.
-		var stop func()
-		desk.agents, stop = keepAgentsCurrent(runCtx, root, builder, homes.environment, account, desk.agentEvent)
-		defer stop()
-	}
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
 	defer modelOAuth.Close()
@@ -676,8 +671,23 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err = native.Schedule.Start(runCtx); err != nil {
 		return err
 	}
+	var cliAgents *hostCLIAgents
+	if sim == nil { // A simulation must not download anything.
+		cliAgents, err = openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}))
+		if err != nil {
+			return err
+		}
+		if cliAgents != nil {
+			desk.agents = cliAgents.Manager.Accounts.Status
+		}
+		defer func() {
+			if err := cliAgents.Close(context.Background()); err != nil {
+				slog.Error("close CLI agents", "error", err)
+			}
+		}()
+	}
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
-		ExtraActivity: channelAgents.Activity,
+		ExtraActivity: cliAgents.Activity(channelAgents.Activity),
 		HostFilesRoot: root,
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)
@@ -852,6 +862,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	cancel()
 	shutdown, done := context.WithTimeout(context.Background(), 15*time.Second)
 	defer done()
+	cliErr := cliAgents.Close(shutdown)
 	if e := server.Shutdown(shutdown); e != nil {
 		_ = server.Close()
 		runErr = errors.Join(runErr, e)
@@ -859,5 +870,5 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if errors.Is(runErr, http.ErrServerClosed) {
 		runErr = nil
 	}
-	return errors.Join(runErr, native.Close(shutdown))
+	return errors.Join(runErr, cliErr, native.Close(shutdown))
 }

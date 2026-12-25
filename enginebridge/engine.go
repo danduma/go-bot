@@ -8,15 +8,17 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 const Version = 1
 
 type Error struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
-	Retryable bool   `json:"retryable,omitempty"`
-	Action    string `json:"action,omitempty"`
+	Code      string    `json:"code"`
+	Message   string    `json:"message"`
+	Retryable bool      `json:"retryable,omitempty"`
+	Action    string    `json:"action,omitempty"`
+	ResetsAt  time.Time `json:"resetsAt,omitzero"`
 	// Rejected certifies that Submit did not admit an input. An ordinary
 	// operation error never proves that an accepted execution has failed.
 	Rejected bool `json:"rejected,omitempty"`
@@ -99,7 +101,26 @@ type SessionRef struct {
 type SessionContext struct {
 	Text string `json:"text"`
 }
+
+// AgentChoice names explicit worker choices. Empty fields leave the choice to
+// the common CLI resolver used by tasks, helpers and workflows.
+type AgentChoice struct {
+	CLI     string `json:"cli,omitempty"`
+	Account string `json:"account,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+}
+
 type SessionOptions struct {
+	// Parent is the chat that is told about the questions and outcomes of the
+	// session. Empty means that the caller reads them itself, as a workflow does.
+	Parent string `json:"parent,omitempty"`
+	// Task file bounds are enforced by the CLI process environment.
+	Channel   string      `json:"channel,omitempty"`
+	AlsoWrite []string    `json:"alsoWrite,omitempty"`
+	ReadOnly  bool        `json:"readOnly,omitempty"`
+	OneOff    bool        `json:"oneOff,omitempty"`
+	Agent     AgentChoice `json:"agent"`
 	// Workspace is the application-selected working directory. Empty uses the
 	// engine's default. Sessions may share files while retaining separate logs.
 	Workspace   string            `json:"workspace,omitempty"`

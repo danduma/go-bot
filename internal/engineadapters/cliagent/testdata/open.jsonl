@@ -1,0 +1,5 @@
+{"in":{"id":1,"jsonrpc":"2.0","method":"initialize","params":"$_"}}
+{"out":{"id":1,"result":{}}}
+{"in":{"jsonrpc":"2.0","method":"initialized"}}
+{"in":{"id":2,"jsonrpc":"2.0","method":"thread/start","params":{"cwd":"$cwd","approvalPolicy":"never","sandbox":"danger-full-access"}}}
+{"out":{"id":2,"result":{"thread":{"id":"fixture"}}}}
