@@ -72,7 +72,7 @@ paths:
     parameters:
     - $ref: '#/components/parameters/AccountName'
     get:
-      summary: Read what the assistant remembers, one entry per paragraph
+      summary: Read what is always remembered; user is me/preferences.md of the memory folder, notes is me/core.md
       responses:
         '200': {description: user, notes and revision}
         '503': {description: Memory unavailable}

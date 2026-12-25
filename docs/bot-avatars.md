@@ -28,7 +28,7 @@ account has it. Another account on the same device starts with its own.
 ## In a chat
 
 - **One bot answers:** messages carry no picture and no name. The header on the phone, and the
-  "Generating…" line on Web and Desktop, show the bot at work. This is every chat today.
+  line with the typing bubble on Web and Desktop, show the bot at work. This is every chat today.
 - **Several bots answer:** each message has the picture and the name of its bot above it. The picture
   is still. No such chat exists yet, and messages do not record which bot wrote them.
 

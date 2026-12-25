@@ -321,6 +321,11 @@ def notes(case) -> dict[str, str]:
     return result
 
 
+def note(path: str, facts, case) -> str:
+    """One note that holds these facts."""
+    return _note(path, _title(path, facts, case), facts, [f.text for f in facts])
+
+
 def _title(path: str, facts, case) -> str:
     fixed = {"me/core.md": "About you", "me/preferences.md": "Preferences everywhere"}
     for topic in case.topics:

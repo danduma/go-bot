@@ -97,9 +97,10 @@ func (q *Quota) add(name string, percent float64, resets time.Time) {
 	case window.Name == "five hour":
 		window.Name = "5h"
 	}
+	window.Partial = window.Name != "5h" && window.Name != "weekly"
 	q.Windows = append(q.Windows, window)
 	slices.SortFunc(q.Windows, func(a, b Window) int { return strings.Compare(a.Name, b.Name) })
-	if percent >= 100 && (window.Name == "5h" || window.Name == "weekly") {
+	if percent >= 100 && !window.Partial {
 		q.Blocked = true
 	}
 }

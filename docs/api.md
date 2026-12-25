@@ -567,7 +567,8 @@ ideas and posts have their own routes for changes. `GET
 them. An empty name or look is the default. The name appears in the main chat's title, in
 `/v1/board/notices` and in the model's context; the app itself is always Kami.
 
-`GET /v1/board/memory` returns `user`, `notes` and a `revision`. Send that
+`GET /v1/board/memory` returns `user`, `notes` and a `revision`. `user` is the text of
+`me/preferences.md` in the account's memory folder and `notes` that of `me/core.md`. Send that
 revision with `PATCH /v1/board/memory` and only the texts that changed. A `409
 memory_changed` means the assistant saved something since; read the memory again.
 

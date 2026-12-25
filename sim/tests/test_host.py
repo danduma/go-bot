@@ -85,7 +85,7 @@ def alive(pid):
 
 def test_a_message_leads_to_an_answer_and_a_full_record(host):
     assert set(host.info()["routes"]) >= {"clock", "items", "idle", "context", "chats"}
-    assert host.info()["formats"] == {"memory": "two files", "requests": "json lines"}
+    assert host.info()["formats"] == {"memory": "notes", "requests": "json lines"}
     chat = host.new_chat()
     assert host.say(chat, "When is my trip?") == "You wrote: When is my trip?"
     host.move(hours=5)
@@ -206,7 +206,7 @@ def test_no_file_changes_after_any_mix_of_work(host, model, seed):
     model.lines["Remind me"] = lambda asked: "Done." if asked.results else remind(
         host.now + timedelta(minutes=chance.randint(1, 600)), chance.choice(["this_session", "new_once"]))
     model.when("Look into it", Call("subagent", {"description": "Look", "prompt": "Find the tickets"}))
-    model.when("Remember", Call("memory", {"target": "user", "operations": [{"action": "add", "content": "The owner drinks tea."}]}))
+    model.when("Remember", Call("memory", {"action": "save", "place": "me", "title": "Drinks", "body": "The owner drinks tea."}))
     chats = [host.main, host.new_chat(), host.new_chat()]
     host.background(True)
 
@@ -458,7 +458,7 @@ def test_the_main_chat_can_be_written_before_it_exists(model, tmp_path):
 # ---- copies
 
 def test_the_same_message_gives_the_same_journal_in_two_copies(host, model):
-    model.when("Remember", Call("memory", {"target": "user", "operations": [{"action": "add", "content": "The owner drinks tea."}]}))
+    model.when("Remember", Call("memory", {"action": "save", "place": "me", "title": "Drinks", "body": "The owner drinks tea."}))
     model.lines["background"] = lambda asked: "Nothing." if asked.results else [
         Call("background_progress", {"operation": "create", "at": (START + timedelta(days=9)).isoformat(), "purpose": "Look again"}), Call("session_search", {"query": "tea"})]
     chat = host.new_chat()

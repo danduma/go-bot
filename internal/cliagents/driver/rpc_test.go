@@ -568,7 +568,7 @@ func TestCodexQuota(t *testing.T) {
 	}
 	// The limit of a single model does not block the account.
 	quota, err = driver.Codex{}.Quota(t.Context(), read(`"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":{"usedPercent":5,"windowDurationMins":300}},"rateLimitsByLimitId":{"codex":{"limitId":"codex"},"x":{"limitId":"x","limitName":"Astra","primary":{"usedPercent":100,"windowDurationMins":300}}}}`))
-	if err != nil || quota.Blocked || len(quota.Windows) != 2 || quota.Windows[1].Name != "5h Astra" {
+	if err != nil || quota.Blocked || len(quota.Windows) != 2 || quota.Windows[1].Name != "5h Astra" || quota.Windows[0].Partial || !quota.Windows[1].Partial {
 		t.Errorf("%+v %v", quota, err)
 	}
 	if _, err = (driver.Codex{}).Quota(t.Context(), read(`"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}`)); codeOf(err) != driver.SignInNeeded {

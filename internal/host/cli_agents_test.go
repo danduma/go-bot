@@ -1,6 +1,8 @@
 package host
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,12 +11,14 @@ import (
 	"time"
 
 	"kami/internal/cliagents"
+	"kami/internal/modelsettings"
 	"kami/internal/testsupport/clifixture"
 )
 
 // Without accounts nothing is downloaded, and a damaged list of them is a problem for
 // the agents and not for the Host.
 func TestTheHostStartsAndStopsWithoutAgents(t *testing.T) {
+	settings, _ := hostTestAccount(t)
 	for name, content := range map[string]string{"no list": "", "a damaged list": "{\"accounts\":", "an empty list": "{}"} {
 		root := t.TempDir()
 		state := cliagents.Folders{Root: root}.State()
@@ -26,7 +30,7 @@ func TestTheHostStartsAndStopsWithoutAgents(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, func(string, any) {})
+		stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return nil }, settings, func(string, any) {})
 		began := time.Now()
 		stop()
 		if waited := time.Since(began); waited > 5*time.Second {
@@ -38,6 +42,75 @@ func TestTheHostStartsAndStopsWithoutAgents(t *testing.T) {
 		if entries, _ := os.ReadDir(cliagents.Folders{Root: root}.Installs()); len(entries) > 0 {
 			t.Errorf("%s: %v were installed", name, entries)
 		}
+	}
+}
+
+// init makes this program OpenCode when it is started under that name.
+func init() {
+	if filepath.Base(os.Args[0]) == "opencode" {
+		fmt.Fprintln(os.Stderr, clifixture.ServeOpenCode(filepath.Join(os.Getenv("XDG_DATA_HOME"), "opencode", "logins.json"), filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "opencode", "opencode.json")))
+		os.Exit(86)
+	}
+}
+
+// Whoever saves an API key in the model settings has a working agent without doing more.
+func TestAnAPIKeyInTheModelSettingsReachesOpenCode(t *testing.T) {
+	root := t.TempDir()
+	folders := cliagents.Folders{Root: root}
+	spec, _ := cliagents.SpecOf(cliagents.OpenCode)
+	program, err := spec.Program(folders.Install(cliagents.OpenCode, "2.6.7"), runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Dir(program), 0o755), os.WriteFile(program, content, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	store, err := cliagents.OpenStore(folders.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(func(s *cliagents.State) error {
+		s.Installed[cliagents.OpenCode] = cliagents.Installed{Version: "2.6.7"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ := hostTestAccount(t)
+	models := make(chan cliagents.ModelsChanged, 10)
+	stop := keepAgentsCurrent(t.Context(), root, clifixture.Unconfined{}, func(bool) []string { return []string{"PATH=/usr/bin:/bin"} }, settings, func(name string, data any) {
+		if change, ok := data.(cliagents.ModelsChanged); ok {
+			models <- change
+		}
+	})
+	defer stop()
+	for _, model := range []string{"first", "second"} {
+		if err := settings.ChangeModels(t.Context(), func(state *modelsettings.Snapshot) error {
+			state.Catalog = modelsettings.Catalog{DefaultEndpointID: "one", Endpoints: map[string]modelsettings.Endpoint{
+				"one": {Name: "Mine", BaseURL: "https://models.example/v1", APIKey: "invented", Models: []string{model}}}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case change := <-models:
+			if len(change.Models) != 1 || change.Models[0].ID != "kami-one/"+model {
+				t.Errorf("the models are %+v", change.Models)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("OpenCode did not get the model %s", model)
+		}
+	}
+	state, err := store.Read()
+	if err != nil || len(state.Accounts) != 1 || state.Accounts[0].Source != cliagents.KamiSettings {
+		t.Errorf("accounts: %+v %v", state.Accounts, err)
 	}
 }
 

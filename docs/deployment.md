@@ -90,7 +90,8 @@ account settings do not prevent Controller or its Web UI from starting; only
 the affected account reports an incompatible settings format when opened.
 Startup does not migrate, delete or reset existing data.
 
-The account's long-term memory files live under `/root/harness/.dsh/memories`.
+The account's long-term memory is a folder of Markdown notes at `/root/harness/memory`,
+on the same volume. Its `AGENTS.md` explains the format. Any editor may change the notes.
 The Host keeps its SQLite FTS5 index at `/var/lib/kami/session-search.sqlite`
 in both runtimes and rebuilds it from the account's v4 journals after replacing
 the container.

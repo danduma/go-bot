@@ -1,6 +1,7 @@
 import type { AppPresentation } from '../apps/bridge'
 import type { PermissionMode, SessionPermission } from './permissions'
 import type { SessionEvent } from '../api/controller.ts'
+import { addSign, type Sign } from './sign.ts'
 
 export type AttachmentRef = { attachmentId: string; name?: string; mediaType?: string; width?: number; height?: number }
 export type FileRef = { source: 'attachment'; attachmentId: string } | { source: 'presented'; path: string }
@@ -127,6 +128,8 @@ export type Transcript = {
   questions: PendingQuestion[]
   permission?: SessionPermission
   toolResults: Record<string, ToolProgress>
+  /** Emojis for the typing bubble. Live only: they are in no history. */
+  signs?: Sign[]
   // Client-only reset boundary for a restored stream snapshot, not a log fact.
   streamEpoch?: number
 }
@@ -301,6 +304,7 @@ export function applyStreamEvent(state: Transcript, kind: string, data: unknown)
     return { ...state, activeTurn, draft: activeTurn === null ? null : state.draft }
   }
   if (kind === 'chat.idle') return { ...state, draft: null, activeTurn: null }
+  if (kind === 'chat.sign') return { ...state, signs: addSign(state.signs, data as Sign) }
   if (kind === 'queue.state') return { ...state, queue: (data as { queue: QueueItem[] }).queue }
   if (kind === 'permissions.state') return { ...state, permission: data as SessionPermission }
   if (kind === 'questions.state') return { ...state, questions: (data as { questions?: PendingQuestion[] }).questions ?? [] }

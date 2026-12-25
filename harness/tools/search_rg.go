@@ -290,20 +290,20 @@ type grepMatch struct {
 	text string
 }
 
-func (t RipgrepSearch) renderGrep(raw []byte) (string, error) {
+func (t RipgrepSearch) parseGrep(raw []byte) ([]grepMatch, error) {
 	var matches []grepMatch
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 4096), rgRawLimit+1)
 	for scanner.Scan() {
 		var record rgJSONRecord
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
-			return "", &SearchToolError{Code: "SEARCH_FAILED", Err: fmt.Errorf("malformed ripgrep JSON: %w", err)}
+			return nil, &SearchToolError{Code: "SEARCH_FAILED", Err: fmt.Errorf("malformed ripgrep JSON: %w", err)}
 		}
 		if record.Type != "match" {
 			continue
 		}
 		if record.Data.Path.Text == nil || record.Data.LineNumber <= 0 || (record.Data.Lines.Text == nil && record.Data.Lines.Bytes == nil) {
-			return "", &SearchToolError{Code: "SEARCH_FAILED", Err: errors.New("ripgrep JSON match lacks path, line number, or content")}
+			return nil, &SearchToolError{Code: "SEARCH_FAILED", Err: errors.New("ripgrep JSON match lacks path, line number, or content")}
 		}
 		line := ""
 		if record.Data.Lines.Text != nil {
@@ -316,7 +316,49 @@ func (t RipgrepSearch) renderGrep(raw []byte) (string, error) {
 		matches = append(matches, grepMatch{path: workdirRelative(t.Workdir, *record.Data.Path.Text), line: record.Data.LineNumber, text: previewSearchLine(line)})
 	}
 	if err := scanner.Err(); err != nil {
-		return "", &SearchToolError{Code: "SEARCH_FAILED", Err: fmt.Errorf("read ripgrep JSON: %w", err)}
+		return nil, &SearchToolError{Code: "SEARCH_FAILED", Err: fmt.Errorf("read ripgrep JSON: %w", err)}
+	}
+	return matches, nil
+}
+
+// TextMatch is a line that holds one of the words of a PlainSearch.
+type TextMatch struct {
+	Path string // from the folder
+	Line int
+	Text string
+}
+
+// PlainSearch finds the lines in a folder's Markdown files that hold any of the words,
+// in upper or lower case. It returns all of them and writes no file.
+func PlainSearch(ctx context.Context, folder string, words []string) ([]TextMatch, error) {
+	argv := []string{"--no-config", "--json", "--fixed-strings", "--ignore-case", "--no-ignore", "--text", "--sort=path", "--glob=*.md"}
+	count := 0
+	for _, word := range words {
+		if word = strings.TrimSpace(word); word != "" && !strings.ContainsAny(word, "\x00\n") {
+			argv = append(argv, "--regexp="+word)
+			count++
+		}
+	}
+	if count == 0 {
+		return nil, nil
+	}
+	search := RipgrepSearch{Name: "grep", Workdir: folder}
+	raw, none, err := search.run(ctx, append(argv, "--", "."))
+	if err != nil || none {
+		return nil, err
+	}
+	found, err := search.parseGrep(raw)
+	matches := make([]TextMatch, len(found))
+	for i, match := range found {
+		matches[i] = TextMatch{Path: filepath.ToSlash(match.path), Line: match.line, Text: match.text}
+	}
+	return matches, err
+}
+
+func (t RipgrepSearch) renderGrep(raw []byte) (string, error) {
+	matches, err := t.parseGrep(raw)
+	if err != nil {
+		return "", err
 	}
 	if len(matches) == 0 {
 		return "No matches found", nil

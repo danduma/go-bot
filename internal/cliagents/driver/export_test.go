@@ -21,3 +21,10 @@ var (
 	OpenCodex = openCodex
 	OpenACP   = openACP
 )
+
+// WaitForOpenCode sets how long OpenCode may take to load its services.
+func WaitForOpenCode(limit time.Duration) (reset func()) {
+	before := openCodeLoads
+	openCodeLoads = limit
+	return func() { openCodeLoads = before }
+}

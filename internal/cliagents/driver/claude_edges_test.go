@@ -554,8 +554,8 @@ func TestClaudeModelsAndQuota(t *testing.T) {
 		"five_hour":{"utilization":12.5,"resets_at":"2026-12-25T09:00:00.5+00:00"},"seven_day":{"utilization":40,"resets_at":"2026-12-30T09:00:00+00:00"},
 		"seven_day_opus":{"utilization":100,"resets_at":"2026-12-30T09:00:00+00:00"},"seven_day_sonnet":null,"extra_usage":{"is_enabled":false,"utilization":null}}}`))
 	quota.CheckedAt = time.Time{}
-	if want := "{Known:true Plan:max Windows:[{Name:5h UsedPercent:12.5 ResetsAt:2026-12-25 09:00:00.5 +0000 UTC} {Name:weekly UsedPercent:40 ResetsAt:2026-12-30 09:00:00 +0000 UTC} " +
-		"{Name:weekly opus UsedPercent:100 ResetsAt:2026-12-30 09:00:00 +0000 UTC}] Blocked:false CheckedAt:0001-01-01 00:00:00 +0000 UTC}"; err != nil || fmt.Sprintf("%+v", quota) != want {
+	if want := "{Known:true Plan:max Windows:[{Name:5h UsedPercent:12.5 ResetsAt:2026-12-25 09:00:00.5 +0000 UTC Partial:false} {Name:weekly UsedPercent:40 ResetsAt:2026-12-30 09:00:00 +0000 UTC Partial:false} " +
+		"{Name:weekly opus UsedPercent:100 ResetsAt:2026-12-30 09:00:00 +0000 UTC Partial:true}] Blocked:false CheckedAt:0001-01-01 00:00:00 +0000 UTC}"; err != nil || fmt.Sprintf("%+v", quota) != want {
 		t.Errorf("%+v %v", quota, err)
 	}
 	quota, err = driver.Claude{}.Quota(t.Context(), answer(`{"subscription_type":null,"rate_limits_available":false,"rate_limits":null}`))

@@ -122,10 +122,8 @@ func TestScheduleCreationCapturesEffectivePresetAfterBlankSelection(t *testing.T
 func TestPresetCanSuppressMemoryInjectionAndRuntimeFetchWithoutRemovingMemoryTool(t *testing.T) {
 	include := false
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "focused", Persona: agentpreset.PersonaSpec{IncludeRuntimeContext: &include}, RuntimeSources: agentpreset.Selection{DenySources: []agentpreset.SourceRef{"builtin:memory"}}, PromptSections: agentpreset.Selection{DenySources: []agentpreset.SourceRef{"builtin:memory"}}})
-	f.Memory = memory.NewStore(t.TempDir())
-	if _, err := f.Memory.Apply("user", []memory.Operation{{Action: "add", Content: "Private saved preference."}}); err != nil {
-		t.Fatal(err)
-	}
+	f.Memory = memory.NewFolder(t.TempDir())
+	saveNote(t, f.Memory, memory.Note{Place: "me", Type: "Preference", Body: "Private saved preference."})
 	reads := 0
 	f.ContextSource = func(context.Context, string) ([]agent.RuntimeContextSection, error) {
 		reads++
@@ -176,10 +174,8 @@ func presetFixture(t *testing.T, d agentpreset.Definition) (NativeFactory, Nativ
 
 func TestPresetBindingKeepsDefinitionButRefreshesMemoryAndPluginTools(t *testing.T) {
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "research", Persona: agentpreset.PersonaSpec{Prefix: "Research for {{account.id}}."}, Tools: agentpreset.Selection{DenyNames: []string{"present"}, DenySources: []agentpreset.SourceRef{"plugin:hidden"}}})
-	f.Memory = memory.NewStore(t.TempDir())
-	if _, err := f.Memory.Apply("user", []memory.Operation{{Action: "add", Content: "Prefers Chinese."}}); err != nil {
-		t.Fatal(err)
-	}
+	f.Memory = memory.NewFolder(t.TempDir())
+	saveNote(t, f.Memory, memory.Note{Place: "me", Type: "Preference", Body: "Prefers Chinese."})
 	pluginName := "plugin-one"
 	f.ToolSource = func(context.Context, string) ([]agent.Tool, error) {
 		return []agent.Tool{presetSourceTool{compositionTool(pluginName), "plugin:visible"}, presetSourceTool{compositionTool("plugin-hidden"), "plugin:hidden"}}, nil
@@ -199,9 +195,7 @@ func TestPresetBindingKeepsDefinitionButRefreshesMemoryAndPluginTools(t *testing
 		t.Fatal(err)
 	}
 	pluginName = "plugin-two"
-	if _, err := f.Memory.Apply("memory", []memory.Operation{{Action: "add", Content: "The archive is in the new directory."}}); err != nil {
-		t.Fatal(err)
-	}
+	saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "The archive is in the new directory."})
 	if _, err := live.Agent.RunTextTurn(t.Context(), "Second request"); err != nil {
 		t.Fatal(err)
 	}
@@ -238,10 +232,8 @@ func TestPresetBindingKeepsDefinitionButRefreshesMemoryAndPluginTools(t *testing
 
 func TestCompletePresetKeepsToolsButSuppressesAllOtherSystemContributions(t *testing.T) {
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "complete", Persona: agentpreset.PersonaSpec{Prefix: "Only {{account.id}}.", Suffix: "Must not appear", Complete: true}})
-	f.Memory = memory.NewStore(t.TempDir())
-	if _, err := f.Memory.Apply("user", []memory.Operation{{Action: "add", Content: "Hidden saved preference."}}); err != nil {
-		t.Fatal(err)
-	}
+	f.Memory = memory.NewFolder(t.TempDir())
+	saveNote(t, f.Memory, memory.Note{Place: "me", Type: "Preference", Body: "Hidden saved preference."})
 	f.SystemContextSource = func(context.Context, string) ([]agent.RuntimeContextSection, error) {
 		return []agent.RuntimeContextSection{{Name: "plugin:system", Text: "Other system context"}}, nil
 	}
@@ -362,7 +354,7 @@ func TestCompletePresetStaysCompleteAfterCompaction(t *testing.T) {
 	f, id, _ := presetFixture(t, agentpreset.Definition{ID: "complete", Persona: agentpreset.PersonaSpec{Prefix: "Only this system.", Complete: true}})
 	m := &memoryTurnModel{}
 	f.Model = m
-	f.Memory = memory.NewStore(t.TempDir())
+	f.Memory = memory.NewFolder(t.TempDir())
 	live, err := f.Activate(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)

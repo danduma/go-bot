@@ -183,16 +183,24 @@ func TestNoticesStartFromNowAndAreNotRepeated(t *testing.T) {
 	}
 }
 
+func remember(t *testing.T, folder *memory.Folder, path string, facts ...string) {
+	t.Helper()
+	for _, fact := range facts {
+		if _, _, err := folder.Save(t.Context(), memory.Note{Path: path, Add: fact}, memory.Source{By: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestUserEditsMemory(t *testing.T) {
 	store, _ := open(t)
-	remembered := memory.NewStore(t.TempDir())
-	if _, err := remembered.Apply("user", []memory.Operation{{Action: "add", Content: "Lives in Madrid"}, {Action: "add", Content: "Speaks Spanish"}}); err != nil {
-		t.Fatal(err)
-	}
+	remembered := memory.NewFolder(t.TempDir())
+	remember(t, remembered, memory.PreferencesPath, "Lives in Madrid", "Speaks Spanish")
+	remember(t, remembered, memory.CorePath, "A core fact")
 	handler := Handler{Store: store, Memory: remembered}
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest("PATCH", Path+"/memory", strings.NewReader(`{"user":"Speaks Spanish\n\n\nTravels in Asia","notes":""}`)))
-	if user, notes, _, err := remembered.Texts(); recorder.Code != 200 || err != nil || user != "Speaks Spanish\n\nTravels in Asia" || notes != "" {
+	if user, notes, _, err := remembered.Texts(); recorder.Code != 200 || err != nil || user != "Speaks Spanish\n\n\nTravels in Asia" || notes != "" {
 		t.Fatalf("%d %q %q %v", recorder.Code, user, notes, err)
 	}
 }
@@ -216,10 +224,8 @@ func TestPicturesAreServedOnlyFromTheLibrary(t *testing.T) {
 
 func TestMemoryEditsDoNotRemoveWhatWasLearnedMeanwhile(t *testing.T) {
 	store, _ := open(t)
-	remembered := memory.NewStore(t.TempDir())
-	if _, err := remembered.Apply("user", []memory.Operation{{Action: "add", Content: "Likes tea"}, {Action: "add", Content: "Likes tea in the morning"}}); err != nil {
-		t.Fatal(err)
-	}
+	remembered := memory.NewFolder(t.TempDir())
+	remember(t, remembered, memory.PreferencesPath, "Likes tea in the morning", "Likes tea")
 	handler := Handler{Store: store, Memory: remembered}
 	send := func(method, body string) (int, map[string]string) {
 		recorder := httptest.NewRecorder()
@@ -229,9 +235,7 @@ func TestMemoryEditsDoNotRemoveWhatWasLearnedMeanwhile(t *testing.T) {
 		return recorder.Code, out
 	}
 	_, opened := send("GET", "")
-	if _, err := remembered.Apply("memory", []memory.Operation{{Action: "add", Content: "Learned meanwhile"}}); err != nil {
-		t.Fatal(err)
-	}
+	remember(t, remembered, memory.CorePath, "Learned meanwhile")
 	if code, out := send("PATCH", `{"user":"Likes tea","notes":"","revision":"`+opened["revision"]+`"}`); code != 409 || out["error"] != "memory_changed" {
 		t.Fatalf("stale edit: %d %v", code, out)
 	}
@@ -248,8 +252,13 @@ func TestMemoryEditsDoNotRemoveWhatWasLearnedMeanwhile(t *testing.T) {
 	if code, _ := send("PATCH", `{"user":"`+strings.Join(many, `\n\n`)+`"}`); code != 200 {
 		t.Fatalf("large edit: %d", code)
 	}
-	if code, _ := send("PATCH", `{"user":"kept?","notes":"`+strings.Repeat("n", 2300)+`"}`); code != 400 {
-		t.Fatalf("oversized edit: %d", code)
+	// The two old files held 1,375 and 2,200 characters. Notes have no such limit.
+	long := strings.Repeat("n", 9000)
+	if code, after := send("PATCH", `{"notes":"`+long+`"}`); code != 200 || after["notes"] != long {
+		t.Fatalf("long edit: %d", code)
+	}
+	if code, _ := send("PATCH", `{"user":"kept?","notes":"both","revision":"`+out["revision"]+`"}`); code != 409 {
+		t.Fatalf("stale edit of both: %d", code)
 	}
 	if _, after := send("GET", ""); after["user"] == "kept?" {
 		t.Fatal("half of a refused edit was saved")

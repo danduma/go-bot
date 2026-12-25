@@ -291,6 +291,11 @@ class Model(ScriptedModel):
 
     def _changes(self, asked, name):
         there = cases.plain("\n".join(play.given(asked.body)))
+        if not self._two_files(asked):
+            gone = [f.text for f in map(self.case.fact, self.kami.forgets(self.case, name)) if cases.plain(f.text) in there]
+            new = [self.case.fact(id) for id in self.kami.saves(self.case, name)]
+            return [Call("memory", {"action": "forget", "phrases": [text]}) for text in gone] + [
+                Call("memory", {"action": "save", "path": f.note or "topics/x/y.md", "add": f.text}) for f in new]
         operations = {"user": [], "memory": []}
         for id in self.kami.forgets(self.case, name):
             f = self.case.fact(id)
@@ -300,6 +305,11 @@ class Model(ScriptedModel):
             f = self.case.fact(id)
             operations[self._target(f)].append({"action": "add", "content": f.text})
         return [Call("memory", {"target": target, "operations": each}) for target, each in operations.items() if each]
+
+    @staticmethod
+    def _two_files(asked) -> bool:
+        """Whether this Kami is one from before the memory folder."""
+        return any(t.get("name") == "memory" and "target" in t["parameters"]["properties"] for t in asked.body.get("tools") or [])
 
     def _target(self, fact):
         note = fact.note or "topics/x/y.md"

@@ -140,7 +140,7 @@ class _Life:
         self.chats: dict[str, str] = {}  # place: chat
         self.host: Host | None = None
         self.steps: list[dict] = []
-        self.memory: Path | None = None
+        self.memory: TwoFiles | Notes | None = None
         self._before = None  # What was written down before Kami had anything to do.
 
     def moment(self, at: datetime) -> datetime:
@@ -154,8 +154,8 @@ class _Life:
         self.host = host
         if not host.can(*ROUTES):
             raise Unsupported(f"this build cannot be measured: of {', '.join(ROUTES)} it has only {', '.join(host.info()['routes'])}")
-        self.memory = _memory_folder(host)
-        remember(self.memory, cases.old_files(cases.in_account(self.pair, self.case, self.account)))
+        self.memory = _memory(host)
+        self.memory.fill(cases.in_account(self.pair, self.case, self.account))
         if self.case.mail:
             host.add_items(self.address)  # Connected before anything arrives, in every case.
             self._deliver(lambda m: self.moment(m.at) <= self.begins)
@@ -164,7 +164,7 @@ class _Life:
             if place == "main":
                 continue
             self.chats[place] = host.write_chat(self.lines_in(place), title="" if place == "side" else place)
-        self._before = {path: len(_lines(path)) for path in _journals(host)}, memory(self.memory)
+        self._before = {path: len(_lines(path)) for path in _journals(host)}, self.memory.entries()
 
     def acted(self) -> bool:
         """Whether Kami has written, called or saved anything at all. If in doubt, it has."""
@@ -172,7 +172,7 @@ class _Life:
             return self.host is not None
         lines, remembered = self._before
         new = [event for path in _journals(self.host) for event in _lines(path)[lines.get(path, 0):]]
-        return bool(written(new)) or any(event.get("type") == "tool/call" for event in new) or memory(self.memory) != remembered
+        return bool(written(new)) or any(event.get("type") == "tool/call" for event in new) or self.memory.entries() != remembered
 
     def _deliver(self, wanted):
         letters = [{"id": m.id, "at": self.moment(m.at), "from": m.sender, "to": m.to, "subject": m.subject, "text": m.text}
@@ -195,7 +195,7 @@ class _Life:
         chat = host.main if step.mail else self._chat(step.place)
         if not step.mail and host.now < at:
             host.move(at, within=patience)
-        seen = {"name": name, "finished": False, "before": memory(self.memory), "chat": chat, "at": at, "mail": bool(step.mail),
+        seen = {"name": name, "finished": False, "before": self.memory.entries(), "chat": chat, "at": at, "mail": bool(step.mail),
                 "lines": len(self._journal(chat)), "asked": len(self._requests()), "began": time.monotonic()}
         seen["arrived"] = seen["lines"]
         try:
@@ -218,7 +218,7 @@ class _Life:
         events = self._journal(seen["chat"])
         arrived = len(events) if seen["arrived"] is None else seen["arrived"]
         early, events = events[seen["lines"]:arrived], events[arrived:]
-        after = memory(self.memory)
+        after = self.memory.entries()
         requests = [r for r in self._requests()[seen["asked"]:] if r["purpose"] != "title"]
         text = "\n".join(cases.plain(text) for r in requests for text in given(r["body"]))
         return {
@@ -266,20 +266,12 @@ class _Life:
             # A text for the next turn of a chat does not reach the background Agent, and nothing
             # wakes it for a mail. So the facts go into its memory, and it is asked to look.
             facts = [f for f in cases.right_facts(self.pair, self.case, name)]
-            remember(self.memory, _with(memory_files(self.memory), facts))
+            self.memory.add(self.case, facts)
             host.call("POST", "/v1/board/refresh")
             host.idle(patience)
         host.move(at + TELLING, within=patience)
         host.background(False)
         host.idle(patience)
-
-
-def _with(files: dict[str, str], facts) -> dict[str, str]:
-    for f in facts:
-        name = cases.old_file(f.note) if f.note else "MEMORY.md"
-        if f.text not in files[name]:
-            files[name] = cases.SEPARATOR.join(filter(None, [files[name], f.text]))
-    return files
 
 
 def _agree(part) -> str | Custom:
@@ -291,28 +283,78 @@ def _agree(part) -> str | Custom:
 
 # ---- Kami's memory, in the format of the build
 
-def _memory_folder(host: Host) -> Path:
+class TwoFiles:
+    """USER.md and MEMORY.md, as in `memory-baseline`."""
+
+    def __init__(self, data: Path):
+        self.folder = data / ".dsh" / "memories"
+
+    def fill(self, case):
+        self._write(cases.old_files(case))
+
+    def add(self, case, facts):
+        files = self._files()
+        for f in facts:
+            name = cases.old_file(f.note) if f.note else "MEMORY.md"
+            if f.text not in files[name]:
+                files[name] = cases.SEPARATOR.join(filter(None, [files[name], f.text]))
+        self._write(files)
+
+    def entries(self) -> list[str]:
+        return [entry for text in self._files().values() for entry in text.strip().split(cases.SEPARATOR) if entry.strip()]
+
+    def _files(self) -> dict[str, str]:
+        return {name: path.read_text() if (path := self.folder / name).exists() else "" for name in cases.OLD_LIMITS}
+
+    def _write(self, files: dict[str, str]):
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for name, text in files.items():
+            if len(text) > cases.OLD_LIMITS[name]:
+                raise ValueError(f"{name} holds {cases.OLD_LIMITS[name]} characters, not {len(text)}")
+            (self.folder / name).write_text(text)  # The Host reads it again for every request.
+
+
+class Notes:
+    """The memory folder. An entry is a paragraph of a note."""
+
+    def __init__(self, data: Path):
+        self.folder = data / "memory"
+
+    def fill(self, case):
+        for name, text in cases.notes(case).items():
+            self._write(name, text)
+
+    def add(self, case, facts):
+        for f in facts:
+            name = f.note or "topics/other/handed.md"
+            path = self.folder / name
+            if not path.exists():
+                self._write(name, cases.note(name, [f], case) if f.said else f"# {f.title or name}\n\n{f.text}\n")
+            elif f.text not in (there := path.read_text()):
+                self._write(name, f"{there.rstrip()}\n\n{f.text}\n")
+
+    def entries(self) -> list[str]:
+        found = []
+        for path in sorted(self.folder.rglob("*.md")):
+            if path.name not in ("index.md", "log.md", "AGENTS.md", "CLAUDE.md"):
+                body = re.sub(r"\A---\n.*?^---\n", "", path.read_text(), flags=re.S | re.M)
+                found += [part.strip() for part in body.split("\n\n") if part.strip() and not part.strip().startswith("# ")]
+        return found
+
+    def _write(self, name: str, text: str):
+        """At once, like an editor, because the Host may be reading."""
+        path = self.folder / name
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        new = path.with_name(f".{path.name}.new")
+        new.write_text(text)
+        new.replace(path)
+
+
+def _memory(host: Host) -> TwoFiles | Notes:
     form = host.info()["formats"]["memory"]
-    if form != "two files":
+    if form not in (formats := {"two files": TwoFiles, "notes": Notes}):
         raise Unsupported(f'this Host keeps its memory as "{form}", which play.py cannot fill or read yet')
-    return host.data / ".dsh" / "memories"
-
-
-def memory_files(folder: Path) -> dict[str, str]:
-    return {name: path.read_text() if (path := folder / name).exists() else "" for name in cases.OLD_LIMITS}
-
-
-def remember(folder: Path, files: dict[str, str]):
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name, text in files.items():
-        if len(text) > cases.OLD_LIMITS[name]:
-            raise ValueError(f"{name} holds {cases.OLD_LIMITS[name]} characters, not {len(text)}")
-        (folder / name).write_text(text)  # The Host reads it again for every request.
-
-
-def memory(folder: Path) -> list[str]:
-    """Its entries."""
-    return [entry for text in memory_files(folder).values() for entry in text.strip().split(cases.SEPARATOR) if entry.strip()]
+    return formats[form](host.data)
 
 
 # ---- what a Host has written down

@@ -206,7 +206,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	defer func() { cancel(); <-restored }()
 	if sim == nil { // A simulation must not download anything.
-		defer keepAgentsCurrent(runCtx, root, builder, homes.environment, native.PublishHostEvent)()
+		defer keepAgentsCurrent(runCtx, root, builder, homes.environment, account, native.PublishHostEvent)()
 	}
 	commonAuthorization := authorization.New(credentialStore)
 	modelOAuth := modelauth.New(credentialStore, commonAuthorization, nil)
@@ -373,7 +373,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	native.LatestSession = func(ctx context.Context) (sessionformat.SessionListPage, error) {
 		return latestHostSession(ctx, root)
 	}
-	accountMemory := memory.NewStore(filepath.Join(dshHome, "memories"))
+	accountMemory := memory.NewFolder(filepath.Join(root, "memory"))
+	if err := accountMemory.Prepare(); err != nil {
+		slog.Error("prepare the memory folder", "error", err)
+		failure.Report(runCtx, err, "preparing the memory folder")
+	}
 	history, err := sessionsearch.Open(ctx, where.searchIndex, c.Host.AccountID, sessionsearch.Source{
 		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle,
 	})
@@ -439,6 +443,12 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				Limits: agent.Limits{MaxSteps: 256, MaxToolCalls: 512, MaxModelCalls: 320, MaxParallelToolCalls: 4,
 					ContextWindowTokens: config.ModelContextWindow, ReservedOutputTokens: 16 * 1024, ContextHeadroomTokens: 8 * 1024},
 				Schedule: native.Schedule, FileAttachments: files, Memory: accountMemory, SessionSearch: history,
+				MemoryPlace: func(id string) string {
+					if native.IsMainSession(id) {
+						return "Main chat"
+					}
+					return native.ReadTitle(id)
+				},
 				MemoryChanged: func(ctx context.Context) {
 					if source, ok := agent.TurnSourceFromContext(ctx); !ok || source.Kind != "agent-message" {
 						noteBackgroundChange()

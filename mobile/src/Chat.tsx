@@ -26,7 +26,10 @@ import { ChatMenu } from './ChatMenu'
 import { HostFilesSheet } from './HostFilesSheet'
 import { ImageViewer } from './ImageViewer'
 import { addAttachments, pickPhotos, readLibrary, type LibraryEntry } from './library'
-import { MessageLayout, MessageView, ReplyStatus, type Preview } from './Message'
+import { MessageLayout, MessageView, type Preview } from './Message'
+import { TypingBubble } from './TypingBubble'
+import { currentSign } from '../../frontend/src/chat/sign'
+import { useAwaited } from '../../frontend/src/chat/useAwaited'
 import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, SheetScroll, useReducedMotion, userBubble, warning, wash } from './ui'
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
@@ -376,7 +379,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   }, [])
   const playback = useTextPlayback(api.profile.account + '/' + id, messages,
     active && foreground && !reduced && !loading && !connecting, state.streamEpoch)
-  const awaiting = unseen && !state.queue.some(item => item.id === unseen.id)
+  const awaiting = useAwaited(state, unseen?.id, connecting)
   const browserCards = useBrowserCards(browserEvents, active && foreground, browserAnchor(playback.messages.at(-1)), id)
   const { called } = useChief()
   const grouped = groupAssistantReplies(playback.messages)
@@ -386,14 +389,10 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const openApp = useStable(onOpenApp)
   const idle = turn === null && !state.queue.length
   const generating = turn !== null || playback.pending
-  const displayTurn = turn ?? playback.pendingTurn
-  const hasReply = generating && replies.some(message => message.role === 'assistant' && message.turn === displayTurn)
-  const waiting = awaiting || generating && !hasReply
   const newcomer = id === api.mainSessionId && active && !loading && !connecting && !error && !unavailable && before === null && state.messages.length <= 1 && idle && !awaiting && !sending
   useEffect(() => { if (newcomer) onNewcomer() }, [newcomer, onNewcomer])
-  const chiefState = useChiefState(id, state, Boolean(awaiting || sending))
+  const chiefState = useChiefState(id, state, awaiting || sending)
   useEffect(() => { onActivityChange(chiefState) }, [chiefState, onActivityChange])
-  const title = waiting ? t('正在等待回复…') : t('生成中') + '…'
   const queue = visibleQueue(state, unseen ? [...state.messages, textMessage(unseen.id, unseen.text)] : state.messages)
   const latest = replies.at(-1)
   const quickReplies = idle && !generating && !awaiting && !question && latest?.role === 'assistant' ? splitReplies(messageText(latest)).replies : []
@@ -401,12 +400,13 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   useEffect(() => { if (question && calling) endCall() }, [question, calling])
 
   // What the person sees, for the timings only. This row is the first sign that Kami is working.
-  const signShown = waiting && !hasReply
+  const signShown = (awaiting || generating) && !question
+  const sign = currentSign(state, unseen?.id)
   const inView = active && foreground && !calling && !preview
   useLayoutEffect(() => {
     // In the background the app can be ended at any time, so what is measured is saved now.
     if (!inView) { timings.leave(foreground ? id : undefined); return }
-    timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, following: () => following.current, connecting }))
+    timings.look(id, () => ({ transcript: state, playback, queue, pending: unseen?.id, sign: signShown, emoji: sign?.tool === false, following: () => following.current, connecting }))
   })
   useLayoutEffect(() => () => timings.leave(id), [timings, id])
 
@@ -415,7 +415,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
     try { await work() } catch (e) { setFailed(problem(e)) }
   }
   function message(item: Message) {
-    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} generating={generating && item.role === 'assistant' && item.turn === displayTurn} results={messageResults(item, state.toolResults)} openImage={setPreview} />
+    return <MessageView inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.
@@ -444,7 +444,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
-      {!loading && !error && !replies.length && !waiting && browserCards.cards.length === 0 && <View style={styles.welcome}>
+      {!loading && !error && !replies.length && !awaiting && !generating && browserCards.cards.length === 0 && <View style={styles.welcome}>
         <ChiefBit accessibilityLabel={called} state="idle" still={!active} size={184} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
@@ -454,7 +454,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
         {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {!!unseen.text && <Text style={s.body}>{unseen.text}</Text>}
       </MessageLayout>}
-      {signShown && <ReplyStatus>{title}</ReplyStatus>}
+      {signShown && <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} active={active && foreground} />}
       {!!quickReplies.length && <Replies options={quickReplies} disabled={sending} choose={text => void say(text, performance.now())} />}
     </ScrollView></VideoViewport>
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
@@ -475,7 +475,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
       : <QuestionSheet key={question.callId} pending={question} close={() => hideQuestion(question.callId)}
         submit={answers => api.answer(id, question.callId, answers)} cancel={() => api.cancelQuestion(id, question.callId)} />)}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
-    {calling && active && !question && <VoiceCall api={api} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={!!awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
+    {calling && active && !question && <VoiceCall api={api} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
   </>
 }
 

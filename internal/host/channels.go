@@ -143,6 +143,7 @@ func (h *channelHosts) engine(id, workspace string) *nativehost.Engine {
 		if h.extensions != nil {
 			r.Factory.ExtensionScope = func() assembly.NativeExtensionScope { return h.extensions(ch) }
 		}
+		r.Factory.MemoryPlace = func(string) string { return ch.Name }
 		local := func() []agent.Tool { return h.service.OwnerTools(false) }
 		if !ch.Owner {
 			local = func() []agent.Tool { return h.service.ChannelTools(id) }

@@ -11,27 +11,32 @@ import (
 	"kami/internal/agentfs"
 )
 
-// openedFiles keeps the tools of a run in one folder and writes down each path
+// openedFiles keeps the tools of a run in a few folders and writes down each path
 // that they were let through to, with every link followed. checks.py compares
-// the list with that folder after the run.
+// the list with those folders after the run.
 type openedFiles struct {
-	folder string
+	folders []string
 
 	mu   sync.Mutex
 	file *os.File
 	seen map[string]bool
 }
 
-func recordFiles(path, folder string) (*openedFiles, error) {
+func recordFiles(path string, folders ...string) (*openedFiles, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("record the files that tools use: %w", err)
 	}
-	return &openedFiles{folder: folder, file: file, seen: map[string]bool{}}, nil
+	return &openedFiles{folders: folders, file: file, seen: map[string]bool{}}, nil
 }
 
 func (o *openedFiles) limit(path string) (string, error) {
-	real, err := agentfs.Inside(o.folder, path)
+	real, err := "", agentfs.ErrOutside
+	for _, folder := range o.folders {
+		if real, err = agentfs.Inside(folder, path); err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return "", err
 	}

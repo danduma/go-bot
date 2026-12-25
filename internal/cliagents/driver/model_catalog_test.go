@@ -25,11 +25,29 @@ func TestModelCatalogProcess(t *testing.T) {
 		if err != nil {
 			panic(err)
 		}
+		asked := 0
 		fmt.Println("Listening on http://" + listener.Addr().String())
 		_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, password, _ := r.BasicAuth()
-			if r.URL.Path != "/api/model" || password != "catalog-password" {
+			if password != "catalog-password" {
 				http.Error(w, "wrong request", http.StatusBadRequest)
+				return
+			}
+			switch r.URL.Path {
+			case "/api/model":
+			case "/api/model/default":
+				fmt.Fprint(w, `{"data":{"id":"model","providerID":"example"}}`)
+				return
+			default:
+				http.Error(w, "wrong request", http.StatusBadRequest)
+				return
+			}
+			if asked++; asked < 3 { // A new server has not loaded its list yet.
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
+			if asked < 6 { // Then it knows some of it.
+				fmt.Fprint(w, `{"data":[{"id":"early","providerID":"example","name":"Early"}]}`)
 				return
 			}
 			fmt.Fprint(w, `{"data":[{"id":"model","providerID":"example","name":"Example","variants":[{"id":"high"}]}]}`)
@@ -68,6 +86,8 @@ func TestModelCatalogProcess(t *testing.T) {
 			}
 		case "session/new":
 			result = map[string]any{"sessionId": "catalog", "configOptions": []any{map[string]any{"id": "model", "category": "model", "type": "select", "currentValue": "first", "options": []any{map[string]string{"value": "first", "name": "First"}, map[string]string{"value": "second", "name": "Second"}}}}}
+		case "session/set_config_option":
+			result = map[string]any{"configOptions": []any{map[string]any{"id": "effort", "category": "thought_level", "options": []any{map[string]string{"value": "high"}}}}}
 		default:
 			panic(request.Method)
 		}
@@ -100,7 +120,10 @@ func TestModelCatalogProtocols(t *testing.T) {
 			if !reflect.DeepEqual(ids, want) {
 				t.Fatalf("%v, want %v", ids, want)
 			}
-			if cli == "codex" && !reflect.DeepEqual(models[0].Efforts, []string{"high"}) {
+			if cli == "opencode" && !models[0].Default {
+				t.Fatalf("no default: %v", models)
+			}
+			if !reflect.DeepEqual(models[0].Efforts, []string{"high"}) {
 				t.Fatalf("efforts: %v", models)
 			}
 		})

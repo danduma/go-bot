@@ -29,7 +29,7 @@ const maxSimInput = 64 << 20 // the items or messages of a whole life
 // simFormats lets a simulator that is newer than the Host see how to fill it.
 // Change a value together with what it describes.
 var simFormats = map[string]string{
-	"memory":   "two files",  // .dsh/memories/USER.md and MEMORY.md, entries apart by §
+	"memory":   "notes",      // memory/**/*.md, see harness/memory/guide.md
 	"requests": "json lines", // recordedRequest
 }
 

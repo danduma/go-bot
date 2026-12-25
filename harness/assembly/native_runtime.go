@@ -99,9 +99,11 @@ type NativeFactory struct {
 	SubagentPresets tools.SubagentPresetSelection
 	Schedule        *schedule.Service
 	FileAttachments attachments.FileStore
-	Memory          *memory.Store
+	Memory          *memory.Folder
 	MemoryChanged   func(context.Context)
-	SessionSearch   *sessionsearch.Index
+	// MemoryPlace names a conversation as the source of a note, such as "Main chat".
+	MemoryPlace   func(sessionID string) string
+	SessionSearch *sessionsearch.Index
 	// WorkflowSchema is an activation-only child contract. It is not persisted
 	// and must not leak into ordinary or resumed child Sessions.
 	WorkflowSchema map[string]any
@@ -545,7 +547,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	}
 	toolset = append(toolset, resource.ExtraTools...)
 	if f.Memory != nil {
-		toolset = append(toolset, tools.NativeMemory{Store: f.Memory, Changed: f.MemoryChanged})
+		toolset = append(toolset, tools.NativeMemory{Folder: f.Memory, Changed: f.MemoryChanged, Source: f.memorySource(s)})
 	}
 	if f.SessionSearch != nil {
 		toolset = append(toolset, tools.NativeSessionSearch{Index: f.SessionSearch, SessionID: identity.SessionID})

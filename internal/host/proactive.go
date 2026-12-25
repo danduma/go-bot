@@ -190,6 +190,7 @@ func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.St
 	factory.ResolveTurnModel = func(context.Context) (agent.TurnModel, error) { return b.models.backgroundRoute(state.MainSessionID) }
 	factory.Children = nil
 	factory.MemoryChanged = nil // its own work does not wake it recursively
+	factory.MemoryPlace = func(string) string { return "Background work" }
 	b.filePath = func(ref agent.NativeFileAttachmentRef) string {
 		return factory.FileAttachments.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
 	}

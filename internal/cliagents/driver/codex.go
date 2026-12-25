@@ -94,7 +94,7 @@ func (l codexLimits) quota() Quota {
 		if limit == nil {
 			continue
 		}
-		window := Window{UsedPercent: limit.UsedPercent}
+		window := Window{UsedPercent: limit.UsedPercent, Partial: !main}
 		switch minutes := limit.Minutes; {
 		case minutes == 7*24*60:
 			window.Name = "weekly"

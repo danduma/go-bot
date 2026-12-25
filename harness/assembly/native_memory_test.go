@@ -3,6 +3,7 @@ package assembly
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func (m *memoryTurnModel) Complete(_ context.Context, messages []agent.Message, 
 	if len(m.requests) == 1 {
 		return session.AssistantMessage{ToolCalls: []session.ToolRequest{{
 			ID: "remember", Name: "memory",
-			Arguments: `{"target":"user","operations":[{"action":"add","content":"日报用中文"}]}`,
+			Arguments: `{"action":"save","place":"me","type":"Preference","body":"日报用中文"}`,
 		}}}, nil
 	}
 	return session.AssistantMessage{Content: "done"}, nil
@@ -52,15 +53,22 @@ func memorySystemContains(messages []agent.Message, text string) bool {
 	return false
 }
 
+func saveNote(t *testing.T, folder *memory.Folder, note memory.Note) {
+	t.Helper()
+	if _, _, err := folder.Save(t.Context(), note, memory.Source{By: "test"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	store := memory.NewStore(dir)
+	store := memory.NewFolder(dir)
 	model := &memoryTurnModel{}
 	factory := NativeFactory{
 		Storage: &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
 		Model: model, Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
-		Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4}, Memory: store,
+		Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4}, Memory: store, MemoryPlace: func(string) string { return "Main chat" },
 	}
 	identity := NativeRuntimeIdentity{UserID: "alice", SessionID: "native-memory", Workspace: "/workspace"}
 	live, err := factory.Activate(ctx, identity)
@@ -71,6 +79,10 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 
 	if _, err := live.Agent.RunTextTurn(ctx, "Remember my report preference. "+strings.Repeat("Report context to compact. ", 100)); err != nil {
 		t.Fatal(err)
+	}
+	saved, err := store.Read(memory.PreferencesPath)
+	if err != nil || !regexp.MustCompile(`resource: kami-session:native-memory#\d+\n`).Match(saved.Bytes()) || !strings.Contains(string(saved.Bytes()), "by: kami/test-model") || !strings.Contains(string(saved.Bytes()), "title: Main chat, 20") {
+		t.Fatalf("the note does not say where it comes from: %s %v", saved.Bytes(), err)
 	}
 	if len(model.requests) != 2 || strings.Contains(memoryRuntimeText(model.requests[0]), rememberedPreference) || !strings.Contains(memoryRuntimeText(model.requests[1]), rememberedPreference) {
 		t.Fatalf("preference did not appear in the second model step: %+v", model.requests)
@@ -96,9 +108,7 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 		t.Fatal("unchanged memory appended a duplicate runtime snapshot")
 	}
 	const updatedPreference = "日报使用中文并附摘要"
-	if _, err := store.Apply("user", []memory.Operation{{Action: "patch", OldText: rememberedPreference, Content: updatedPreference}}); err != nil {
-		t.Fatal(err)
-	}
+	saveNote(t, store, memory.Note{Path: memory.PreferencesPath, Body: updatedPreference})
 	if _, err := live.Agent.RunTextTurn(ctx, "Use the changed saved preference."); err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +134,8 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 	if err := live.Close(); err != nil {
 		t.Fatal(err)
 	}
-	factory.Memory = memory.NewStore(dir)
-	if _, err := factory.Memory.Apply("user", []memory.Operation{{Action: "remove", OldText: updatedPreference}}); err != nil {
+	factory.Memory = memory.NewFolder(dir)
+	if _, err := factory.Memory.Forget(ctx, "", []string{updatedPreference}); err != nil {
 		t.Fatal(err)
 	}
 	resumed, err := factory.Resume(ctx, identity)
@@ -148,9 +158,7 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 	if systemEvents != 1 {
 		t.Fatalf("memory updates rewrote system: events=%d, want only the initial system", systemEvents)
 	}
-	if _, err := factory.Memory.Apply("memory", []memory.Operation{{Action: "add", Content: "Use the new archive directory."}}); err != nil {
-		t.Fatal(err)
-	}
+	saveNote(t, factory.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "Use the new archive directory."})
 	fork, err := factory.ForkChild(ctx, identity, resumed, "native-memory-fork", "Check saved notes")
 	if err != nil {
 		t.Fatal(err)

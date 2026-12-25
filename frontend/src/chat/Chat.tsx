@@ -17,6 +17,9 @@ import { QuestionPanel } from './QuestionPanel'
 import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
+import { TypingBubble } from './TypingBubble'
+import { currentSign } from './sign'
+import { useAwaited } from './useAwaited'
 import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
@@ -182,10 +185,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} t={t} />), [cards, browsers, dismissBrowser, t])
   const activeTurn = transcript.activeTurn
   const hasReply = activeTurn !== null && replies.some(message => message.role === 'assistant' && message.turn === activeTurn)
-  const messageObserved = transcript.messages.some(message => message.id === awaitingMessage) ||
-    transcript.queue.some(message => message.id === awaitingMessage)
+  const awaiting = useAwaited(transcript, awaitingMessage, connecting)
   const waiting = activeTurn !== null ? !hasReply && transcript.questions.length === 0
-    : Boolean(awaitingMessage && !messageObserved)
+    : awaiting
   const chiefState = useChiefState(id ?? '', transcript, waiting)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
   const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
@@ -193,10 +195,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const showWelcome = browserCards.cards.length === 0 && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
   useEffect(() => {
-    if (awaitingMessage && (activeTurn !== null || messageObserved)) {
-      setAwaitingMessage('')
-    }
-  }, [awaitingMessage, activeTurn, messageObserved])
+    if (awaitingMessage && !awaiting) setAwaitingMessage('')
+  }, [awaitingMessage, awaiting])
   useEffect(() => {
     setPending(items => {
       const remaining = items.filter(item => !transcript.messages.some(message => message.id === item.id))
@@ -280,11 +280,12 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
 
   // What the person sees, for the timings only. The dots are the first sign that Kami is working.
   const signShown = !loading && !historyError && (waiting || generating)
+  const sign = currentSign(transcript, pendingMessages.at(-1)?.id ?? awaitingMessage)
   const inView = !hidden && !drawerOpen && !filesOverlay && !calling && pageVisible
   useLayoutEffect(() => {
     if (!id) return
     if (!inView) { timings.leave(id); return }
-    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, following: () => following.current, connecting,
+    timings.look(id, () => ({ transcript, playback, queue, sign: signShown, emoji: sign?.tool === false, following: () => following.current, connecting,
       opacity: part => partOpacity(scroll.current, part) }))
   })
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
@@ -382,7 +383,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={event => void deliver(option, [], event.timeStamp)}>{option}</button>)}</div>}
               {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
-                <span className="generation-copy"><span className="generation-dots" aria-hidden="true"><i /><i /><i /></span>{waiting ? t('Preparing a reply…') : t('Generating…')}</span>
+                <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} />
               </div>}
             </div>
           </div>

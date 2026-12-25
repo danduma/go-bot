@@ -123,7 +123,7 @@ func openSimulation() (*simulation, error) {
 		return nil, errors.New("with the owner's saved account, today's internet must be off")
 	}
 	s.guard = &guard{known: s.secrets}
-	if s.files, err = recordFiles(filepath.Join(state, "files.jsonl"), filepath.Join(data, "workspaces")); err != nil {
+	if s.files, err = recordFiles(filepath.Join(state, "files.jsonl"), filepath.Join(data, "workspaces"), filepath.Join(data, "memory")); err != nil {
 		return nil, err
 	}
 	clock.Start(now)

@@ -1,0 +1,145 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"kami/harness/memory"
+)
+
+func memoryTool(t *testing.T) (NativeMemory, func(string) string, *int) {
+	t.Helper()
+	folder := memory.NewFolder(filepath.Join(t.TempDir(), "memory"))
+	if err := folder.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	changes := 0
+	tool := NativeMemory{Folder: folder, Changed: func(context.Context) { changes++ },
+		Source: func(context.Context) memory.Source {
+			return memory.Source{By: "kami/m", Resource: "kami-session:x#3", Title: "Main chat"}
+		}}
+	return tool, func(arguments string) string {
+		t.Helper()
+		if err := tool.Validate(json.RawMessage(arguments)); err != nil {
+			t.Fatal(arguments, err)
+		}
+		out, err := tool.Execute(t.Context(), json.RawMessage(arguments))
+		if err != nil {
+			t.Fatal(arguments, err)
+		}
+		return out
+	}, &changes
+}
+
+func TestMemoryToolKeepsFindsMovesAndForgets(t *testing.T) {
+	tool, call, changes := memoryTool(t)
+	var saved struct {
+		Path      string
+		Clashes   []memory.Clash
+		SameTitle []string
+	}
+	decode := func(out string) {
+		t.Helper()
+		saved.Clashes, saved.SameTitle = nil, nil
+		if err := json.Unmarshal([]byte(out), &saved); err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	decode(call(`{"action":"save","type":"Commitment","title":"Lisbon trip","body":"Flight TP1022. Hotel Avenida.","starts":"2027-03-12","ends":"2027-03-16","kind":"away"}`))
+	trip := saved.Path
+	decode(call(`{"action":"save","type":"Commitment","title":"Client meeting","body":"At noon.","starts":"2027-03-15","kind":"meeting"}`))
+	if len(saved.Clashes) != 1 || saved.Clashes[0].B != trip {
+		t.Errorf("clashes: %+v", saved)
+	}
+	call(`{"action":"save","place":"topics/work","title":"Hotel list","body":"Hotel Avenida is closed on Mondays."}`)
+	decode(call(`{"action":"save","place":"people","title":"Lisbon trip","body":"A band."}`))
+	if len(saved.SameTitle) != 1 || saved.SameTitle[0] != trip {
+		t.Errorf("same title: %+v", saved)
+	}
+
+	var found struct {
+		Found int
+		Notes []struct {
+			Path  string
+			Lines []string
+		}
+	}
+	search := func(query string) []string {
+		t.Helper()
+		arguments, _ := json.Marshal(map[string]string{"action": "search", "query": query})
+		found.Notes = nil
+		if err := json.Unmarshal([]byte(call(string(arguments))), &found); err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, n := range found.Notes {
+			paths = append(paths, n.Path)
+		}
+		return paths
+	}
+	if got := search("AVENIDA tp1022?"); len(got) != 2 || got[0] != trip || !strings.Contains(strings.Join(found.Notes[0].Lines, "\n"), "TP1022") {
+		t.Errorf("the note with both words is not first: %v", got)
+	}
+	if got := search("xyzzy"); len(got) != 0 {
+		t.Error(got)
+	}
+	if got := search("[(*"); len(got) != 0 {
+		t.Error(got)
+	}
+	// The generated files and the guide are no notes.
+	if got := search("Earlier"); len(got) != 0 {
+		t.Error(got)
+	}
+	if err := os.WriteFile(filepath.Join(tool.Folder.Root(), "people/bad.md"), []byte("---\n: [\n---\nZbigniew repairs boilers \xff"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := search("zbigniew"); len(got) != 1 || got[0] != "people/bad.md" {
+		t.Errorf("a broken note is not found: %v", got)
+	}
+
+	if out := call(`{"action":"read","path":"` + trip + `"}`); !strings.Contains(out, "Hotel Avenida") || !strings.Contains(out, `"revision":`) {
+		t.Error(out)
+	}
+	call(`{"action":"move","path":"` + trip + `","to":"topics/travel/lisbon"}`)
+	if got := search("TP1022"); len(got) != 1 || got[0] != "topics/travel/lisbon.md" {
+		t.Error(got)
+	}
+	before := *changes
+	if out := call(`{"action":"forget","phrases":["Avenida"]}`); strings.Contains(out, "Avenida") || !strings.Contains(out, "topics/travel/lisbon.md") {
+		t.Error(out)
+	}
+	if got := search("Avenida"); len(got) != 0 {
+		t.Error(got)
+	}
+	call(`{"action":"forget","phrases":["Avenida"]}`)
+	if *changes != before+1 {
+		t.Errorf("%d changes were reported for one", *changes-before)
+	}
+}
+
+func TestMemoryToolRefusesWhatItCannotDo(t *testing.T) {
+	tool, _, changes := memoryTool(t)
+	for _, arguments := range []string{
+		`{}`, `{"action":"save"}`, `{"action":"save","title":"x"}`, `{"action":"forget"}`, `{"action":"forget","phrases":[" "]}`,
+		`{"action":"search"}`, `{"action":"move","path":"people/a.md"}`, `{"action":"save","body":"x","sources":"mine"}`, `{"target":"user","operations":[]}`,
+	} {
+		if err := tool.Validate(json.RawMessage(arguments)); err == nil {
+			t.Errorf("%s was accepted", arguments)
+		}
+	}
+	for _, arguments := range []string{
+		`{"action":"read","path":"../../secret.md"}`, `{"action":"read","path":"people/nobody.md"}`, `{"action":"forget","path":"people/nobody.md"}`,
+		`{"action":"save","body":"x","title":"y"}`, `{"action":"save","path":"index.md","body":"x"}`,
+	} {
+		if out, err := tool.Execute(t.Context(), json.RawMessage(arguments)); err == nil {
+			t.Errorf("%s gave %s", arguments, out)
+		}
+	}
+	if *changes != 0 {
+		t.Error("a refused call counts as a change")
+	}
+}

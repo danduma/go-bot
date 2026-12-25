@@ -2,8 +2,12 @@ package host
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"sync"
+	"time"
 
+	"kami/internal/accountsettings"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
 )
@@ -11,7 +15,7 @@ import (
 // keepAgentsCurrent installs the CLIs that accounts need and keeps them up to date for
 // as long as the Host runs. stop waits until nothing is being installed. Kami can
 // chat without any of them, so a problem here does not keep the Host from starting.
-func keepAgentsCurrent(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, publish func(string, any)) (stop func()) {
+func keepAgentsCurrent(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any)) (stop func()) {
 	folders := cliagents.Folders{Root: root}
 	store, err := cliagents.OpenStore(folders.State())
 	if err != nil {
@@ -24,17 +28,55 @@ func keepAgentsCurrent(ctx context.Context, root string, programs driver.Program
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	lists := cliagents.NewModelLists(installs, cliagents.Environments{Folders: folders, Home: home, Programs: programs})
-	installs.Tell = agentUpdateEvents(ctx, lists, publish)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		installs.Run(ctx)
-	}()
+	environments := cliagents.Environments{Folders: folders, Home: home, Programs: programs}
+	lists := cliagents.NewModelLists(installs, environments)
+	updated := agentUpdateEvents(ctx, lists, publish)
+	changed := make(chan struct{}, 1)
+	change := func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+	installs.Tell = func(event cliagents.Event) {
+		updated(event)
+		if event.CLI == cliagents.OpenCode && event.Name == "agent.install.completed" {
+			change() // It may be what the settings waited for.
+		}
+	}
+	accounts := cliagents.OpenAccounts(ctx, cliagents.AccountsOptions{Installs: installs, Environments: environments, Models: lists, Tell: publish})
+	forget := settings.Subscribe(change)
+	change()
+	var working sync.WaitGroup
+	working.Go(func() { installs.Run(ctx) })
+	working.Go(func() { shareModelSettings(ctx, accounts, settings, changed) })
 	return func() {
+		forget()
 		cancel()
+		accounts.Close()
 		installs.Close()
-		<-done
+		working.Wait()
+	}
+}
+
+// shareModelSettings keeps the API keys of the model settings in OpenCode as well.
+func shareModelSettings(ctx context.Context, accounts *cliagents.Accounts, settings *accountsettings.Store, changed <-chan struct{}) {
+	const retry = 15 * time.Minute
+	var again <-chan time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-again:
+		}
+		again = nil
+		if err := accounts.UseModelSettings(ctx, settings.ModelSnapshot().Catalog); err != nil && ctx.Err() == nil {
+			slog.Warn("give the model settings to OpenCode", "error", err)
+			if !errors.As(err, new(cliagents.NotInstalled)) {
+				again = time.After(retry)
+			}
+		}
 	}
 }
 

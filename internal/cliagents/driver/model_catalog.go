@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"net/http"
+	"reflect"
+	"time"
 )
 
 // ReadModels reads the CLI's own catalogue without starting a turn. It is shared
@@ -19,7 +21,7 @@ func ReadModels(ctx context.Context, cli string, env Environment) ([]Model, erro
 	case "codex":
 		models, err = codexModels(ctx, env)
 	case "agy":
-		models, err = acpModels(ctx, env)
+		models, err = ACP{}.Models(ctx, env)
 	case "opencode":
 		models, err = openCodeModels(ctx, env)
 	default:
@@ -31,57 +33,99 @@ func ReadModels(ctx context.Context, cli string, env Environment) ([]Model, erro
 	return models, err
 }
 
-// catalogueRPC owns one short-lived process, including when a request is cancelled.
-func catalogueRPC(ctx context.Context, env Environment, arguments []string, read func(func(string, any, any) error) error) (err error) {
+// Of returns the driver of a CLI.
+func Of(cli string) (Driver, error) {
+	switch cli {
+	case "codex":
+		return Codex{}, nil
+	case "claude":
+		return Claude{}, nil
+	case "agy":
+		return ACP{}, nil
+	case "opencode":
+		return OpenCode{}, nil
+	}
+	return nil, fmt.Errorf("unknown agent %s", cli)
+}
+
+// catalogue is a short-lived process that answers a few requests.
+type catalogue struct {
+	ctx context.Context
+	p   *Process
+	id  int
+}
+
+// catalogueLines owns the process, including when a request is cancelled.
+func catalogueLines(ctx context.Context, env Environment, arguments []string, talk func(*catalogue) error) (err error) {
 	p, err := Start(env, env.Files, arguments...)
 	if err != nil {
 		return err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = p.Stop(nil) })
 	defer func() { stop(); err = errors.Join(err, p.Stop(nil)) }()
-	id := 0
-	call := func(method string, params, result any) error {
-		request := map[string]any{"jsonrpc": "2.0", "method": method, "params": params}
-		if result != nil {
-			id++
-			request["id"] = id
-		}
-		data, err := json.Marshal(request)
+	return talk(&catalogue{ctx: ctx, p: p})
+}
+
+func catalogueRPC(ctx context.Context, env Environment, arguments []string, read func(func(string, any, any) error) error) error {
+	return catalogueLines(ctx, env, arguments, func(c *catalogue) error { return read(c.call) })
+}
+
+func (c *catalogue) read() ([]byte, error) {
+	line, err := c.p.ReadLine()
+	if err != nil {
+		return nil, errors.Join(c.ctx.Err(), err, c.p.Exit())
+	}
+	return line, nil
+}
+
+func (c *catalogue) greetCodex() error {
+	if err := c.call("initialize", codexHello, &json.RawMessage{}); err != nil {
+		return err
+	}
+	return c.call("initialized", nil, nil)
+}
+
+// call waits for the answer if there is a place for it.
+func (c *catalogue) call(method string, params, result any) error {
+	request := map[string]any{"jsonrpc": "2.0", "method": method, "params": params}
+	if result != nil {
+		c.id++
+		request["id"] = c.id
+	}
+	data, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	if err := c.p.WriteLine(c.ctx, data); err != nil {
+		return err
+	}
+	if result == nil {
+		return nil
+	}
+	for {
+		line, err := c.read()
 		if err != nil {
 			return err
 		}
-		if err := p.WriteLine(ctx, data); err != nil {
+		var response struct {
+			ID     int
+			Result json.RawMessage
+			Error  json.RawMessage
+		}
+		if err := json.Unmarshal(line, &response); err != nil {
 			return err
 		}
-		if result == nil {
-			return nil
+		if response.ID != c.id {
+			continue // startup and session notifications
 		}
-		for {
-			line, err := p.ReadLine()
-			if err != nil {
-				return errors.Join(ctx.Err(), err, p.Exit())
-			}
-			var response struct {
-				ID     int
-				Result json.RawMessage
-				Error  json.RawMessage
-			}
-			if err := json.Unmarshal(line, &response); err != nil {
-				return err
-			}
-			if response.ID != id {
-				continue
-			} // startup and session notifications
-			if len(response.Error) > 0 && string(response.Error) != "null" {
-				return fmt.Errorf("%s: %s", method, shortened(response.Error))
-			}
-			if err := json.Unmarshal(response.Result, result); err != nil {
-				return fmt.Errorf("%s: %w", method, err)
-			}
-			return nil
+		if len(response.Error) > 0 && string(response.Error) != "null" {
+			return fmt.Errorf("%s: %s", method, shortened(response.Error))
 		}
+		if err := json.Unmarshal(response.Result, result); err != nil {
+			return fmt.Errorf("%s: %w", method, err)
+		}
+		return nil
 	}
-	return read(call)
 }
 
 func codexModels(ctx context.Context, env Environment) (models []Model, err error) {
@@ -126,76 +170,34 @@ func codexModels(ctx context.Context, env Environment) (models []Model, err erro
 	return models, err
 }
 
-func acpModels(ctx context.Context, env Environment) (models []Model, err error) {
-	err = catalogueRPC(ctx, env, []string{"acp"}, func(call func(string, any, any) error) error {
-		var initialized json.RawMessage
-		if err := call("initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}, &initialized); err != nil {
-			return err
-		}
-		var session struct {
-			ConfigOptions []struct {
-				ID, Category, CurrentValue string
-				Options                    []json.RawMessage
-			}
-		}
-		if err := call("session/new", map[string]any{"cwd": env.Files, "mcpServers": []any{}}, &session); err != nil {
-			return err
-		}
-		for _, option := range session.ConfigOptions {
-			if option.Category != "model" && option.ID != "model" {
-				continue
-			}
-			var add func(json.RawMessage) error
-			add = func(data json.RawMessage) error {
-				var row struct {
-					Value, Name, Description string
-					Options                  []json.RawMessage
-				}
-				if err := json.Unmarshal(data, &row); err != nil {
-					return err
-				}
-				if row.Options != nil {
-					for _, child := range row.Options {
-						if err := add(child); err != nil {
-							return err
-						}
-					}
-				} else {
-					models = append(models, Model{ID: row.Value, Name: row.Name, Description: row.Description, Default: row.Value == option.CurrentValue})
-				}
-				return nil
-			}
-			for _, row := range option.Options {
-				if err := add(row); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
-	return models, err
+type openCodeCatalogue struct {
+	Data []struct {
+		ID, ProviderID, Name string
+		Variants             []struct{ ID string }
+	}
+	usual openCodeModel
 }
 
 func openCodeModels(ctx context.Context, env Environment) (models []Model, err error) {
-	var address string
-	err = converse(ctx, env, "", func(line []byte) (bool, error) {
-		_, rest, found := strings.Cut(string(line), "http://")
-		if found {
-			address = "http://" + strings.TrimSpace(rest)
-		}
-		return found, nil
-	}, func(ctx context.Context) error {
-		data, err := openCodeGet(ctx, env, address+"/api/model")
-		if err != nil {
-			return err
-		}
-		var answer struct {
-			Data []struct {
-				ID, ProviderID, Name string
-				Variants             []struct{ ID string }
+	err = withOpenCode(ctx, env, func(ctx context.Context, server *openCode) error {
+		// A new server puts its list together in steps, first without the providers of the
+		// settings, so the list counts when it has been the same for a while.
+		var answer openCodeCatalogue
+		since := time.Now()
+		if err := untilLoaded(ctx, func() (bool, error) {
+			var next openCodeCatalogue
+			var usual struct{ Data *openCodeModel }
+			if err := errors.Join(server.do(ctx, http.MethodGet, "/api/model", nil, &next), server.do(ctx, http.MethodGet, "/api/model/default", nil, &usual)); err != nil {
+				return false, err
 			}
-		}
-		if err := json.Unmarshal(data, &answer); err != nil {
+			if usual.Data != nil {
+				next.usual = *usual.Data
+			}
+			if !reflect.DeepEqual(next, answer) {
+				answer, since = next, time.Now()
+			}
+			return len(answer.Data) > 0 && time.Since(since) >= time.Second, nil
+		}); err != nil {
 			return err
 		}
 		for _, row := range answer.Data {
@@ -203,13 +205,13 @@ func openCodeModels(ctx context.Context, env Environment) (models []Model, err e
 			if row.ProviderID != "" {
 				id = row.ProviderID + "/" + id
 			}
-			model := Model{ID: id, Name: row.Name}
+			model := Model{ID: id, Name: row.Name, Default: answer.usual.ProviderID == row.ProviderID && answer.usual.ID == row.ID}
 			for _, variant := range row.Variants {
 				model.Efforts = append(model.Efforts, variant.ID)
 			}
 			models = append(models, model)
 		}
 		return nil
-	}, "serve", "--hostname", "127.0.0.1", "--port", "0")
+	})
 	return models, err
 }

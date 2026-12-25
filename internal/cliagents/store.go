@@ -43,9 +43,35 @@ type Account struct {
 	// either for the owner's tasks or for those, never for both.
 	ForChannels bool      `json:"forChannels,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
+	Login       *Login    `json:"login,omitempty"` // nil until somebody has signed in
 
 	unknown unknownFields
 }
+
+// Login says who signed in, without the login itself.
+type Login struct {
+	Name string    `json:"name,omitempty"` // an email address or the like, for the owner
+	Plan string    `json:"plan,omitempty"`
+	At   time.Time `json:"at"`
+	Out  bool      `json:"out,omitempty"` // signed out since then
+	// Keys tell whether two accounts have the same login. They are digests, by the service
+	// that a login is for: OpenCode can have several, and the others have one under "". A
+	// login is left out if the CLI does not say enough.
+	Keys map[string]string `json:"keys,omitempty"`
+}
+
+// shares tells whether both have the same login for some service.
+func (l Login) shares(other Login) bool {
+	for service, key := range l.Keys {
+		if other.Keys[service] == key {
+			return true
+		}
+	}
+	return false
+}
+
+// SignedIn is about what the owner did. The vendor can have ended the login since.
+func (a Account) SignedIn() bool { return a.Login != nil && !a.Login.Out }
 
 // Installed tells which versions of a CLI Kami uses.
 type Installed struct {
@@ -86,12 +112,36 @@ func (s *State) Account(id string) (Account, bool) {
 	return s.Accounts[index], true
 }
 
+var ErrNoAccount = errors.New("there is no such agent account")
+
 var identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // NewAccount returns an enabled account with a random id. The id names folders
 // and appears in logs, so it says nothing about the person.
 func NewAccount(cli CLI, name string, source Source) Account {
 	return Account{ID: strings.ToLower(rand.Text()[:10]), CLI: cli, Name: name, Enabled: true, Source: source, CreatedAt: clock.Now().UTC()}
+}
+
+// add puts a new account behind the others with a subscription, and before those that cost
+// money for each use. The owner can change the order.
+func (s *State) add(account Account) {
+	at := len(s.Accounts)
+	if account.Source == SignedIn {
+		if first := slices.IndexFunc(s.Accounts, func(a Account) bool { return a.Source == KamiSettings }); first >= 0 {
+			at = first
+		}
+	}
+	s.Accounts = slices.Insert(s.Accounts, at, account)
+}
+
+// change edits one account, and fails if it is not there any more.
+func (s *State) change(id string, edit func(*Account)) error {
+	index := slices.IndexFunc(s.Accounts, func(a Account) bool { return a.ID == id })
+	if index < 0 {
+		return ErrNoAccount
+	}
+	edit(&s.Accounts[index])
+	return nil
 }
 
 func (s *State) check() error {

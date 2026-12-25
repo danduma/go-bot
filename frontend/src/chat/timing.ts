@@ -3,7 +3,7 @@ import type { QueueItem, Transcript } from './transcript'
 import { splitReplies } from './replies.ts'
 
 /** What a person waits for after sending a message, in the usual order. */
-export const marks = ['bubble', 'sign', 'text', 'finished'] as const
+export const marks = ['bubble', 'sign', 'emoji', 'text', 'finished'] as const
 export type Mark = typeof marks[number]
 
 /** `queued` messages waited for an earlier answer, and `files` for an upload. */
@@ -40,6 +40,8 @@ export type Screen = {
   pending?: string
   /** The first thing that shows Kami is working. */
   sign: boolean
+  /** That sign is the emoji for the message, not the dots or the emoji of a tool. */
+  emoji?: boolean
   /** The end of the chat is in view. Asked when the frame is drawn, since a render can still scroll there. */
   following: () => boolean
   connecting: boolean
@@ -166,11 +168,15 @@ export class ChatTimings {
 
     const { turn } = message
     if (turn === undefined) {
-      if (screen.sign && message.dots) show('sign', following, 'sign')
+      if (screen.sign && message.dots) {
+        show('sign', following, 'sign')
+        if (screen.emoji) show('emoji', following, 'sign')
+      }
     } else {
       const reply = playback.messages.filter(item => item.role === 'assistant' && item.turn === turn)
       const dots = screen.sign && (transcript.activeTurn === turn || playback.pendingTurn === turn)
       if (reply.length || dots) show('sign', following, ...reply.length ? [{ turn }] : [], ...dots ? ['sign' as const] : [])
+      if (dots && screen.emoji) show('emoji', following, 'sign')
       if (!('text' in message.seen) && !('text' in message.guess) &&
         reply.some(item => item.blocks.some(block => block.type === 'text' && splitReplies(block.text).text.trim()))) show('text', following, { turn })
     }

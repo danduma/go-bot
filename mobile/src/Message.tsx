@@ -13,28 +13,21 @@ export type { Preview } from './MessageMedia'
 import { accent, edge, glass, Hint, ink, muted, s, userBubble } from './messageTheme'
 import { chatCardSurface } from './chatAppearance'
 
-export function ReplyStatus({ children }: { children: string }) {
-  return <View style={[s.row, { minHeight: 36 }]}>
-    <ActivityIndicator size="small" color={accent} /><Text accessibilityLiveRegion="polite" style={s.caption}>{children}</Text>
-  </View>
-}
-
 /** One bot answers in each chat, and the header shows it, so messages carry no picture or name. */
-export function MessageLayout({ user, status, bubble, children }: { user?: boolean; status?: string; bubble?: boolean; children: ReactNode }) {
+export function MessageLayout({ user, bubble, children }: { user?: boolean; bubble?: boolean; children: ReactNode }) {
   return <View style={[styles.message, user && { alignItems: 'flex-end' }]}>
     <View style={[styles.content, user ? styles.bubble : bubble && styles.assistantBubble]}>{children}</View>
-    {!!status && <ReplyStatus>{status}</ReplyStatus>}
   </View>
 }
 
 type MessageContentProps = { api: Controller; fileBase?: string; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenApp: (id: string) => void }
 
-export const MessageView = memo(function MessageView({ generating = false, ...props }: MessageContentProps & { generating?: boolean }) {
+export const MessageView = memo(function MessageView(props: MessageContentProps) {
   const { t } = useLocale()
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
-  return <MessageLayout user={user} status={!user && generating ? t('生成中') + '…' : undefined}>
+  return <MessageLayout user={user}>
     <MessageContent {...props} />
   </MessageLayout>
 })

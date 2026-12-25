@@ -129,9 +129,9 @@ func testMemoryAndHistoryRebuild(t *testing.T, profile, account, fixtureURL stri
 		output := done
 		if strings.Contains(string(raw), "Remember that") {
 			if strings.Contains(string(raw), "fc-remember") || strings.Contains(string(raw), "function_call_output") {
-				sawMemory.Store(strings.Contains(runtimeMemory, "User preferences (") && strings.Contains(runtimeMemory, "日报用中文"))
+				sawMemory.Store(strings.Contains(runtimeMemory, "[me/preferences.md]") && strings.Contains(runtimeMemory, "日报用中文"))
 			} else {
-				output = webCall("remember", "memory", `{"target":"user","operations":[{"action":"add","content":"日报用中文"}]}`)
+				output = webCall("remember", "memory", `{"action":"save","place":"me","type":"Preference","body":"日报用中文"}`)
 			}
 		}
 		if strings.Contains(string(raw), "Search the saved conversation") {
@@ -280,7 +280,7 @@ func testMemoryAndHistoryRebuild(t *testing.T, profile, account, fixtureURL stri
 	}
 	restoredMemory.Store(false)
 	if !cloud {
-		if got := manager.Exec(t, ctx, "cat", "/root/harness/.dsh/memories/USER.md"); strings.TrimSpace(string(got)) != "日报用中文" {
+		if got := manager.Exec(t, ctx, "cat", "/root/harness/memory/me/preferences.md"); !strings.Contains(string(got), "\n日报用中文\n") {
 			t.Fatalf("saved memory = %q", got)
 		}
 		manager.Exec(t, ctx, "test", "-s", "/var/lib/kami/session-search.sqlite")

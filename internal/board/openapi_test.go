@@ -23,7 +23,7 @@ func TestEveryDocumentedRouteExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	store, _ := open(t)
-	handler := Handler{Store: store, Memory: memory.NewStore(t.TempDir()), Refresh: func() error { return nil }}
+	handler := Handler{Store: store, Memory: memory.NewFolder(t.TempDir()), Refresh: func() error { return nil }}
 	count := 0
 	for path, operations := range document.Paths {
 		if !strings.HasPrefix(path, Path) {

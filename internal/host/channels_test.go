@@ -100,7 +100,7 @@ func (channelTestTool) Execute(context.Context, json.RawMessage) (string, error)
 
 func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 	root := t.TempDir()
-	for _, dir := range []string{sessionLogRoot(root), filepath.Join(root, ".dsh", "memories")} {
+	for _, dir := range []string{sessionLogRoot(root)} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -129,6 +129,11 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 		} else if strings.Contains(last.Content, "file an issue") {
 			return modeldata.AssistantMessage{ToolCalls: []modeldata.ToolRequest{{ID: "call-" + chatOf(specs), Name: "connected_api", Arguments: `{"connection":"github","method":"POST","url":"https://api.github.com/repos/o/r/issues","body":{"title":"Crash"},"reason":"Report the crash in o/r"}`}}}, nil
 		}
+		if at := strings.LastIndex(c.text, "hello, combination "); at >= 0 {
+			said := c.text[at+len("hello, ") : at+len("hello, combination 0")]
+			calls[said] = c
+			return modeldata.AssistantMessage{Content: "heard " + said}, nil
+		}
 		for _, said := range []string{"after the grant", "in the group", "in private"} {
 			if strings.Contains(c.text, said) {
 				calls[said] = c
@@ -141,7 +146,12 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 
 	presets := newHostPresetRegistry()
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}
-	accountMemory := memory.NewStore(filepath.Join(root, ".dsh", "memories"))
+	accountMemory := memory.NewFolder(filepath.Join(root, "memory"))
+	for _, note := range []memory.Note{{Path: memory.CorePath, Body: "PRIVATE CORE FACT"}, {Place: "topics/health", Title: "Knee", Body: "PRIVATE TOPIC NOTE"}} {
+		if _, _, err := accountMemory.Save(t.Context(), note, memory.Source{By: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	build := func(id, cwd, preset string) (*hostruntime.NativeRuntime, error) {
 		// Workspaces inherit the owner's notes from the directories above.
 		_ = os.WriteFile(filepath.Join(cwd, "AGENTS.md"), []byte("PRIVATE OWNER NOTE"), 0600)
@@ -234,8 +244,10 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 			t.Errorf("the owner's chat lacks %s: %v", name, private.tools)
 		}
 	}
-	if !strings.Contains(private.text, "PRIVATE OWNER NOTE") {
-		t.Error("the owner's chat lost the owner's instruction files")
+	for _, want := range []string{"PRIVATE OWNER NOTE", "PRIVATE CORE FACT", "PRIVATE TOPIC NOTE"} {
+		if !strings.Contains(private.text, want) {
+			t.Errorf("the owner's chat lacks %q", want)
+		}
 	}
 	if !slices.Equal(shared.tools, []string{"channel"}) {
 		t.Errorf("a new group can use %v", shared.tools)
@@ -292,6 +304,32 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 		t.Fatal("the approved change was not sent")
 	}
 	chat.waitFor(t, "dm", "I tried it")
+
+	// Memory comes with its own grant, and with no other one.
+	for i := range 8 {
+		grants := channels.Grants{Memory: i&1 != 0, Computer: i&2 != 0, Connectors: []string{}}
+		if i&4 != 0 {
+			grants.Connectors = []string{"drive"}
+		}
+		if _, err := service.UpdateChannel(group.ID, channels.ChannelInput{Grants: &grants}); err != nil {
+			t.Fatal(err)
+		}
+		said := "combination " + strconv.Itoa(i)
+		say("grants-"+strconv.Itoa(i), "group", "hello, "+said, guest, false)
+		chat.waitFor(t, "group", "heard "+said)
+		c := seen(said)
+		for what, has := range map[string]bool{
+			"the tool": slices.Contains(c.tools, "memory"), "the guidance": strings.Contains(c.text, "persistent memory across sessions"),
+			"the notes about the owner": strings.Contains(c.text, "PRIVATE CORE FACT"), "the other notes": strings.Contains(c.text, "PRIVATE TOPIC NOTE"),
+		} {
+			if has != grants.Memory {
+				t.Errorf("%+v: %s: %t", grants, what, has)
+			}
+		}
+		if slices.Contains(c.tools, "readfile") != grants.Computer || slices.Contains(c.tools, "mcp__drive__search") != (i&4 != 0) {
+			t.Errorf("%+v gave %v", grants, c.tools)
+		}
+	}
 
 	page, err := listHostSessions(t.Context(), root, "", 50)
 	if err != nil || len(page.Sessions) != 0 {

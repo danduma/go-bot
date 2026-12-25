@@ -176,22 +176,27 @@ type Event struct {
 type Usage struct{ Input, CachedInput, Output, Context int64 }
 
 type Model struct {
-	ID, Name, Description string
-	Efforts               []string
-	Default               bool
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Efforts     []string `json:"efforts,omitempty"`
+	Default     bool     `json:"default,omitempty"`
 }
 
 // Window is a limit on use, such as "5h", "weekly" or "weekly opus".
 type Window struct {
-	Name        string
-	UsedPercent float64
-	ResetsAt    time.Time
+	Name        string    `json:"name"`
+	UsedPercent float64   `json:"usedPercent"`
+	ResetsAt    time.Time `json:"resetsAt,omitzero"`
+	// Partial is a limit for a single kind of model. A full one does not block the account.
+	// Claude and Codex set it, the CLIs that tell of limits during a run.
+	Partial bool `json:"-"`
 }
 
 type Quota struct {
-	Known     bool
-	Plan      string
-	Windows   []Window
-	Blocked   bool
-	CheckedAt time.Time
+	Known     bool      `json:"known"` // false for one that pays for what it uses
+	Plan      string    `json:"plan,omitempty"`
+	Windows   []Window  `json:"windows,omitempty"`
+	Blocked   bool      `json:"blocked"`
+	CheckedAt time.Time `json:"checkedAt,omitzero"`
 }

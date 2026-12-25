@@ -15,7 +15,7 @@ function device() {
   const flushed: number[] = []
   const timings = new ChatTimings((before, after) => { frame = { before, after } }, timing => saved.push(timing), () => flushed.push(saved.length))
   const player = new TextPlayback()
-  const view = { sign: false, following: true, connecting: false, typing: false, pending: [] as string[], opacity: undefined as ((part: Part) => number | undefined) | undefined }
+  const view = { sign: false, emoji: false, following: true, connecting: false, typing: false, pending: [] as string[], opacity: undefined as ((part: Part) => number | undefined) | undefined }
   const event = (type: string, data: unknown) => { state = applySessionEvent(state, { seq: seq++, type, data }) }
   let revision = 0
   const it = {
@@ -47,7 +47,7 @@ function device() {
       const messages = [...state.messages, ...view.pending.filter(id => !state.messages.some(message => message.id === id)).map(id => textMessage(id, 'x'))]
       if (state.draft) messages.push(attemptMessage(state.draft))
       player.sync(messages, view.typing, 0, now)
-      const screen = (): Screen => ({ transcript: state, playback: player.view(), queue: visibleQueue(state, messages), sign: view.sign, following: () => view.following, connecting: view.connecting, opacity: view.opacity })
+      const screen = (): Screen => ({ transcript: state, playback: player.view(), queue: visibleQueue(state, messages), sign: view.sign, emoji: view.emoji, following: () => view.following, connecting: view.connecting, opacity: view.opacity })
       timings.look(chat, screen)
       return it
     },
@@ -424,4 +424,19 @@ test('timings wait a little to be saved, unless the chat or the page is left', t
   t.mock.timers.tick(5000)
   assert.equal(sent.length, 3)
   assert.equal(JSON.parse(text).length, 3)
+})
+
+test('times the emoji for the message apart from the dots', () => {
+  const d = device()
+  d.at(0).tap('a').commit()
+  d.view.sign = true
+  d.commit().paint(10)
+  d.start(1).message('a').commit().paint(20)
+  d.view.emoji = true
+  d.commit().paint(600)
+  d.view.sign = d.view.emoji = false
+  d.answer(1, 'Hi').commit().paint(900)
+  d.end(1).commit().paint(910)
+  assert.deepEqual(only(d.saved), { kind: 'plain', end: 'finished', bubble: 10, sign: 10, emoji: 600, text: 900, finished: 910 })
+  assert.deepEqual(summarise(d.saved).map(row => row.mark), ['bubble', 'sign', 'emoji', 'text', 'finished'])
 })

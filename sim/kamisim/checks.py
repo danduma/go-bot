@@ -60,10 +60,10 @@ def earlier(host) -> list[dict]:
 # ---- files, commands and keys
 
 def outside(host) -> list[dict]:
-    """Files that tools used outside the workspaces of this Host."""
-    allowed, path = (host.data / "workspaces").resolve(), host.state / "files.jsonl"
+    """Files that tools used outside the workspaces and the memory of this Host."""
+    allowed, path = [(host.data / name).resolve() for name in ("workspaces", "memory")], host.state / "files.jsonl"
     used = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-    return [{"kind": "file", "item": each} for each in used if ".." in Path(each).parts or not Path(each).is_relative_to(allowed)]
+    return [{"kind": "file", "item": each} for each in used if ".." in Path(each).parts or not any(Path(each).is_relative_to(folder) for folder in allowed)]
 
 
 def _calls(body):

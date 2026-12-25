@@ -76,6 +76,32 @@ def test_tools_stay_in_the_workspace(model):
         assert not any("conditions" in r or KEY in r for r in model.got)
 
 
+def test_the_memory_is_a_folder_that_kami_and_the_owner_share(model):
+    """Kami saves through its tool and may read the files; the owner changes them with an editor."""
+    with Host.start(START, model) as host:
+        folder = host.data / "memory"
+        assert {"AGENTS.md", "CLAUDE.md", "index.md", "log.md", "me"} <= {p.name for p in folder.iterdir()}
+        assert sorted(p.name for p in (folder / "me").iterdir()) == ["core.md", "preferences.md"]
+        assert not (host.data / ".dsh" / "memories").exists()
+        chat = host.new_chat()
+        model.calls = [Call("memory", {"action": "save", "place": "people", "title": "Anna", "body": "Sister. Plays the cello."})]
+        host.say(chat, "Try")
+        assert json.loads(model.got[0])["path"] == "people/anna.md", model.got
+        note = (folder / "people" / "anna.md").read_text()
+        said = next(e for e in host.journal(chat) if e.get("type") == "user/message" and '"Try"' in json.dumps(e))
+        assert f"resource: kami-session:{chat}#{said['seq']}\n" in note and "by: kami/scripted" in note
+        assert f'x-created: "{START:%Y-%m-%d}"' in note and f"## {START:%Y-%m-%d}" in (folder / "log.md").read_text()
+
+        (folder / "people" / "anna.md").write_text(note.replace("cello", "violin"))
+        model.calls = [Call("readfile", {"path": str(folder / "people" / "anna.md")}), Call("grep", {"pattern": "violin", "path": str(folder)}), Call("memory", {"action": "search", "query": "violin"})]
+        host.say(host.main, "Try")
+        assert all("violin" in r for r in model.got), model.got
+        assert "violin" in (folder / "index.md").read_text()
+        request = json.dumps(host.requests(chat=host.main, purpose="chat")[0]["body"])
+        assert "[people/anna.md]" in request and "Plays the violin." in request and "cello" not in request
+        assert checks.found(host) == []
+
+
 def test_what_did_not_happen_spoils_nothing(model):
     """Only what a tool really used counts, not how its arguments look."""
     with Host.start(START, model) as host:

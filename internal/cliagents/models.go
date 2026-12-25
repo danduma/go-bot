@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +23,8 @@ type ModelsChanged struct {
 	Models    []driver.Model `json:"models"`
 	Added     []driver.Model `json:"added"`
 	Removed   []driver.Model `json:"removed"`
+
+	same bool
 }
 
 // ModelLists keeps the last good catalogue of each account. Discovery runs in
@@ -31,10 +34,15 @@ type ModelLists struct {
 	environments Environments
 	mu           sync.Mutex
 	lists        map[string][]driver.Model
+	read, tried  map[string]time.Time
 }
 
+// askTime is how long a CLI may take to answer a question that needs no model.
+const askTime = 15 * time.Second
+
 func NewModelLists(installs *Installs, environments Environments) *ModelLists {
-	return &ModelLists{installs: installs, environments: environments, lists: map[string][]driver.Model{}}
+	return &ModelLists{installs: installs, environments: environments, lists: map[string][]driver.Model{},
+		read: map[string]time.Time{}, tried: map[string]time.Time{}}
 }
 
 func copyModels(models []driver.Model) []driver.Model {
@@ -73,32 +81,60 @@ func (m *ModelLists) Refresh(ctx context.Context, cli CLI) ([]ModelsChanged, err
 	return changes, err
 }
 
-func (m *ModelLists) refresh(ctx context.Context, account Account) (ModelsChanged, error) {
-	change := ModelsChanged{CLI: account.CLI, AccountID: account.ID, Added: []driver.Model{}, Removed: []driver.Model{}}
-	use, err := m.installs.Use(account.CLI)
+// due says that a list is a day old, or that there is none yet. After a failure it waits.
+func (m *ModelLists) due(account string, every, retry time.Duration) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return time.Since(m.read[account]) >= every && time.Since(m.tried[account]) >= retry
+}
+
+func (m *ModelLists) forget(account string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.lists, account)
+	delete(m.read, account)
+	delete(m.tried, account)
+}
+
+// borrow runs work with an account's CLI, outside of any task. The CLI gets a session for
+// that, of which nothing stays.
+func borrow(installs *Installs, environments Environments, account Account, purpose string, work func(driver.Environment, *Use) error) (err error) {
+	use, err := installs.Use(account.CLI)
 	if err != nil {
-		return change, err
+		return err
 	}
 	defer use.Done()
-	change.Version = use.Version
-	id := "models-" + strings.ToLower(rand.Text()[:12])
+	id := purpose + "-" + strings.ToLower(rand.Text()[:12])
 	session := Session{ID: id, Token: rand.Text(), Account: account, Version: use.Version, ReadOnly: true}
 	if account.ForChannels {
-		session.Channel = m.environments.Folders.home(true)
+		session.Channel = environments.Folders.home(true)
 	}
-	defer func() { _ = m.environments.Remove(id) }()
-	env, err := m.environments.Open(session)
+	defer func() { _ = environments.Remove(id) }()
+	env, err := environments.Open(session)
+	if err != nil {
+		return err
+	}
+	return work(env, use)
+}
+
+func (m *ModelLists) refresh(ctx context.Context, account Account) (ModelsChanged, error) {
+	change := ModelsChanged{CLI: account.CLI, AccountID: account.ID, Added: []driver.Model{}, Removed: []driver.Model{}}
+	m.mu.Lock()
+	m.tried[account.ID] = time.Now()
+	m.mu.Unlock()
+	var models []driver.Model
+	err := borrow(m.installs, m.environments, account, "models", func(env driver.Environment, use *Use) (err error) {
+		change.Version = use.Version
+		ctx, cancel := context.WithTimeout(ctx, askTime)
+		defer cancel()
+		models, err = driver.ReadModels(ctx, string(account.CLI), env)
+		if err == nil && use.Outdated() {
+			err = fmt.Errorf("%s changed while its models were being read", account.CLI)
+		}
+		return err
+	})
 	if err != nil {
 		return change, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	models, err := driver.ReadModels(ctx, string(account.CLI), env)
-	if err != nil {
-		return change, err
-	}
-	if use.Outdated() {
-		return change, fmt.Errorf("%s changed while its models were being read", account.CLI)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -113,7 +149,8 @@ func (m *ModelLists) refresh(ctx context.Context, account Account) (ModelsChange
 			change.Removed = append(change.Removed, old)
 		}
 	}
-	m.lists[account.ID] = copyModels(models)
+	change.same = reflect.DeepEqual(before, models)
+	m.lists[account.ID], m.read[account.ID] = copyModels(models), time.Now()
 	change.Models = copyModels(models)
 	return change, nil
 }

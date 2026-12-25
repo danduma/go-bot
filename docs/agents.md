@@ -2,8 +2,8 @@
 
 Kami's tasks are done by coding CLIs: programs that their makers also sell for use
 in a terminal. Kami installs them, keeps them up to date and starts them within
-bounds. This page covers how they are installed and what they may use. Accounts,
-quota and the tools for workers are added as they are built; see the
+bounds. This page covers how they are installed, how accounts are signed in, and what
+they may use. The tools for workers and the screens are added as they are built; see the
 [plan](superpowers/plans/2026-12-24-cli-agents.md).
 
 | CLI | From | Tasks from channels |
@@ -136,6 +136,68 @@ If a vendor moves its program, the update fails, the installed version stays in 
 and the log says what is missing. `parts` and `program` in
 `internal/cliagents/spec.go` then need the new place.
 
+## Accounts
+
+A CLI can have several accounts. Each has a folder of its own with its login and its
+conversations. Kami does not store logins. `agents.json` has the name of whoever signed
+in, their plan, and a digest of each login that tells whether two accounts have the same
+one. OpenCode can have several, one for each service.
+
+### Signing in
+
+Kami starts the CLI's own sign-in and shows the link. An attempt lives in the Host, so an
+app can be closed meanwhile. It ends after 15 minutes, not counting the installation.
+
+| CLI | How | Bring back |
+| --- | --- | --- |
+| Codex | `account/login/start` with a device code | Nothing; the code is typed on the page |
+| Claude Code | `claude auth login --claudeai` | The code from the page |
+| Antigravity | `agy login --no-browser` | The code, or the whole address the page led to |
+| OpenCode | Its server's `/connect/oauth`, or `/connect/key` for an API key | Depends on the service |
+
+- **Again:** a new sign-in uses the same folder, so earlier conversations go on. If it is
+  cancelled, expires or gets a wrong code, the earlier login stays. All four CLIs leave it
+  in place themselves until the new one is complete. A process that works with the login
+  before is replaced when it has nothing to do, or after its turn.
+- **The same login twice:** Kami keeps the older account and says which one it is. An
+  account that was only just added is removed. One that had another login gets that back;
+  for this Kami keeps the login files in memory during a sign-in.
+- **One at a time:** signing in, signing out and changing keys wait for each other, for
+  each account. A new attempt ends the one before and starts when that CLI has ended. A
+  new account whose first sign-in is cancelled goes, unless another attempt has begun.
+
+### API keys from the model settings
+
+API keys saved in Kami's model settings go into an OpenCode account called "From your
+model settings". Kami makes it by itself at the start of the Host and when the settings
+change. Services that OpenCode knows get the key under their name. All other addresses
+become providers in the account's `opencode.json`, which belongs to Kami and is replaced
+as a whole. New subscriptions are placed before this account, because a key costs money
+for each use. A ChatGPT sign-in in the model settings is not shared: two programs that
+renew one login can sign each other out.
+
+### Quota and models
+
+| CLI | Quota | Models |
+| --- | --- | --- |
+| Codex | `account/rateLimits/read` | `model/list` |
+| Claude Code | `get_usage` | `initialize` |
+| Antigravity | `agy usage --json` | The choices of a new ACP session |
+| OpenCode | `/api/experimental/usage/limits`; an API key has none | `/api/model` |
+
+None of these calls a model. Each may take 15 seconds, and the last good answer stays if
+one fails. Quota is read after signing in, after each run, when a limit begins again, and
+when somebody asks and the answer is older than a minute; during a run the CLI's own
+events update it. Models are read after signing in, after an update, once a day, and when
+a run says that its model is not available.
+
+The format of `agy usage --json` is not documented by its maker. Kami reads the form that
+OmniHarness has met. In any other form the quota counts as unknown.
+
+A new OpenCode server first says that it has no services and no models, and then adds
+them in steps, also those of its own settings. Kami waits until the list has stayed the
+same for a second.
+
 ## Folders
 
 ```text
@@ -226,3 +288,15 @@ docker run --rm --init --pids-limit 1024 -v /tmp/kami-agents:/t:ro --entrypoint 
 `KAMI_REAL_CLIS` has to name the versions that were installed, which the first test
 prints. For the test with a full disk, add
 `--tmpfs /root/small:exec,size=8m,mode=755 -e KAMI_SMALL_DISK=/root/small`.
+
+Signing in can be checked without an account. This begins with invented logins, stops in
+the middle and with a wrong code, and compares the login files. It asks the vendors for
+links and calls no model:
+
+```bash
+KAMI_REAL_SIGN_INS=codex=/path/codex,claude=/path/claude,agy=/path/agy,opencode=/path/opencode \
+  go test ./internal/cliagents/driver -run RealSignIns -v
+KAMI_REAL_OPENCODE=/path/opencode go test ./internal/cliagents -run RealOpenCode -v
+```
+
+A complete sign-in needs a person and has not been checked in the Host image yet.

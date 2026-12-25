@@ -34,12 +34,9 @@ func TestMemoryRuntimeContextFollowsPresetIndependentlyOfToolAndSystem(t *testin
 			d := test.definition
 			d.ID = "memory-policy"
 			f, id, m := presetFixture(t, d)
-			f.Memory = memory.NewStore(t.TempDir())
-			for target, text := range map[string]string{"user": "USER_SAVED_FACT", "memory": "AGENT_SAVED_NOTE"} {
-				if _, err := f.Memory.Apply(target, []memory.Operation{{Action: "add", Content: text}}); err != nil {
-					t.Fatal(err)
-				}
-			}
+			f.Memory = memory.NewFolder(t.TempDir())
+			saveNote(t, f.Memory, memory.Note{Path: memory.CorePath, Body: "USER_SAVED_FACT"})
+			saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "AGENT_SAVED_NOTE"})
 			live, err := f.Activate(t.Context(), id)
 			if err != nil {
 				t.Fatal(err)
@@ -88,11 +85,12 @@ func TestMemoryRuntimeContextFollowsPresetIndependentlyOfToolAndSystem(t *testin
 func TestInvalidMemoryContextKeepsValidNotesAndDoesNotRewriteFiles(t *testing.T) {
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "partial-memory"})
 	dir := t.TempDir()
-	f.Memory = memory.NewStore(dir)
-	if _, err := f.Memory.Apply("memory", []memory.Operation{{Action: "add", Content: "VALID_NOTE"}}); err != nil {
+	f.Memory = memory.NewFolder(dir)
+	saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "VALID_NOTE"})
+	path := filepath.Join(dir, "me", "core.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "USER.md")
 	invalid := []byte{0xff, 0xfe}
 	if err := os.WriteFile(path, invalid, 0600); err != nil {
 		t.Fatal(err)
@@ -128,10 +126,8 @@ func TestResumeReplacesLegacyMemorySystemWithCurrentRuntimeSnapshot(t *testing.T
 		t.Fatal(err)
 	}
 	f.SystemPrompt = "Current system rules."
-	f.Memory = memory.NewStore(t.TempDir())
-	if _, err := f.Memory.Apply("user", []memory.Operation{{Action: "add", Content: "CURRENT_MEMORY_ENTRY"}}); err != nil {
-		t.Fatal(err)
-	}
+	f.Memory = memory.NewFolder(t.TempDir())
+	saveNote(t, f.Memory, memory.Note{Path: memory.CorePath, Body: "CURRENT_MEMORY_ENTRY"})
 	resumed, err := f.Resume(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)

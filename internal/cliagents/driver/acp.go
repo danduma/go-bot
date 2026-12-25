@@ -66,10 +66,12 @@ func (ACP) Models(ctx context.Context, env Environment) (models []Model, err err
 	return models, err
 }
 
-// Quota is not read yet. `agy usage --json` answers only for a signed-in account, its
-// format is not documented, and a guess could show a full quota that is empty.
-func (ACP) Quota(context.Context, Environment) (Quota, error) {
-	return Quota{}, errors.New("Kami cannot read the quota of Antigravity yet")
+func (ACP) Quota(ctx context.Context, env Environment) (Quota, error) {
+	usage, err := readAgyUsage(ctx, env)
+	if err != nil {
+		return Quota{}, err
+	}
+	return usage.quota(), nil
 }
 
 var acpHello = object{"protocolVersion": 1, "clientCapabilities": object{}}

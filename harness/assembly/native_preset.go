@@ -8,7 +8,6 @@ import (
 
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
-	"kami/harness/memory"
 	"kami/harness/plan"
 	"kami/harness/session"
 	"kami/harness/skills"
@@ -170,7 +169,7 @@ func (f NativeFactory) renderPresetPrompt(identity NativeRuntimeIdentity, toolse
 	add("persona:prefix", "builtin:persona", core)
 	add("tools:guidance", "builtin:tools", composePrompt("", toolset, cwd))
 	if f.Memory != nil {
-		add("memory:instruction", "builtin:memory", memory.Instruction)
+		add("memory:instruction", "builtin:memory", f.Memory.Instruction())
 	}
 	if f.SessionSearch != nil && hasPresetTool(toolset, "session_search") {
 		add("session-search:instruction", "builtin:session-search", "If the user refers to an earlier conversation, or relevant context may be in a previous session, look it up with session_search before asking the user to repeat it.")
