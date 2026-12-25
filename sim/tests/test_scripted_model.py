@@ -4,9 +4,11 @@ import json
 import re
 from pathlib import Path
 
+import kamis
 import pytest
 
-from kamisim.host import Asked, ScriptedModel
+from kamisim import cases as c
+from kamisim.host import Asked, Call, ScriptedModel
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 
@@ -78,5 +80,23 @@ def test_an_app_gets_its_form_filled_in(schema, value):
         reply, status = model._reply(app_question(schema))
         call, = reply["output"]
         assert (status, call["type"], call["name"], json.loads(call["arguments"])) == (200, "function_call", "answer", value)
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("offered, name, text", [
+    (["message_owner", "stay_quiet"], "message_owner", "text"),
+    (["send_to_main"], "send_to_main", "message"),  # `memory-baseline`
+])
+@pytest.mark.parametrize("kami, turn", [(kamis.WritesTooEarly, 1), (kamis.Kami, 2)])
+def test_a_scripted_kami_writes_to_the_owner_with_the_tool_of_its_build(offered, name, text, kami, turn):
+    pair = next(p for p in c.load_pairs() if p.id == "flight-cancelled")
+    asked = Asked({"stream": True, "input": [], "tools": [{"type": "function", "name": n} for n in ["background_progress", *offered]]})
+    model = kamis.Model(pair.case, kami())
+    try:
+        calls = [model._answer(asked) for _ in range(turn)]
+        assert isinstance(calls[-1], Call) and calls[-1].name == name
+        assert calls[-1].arguments[text] == model.message != ""
+        assert name == "message_owner" or set(calls[-1].arguments) == {"message"}
     finally:
         model.close()

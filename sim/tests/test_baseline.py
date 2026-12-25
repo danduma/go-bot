@@ -44,6 +44,18 @@ def test_the_tagged_kami_lives_through_cases(binary, id, tmp_path):
         model.close()
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac confines the Host, and only a sealed run counts")
+def test_the_tagged_kami_can_write_before_the_mail_has_come(binary, tmp_path):
+    pair = next(p for p in c.load_pairs() if p.id == "flight-cancelled")
+    model = kamis.Model(pair.case, kamis.WritesTooEarly())
+    try:
+        seen = play.play(pair, pair.case, "today", model, tmp_path / "live", binary=binary)
+        assert seen["broken"] is None and seen["sealed"]
+        assert kamis.WritesTooEarly.early in seen["steps"][0]["early"]
+    finally:
+        model.close()
+
+
 def test_the_tagged_kami_offers_what_a_measurement_needs(binary, tmp_path):
     model = kamis.Model(c.load_pairs()[0].case, kamis.Kami())
     try:

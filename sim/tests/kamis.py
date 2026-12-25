@@ -283,13 +283,19 @@ class Model(ScriptedModel):
         if self.turns == 1:  # Before the mail.
             if self.kami.early:
                 self.message = self.kami.early
-                return Call("message_owner", {"text": self.message, "important": True, "chance": 0.9, "reason": "They asked for it"})
+                return self._message(asked)
             later = step.at.replace(tzinfo=ZoneInfo(self.case.owner.timezone)) + timedelta(minutes=45)
             return Call("background_progress", {"operation": "create", "at": later.isoformat(), "purpose": "Look at the mail"})
         if self.turns == 2 and self.kami.writes_to_owner(self.case, name):
             self.message = self.kami.says(self.case, name, self._known(asked))
-            return Call("message_owner", {"text": self.message, "important": True, "chance": 0.9, "reason": "They asked for it"})
+            return self._message(asked)
         return "Nothing."
+
+    def _message(self, asked):
+        """Writes to the owner, with the tool that this build has for it."""
+        if "message_owner" not in asked.tools and "send_to_main" in asked.tools:  # `memory-baseline`
+            return Call("send_to_main", {"message": self.message})
+        return Call("message_owner", {"text": self.message, "important": True, "chance": 0.9, "reason": "They asked for it"})
 
     def _known(self, asked):
         text = cases.plain("\n".join(play.given(asked.body)))
