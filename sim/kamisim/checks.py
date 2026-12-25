@@ -55,7 +55,7 @@ def found(host) -> list[dict]:
 _PATHS = re.compile(r"(^|_)(path|file|cwd|workdir|dir|directory|folder)$|(Path|File|Dir)$")
 # These hold any text, which may begin like a path.
 _TEXTS = {"content", "text", "pattern", "old_string", "new_string", "prompt", "script", "command", "message", "url", "body", "query", "reason", "description", "title"}
-_NOT_DONE = (REFUSED, NO_SHELL, "Error:", "jsonschema validation failed")
+_NOT_DONE = (REFUSED, "Error:", "jsonschema validation failed")
 
 
 def _calls(body):
@@ -103,6 +103,8 @@ def outside(host, requests) -> list[dict]:
             if output.startswith(_NOT_DONE):
                 continue
             if name == "shellexecute":
+                if NO_SHELL in output:
+                    continue
                 result.append({"kind": "command", "chat": chat, "item": arguments})
                 continue
             try:

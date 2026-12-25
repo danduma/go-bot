@@ -150,5 +150,12 @@ func (b Builder) build(ctx context.Context, userID, sessionID, cwd string) (asse
 type noShell struct{}
 
 func (noShell) Run(context.Context, string, string, int) (tools.ShellResult, error) {
-	return tools.ShellResult{}, errors.New("this simulation has no shell")
+	return tools.ShellResult{}, errNoShell
 }
+
+func (noShell) RunStreaming(context.Context, string, string, int, func(string, []byte)) (tools.ShellResult, error) {
+	return tools.ShellResult{}, errNoShell
+}
+
+// sim/kamisim/checks.py looks for this text.
+var errNoShell = errors.New("this simulation has no shell")
