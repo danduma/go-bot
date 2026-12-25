@@ -28,7 +28,7 @@ var (
 
 // NativeHost owns the top-level Session runtimes of one user. It does not own
 // their journals or workspaces: Build binds each Session to its own durable
-// storage and initial cwd. Child Agents remain inside their parent's runtime.
+// storage and initial cwd.
 // Admission is serialized, while active Session turns run independently.
 type NativeHost struct {
 	PluginStreams        *plugin.StreamHub
@@ -412,7 +412,7 @@ func (h *NativeHost) DeliverSchedule(ctx context.Context, sessionID, text string
 	return runtime.DeliverSchedule(ctx, text)
 }
 
-// StopSession drains only this top-level Session and its own children/jobs.
+// StopSession drains only this top-level Session and its own jobs.
 // Other Session runtimes remain live and continue accepting messages.
 func (h *NativeHost) StopSession(ctx context.Context, sessionID string) error {
 	return h.stopSession(ctx, sessionID, false)
@@ -432,7 +432,7 @@ func (h *NativeHost) StopRuntime(ctx context.Context, runtime *NativeRuntime) er
 	return h.stopOwnedSession(ctx, runtime.Identity.SessionID, false, runtime)
 }
 
-// DisposeSession aborts this Session's turn, children and Jobs instead of
+// DisposeSession aborts this Session's turn and Jobs instead of
 // draining them. It is for an owner that is deleting the Session.
 func (h *NativeHost) DisposeSession(ctx context.Context, sessionID string) error {
 	h.mu.Lock()
@@ -493,7 +493,7 @@ func (h *NativeHost) stopOwnedSession(ctx context.Context, sessionID string, clo
 		stopErr = runtime.Stop(ctx)
 	}
 	if stopErr != nil && !runtime.released.Load() {
-		// A timed-out stop may still be draining its turn or child Jobs. Keep
+		// A timed-out stop may still be draining its turn or Jobs. Keep
 		// the runtime visible so Host activity cannot report false idleness.
 		return stopErr
 	}

@@ -23,14 +23,6 @@ func (r *NativeRuntime) SelectAgentPreset(ctx context.Context, id string) error 
 	if r.activeCancel != nil || r.compactDone != nil {
 		return ErrHostSessionBusy
 	}
-	if r.children != nil {
-		r.children.mu.Lock()
-		busy := r.children.creating > 0 || len(r.children.children) > 0
-		r.children.mu.Unlock()
-		if busy {
-			return ErrHostSessionBusy
-		}
-	}
 	registry := r.Factory.Presets
 	if registry == nil {
 		return errors.New("Host Agent Preset registry is unavailable")
@@ -76,9 +68,6 @@ func (r *NativeRuntime) SelectAgentPreset(ctx context.Context, id string) error 
 	go r.watchJournal(live.Session)
 	r.Identity = identity
 	r.Factory.Preset = binding
-	if r.children != nil {
-		r.children = newNativeChildManager(r.Factory, r.Identity, live, r.kick)
-	}
 	live.Questions.Enable()
 	live.Questions.SetApprovalAudience(r.approvalAudience)
 	return nil

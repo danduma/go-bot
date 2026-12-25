@@ -14,7 +14,6 @@ import (
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
 	"kami/harness/attachments"
-	"kami/harness/clock"
 	"kami/harness/failure"
 	"kami/harness/goal"
 	"kami/harness/interaction"
@@ -36,19 +35,14 @@ type NativeRuntimeIdentity struct {
 	SessionID string
 	Workspace string
 	// CWD is this Agent's initial/current directory inside the shared worker
-	// filesystem. Empty uses Workspace; child Sessions persist their own CWD.
-	CWD               string
-	AgentPreset       string
-	PermissionCeiling func() permission.Mode
+	// filesystem. Empty uses Workspace.
+	CWD         string
+	AgentPreset string
 }
 
 type NativeStorage interface {
 	CreateNative(context.Context, sessionformat.Header) (sessionformat.EventJournal, error)
 	OpenNative(context.Context) (sessionformat.EventJournal, sessionformat.PhysicalArtifact, error)
-}
-
-type NativeChildStorageFactory interface {
-	ChildNativeStorage(string) (NativeStorage, error)
 }
 
 type NativePreparedStorage interface {
@@ -59,8 +53,8 @@ type NativeBuilder interface {
 	BuildNative(context.Context, NativeRuntimeIdentity, string) (Resources, error)
 }
 
-// NativeExtensionScope is owned by one live Agent, including a fork or
-// restored Agent. It is not persisted or shared by session ID.
+// NativeExtensionScope is owned by one live Agent, including a
+// restored one. It is not persisted or shared by session ID.
 type NativeExtensionScope interface {
 	Tools(context.Context, string) ([]agent.Tool, error)
 	Context(context.Context, string) ([]agent.RuntimeContextSection, error)
@@ -97,9 +91,7 @@ type NativeFactory struct {
 	ReasoningEffort    string
 	SystemPrompt       string
 	Limits             agent.Limits
-	Children           tools.ChildCoordinator
-	Workflows          tools.WorkflowCoordinator // runs the steps of the workflow tool; without it, Children does
-	SubagentPresets    tools.SubagentPresetSelection
+	Workflows          tools.WorkflowCoordinator // runs the steps of the workflow tool; without it there is no such tool
 	Schedule           *schedule.Service
 	FileAttachments    attachments.FileStore
 	Memory             *memory.Folder
@@ -116,9 +108,6 @@ type NativeFactory struct {
 	SessionSearch *sessionsearch.Index
 	// Forgotten is what the owner had Kami forget in any chat of this account.
 	Forgotten *sessionformat.ForgottenStore
-	// WorkflowSchema is an activation-only child contract. It is not persisted
-	// and must not leak into ordinary or resumed child Sessions.
-	WorkflowSchema map[string]any
 	// ToolPreExecutePolicy is the Go-owned execution policy. Business plugins
 	// cannot wrap it or register global execution middleware.
 	ToolPreExecutePolicy agent.NativePreToolPolicy
@@ -132,7 +121,6 @@ type NativeLive struct {
 	Plan           *plan.NativeService
 	Questions      *interaction.NativeQuestions
 	Resource       Resources
-	Structured     *tools.NativeStructuredOutput
 	checkPreset    func(context.Context) error
 	closeMu        sync.Once
 	closeErr       error
@@ -212,221 +200,10 @@ func (f NativeFactory) Resume(ctx context.Context, identity NativeRuntimeIdentit
 		_ = s.Close()
 		return nil, err
 	}
-	return f.publishSession(ctx, identity, s, "resume", nil, nil)
+	return f.publishSession(ctx, identity, s, "resume", nil)
 }
 
-// ActivateChild creates a separate child Session inside the same Host. It has
-// its own v4 journal in the shared file tree, but no new container or listener.
-func (f NativeFactory) ActivateChild(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label string) (*NativeLive, error) {
-	return f.ActivateChildAt(ctx, root, parent, childID, label, "")
-}
-
-func (f NativeFactory) ActivateChildAt(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label, cwd string) (*NativeLive, error) {
-	return f.activateChild(ctx, root, parent, childID, label, cwd, nil, "")
-}
-
-func (f NativeFactory) ActivateChildWithPresetAt(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label, cwd, preset string) (*NativeLive, error) {
-	return f.activateChild(ctx, root, parent, childID, label, cwd, nil, preset)
-}
-
-// ForkChild captures only the parent's last fully closed turn. The copied
-// prefix is stored in the child's own v4 journal, so cold resume never reads
-// the parent's newer history to reconstruct this child.
-func (f NativeFactory) ForkChild(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label string) (*NativeLive, error) {
-	return f.ForkChildAt(ctx, root, parent, childID, label, "")
-}
-
-func (f NativeFactory) ForkChildAt(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label, cwd string) (*NativeLive, error) {
-	if parent == nil {
-		return nil, errors.New("native fork requires a live parent")
-	}
-	events := parent.Session.DurableEvents()
-	cut := -1
-	for index, event := range events {
-		if event.Type == "turn/end" {
-			cut = index
-		}
-	}
-	if cut < 0 {
-		return f.activateChild(ctx, root, parent, childID, label, cwd, nil, "")
-	}
-	return f.activateChild(ctx, root, parent, childID, label, cwd, events[:cut+1], "")
-}
-
-func (f NativeFactory) activateChild(ctx context.Context, root NativeRuntimeIdentity, parent *NativeLive, childID, label, cwd string, seed []sessionformat.Event, preset string) (*NativeLive, error) {
-	if parent == nil || childID == "" || childID == parent.Session.Header().ID || label == "" {
-		return nil, errors.New("invalid native child identity")
-	}
-	storage, ok := f.Storage.(NativeChildStorageFactory)
-	if !ok {
-		return nil, errors.New("native child Session storage is unavailable")
-	}
-	childStorage, err := storage.ChildNativeStorage(childID)
-	if err != nil {
-		return nil, err
-	}
-	childFactory := f
-	childFactory.Storage = childStorage
-	childFactory.Preset = parent.Preset
-	if preset != "" {
-		if f.Presets == nil {
-			return nil, errors.New("child Agent Preset registry is unavailable")
-		}
-		childFactory.Preset, err = f.Presets.Resolve(ctx, preset)
-		if err != nil {
-			return nil, err
-		}
-	}
-	identity := root
-	identity.SessionID = childID
-	identity.AgentPreset = childFactory.Preset.ID()
-	identity.PermissionCeiling = func() permission.Mode { return permission.ReadSession(parent.Session).Mode }
-	parentCWD := parent.Session.WorkingDirectory()
-	if cwd == "" {
-		cwd = parentCWD
-	} else if !filepath.IsAbs(cwd) {
-		cwd = filepath.Join(parentCWD, cwd)
-	}
-	identity.CWD = filepath.Clean(cwd)
-	if err := childFactory.validate(identity); err != nil {
-		return nil, err
-	}
-	parentHeader := parent.Session.Header()
-	header := sessionformat.Header{
-		Type: "session", Version: sessionformat.Version, ID: childID,
-		CreatedAt: clock.Now().UTC().UnixMilli(), CWD: parentHeader.CWD,
-		ParentSession: parentHeader.ID, Origin: "subagent", IsSeeded: len(seed) > 0,
-		DelegationDepth: parentHeader.DelegationDepth + 1,
-		AgentPreset:     identity.AgentPreset,
-	}
-	journal, err := childStorage.CreateNative(ctx, header)
-	if err != nil {
-		return nil, err
-	}
-	var s *sessionformat.LiveSession
-	if len(seed) == 0 {
-		s, err = sessionformat.NewLiveSession(header, journal)
-	} else {
-		prefix := append([]sessionformat.Event(nil), seed...)
-		marker := sessionformat.Event{
-			Type: "session/end-seed", Seq: uint64(len(prefix)), Time: prefix[len(prefix)-1].Time,
-			Data: json.RawMessage(`{"inherited":true}`),
-		}
-		prefix = append(prefix, marker)
-		artifact := sessionformat.PhysicalArtifact{Header: header, Events: prefix, InheritedEventCount: marker.Seq}
-		s, err = sessionformat.RestoreLiveSession(artifact, journal)
-		if err == nil {
-			err = journal.Append(ctx, prefix)
-		}
-		if err == nil {
-			err = f.Forgotten.Copy(parentHeader.ID, childID, prefix[len(prefix)-1].Seq)
-		}
-	}
-	if err != nil {
-		_ = journal.Close()
-		return nil, err
-	}
-	initialize := func() error {
-		if err := permission.Save(ctx, s, permission.ReadSession(parent.Session).Mode, true, true); err != nil {
-			return err
-		}
-		if identity.CWD != header.CWD {
-			data, err := json.Marshal(struct {
-				CWD string `json:"cwd"`
-			}{CWD: identity.CWD})
-			if err != nil {
-				return err
-			}
-			if _, err := s.Append(sessionformat.EventInput{Type: "working-directory/change", Data: data}); err != nil {
-				return err
-			}
-			if err := s.Flush(ctx); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	descriptor := &sessionformat.SubagentDescriptor{
-		Version: 3, Mode: "continuable", Provider: "native", Label: &label,
-		AgentProvider: &f.Provider, AgentModel: &f.ModelID,
-	}
-	if f.ReasoningEffort != "" {
-		descriptor.AgentReasoningEffort = &f.ReasoningEffort
-	}
-	return childFactory.publishSession(ctx, identity, s, "activation", descriptor, initialize)
-}
-
-// ResumeChild reopens only a v4 child already cataloged by its live direct
-// parent. The caller verifies adjacency; the durable header and first
-// descriptor must then agree with that claim.
-func (f NativeFactory) ResumeChild(ctx context.Context, root NativeRuntimeIdentity, parentID, childID string) (*NativeLive, error) {
-	storage, ok := f.Storage.(NativeChildStorageFactory)
-	if !ok || childID == "" || parentID == "" {
-		return nil, errors.New("native child Session storage is unavailable")
-	}
-	childStorage, err := storage.ChildNativeStorage(childID)
-	if err != nil {
-		return nil, err
-	}
-	childFactory := f
-	childFactory.Storage = childStorage
-	identity := root
-	identity.SessionID = childID
-	journal, artifact, err := childStorage.OpenNative(ctx)
-	if err != nil {
-		return nil, err
-	}
-	identity.CWD = nativeSessionCWD(artifact.Header.CWD, artifact.Events)
-	identity.AgentPreset, err = sessionformat.EffectiveAgentPreset(artifact.Header, artifact.Events)
-	childFactory.Preset = nil
-	if err == nil {
-		childFactory, identity, err = childFactory.resolvePreset(ctx, identity)
-	}
-	if err != nil {
-		_ = journal.Close()
-		return nil, err
-	}
-	if err := childFactory.validate(identity); err != nil {
-		_ = journal.Close()
-		return nil, err
-	}
-	if artifact.Header.ID != childID || artifact.Header.ParentSession != parentID ||
-		artifact.Header.Origin != "subagent" || !filepath.IsAbs(artifact.Header.CWD) || artifact.Header.DelegationDepth < 1 {
-		_ = journal.Close()
-		return nil, errors.New("native child lineage differs from its parent")
-	}
-	descriptor, err := sessionformat.FoldSubagentDescriptor(artifact.Events)
-	if err != nil || descriptor == nil || descriptor.Mode != "continuable" || descriptor.Provider != "native" {
-		_ = journal.Close()
-		return nil, errors.New("native child lacks a resumable current descriptor")
-	}
-	if descriptor.AgentProvider != nil {
-		childFactory.Provider = *descriptor.AgentProvider
-	}
-	if descriptor.AgentModel != nil {
-		childFactory.ModelID = *descriptor.AgentModel
-	}
-	if descriptor.AgentReasoningEffort != nil {
-		childFactory.ReasoningEffort = *descriptor.AgentReasoningEffort
-	}
-	if childFactory.Provider != f.Provider || childFactory.ModelID != f.ModelID || childFactory.ReasoningEffort != f.ReasoningEffort {
-		childFactory.Model = agent.RoutedModel{Base: f.Model, Route: agent.ModelRoute{
-			Provider: childFactory.Provider, Model: childFactory.ModelID, ReasoningEffort: childFactory.ReasoningEffort,
-		}}
-	}
-	s, err := sessionformat.RestoreLiveSession(artifact, journal)
-	if err != nil {
-		_ = journal.Close()
-		return nil, err
-	}
-	if err := s.Flush(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	return childFactory.publishSession(ctx, identity, s, "resume", nil, nil)
-}
-
-func (f NativeFactory) publishSession(ctx context.Context, identity NativeRuntimeIdentity, s *sessionformat.LiveSession, reason string, descriptor *sessionformat.SubagentDescriptor, initialize func() error) (_ *NativeLive, resultErr error) {
+func (f NativeFactory) publishSession(ctx context.Context, identity NativeRuntimeIdentity, s *sessionformat.LiveSession, reason string, initialize func() error) (_ *NativeLive, resultErr error) {
 	s.UseForgotten(f.Forgotten)
 	if f.SessionReady != nil {
 		f.SessionReady(s)
@@ -436,32 +213,14 @@ func (f NativeFactory) publishSession(ctx context.Context, identity NativeRuntim
 			return nil, errors.Join(err, s.Close())
 		}
 	}
-	live, err := f.publish(ctx, identity, s, reason, descriptor)
+	live, err := f.publish(ctx, identity, s, reason)
 	if err != nil {
 		return nil, err
 	}
 	return live, nil
 }
 
-// DeepSeek keeps the original project cwd in the immutable Session header;
-// later working-directory/change events determine the effective cwd.
-func nativeSessionCWD(initial string, events []sessionformat.Event) string {
-	current := initial
-	for _, event := range events {
-		if event.Type != "working-directory/change" {
-			continue
-		}
-		var change struct {
-			CWD string `json:"cwd"`
-		}
-		if json.Unmarshal(event.Data, &change) == nil && filepath.IsAbs(change.CWD) {
-			current = filepath.Clean(change.CWD)
-		}
-	}
-	return current
-}
-
-func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdentity, s *sessionformat.LiveSession, reason string, descriptor *sessionformat.SubagentDescriptor) (*NativeLive, error) {
+func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdentity, s *sessionformat.LiveSession, reason string) (*NativeLive, error) {
 	resource, err := f.Builder.BuildNative(ctx, identity, reason)
 	if err != nil {
 		_ = s.Close()
@@ -508,13 +267,6 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	approval := permission.ApprovalService{Session: s, Questions: questions}
 	permissionState := func() permission.State {
 		state := permission.ReadSession(s)
-		if identity.PermissionCeiling != nil {
-			ceiling := identity.PermissionCeiling()
-			if ceiling.Rank() < state.Mode.Rank() {
-				state.Mode = ceiling
-			}
-			state.Approval = "never"
-		}
 		return state
 	}
 	permissionRoot := s.Header().CWD
@@ -544,27 +296,9 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		// Only chats of the Kami apps have schedules, and only those apps draw cards.
 		toolset = append(toolset, tools.ShowCard{Tasks: f.Schedule, Delegated: s.Header().Origin == "subagent"})
 	}
-	if f.Children != nil {
-		if err := f.SubagentPresets.ValidateConfig(false); err != nil {
-			_ = s.Close()
-			_ = resource.close()
-			return nil, err
-		}
-		toolset = append(toolset,
-			tools.Subagent{Coordinator: f.Children, ParentID: identity.SessionID, PresetSelection: f.SubagentPresets},
-			tools.Subagent{Coordinator: f.Children, ParentID: identity.SessionID, Fork: true},
-			tools.SendMessage{Coordinator: f.Children, SenderID: identity.SessionID},
-			tools.InterruptAgent{Coordinator: f.Children, ParentID: identity.SessionID},
-			tools.ListAgents{Coordinator: f.Children, ParentID: identity.SessionID},
-		)
-	}
-	workflows := f.Workflows
-	if workflows == nil {
-		workflows, _ = f.Children.(tools.WorkflowCoordinator)
-	}
-	if workflows != nil {
+	if f.Workflows != nil {
 		toolset = append(toolset, tools.NativeWorkflow{
-			Coordinator: workflows, ParentID: identity.SessionID, Session: s, Jobs: resource.Jobs,
+			Coordinator: f.Workflows, ParentID: identity.SessionID, Session: s, Jobs: resource.Jobs,
 		})
 	}
 	toolset = append(toolset, resource.ExtraTools...)
@@ -574,7 +308,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	if f.SessionSearch != nil {
 		toolset = append(toolset, tools.NativeSessionSearch{Index: f.SessionSearch, SessionID: identity.SessionID, TopicOf: func(id string) string { return f.recallTurn(context.Background(), id, recall.Turn{}).Topic }})
 	}
-	var presetLocal, activationLocal []agent.Tool
+	var presetLocal []agent.Tool
 	if f.Preset != nil {
 		for _, name := range f.Preset.Definition().LocalTools {
 			provider := f.PresetToolProviders[name]
@@ -592,23 +326,8 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 			presetLocal = append(presetLocal, rows...)
 		}
 	}
-	var structured *tools.NativeStructuredOutput
-	if f.WorkflowSchema != nil {
-		if s.Header().Origin != "subagent" {
-			_ = s.Close()
-			_ = resource.close()
-			return nil, errors.New("structured output is limited to child activation")
-		}
-		structured, err = tools.NewNativeStructuredOutput(f.WorkflowSchema)
-		if err != nil {
-			_ = s.Close()
-			_ = resource.close()
-			return nil, err
-		}
-		activationLocal = append(activationLocal, structured)
-	}
 	inheritedTools := append([]agent.Tool(nil), toolset...)
-	toolset, err = f.presetTools(toolset, presetLocal, activationLocal)
+	toolset, err = f.presetTools(toolset, presetLocal)
 	if err != nil {
 		_ = s.Close()
 		_ = resource.close()
@@ -619,7 +338,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	if cwd == "" {
 		cwd = nativeCWD(identity)
 	}
-	basePrompt, err := f.renderPresetPrompt(identity, activeToolset, cwd, false, structured != nil)
+	basePrompt, err := f.renderPresetPrompt(identity, activeToolset, cwd, false)
 	if err != nil {
 		_ = s.Close()
 		_ = resource.close()
@@ -689,8 +408,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		out.Contexts = filterPresetContexts(f.Preset, out.Contexts, true)
 		return out, e
 	})
-	// The clock is standard-preset context for every Agent, including a child;
-	// only the four Schedule management tools are root-only.
+	// The clock is standard-preset context for every Agent.
 	if f.Schedule != nil && presetSectionAllowed(f.Preset, "time-context", "builtin:time", true) {
 		if err := loop.EnableTimeContext("UTC", 10*time.Minute); err != nil {
 			_ = s.Close()
@@ -714,19 +432,6 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		return nil, err
 	}
 	loop.SetPreStepHook(func(stepCtx context.Context) (agent.NativePreStepDecision, error) {
-		if descriptor != nil {
-			data, err := json.Marshal(descriptor)
-			if err != nil {
-				return agent.NativePreStepEnter, err
-			}
-			if _, err := s.Append(sessionformat.EventInput{Type: "subagent/descriptor", Data: data}); err != nil {
-				return agent.NativePreStepEnter, err
-			}
-			descriptor = nil
-			if err := s.Flush(stepCtx); err != nil {
-				return agent.NativePreStepEnter, err
-			}
-		}
 		return agent.NativePreStepEnter, plans.ApplyPending(stepCtx)
 	})
 	if resource.ConfineMutation != nil {
@@ -783,7 +488,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		if err != nil {
 			return "", err
 		}
-		return f.renderPresetPrompt(identity, activeToolset, cwd, mode.Active, structured != nil)
+		return f.renderPresetPrompt(identity, activeToolset, cwd, mode.Active)
 	})
 	instructionReader := &nativeInstructionReader{limit: resource.InstructionLimit}
 	if !f.WithoutInstructionFiles {
@@ -868,13 +573,13 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 				}
 				inherited = append(inherited, rows...)
 			}
-			local := append([]agent.Tool(nil), activationLocal...)
+			var local []agent.Tool
 			if f.LocalToolSource != nil {
 				rows, e := f.LocalToolSource(ctx, sid)
 				if e != nil {
 					return nil, e
 				}
-				local = append(local, rows...)
+				local = rows
 			}
 			resolved, e := f.presetTools(inherited, presetLocal, local)
 			if e != nil {
@@ -885,11 +590,11 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		}
 		loop.SetToolSource(refreshPresetTools)
 	}
-	live := &NativeLive{Preset: f.Preset, Agent: loop, Session: s, Goals: goals, Plan: plans, Questions: questions, Resource: resource, Structured: structured, extensionScope: scope}
+	live := &NativeLive{Preset: f.Preset, Agent: loop, Session: s, Goals: goals, Plan: plans, Questions: questions, Resource: resource, extensionScope: scope}
 	live.checkPreset = func(checkCtx context.Context) error {
 		// Validate Go-owned resources without starting optional business plugins.
 		// Dynamic plugin/MCP contributions still resolve through the original step boundary.
-		prompt, e := f.renderPresetPrompt(identity, toolset, cwd, false, structured != nil)
+		prompt, e := f.renderPresetPrompt(identity, toolset, cwd, false)
 		if e != nil {
 			return e
 		}

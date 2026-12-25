@@ -3,12 +3,15 @@ package hostruntime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
 	"kami/harness/agent"
 	"kami/harness/assembly"
 	"kami/harness/interaction"
+	"kami/harness/jobs"
+	"kami/internal/testsupport/session"
 )
 
 func TestHostStreamAudienceIncludesFutureSessionsAndMultipleClients(t *testing.T) {
@@ -154,52 +157,37 @@ func TestNativeHostActivityIncludesSessionActivation(t *testing.T) {
 	}
 }
 
-func TestNativeHostActivityIncludesChildJobAcrossSessions(t *testing.T) {
-	ctx := context.Background()
-	tree := &nativeTreeStore{}
-	model := &nativeJobModel{notified: make(chan struct{})}
-	factory := nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, model)
-	base := factory.Builder.(nativeRuntimeBuilder)
-	childJobs := &nativeTreeJobBuilder{nativeRuntimeBuilder: base}
-	factory.Storage = nativeTreeNode{tree: tree, id: "first"}
-	factory.Builder = childJobs
-	secondStore := &nativeRuntimeStore{}
-	host := &NativeHost{UserID: "alice", Build: func(id string, _ bool) (*NativeRuntime, error) {
-		chosen := factory
-		if id == "second" {
-			chosen = nativeRuntimeTestFactory(t, secondStore, nativeRuntimeModel{})
+func nativeHostWithJobs(t *testing.T, id string) (*NativeHost, *jobs.Registry) {
+	t.Helper()
+	registry, err := jobs.New(context.Background(), 2, 1024, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &NativeHost{UserID: "alice", Build: func(session string, _ bool) (*NativeRuntime, error) {
+		factory := nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{})
+		if session == id {
+			factory.Builder = nativeJobBuilder{nativeRuntimeBuilder: factory.Builder.(nativeRuntimeBuilder), registry: registry}
 		}
-		return &NativeRuntime{Factory: chosen, Identity: assembly.NativeRuntimeIdentity{
-			UserID: "alice", SessionID: id, Workspace: "/workspace",
+		return &NativeRuntime{Factory: factory, Identity: assembly.NativeRuntimeIdentity{
+			UserID: "alice", SessionID: session, Workspace: "/workspace",
 		}}, nil
 	}}
-	first, err := host.Activate(ctx, "first", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := host.Activate(ctx, "second", false); err != nil {
-		t.Fatal(err)
-	}
-	defer host.Close(ctx)
-	childID, err := first.SpawnChild(ctx, "first", "Research", "Check the facts", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	childStore := nativeTreeNode{tree: tree, id: childID}
-	nativeWaitFor(t, func() bool { return nativeTreeHasEvent(childStore, "turn/end") })
-	registry := childJobs.Registry(childID)
-	if registry == nil {
-		t.Fatal("child has no Job Registry")
+	t.Cleanup(func() { _ = host.Close(context.Background()) })
+	return host, registry
+}
+
+func TestNativeHostActivityIncludesJobAcrossSessions(t *testing.T) {
+	ctx := context.Background()
+	host, registry := nativeHostWithJobs(t, "first")
+	for _, id := range []string{"first", "second"} {
+		if _, err := host.Activate(ctx, id, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	release := make(chan struct{})
-	defer func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	}()
-	job, err := registry.Start("shell", "child task", func(context.Context, func([]byte)) (int, error) {
+	finish := sync.OnceFunc(func() { close(release) })
+	defer finish()
+	job, err := registry.Start("shell", "long task", func(context.Context, func([]byte)) (int, error) {
 		<-release
 		return 0, nil
 	})
@@ -213,82 +201,62 @@ func TestNativeHostActivityIncludesChildJobAcrossSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if activity, err := host.Activity(); err != nil || activity.Idle {
-		t.Fatalf("Host ignored child Job after other Session stopped: %+v, %v", activity, err)
+		t.Fatalf("Host ignored the Job after the other Session stopped: %+v, %v", activity, err)
 	}
-	close(release)
+	finish()
 	nativeWaitFor(t, func() bool {
 		activity, err := host.Activity()
 		return err == nil && activity.Idle
 	})
 }
 
-func TestNativeHostCloseDrainsRootAndChildJobs(t *testing.T) {
-	ctx := context.Background()
-	tree := &nativeTreeStore{}
-	factory := nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{})
-	builder := &nativeTreeJobBuilder{nativeRuntimeBuilder: factory.Builder.(nativeRuntimeBuilder)}
-	factory.Storage, factory.Builder = nativeTreeNode{tree: tree, id: "root"}, builder
-	host := &NativeHost{UserID: "alice", Build: func(id string, _ bool) (*NativeRuntime, error) {
-		return &NativeRuntime{Factory: factory, Identity: assembly.NativeRuntimeIdentity{
-			UserID: "alice", SessionID: id, Workspace: "/workspace",
-		}}, nil
-	}}
-	root, err := host.Activate(ctx, "root", false)
+func TestNativeHostCloseDrainsJobs(t *testing.T) {
+	host, registry := nativeHostWithJobs(t, "root")
+	if _, err := host.Activate(t.Context(), "root", false); err != nil {
+		t.Fatal(err)
+	}
+	entered, done := make(chan struct{}), make(chan struct{})
+	job, err := registry.Start("shell", "wait for Host close", func(ctx context.Context, _ func([]byte)) (int, error) {
+		close(entered)
+		<-ctx.Done()
+		close(done)
+		return 0, ctx.Err()
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = host.Close(context.Background()) })
-	childID, err := root.SpawnChild(ctx, "root", "Research", "Check the facts", false)
-	if err != nil {
+	if _, err := registry.MarkVisible(job.ID); err != nil {
 		t.Fatal(err)
 	}
-	childStore := nativeTreeNode{tree: tree, id: childID}
-	nativeWaitFor(t, func() bool { return nativeTreeHasEvent(childStore, "turn/end") })
-	cleaned := make([]chan struct{}, 0, 2)
-	for _, id := range []string{"root", childID} {
-		registry := builder.Registry(id)
-		if registry == nil {
-			t.Fatalf("missing Job Registry for %s", id)
-		}
-		entered, done := make(chan struct{}), make(chan struct{})
-		job, err := registry.Start("shell", "wait for Host close", func(ctx context.Context, _ func([]byte)) (int, error) {
-			close(entered)
-			<-ctx.Done()
-			close(done)
-			return 0, ctx.Err()
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := registry.MarkVisible(job.ID); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case <-entered:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("Job %s did not begin", id)
-		}
-		cleaned = append(cleaned, done)
-	}
-	closeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	<-entered
+	closeCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := host.Close(closeCtx); err != nil {
 		t.Fatal(err)
 	}
-	for index, done := range cleaned {
-		select {
-		case <-done:
-		default:
-			t.Fatalf("Host returned before Job %d producer cleanup", index)
-		}
+	select {
+	case <-done:
+	default:
+		t.Fatal("Host returned before the Job's cleanup")
 	}
+}
+
+// stubbornModel ignores cancellation until it is released.
+type stubbornModel struct{ entered, release chan struct{} }
+
+func (m stubbornModel) Complete(context.Context, []agent.Message, []agent.ToolSpec) (session.AssistantMessage, error) {
+	close(m.entered)
+	<-m.release
+	return session.AssistantMessage{Content: "done"}, nil
 }
 
 func TestNativeHostCloseRetriesSessionAfterDeadline(t *testing.T) {
 	ctx := context.Background()
+	model := stubbornModel{make(chan struct{}), make(chan struct{})}
+	release := sync.OnceFunc(func() { close(model.release) })
 	host := &NativeHost{UserID: "alice", Build: func(id string, _ bool) (*NativeRuntime, error) {
 		return &NativeRuntime{
-			Factory:  nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{}),
+			Factory:  nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, model),
 			Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: id, Workspace: "/workspace"},
 		}, nil
 	}}
@@ -296,20 +264,14 @@ func TestNativeHostCloseRetriesSessionAfterDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocked := make(chan struct{})
-	released := false
 	defer func() {
-		if !released {
-			close(blocked)
-		}
+		release()
 		_ = host.Close(ctx)
 	}()
-	runtime.mu.Lock()
-	runtime.children = newNativeChildManager(runtime.Factory, runtime.Identity, runtime.live, runtime.kick)
-	runtime.children.mu.Lock()
-	runtime.children.children["blocked"] = &nativeChildProcess{done: blocked, cancel: func() {}}
-	runtime.children.mu.Unlock()
-	runtime.mu.Unlock()
+	if _, err := runtime.SubmitText(ctx, "Start"); err != nil {
+		t.Fatal(err)
+	}
+	<-model.entered
 	firstCtx, cancel := context.WithTimeout(ctx, 40*time.Millisecond)
 	defer cancel()
 	if err := host.Close(firstCtx); !errors.Is(err, context.DeadlineExceeded) {
@@ -318,8 +280,7 @@ func TestNativeHostCloseRetriesSessionAfterDeadline(t *testing.T) {
 	if host.sessions["root"] == nil {
 		t.Fatal("Host lost the unfinished Session after a timed-out close")
 	}
-	close(blocked)
-	released = true
+	release()
 	if err := host.Close(ctx); err != nil {
 		t.Fatalf("retrying Host close = %v", err)
 	}

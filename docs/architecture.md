@@ -31,7 +31,7 @@ flowchart LR
 | cmd/controller | Configuration, management CLI and external HTTP entry |
 | cmd/host | Container process entry |
 | harness | Native AgentLoop, v4 Session, assembly, tools and Agent features |
-| internal/hostruntime | Multiple Sessions, child/fork lifecycle, replay and execution |
+| internal/hostruntime | Multiple Sessions, their lifecycle, replay and execution |
 | internal/host | Host composition, main-chat initialization and readiness |
 | internal/controller | Account lifecycle and streaming proxy |
 | internal/httpapi | Authenticated session HTTP surface |
@@ -66,8 +66,8 @@ The Host checks its startup configuration and writable filesystem operations
 before listening. It uses the Controller-supplied account ID and runs one active writer per
 Session, with durable inbox admission and one active turn at a time. Multiple
 Sessions and tool calls can execute concurrently. The Host pins the selected
-session model at the start of each turn. Child Agents inherit that turn's
-model, and a fork creates another context branch within the same Host.
+session model at the start of each turn. A chat has no workers of its own kind:
+`subagent` and the steps of `workflow` run on the [coding CLIs](agents.md).
 
 Each new account reserves a stable main Session ID in its existing Redis hash.
 Core startup prepares that Session without activating a model. Its constructor
@@ -93,8 +93,7 @@ fork or Cordis core plugin. It binds an internal Go AgentPreset and drives
 the existing `RunNext` with standard Inbox inputs. AgentLoop, tool pipeline,
 checkpoint and compaction execution remain shared. The composition chooses real
 static/dynamic tools and a consistent Skill view; ordinary chat keeps its full
-composition. Background results use a fresh per-turn `structured_output` wrapper
-and are accepted only after successful tool/result and turn/end commits.
+composition. A background run ends like any other turn, without a structured result.
 
 The Host owns an independent AI-selected timer and a change-trigger window.
 Each trigger summarizes every readable user conversation active in the last
@@ -108,7 +107,7 @@ the SQLite message index remains available for on-demand session_search.
 Standard time-context is sampled before each run through the existing Inbox.
 Only an explicit notify
 decision creates an `agent-message` in the main chat's next-turn queue. There is
-no automatic child-settled report or main-chat worthiness review. The usual SSE
+no main-chat worthiness review. The usual SSE
 projection sends the main Agent's resulting reply, without exposing the relay
 as a user bubble. Durable message IDs let interrupted I/O retry admission once.
 
@@ -136,7 +135,8 @@ The creation Header stores the initial identity. Before the first turn, trusted
 Go callers can select another preset by appending `agent-preset/selected`.
 Recovery reads the effective projection; missing definitions fail execution
 without hiding stored history. Live bindings retain their definitions across
-registry replacements, and forks inherit the parent's current binding.
+registry replacements. A coding agent gets the tool selection of the chat that
+started it.
 See the [Go design and implementation record](agent-preset-go-plan.zh-CN.md).
 
 ## Session projections
@@ -147,8 +147,8 @@ readers advance independently to the confirmed journal watermark. Goal
 transition validation uses the same reducer against speculative state before
 acceptance, preserving batch rollback and revision checks.
 
-Goal, Plan, policy, working directory, execution boundaries, usage, questions,
-child catalogs and background decisions read incremental state rather than
+Goal, Plan, policy, working directory, execution boundaries, usage, questions
+and background decisions read incremental state rather than
 replaying a full event snapshot. Process-local Goal activation remains disarmed
 after recovery. Model preparation caches current surface messages and refreshes
 changed content after replacement, pruning or image offload. Its current-context

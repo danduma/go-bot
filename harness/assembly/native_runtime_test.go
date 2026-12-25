@@ -28,12 +28,6 @@ type nativeMemoryStorage struct {
 	events []sessionformat.Event
 }
 
-type nativeTreeStorage struct {
-	*nativeMemoryStorage
-	mu       sync.Mutex
-	children map[string]*nativeMemoryStorage
-}
-
 func nativeMemoryJSONL(t *testing.T, storage *nativeMemoryStorage) []byte {
 	t.Helper()
 	storage.mu.Lock()
@@ -56,20 +50,6 @@ func nativeMemoryJSONL(t *testing.T, storage *nativeMemoryStorage) []byte {
 		output.WriteByte('\n')
 	}
 	return output.Bytes()
-}
-
-func (s *nativeTreeStorage) ChildNativeStorage(childID string) (NativeStorage, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.children == nil {
-		s.children = make(map[string]*nativeMemoryStorage)
-	}
-	child := s.children[childID]
-	if child == nil {
-		child = &nativeMemoryStorage{}
-		s.children[childID] = child
-	}
-	return child, nil
 }
 
 type nativeMemoryJournal struct{ store *nativeMemoryStorage }
@@ -176,60 +156,6 @@ func TestNativeFactoryPinsFullAccessIntoFreshSession(t *testing.T) {
 	defer resumed.Close()
 	if got := len(resumed.Session.DurableEvents()); got != len(wantTypes)+1 { // resume adds session/end-seed
 		t.Fatalf("resumed Session events = %d", got)
-	}
-}
-
-func TestNativeForkRecordsDelegatedPermissionsAfterSeed(t *testing.T) {
-	ctx := context.Background()
-	storage := &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}
-	factory := NativeFactory{
-		Storage: storage, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())}, Model: &observingModel{},
-		Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
-		Limits: agent.Limits{MaxSteps: 2, MaxToolCalls: 2},
-	}
-	identity := NativeRuntimeIdentity{UserID: "alice", SessionID: "parent", Workspace: "/workspace"}
-	parent, err := factory.Activate(ctx, identity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer parent.Close()
-	if _, err := parent.Agent.RunTextTurn(ctx, "Complete one turn"); err != nil {
-		t.Fatal(err)
-	}
-	child, err := factory.ForkChild(ctx, identity, parent, "child", "Fork")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer child.Close()
-	counts := map[string]int{}
-	for _, event := range child.Session.DurableEvents() {
-		counts[event.Type]++
-	}
-	for _, kind := range []string{"permission/preset", "sandbox/mode", "approval/policy"} {
-		if counts[kind] != 2 {
-			t.Fatalf("forked child %s count = %d", kind, counts[kind])
-		}
-	}
-	if counts["session/end-seed"] != 1 {
-		t.Fatalf("forked child seed marker count = %d", counts["session/end-seed"])
-	}
-	var delegated []sessionformat.Event
-	seedSeen := false
-	for _, event := range child.Session.DurableEvents() {
-		if event.Type == "session/end-seed" {
-			seedSeen = true
-			continue
-		}
-		if seedSeen && (event.Type == "sandbox/mode" || event.Type == "approval/policy" || event.Type == "permission/preset") {
-			delegated = append(delegated, event)
-		}
-	}
-	if len(delegated) != 3 || delegated[0].Type != "sandbox/mode" ||
-		string(delegated[0].Data) != `{"mode":"danger-full-access","source":"delegation"}` ||
-		delegated[1].Type != "approval/policy" ||
-		string(delegated[1].Data) != `{"policy":"never","source":"delegation"}` ||
-		delegated[2].Type != "permission/preset" {
-		t.Fatalf("forked child delegation events = %+v", delegated)
 	}
 }
 
@@ -547,106 +473,34 @@ func TestNativePlanModeAppliesAtStepAndSurvivesColdResume(t *testing.T) {
 	}
 }
 
-func TestNativeFactoryCreatesAndResumesChildSessionUnderRoot(t *testing.T) {
-	ctx := context.Background()
-	storage := &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}
+func TestNativeFactoryOffersSchedulesAndTheClock(t *testing.T) {
 	model := &observingModel{}
 	factory := NativeFactory{
-		Storage: storage, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())}, Model: model,
+		Storage: &nativeMemoryStorage{}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())}, Model: model,
 		Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
 		Limits: agent.Limits{MaxSteps: 2, MaxToolCalls: 2}, Schedule: &schedule.Service{},
 	}
-	identity := NativeRuntimeIdentity{UserID: "alice", SessionID: "root-session", Workspace: "/workspace"}
-	root, err := factory.Activate(ctx, identity)
+	live, err := factory.Activate(t.Context(), NativeRuntimeIdentity{UserID: "alice", SessionID: "root-session", Workspace: "/workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
-	if _, err := root.Agent.RunTextTurn(ctx, "Set up the task"); err != nil {
+	defer live.Close()
+	if _, err := live.Agent.RunTextTurn(t.Context(), "Set up the task"); err != nil {
 		t.Fatal(err)
 	}
-	childFactory := factory
-	childFactory.Provider = "child-provider"
-	childFactory.ModelID = "child-model"
-	childFactory.Model = agent.RoutedModel{Base: model, Route: agent.ModelRoute{Provider: "child-provider", Model: "child-model"}}
-	child, err := childFactory.ActivateChild(ctx, identity, root, "child-session", "Research")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if child.Session.Header().ParentSession != identity.SessionID || child.Session.Header().Origin != "subagent" || child.Session.Header().DelegationDepth != 1 {
-		t.Fatalf("native child lineage = %+v", child.Session.Header())
-	}
-	if _, err := child.Agent.RunTextTurn(ctx, "Research this topic"); err != nil {
-		t.Fatal(err)
-	}
-	clockSamples := func(events []sessionformat.Event) int {
-		count := 0
-		for _, event := range events {
-			if event.Type == "user/message" && strings.Contains(string(event.Data), `"kind":"time-context"`) {
-				count++
-			}
+	clocks := 0
+	for _, event := range live.Session.DurableEvents() {
+		if event.Type == "user/message" && strings.Contains(string(event.Data), `"kind":"time-context"`) {
+			clocks++
 		}
-		return count
 	}
-	if rootCount, childCount := clockSamples(root.Session.DurableEvents()), clockSamples(child.Session.DurableEvents()); rootCount != 1 || childCount != 1 {
-		t.Fatalf("standard clock context was not available to both Agents: root=%d child=%d", rootCount, childCount)
+	if clocks != 1 {
+		t.Fatalf("clock samples = %d", clocks)
 	}
-	model.mu.Lock()
-	rootSpecs, childSpecs := model.specs[0], model.specs[1]
-	model.mu.Unlock()
 	for _, name := range []string{"schedule_create", "schedule_list", "schedule_view", "schedule_edit", "show_card"} {
-		rootHas, childHas := false, false
-		for _, spec := range rootSpecs {
-			if spec.Name == name {
-				rootHas = true
-			}
+		if !slices.ContainsFunc(model.specs[0], func(spec agent.ToolSpec) bool { return spec.Name == name }) {
+			t.Errorf("the model was not offered %s", name)
 		}
-		for _, spec := range childSpecs {
-			if spec.Name == name {
-				childHas = true
-			}
-		}
-		if !rootHas || !childHas {
-			t.Fatalf("tool %s exposure: root=%v child=%v", name, rootHas, childHas)
-		}
-	}
-	descriptor, err := sessionformat.FoldSubagentDescriptor(child.Session.DurableEvents())
-	if err != nil || descriptor == nil || descriptor.Mode != "continuable" || descriptor.Label == nil || *descriptor.Label != "Research" ||
-		descriptor.AgentProvider == nil || *descriptor.AgentProvider != "child-provider" || descriptor.AgentModel == nil || *descriptor.AgentModel != "child-model" {
-		t.Fatalf("native child descriptor = %+v, %v", descriptor, err)
-	}
-	if err := child.Close(); err != nil {
-		t.Fatal(err)
-	}
-	resumed, err := factory.ResumeChild(ctx, identity, identity.SessionID, "child-session")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resumed.Close()
-	if _, err := resumed.Agent.RunTextTurn(ctx, "Continue the research"); err != nil {
-		t.Fatal(err)
-	}
-	model.mu.Lock()
-	routes := append([]agent.ModelRoute(nil), model.routes...)
-	model.mu.Unlock()
-	if len(routes) != 3 || routes[1].Provider != "child-provider" || routes[1].Model != "child-model" ||
-		routes[2].Provider != "child-provider" || routes[2].Model != "child-model" {
-		t.Fatalf("child route did not survive cold resume: %+v", routes)
-	}
-	var turns, descriptors int
-	for _, event := range resumed.Session.DurableEvents() {
-		if event.Type == "turn/end" {
-			turns++
-		}
-		if event.Type == "subagent/descriptor" {
-			descriptors++
-		}
-	}
-	if turns != 2 || descriptors != 1 {
-		t.Fatalf("native child turns=%d descriptors=%d", turns, descriptors)
-	}
-	if _, err := factory.ResumeChild(ctx, identity, "not-parent", "child-session"); err == nil {
-		t.Fatal("child resumed under another parent")
 	}
 }
 

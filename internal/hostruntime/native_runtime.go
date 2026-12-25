@@ -22,8 +22,6 @@ import (
 	"kami/harness/plan"
 	"kami/harness/session"
 	"kami/harness/sessiontitle"
-	"kami/harness/tools"
-	"kami/harness/workflow"
 	"kami/internal/modelsettings"
 )
 
@@ -66,7 +64,6 @@ type NativeRuntime struct {
 	mu                    sync.Mutex
 	stopMu                sync.Mutex
 	live                  *assembly.NativeLive
-	children              *nativeChildManager
 	wake                  chan struct{}
 	kicked, served        atomic.Uint64 // wakes asked for, and those the driver has finished with; see working_sim.go
 	drain                 chan struct{}
@@ -139,11 +136,6 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 		close(r.startDone)
 		r.mu.Unlock()
 	}()
-	_, hasChildStorage := r.Factory.Storage.(assembly.NativeChildStorageFactory)
-	r.Factory.Children = nil
-	if hasChildStorage {
-		r.Factory.Children = r
-	}
 	factory := r.Factory
 	wrap := func(model agent.Model) agent.Model {
 		if model == nil {
@@ -256,12 +248,6 @@ func (r *NativeRuntime) start(ctx context.Context, resume bool, sessionReady fun
 		return context.Canceled
 	}
 	r.activatedAt = time.Now().UTC()
-	if hasChildStorage {
-		r.children = newNativeChildManager(r.Factory, r.Identity, live, r.kick)
-		if resume {
-			reportStoppedChildren(ctx, live)
-		}
-	}
 	if live.Questions != nil {
 		live.Questions.Enable()
 		live.Questions.SetApprovalAudience(r.approvalAudience)
@@ -306,15 +292,6 @@ func (r *NativeRuntime) Activity() (sessionformat.ActivitySnapshot, error) {
 	}
 	if r.live.Resource.Jobs != nil {
 		active, since := r.live.Resource.Jobs.Activity()
-		if active {
-			snapshot.Idle = false
-		}
-		if since.After(snapshot.Since) {
-			snapshot.Since = since
-		}
-	}
-	if r.children != nil {
-		active, since := r.children.Activity()
 		if active {
 			snapshot.Idle = false
 		}
@@ -666,11 +643,6 @@ func (r *NativeRuntime) SetPermission(ctx context.Context, mode permission.Mode)
 	}
 	if r.activeCancel != nil {
 		return current, ErrPermissionBusy
-	}
-	if r.children != nil {
-		if active, _ := r.children.Activity(); active {
-			return current, ErrPermissionBusy
-		}
 	}
 	if mode != permission.FullAccess {
 		if r.live.Resource.ProbeSandbox == nil {
@@ -1134,246 +1106,6 @@ func (r *NativeRuntime) TerminationError() error {
 	return r.fatalErr
 }
 
-// Stop rejects new messages, drains every already accepted inbox item, then
-// closes the Session. A caller deadline converts the stop to an abort; the
-// durable inbox and interrupted-turn repair determine recovery afterward.
-func (r *NativeRuntime) Stop(ctx context.Context) error {
-	// Preparation/setup may call back into other Go services. Never hold the
-	// stop or state mutex while waiting for that creation transaction to drain.
-	for {
-		r.mu.Lock()
-		starting := r.startDone
-		if starting != nil {
-			select {
-			case <-starting:
-				starting = nil
-			default:
-			}
-		}
-		cancel := r.startCancel
-		if starting != nil && cancel != nil {
-			r.stopping = true
-		}
-		r.mu.Unlock()
-		if starting == nil {
-			break
-		}
-		if cancel != nil {
-			cancel()
-		}
-		select {
-		case <-starting:
-		case <-ctx.Done():
-			r.Abort()
-			return ctx.Err()
-		}
-	}
-	r.stopMu.Lock()
-	r.mu.Lock()
-	if r.startDone != nil {
-		select {
-		case <-r.startDone:
-		default:
-			r.mu.Unlock()
-			r.stopMu.Unlock()
-			return r.Stop(ctx) // Start was admitted after the barrier check.
-		}
-	}
-	defer r.stopMu.Unlock()
-	if r.live == nil {
-		attempted := r.startDone != nil
-		r.mu.Unlock()
-		if attempted {
-			return nil // Failed preparation already released its resources.
-		}
-		return errors.New("native worker is not started")
-	}
-	if r.done == nil {
-		live := r.live
-		r.stopping = true
-		r.mu.Unlock()
-		return r.finishClose(live)
-	}
-	draining := !r.stopping
-	r.stopping = true
-	r.mu.Unlock()
-	// Input admitted before this point must reach the inbox before the driver
-	// drains it and before the Session closes.
-	if err := r.settleAdmission(ctx); err != nil {
-		r.Abort()
-		return err
-	}
-	r.mu.Lock()
-	if draining {
-		if r.live.Questions != nil && r.live.Questions.Disable() && r.activeCancel != nil {
-			r.activeCancel(context.Canceled)
-		}
-		close(r.drain)
-		r.kick()
-	}
-	done, live, children := r.done, r.live, r.children
-	r.mu.Unlock()
-	if r.Factory.Schedule != nil && !r.HostOwnsSchedule {
-		r.Factory.Schedule.Close()
-	}
-	select {
-	case <-done:
-	case <-ctx.Done():
-		r.Abort()
-		return ctx.Err()
-	}
-	if children != nil {
-		if err := children.Close(ctx); err != nil {
-			r.Abort()
-			return err
-		}
-	}
-	return r.finishClose(live)
-}
-
-func (r *NativeRuntime) settleAdmission(ctx context.Context) error {
-	if r.admission.TryLock() {
-		r.admission.Unlock()
-		return nil
-	}
-	settled := make(chan struct{})
-	go func() {
-		r.admission.Lock()
-		defer r.admission.Unlock()
-		close(settled)
-	}()
-	select {
-	case <-settled:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-// Dispose is factory-owner teardown, rather than the UI's draining Stop.
-// Upstream clears a ready machine's inbox on disposal, but failed/unpublished
-// creation retains accepted input for recovery. Stop still drains every writer
-// and resource; cancellation alone never transfers ownership of them.
-func (r *NativeRuntime) Dispose(ctx context.Context) error {
-	r.Abort()
-	if err := r.settleAdmission(ctx); err != nil {
-		return err
-	}
-	r.mu.Lock()
-	live, ready, compactDone := r.live, r.done != nil, r.compactDone
-	r.mu.Unlock()
-	var err error
-	if live != nil && ready && !r.dead() {
-		err = live.Agent.CancelPending(ctx)
-	}
-	// A manual compaction runs outside the turn driver. Its cancellation must
-	// settle before scoped effects or the Session writer can be closed.
-	if compactDone != nil {
-		select {
-		case <-compactDone:
-		case <-ctx.Done():
-			return errors.Join(err, ctx.Err())
-		}
-	}
-	return errors.Join(err, r.Stop(ctx))
-}
-
-// Abort is for owner loss or process shutdown. It cancels the active turn;
-// unlike Stop, it does not consume queued user messages before exiting.
-func (r *NativeRuntime) Abort() {
-	r.mu.Lock()
-	r.stopping = true
-	cancel := r.cancel
-	startCancel := r.startCancel
-	compactCancel := r.compactCancel
-	children := r.children
-	r.mu.Unlock()
-	if startCancel != nil {
-		startCancel()
-	}
-	if cancel != nil {
-		cancel()
-	}
-	if compactCancel != nil {
-		compactCancel()
-	}
-	if children != nil {
-		children.CancelAll()
-	}
-	if r.Factory.Schedule != nil && !r.HostOwnsSchedule {
-		r.Factory.Schedule.Close()
-	}
-}
-
-func (r *NativeRuntime) childCoordinator() (*nativeChildManager, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.children == nil || r.stopping || r.fatalErr != nil {
-		return nil, errors.New("native child coordinator is unavailable")
-	}
-	return r.children, nil
-}
-
-func (r *NativeRuntime) SpawnChild(ctx context.Context, parentID, label, prompt string, fork bool) (string, error) {
-	return r.SpawnChildAt(ctx, parentID, label, prompt, "", fork)
-}
-
-func (r *NativeRuntime) SpawnChildAt(ctx context.Context, parentID, label, prompt, cwd string, fork bool) (string, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return "", err
-	}
-	return children.SpawnChildAt(ctx, parentID, label, prompt, cwd, fork)
-}
-
-func (r *NativeRuntime) SpawnChildWithPreset(ctx context.Context, parentID, label, prompt, cwd, preset string, fork bool) (string, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return "", err
-	}
-	return children.SpawnChildWithPreset(ctx, parentID, label, prompt, cwd, preset, fork)
-}
-
-func (r *NativeRuntime) RunWorkflowChild(ctx context.Context, parentID, prompt string, options workflow.AgentOptions) (workflow.AgentResult, error) {
-	return r.RunWorkflowChildObserved(ctx, parentID, prompt, options, nil)
-}
-
-func (r *NativeRuntime) RunWorkflowChildObserved(ctx context.Context, parentID, prompt string, options workflow.AgentOptions, started func(string)) (workflow.AgentResult, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return workflow.AgentResult{}, err
-	}
-	return children.RunWorkflowChildObserved(ctx, parentID, prompt, options, started)
-}
-
-func (r *NativeRuntime) SendChildMessage(ctx context.Context, senderID, targetID, content string) (string, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return "", err
-	}
-	return children.SendChildMessage(ctx, senderID, targetID, content)
-}
-
-func (r *NativeRuntime) InterruptChild(ctx context.Context, parentID, childID string) (string, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return "", err
-	}
-	return children.InterruptChild(ctx, parentID, childID)
-}
-
-func (r *NativeRuntime) ListChildren(ctx context.Context, parentID string) ([]tools.ChildStatus, error) {
-	children, err := r.childCoordinator()
-	if err != nil {
-		return nil, err
-	}
-	return children.ListChildren(ctx, parentID)
-}
-
-func (r *NativeRuntime) Close() error {
-	return r.Stop(context.Background())
-}
-
 func (r *NativeRuntime) HistoryWindow(ctx context.Context, request sessionformat.HistoryRequest) (sessionformat.HistoryWindow, error) {
 	r.mu.Lock()
 	if r.live == nil {
@@ -1411,21 +1143,4 @@ func (r *NativeRuntime) SetInitialTitle(ctx context.Context, title string) error
 	}
 	_, err := r.titles.NameIfEmpty(ctx, title)
 	return err
-}
-
-// finishClose runs once. An uncertain last write still closes the journal and
-// releases its claim, so it does not keep the Session from being reopened.
-func (r *NativeRuntime) finishClose(live *assembly.NativeLive) error {
-	r.closeOnce.Do(func() {
-		r.closeError = r.closeLive(live)
-		r.released.Store(r.closeError == nil || errors.Is(r.closeError, sessionformat.ErrV4UncertainWrite))
-	})
-	return r.closeError
-}
-
-func (r *NativeRuntime) closeLive(live *assembly.NativeLive) error {
-	if r.titles != nil {
-		r.titles.Close()
-	}
-	return live.Close()
 }

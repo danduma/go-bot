@@ -87,11 +87,6 @@ func (r *NativeRuntime) holdingQuestions() []interaction.Pending {
 			return nil
 		}
 	}
-	if r.children != nil {
-		if active, _ := r.children.Activity(); active {
-			return nil
-		}
-	}
 	return slices.DeleteFunc(r.live.Questions.Pending(), func(p interaction.Pending) bool { return p.State != "open" })
 }
 

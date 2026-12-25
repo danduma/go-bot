@@ -125,7 +125,7 @@ func (f NativeFactory) ActivateWithSessionOptions(ctx context.Context, identity 
 			return nil, errors.Join(err, s.Close())
 		}
 	}
-	return f.publishSession(ctx, identity, s, "activation", nil, func() error {
+	return f.publishSession(ctx, identity, s, "activation", func() error {
 		for _, event := range s.Events() {
 			if event.Type == "permission/preset" || event.Type == "sandbox/mode" || event.Type == "approval/policy" {
 				return nil

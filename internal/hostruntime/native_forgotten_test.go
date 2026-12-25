@@ -7,13 +7,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"kami/harness/agent"
 	"kami/harness/assembly"
 	"kami/harness/memory"
 	"kami/harness/session"
-	"kami/harness/workflow"
 	"kami/internal/testsupport/session"
 )
 
@@ -51,7 +49,6 @@ func startForgetting(t *testing.T, model agent.Model) (*NativeRuntime, func(ids 
 		t.Fatal(err)
 	}
 	factory := nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, model)
-	factory.Storage = nativeTreeNode{tree: &nativeTreeStore{}, id: "root"}
 	factory.Forgotten = store
 	worker := &NativeRuntime{Factory: factory, Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: "root", Workspace: t.TempDir()}}
 	if err := worker.Start(t.Context(), false); err != nil {
@@ -114,61 +111,5 @@ func TestGoalGoesOnWithoutWhatWasForgotten(t *testing.T) {
 			t.Fatalf("request %d = %s", i+1, request)
 		}
 		last = n
-	}
-}
-
-func TestHelperAnswerFromBeforeForgettingIsCut(t *testing.T) {
-	entered, release := make(chan struct{}, 1), make(chan struct{})
-	model := &forgottenModel{answer: func(call int) session.AssistantMessage {
-		if call > 1 {
-			return session.AssistantMessage{Content: "done"}
-		}
-		entered <- struct{}{}
-		<-release
-		return session.AssistantMessage{Content: "The old address was Calle Luna 3."}
-	}}
-	t.Run("background helper", func(t *testing.T) {
-		worker, forget := startForgetting(t, model)
-		child, err := worker.SpawnChild(t.Context(), "root", "Research", "Find an answer", false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		waitEntered(t, entered)
-		forget("root", child) // The parent is idle.
-		release <- struct{}{}
-		nativeWaitFor(t, func() bool { return len(model.seen()) == 2 })
-		if notice := model.seen()[1]; strings.Contains(notice, "Calle") || !strings.Contains(notice, sessionformat.ForgottenText) || !strings.Contains(notice, child) {
-			t.Fatalf("the parent sees %s", notice)
-		}
-	})
-	t.Run("workflow helper", func(t *testing.T) {
-		model.mu.Lock()
-		model.requests = nil
-		model.mu.Unlock()
-		worker, forget := startForgetting(t, model)
-		var child string
-		var result workflow.AgentResult
-		var err error
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			result, err = worker.RunWorkflowChildObserved(t.Context(), "root", "Find an answer", workflow.AgentOptions{}, func(id string) { child = id })
-		}()
-		waitEntered(t, entered)
-		forget("root", child)
-		release <- struct{}{}
-		<-done
-		if err != nil || !result.Completed || result.Value != sessionformat.ForgottenText {
-			t.Fatalf("the workflow gets %+v, %v", result, err)
-		}
-	})
-}
-
-func waitEntered(t *testing.T, entered <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the helper did not ask its model")
 	}
 }

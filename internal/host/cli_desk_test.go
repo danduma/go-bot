@@ -251,9 +251,6 @@ func TestBackgroundAgentMayDelegate(t *testing.T) {
 	if got := names(standardPresetDefinition().Tools); len(got) != 8 {
 		t.Fatal(got)
 	}
-	if standardPresetDefinition().Tools.Allows("subagent_fork", "builtin:subagent_fork") {
-		t.Fatal("include_conversation replaces subagent_fork")
-	}
 }
 
 func TestTopicNotesReachItsTasks(t *testing.T) {

@@ -11,7 +11,6 @@ import (
 	"kami/harness/plan"
 	"kami/harness/session"
 	"kami/harness/skills"
-	"kami/harness/tools"
 )
 
 type NativePresetToolProvider func(context.Context, NativeRuntimeIdentity, *sessionformat.LiveSession, Resources) ([]agent.Tool, error)
@@ -143,7 +142,7 @@ func filterPresetContexts(binding *agentpreset.Binding, rows []agent.RuntimeCont
 	return filtered
 }
 
-func (f NativeFactory) renderPresetPrompt(identity NativeRuntimeIdentity, toolset []agent.Tool, cwd string, planActive, structured bool) (string, error) {
+func (f NativeFactory) renderPresetPrompt(identity NativeRuntimeIdentity, toolset []agent.Tool, cwd string, planActive bool) (string, error) {
 	d := f.Preset.Definition()
 	variables := map[string]string{"account.id": identity.UserID, "session.id": identity.SessionID, "cwd": cwd, "workspace": identity.Workspace}
 	core := d.Persona.Prefix
@@ -173,9 +172,6 @@ func (f NativeFactory) renderPresetPrompt(identity NativeRuntimeIdentity, toolse
 	}
 	if f.SessionSearch != nil && hasPresetTool(toolset, "session_search") {
 		add("session-search:instruction", "builtin:session-search", "If the user refers to an earlier conversation, or relevant context may be in a previous session, look it up with session_search before asking the user to repeat it.")
-	}
-	if structured {
-		add("structured-output:instruction", "builtin:structured-output", tools.NativeStructuredOutputInstruction)
 	}
 	if planActive {
 		add("plan:policy", "builtin:plan", plan.Policy)
@@ -222,7 +218,7 @@ func (f NativeFactory) CheckPreset(ctx context.Context, identity NativeRuntimeId
 	}
 	// This is a detached resume using the existing Builder contract. A new
 	// lifecycle reason would reject valid container builders.
-	live, err := f.publish(ctx, identity, shadow, "resume", nil)
+	live, err := f.publish(ctx, identity, shadow, "resume")
 	if err != nil {
 		return err
 	}

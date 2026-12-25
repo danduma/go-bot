@@ -9,10 +9,7 @@ import (
 	"kami/harness/agent"
 )
 
-const NativeStructuredOutputInstruction = "When you have your final answer, you MUST report it by calling the `structured_output` tool with arguments matching its parameter schema exactly. Do not finish with a plain text answer: only the tool call counts as your result."
-
-// NativeStructuredOutput is scoped to one workflow child activation. It is
-// never installed on a resumed child or shared across sibling Sessions.
+// NativeStructuredOutput captures the one result of one turn, once it is saved.
 type NativeStructuredOutput struct {
 	schema  json.RawMessage
 	mu      sync.Mutex
@@ -55,7 +52,7 @@ func (t *NativeStructuredOutput) Execute(ctx context.Context, raw json.RawMessag
 }
 
 // SettleResult runs in Go's Result phase, after the ordered journal flush.
-// Rejected output or a failed commit must not become a workflow result.
+// Rejected output or a failed commit must not become a result.
 func (t *NativeStructuredOutput) SettleResult(callID string, success bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

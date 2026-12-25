@@ -12,8 +12,6 @@ import (
 func TestUpstreamToolParameterRootsRemainOpen(t *testing.T) {
 	specs := []agent.ToolSpec{
 		(NativeGetGoal{}).Spec(), (NativeCreateGoal{}).Spec(), (NativeUpdateGoal{}).Spec(),
-		(Subagent{}).Spec(), (Subagent{Fork: true}).Spec(),
-		(SendMessage{}).Spec(), (InterruptAgent{}).Spec(), (ListAgents{}).Spec(),
 		(NativeSchedule{Name: "schedule_create"}).Spec(), (NativeSchedule{Name: "schedule_list"}).Spec(),
 		(NativeSchedule{Name: "schedule_view"}).Spec(), (NativeSchedule{Name: "schedule_edit"}).Spec(),
 		(NativeTodoWrite{}).Spec(), exitPlanModeSpec(), (ReadImage{}).Spec(),

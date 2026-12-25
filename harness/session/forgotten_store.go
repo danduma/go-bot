@@ -199,37 +199,6 @@ func (s *LiveSession) ModelMessage(message json.RawMessage) json.RawMessage {
 	return message
 }
 
-// ModelAnswer is the answer of the turn that just ended, for text that goes to
-// another model. The owner can have had Kami forget something while it was written.
-func (s *LiveSession) ModelAnswer(answer string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cuts := s.forgotten.Cuts(s.header.ID)
-	if answer == "" || cuts == nil {
-		return answer
-	}
-	for _, event := range slices.Backward(s.events) {
-		if event.Type != "assistant/message" {
-			continue
-		}
-		cut, found := cuts.Seqs[event.Seq]
-		message, _, err := eventMessage(event)
-		if !found || err != nil {
-			return answer
-		}
-		var left struct{ Content []struct{ Type, Text string } }
-		_ = json.Unmarshal(cut.apply(message), &left)
-		answer = ""
-		for _, block := range left.Content {
-			if block.Type == "text" {
-				answer += block.Text
-			}
-		}
-		return answer
-	}
-	return answer
-}
-
 // NewModelSurface is an empty surface with the same cuts, for replaying this Session.
 func (s *LiveSession) NewModelSurface() *SurfaceState {
 	s.mu.Lock()

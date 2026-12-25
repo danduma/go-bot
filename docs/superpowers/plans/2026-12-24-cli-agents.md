@@ -447,7 +447,7 @@ Only now, when nothing uses them.
 
 **Files:** the "Delete" list, `internal/hostruntime/native_runtime.go`, `harness/assembly/native_runtime.go`, `internal/host/agent_presets.go`, tests.
 
-- [ ] Remove the native child manager, `subagent_fork`, `agent_preset` and the child constructors. `rg 'nativeChildManager|SpawnChild|ForkChildAt|subagent_fork'` then finds nothing.
+- [x] Remove the native child manager, `subagent_fork`, `agent_preset` and the child constructors. `rg 'nativeChildManager|SpawnChild|ForkChildAt|subagent_fork'` then finds nothing.
 - [ ] Commit `refactor(harness): remove native child agents`.
 
 ### Task 14: API and `kami agents`

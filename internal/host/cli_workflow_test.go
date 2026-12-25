@@ -23,7 +23,7 @@ import (
 
 // The steps of a duty's workflow are CLI agents, and they ask first when the duty does. In
 // the background the duty's turn is over by then, and the owner's own turn can be open.
-func TestADutysWorkflowAsksFirstOnCLIAgents(t *testing.T) {
+func TestADutysWorkflowAsksFirst(t *testing.T) {
 	const owner, duty = "owner", "duty"
 	for name, c := range map[string]struct {
 		start      string
@@ -38,6 +38,7 @@ func TestADutysWorkflowAsksFirstOnCLIAgents(t *testing.T) {
 		"the duty stopped asking":           {start: duty, background: true, change: "stop asking"},
 		"the duty was removed":              {start: duty, background: true, change: "remove", asks: true},
 		"the owner's":                       {start: owner, background: true},
+		"the owner's, in the foreground":    {start: owner},
 		"the owner's, during a duty's turn": {start: owner, background: true, open: duty},
 	} {
 		t.Run(name, func(t *testing.T) {

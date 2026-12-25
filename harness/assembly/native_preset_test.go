@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"kami/harness/agent"
@@ -24,47 +23,29 @@ func (f presetModelFunc) Complete(ctx context.Context, m []agent.Message, t []ag
 	return f(ctx, m, t)
 }
 
-func TestPresetForkRetainsParentDefinitionAndSpawnCanChooseCurrentDefinition(t *testing.T) {
+func TestReplacedPresetAppliesOnlyToChatsOpenedLater(t *testing.T) {
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "research", Persona: agentpreset.PersonaSpec{Prefix: "Original identity."}})
-	f.Storage = &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}
-	parent, err := f.Activate(t.Context(), id)
+	open, err := f.Activate(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer parent.Close()
-	if _, err := parent.Agent.RunTextTurn(t.Context(), "Root task"); err != nil {
-		t.Fatal(err)
-	}
+	defer open.Close()
 	if err := f.Presets.Replace(agentpreset.Definition{ID: "research", Persona: agentpreset.PersonaSpec{Prefix: "Current identity."}}); err != nil {
 		t.Fatal(err)
 	}
-	fork, err := f.ForkChild(t.Context(), id, parent, "fork-retained", "Fork work")
+	f.Storage, id.SessionID = &nativeMemoryStorage{}, "later"
+	later, err := f.Activate(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fork.Close()
-	if !fork.Preset.Same(parent.Preset) {
-		t.Fatal("fork resolved replacement instead of inheriting parent binding")
-	}
-	if _, err := fork.Agent.RunTextTurn(t.Context(), "Continue fork"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(m.prompts[len(m.prompts)-1], "Original identity.") {
-		t.Fatal("fork lost original composition")
-	}
-	spawn, err := f.ActivateChildWithPresetAt(t.Context(), id, parent, "spawn-current", "Independent work", "", "research")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer spawn.Close()
-	if spawn.Preset.Same(parent.Preset) {
-		t.Fatal("explicit spawn did not resolve the current definition")
-	}
-	if _, err := spawn.Agent.RunTextTurn(t.Context(), "Independent task"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(m.prompts[len(m.prompts)-1], "Current identity.") {
-		t.Fatal("spawn lost selected composition")
+	defer later.Close()
+	for want, live := range map[string]*NativeLive{"Original identity.": open, "Current identity.": later} {
+		if _, err := live.Agent.RunTextTurn(t.Context(), "Work"); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(m.prompts[len(m.prompts)-1], want) {
+			t.Fatalf("the chat lost %q", want)
+		}
 	}
 }
 
@@ -306,47 +287,6 @@ func TestPresetLocalToolsOverrideInheritedAndRemainExecutable(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("local tool did not execute")
-	}
-}
-
-func TestSamePresetChildrenHaveIndependentStructuredResultsAndQuestions(t *testing.T) {
-	f, id, _ := presetFixture(t, agentpreset.Definition{ID: "shared"})
-	f.Storage = &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}
-	parent, err := f.Activate(t.Context(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer parent.Close()
-	f.WorkflowSchema = map[string]any{"type": "object", "properties": map[string]any{"value": map[string]any{"type": "string"}}, "required": []string{"value"}}
-	children := make([]*NativeLive, 2)
-	for i, name := range []string{"one", "two"} {
-		childFactory := f
-		childFactory.Model = presetModelFunc(func(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error) {
-			return modeldata.AssistantMessage{ToolCalls: []modeldata.ToolRequest{{ID: "result", Name: "structured_output", Arguments: `{"value":"` + name + `"}`}}}, nil
-		})
-		children[i], err = childFactory.ActivateChild(t.Context(), id, parent, name, "Independent result")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer children[i].Close()
-	}
-	if children[0].Questions == children[1].Questions || children[0].Structured == children[1].Structured || !children[0].Preset.Same(children[1].Preset) {
-		t.Fatal("definition sharing leaked mutable Agent resources")
-	}
-	var wg sync.WaitGroup
-	for _, child := range children {
-		wg.Go(func() {
-			if _, err := child.Agent.RunTextTurn(t.Context(), "Complete the work"); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	wg.Wait()
-	for i, name := range []string{"one", "two"} {
-		value, ok := children[i].Structured.Captured()
-		if !ok || value.(map[string]any)["value"] != name {
-			t.Fatalf("crossed child result: %v", value)
-		}
 	}
 }
 

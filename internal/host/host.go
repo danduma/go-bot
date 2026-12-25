@@ -663,8 +663,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if err != nil {
 					return nil, err
 				}
-				// The steps of a workflow are sessions of their own, and give no work away.
-				if sim == nil && id == sid {
+				if sim == nil {
 					available = append(available, chatTasks.tools(binding.Definition().Tools)...)
 				}
 				own := duties

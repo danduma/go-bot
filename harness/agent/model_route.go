@@ -2,9 +2,6 @@ package agent
 
 import (
 	"context"
-	"errors"
-
-	"kami/internal/modeldata"
 )
 
 type modelRouteKey struct{}
@@ -39,30 +36,6 @@ func WithModelRoute(ctx context.Context, route ModelRoute) context.Context {
 func ModelRouteFromContext(ctx context.Context) (ModelRoute, bool) {
 	route, ok := ctx.Value(modelRouteKey{}).(ModelRoute)
 	return route, ok && route.Provider != "" && route.Model != ""
-}
-
-// RoutedModel changes only one child activation's model route. The parent and
-// sibling Agents keep their own model settings and request headers.
-type RoutedModel struct {
-	Base  Model
-	Route ModelRoute
-}
-
-func (m RoutedModel) Complete(ctx context.Context, messages []Message, specs []ToolSpec) (modeldata.AssistantMessage, error) {
-	if m.Base == nil || m.Route.Provider == "" || m.Route.Model == "" {
-		return modeldata.AssistantMessage{}, errors.New("model route is unavailable")
-	}
-	return m.Base.Complete(WithModelRoute(ctx, m.Route), messages, specs)
-}
-
-func (m RoutedModel) CheckRoute(ctx context.Context, route ModelRoute) error {
-	checker, ok := m.Base.(interface {
-		CheckRoute(context.Context, ModelRoute) error
-	})
-	if !ok {
-		return errors.New("model route preflight is unavailable")
-	}
-	return checker.CheckRoute(ctx, route)
 }
 
 // TurnModel carries one immutable model configuration through a turn.

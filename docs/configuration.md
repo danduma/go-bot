@@ -87,7 +87,8 @@ Apply tuning when creating or replacing the Host.
 Add one or more OpenAI Responses or Anthropic Messages compatible endpoints in Model settings.
 Each endpoint has its own API key and ordered model IDs. New sessions use the
 first model of the default endpoint. An individual session can switch models
-during the lifetime of its Host. Child agents inherit the parent turn's route.
+during the lifetime of its Host. Coding agents have
+their own accounts and models; see [agents](agents.md).
 The Host uses a 1,000,000-token context budget.
 
 In **Settings → Web search**, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave, Firecrawl or SpecStream,

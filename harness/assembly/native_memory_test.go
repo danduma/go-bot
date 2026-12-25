@@ -67,7 +67,7 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 	store := memory.NewFolder(dir)
 	model := &memoryTurnModel{}
 	factory := NativeFactory{
-		Storage: &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
+		Storage: &nativeMemoryStorage{}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
 		Model: model, Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
 		Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4}, Memory: store, MemoryPlace: func(string) string { return "Main chat" },
 	}
@@ -160,16 +160,11 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 		t.Fatalf("memory updates rewrote system: events=%d, want only the initial system", systemEvents)
 	}
 	saveNote(t, factory.Memory, memory.Note{Path: memory.CorePath, Body: "Use the new archive directory."})
-	fork, err := factory.ForkChild(ctx, identity, resumed, "native-memory-fork", "Check saved notes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fork.Close()
-	if _, err := fork.Agent.RunTextTurn(ctx, "Use the saved archive location."); err != nil {
+	if _, err := resumed.Agent.RunTextTurn(ctx, "Use the saved archive location."); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(memoryRuntimeText(model.requests[len(model.requests)-1]), "Use the new archive directory.") {
-		t.Fatal("fork did not read the current memory after inheriting the parent's history")
+		t.Fatal("the resumed session did not read the current memory")
 	}
 	for _, request := range model.requests {
 		for _, fact := range []string{rememberedPreference, updatedPreference, "Use the new archive directory."} {
@@ -200,7 +195,7 @@ func TestASavedDateIsComparedWithTheCalendar(t *testing.T) {
 	model := &commitModel{}
 	starts := time.Date(2027, 3, 13, 1, 0, 0, 0, time.UTC)
 	factory := NativeFactory{
-		Storage: &nativeTreeStorage{nativeMemoryStorage: &nativeMemoryStorage{}}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
+		Storage: &nativeMemoryStorage{}, Builder: nativeTestBuilder{newContainerTestBuilder(t, t.TempDir())},
 		Model: model, Provider: "test-provider", ModelID: "test-model", SystemPrompt: "Help with the user's task.",
 		Limits: agent.Limits{MaxSteps: 4, MaxToolCalls: 4}, Memory: memory.NewFolder(t.TempDir()),
 		MemoryCalendar: func(context.Context, time.Time, time.Time) ([]memory.Event, error) {

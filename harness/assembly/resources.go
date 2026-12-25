@@ -10,7 +10,7 @@ import (
 )
 
 // Resources are the native Session's container-local tools and Skill catalog.
-// The user Host creates them for each top-level or child Session.
+// The user Host creates them for each Session.
 type Resources struct {
 	Files           tools.FileView
 	ConfineMutation func(context.Context) context.Context

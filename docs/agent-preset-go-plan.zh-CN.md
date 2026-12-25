@@ -213,22 +213,18 @@ Persona 内容可沿用上游模板变量的功能：只对 Go 已登记变量�
 
 纯读历史与恢复执行要分开：读取已存 Session 日志、文件和消息时不必激活 Agent 或启动 Node，也不因定义被移除就隐藏历史；只有再次运行这个 Agent 才必须解析可用定义。上游为插件化历史呈现提供 acquireScope，这里无需复制成“打开历史必加载 Preset 插件树”。
 
-## 7. Fork、Spawn、Schedule 和主会话
+## 7. 编码 Agent、Schedule 和主会话
 
 | 入口 | Preset 规则 |
 | --- | --- |
 | 普通手动创建 | 未指定时用当前默认组合；本轮不增加前端选择器 |
 | 主会话 | 与普通会话使用同一默认 `standard`，不新增主会话专用 Preset；`mainSessionId`、欢迎消息、不可归档和后台投递目标属于产品层职责 |
-| Spawn | 由可信 Go 调用方指定时解析独立组合；未指定时继承父 Agent 当前绑定。若子 Agent 工具配置了 agentPreset 则用该默认，配置 allowedAgentPresets 才向模型暴露 agent_preset 枚举；未配置不让模型任意选身份 |
-| Fork | 继承分叉点实际生效的组合；同进程优先沿用已绑定定义，不能仅复制旧 Header 字符串 |
-| 子会话冷恢复 | 从自身已提交事实读取，不依赖创建它的父 Agent 当前状态 |
+| 编码 Agent（`subagent`、`workflow` 步骤） | 在 CLI 上运行，没有自己的 Preset；其 Kami 工具按发起会话实际生效的组合筛选。原生子 Agent、`agent_preset` 参数和 Fork 工具已移除，见 [agents](agents.md) |
 | Schedule 新会话目标 | 创建任务时捕获来源会话实际生效的 Preset；执行时解析；不改原定时规则和投递机制 |
 | Schedule 原会话目标 | 使用目标会话自己的有效组合；不从任务字段覆盖一个已经开始的会话 |
 | 后台主动服务 | 继续独立生命周期和现有能力；其内部组合可经 Registry 统一解析，不给普通创建接口开放内部后台入口 |
 
 工作目录的创建/继承与 Preset 分离。Preset 不能恢复成“每种角色另建目录”的新约定。模型和权限也继续使用原有会话机制，不增加每个 Preset 的 API Key 或模型配置。
-
-上游 tool-subagent 的独立 Preset 选择仅用于支持该能力的进程内 Spawn；Fork 继承对话和组合，拒绝独立改选。默认 ID 与允许列表需要校验空值、重复值及包含关系；所引用定义在真正创建子 Agent 时解析，不因父 Agent 启动就提前创建子 Agent。本轮通过 SubagentPresetSelection 接通这两个配置；只有配置允许列表才向模型暴露 agent_preset 参数。
 
 Schedule 工具创建“新会话”目标时，上游捕获的是调用 Agent 当前实际组合，不是旧 Header。Go NativeSchedule 已改为从实际 Binding 保存 AgentPreset；目标创建成功后按其已保存身份恢复，不能在重试中重新套用来源会话后来改变的组合。Preset 本身不改变 Schedule 的工作目录继承、任务状态或投递时机。
 
@@ -272,7 +268,6 @@ internal/host/
 | `harness/session/artifact.go` 及新身份投影 | 纯投影读取 Header 与 selected 事件，并在创建、恢复及冷读身份中使用 |
 | `internal/host/host.go` | 普通/主会话使用 Registry；保留内部定义的路由隔离，去掉能力层只认 standard 的分支 |
 | `internal/host/proactive.go`、`internal/proactive/composition.go` | 由同一 Registry 绑定后台定义，删除手工覆盖 factory.Composition 的路径 |
-| `harness/tools/subagent.go`、`internal/hostruntime/native_subagents.go` | 配置化的 Spawn 选择、Fork 绑定继承、子会话冷恢复 |
 | `harness/tools/native_schedule.go`、Schedule 激活入口 | 从实际有效身份捕获新会话目标；恢复解析目标自己的身份 |
 | 现有插件提供者与 Skill 注册表适配入口 | 补来源元数据和每 Agent 只读视图；保持 Cordis 生命周期及原安装流程 |
 | 冷读、列表与历史检索入口 | 保留创建 Header 原文，使用纯投影查询有效身份；纯读不启动模型或插件运行实例 |
@@ -298,9 +293,9 @@ Preset 选择不自动安装/启用插件，不为每个 Agent 复制一套 Cord
 askuserquestion / ask_user_question
 exitplanmode / exit_plan_mode
 get_goal / create_goal / update_goal
-subagent / subagent_fork / send_message / interrupt_agent / list_agents / workflow
+workflow / agents_status / agent_account / agent_cli
 schedule_create / schedule_edit
-present
+present / show_card
 ```
 
 Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器、记忆、session_search、现有其他工具及已启用插件能力全部保留。工具未注册或插件未启用时不凭空补入；后台不因 preset 再安装或启用服务。后台通过 background_progress 管理多个后续安排，通过 send_to_main 联系主会话；普通输出留在自身历史，使用普通完成机制结束。旧结构化结果只用于升级恢复。
@@ -385,8 +380,6 @@ Schedule 的 list/view、文件读写、Shell、readimage、搜索、浏览器�
 | 绑定声明 | NativeFactory 在 Activate/Resume 前解析；不可变 Binding 保存在 NativeLive.Preset |
 | 空白会话改选 | `NativeRuntime.SelectAgentPreset` 或 `NativeHost.SelectAgentPreset`，没有新增 HTTP/UI 选择入口 |
 | 不激活 Agent 查询有效身份 | `NativeHost.PresetForSession`；底层为 `sessionformat.EffectiveAgentPreset` |
-| 配置 Spawn 的默认/允许选择 | `NativeFactory.SubagentPresets`，工具 schema 按允许列表暴露 `agent_preset` |
-| 独立子 Agent 可信 Go 调用 | `ActivateChildWithPresetAt`；普通 ActivateChild/Fork 使用父绑定 |
 | System/上下文来源 | PromptSections / RuntimeSources；插件适配器在调用动态回调前检查来源规则 |
 
 身份模板变量为 `account.id`、`session.id`、`cwd`、`workspace`。非空 Prefix 替换默认基础身份，Suffix 在其他 System 贡献后追加；complete 只保留 Prefix。关闭记忆注入不会删除记忆工具或文件；关闭某工具后不再附加要求调用该工具的专用指南。runtime-context 与独立 time-context 保持既有日志和刷新机制。

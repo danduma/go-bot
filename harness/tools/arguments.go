@@ -43,7 +43,7 @@ func decodeStrictToolObject(raw json.RawMessage, into any) error {
 	return nil
 }
 
-// decodeGoalArgs is shared by native Goal and Subagent tools. Their argument
+// decodeGoalArgs is shared by the native Goal tools. Their argument
 // roots are open, but each call must still contain exactly one JSON object.
 func decodeGoalArgs(raw json.RawMessage, into any) error {
 	trimmed := bytes.TrimSpace(raw)

@@ -957,6 +957,21 @@ func (m *nativeGateModel) Complete(ctx context.Context, _ []agent.Message, _ []a
 	}
 }
 
+func nativeWaitFor(t *testing.T, check func() bool) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		if check() {
+			return
+		}
+		select {
+		case <-deadline:
+			t.Fatal("native state did not settle")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 func nativeRuntimeTestFactory(t *testing.T, store *nativeRuntimeStore, model agent.Model) assembly.NativeFactory {
 	t.Helper()
 	return assembly.NativeFactory{
@@ -1009,105 +1024,6 @@ func TestNativeRuntimeResumeGoalWakesIdleWorker(t *testing.T) {
 	}
 	if !goalInput {
 		t.Fatal("resumed idle goal did not enqueue its continuation")
-	}
-}
-
-func TestNativeRuntimeStopDeadlineCoversChildDrainAndCanRetry(t *testing.T) {
-	worker := &NativeRuntime{
-		Factory:  nativeRuntimeTestFactory(t, &nativeRuntimeStore{}, nativeRuntimeModel{}),
-		Identity: assembly.NativeRuntimeIdentity{UserID: "alice", SessionID: "native-child-stop-deadline", Workspace: t.TempDir()},
-	}
-	if err := worker.Start(context.Background(), false); err != nil {
-		t.Fatal(err)
-	}
-	blocked := make(chan struct{})
-	cancelled := make(chan struct{}, 1)
-	worker.mu.Lock()
-	worker.children = newNativeChildManager(worker.Factory, worker.Identity, worker.live, worker.kick)
-	worker.mu.Unlock()
-	worker.children.mu.Lock()
-	worker.children.children["blocked"] = &nativeChildProcess{
-		cancel: func() {
-			select {
-			case cancelled <- struct{}{}:
-			default:
-			}
-		},
-		done: blocked,
-	}
-	worker.children.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-	defer cancel()
-	started := time.Now()
-	if err := worker.Stop(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("stopping with a noncooperative child = %v", err)
-	}
-	if time.Since(started) > time.Second {
-		t.Fatal("child drain ignored the caller's Stop deadline")
-	}
-	select {
-	case <-cancelled:
-	default:
-		t.Fatal("timed-out child drain did not cancel the child")
-	}
-	close(blocked)
-	if err := worker.Stop(context.Background()); err != nil {
-		t.Fatalf("retrying child drain after it settled: %v", err)
-	}
-}
-
-func TestNativeChildManagerCloseDeadlineCoversPendingCreator(t *testing.T) {
-	manager := &nativeChildManager{children: make(map[string]*nativeChildProcess)}
-	manager.pending.Add(1)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	if err := manager.Close(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("pending creator close deadline = %v", err)
-	}
-	manager.pending.Done()
-	if err := manager.Close(context.Background()); err != nil {
-		t.Fatalf("retrying close after creator settled: %v", err)
-	}
-}
-
-func TestNativeChildManagerKeepsClosingChildVisibleUntilResourcesClose(t *testing.T) {
-	session, err := sessionformat.NewLiveSession(sessionformat.Header{Type: "session", Version: 4, ID: "closing-child", CreatedAt: 1}, nativeRuntimeJournal{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	defer func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	}()
-	live := &assembly.NativeLive{Session: session, Resource: assembly.Resources{Close: func() error {
-		close(entered)
-		<-release
-		return nil
-	}}}
-	ctx, cancel := context.WithCancel(context.Background())
-	process := &nativeChildProcess{live: live, cancel: func() {}, done: make(chan struct{}), wake: make(chan struct{}, 1)}
-	manager := &nativeChildManager{children: map[string]*nativeChildProcess{"closing-child": process}}
-	cancel()
-	go manager.driveChild(ctx, nil, process)
-	select {
-	case <-entered:
-	case <-time.After(time.Second):
-		t.Fatal("child did not enter resource cleanup")
-	}
-	deadline, stop := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer stop()
-	if err := manager.Close(deadline); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("manager missed child still closing resources: %v", err)
-	}
-	close(release)
-	<-process.done
-	if err := manager.Close(context.Background()); err != nil {
-		t.Fatalf("manager did not finish after child resource close: %v", err)
 	}
 }
 

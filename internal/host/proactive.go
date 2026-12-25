@@ -225,7 +225,6 @@ func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.St
 	factory, identity := runtime.Factory, runtime.Identity
 	identity.AgentPreset = proactive.PresetID
 	factory.ResolveTurnModel = func(context.Context) (agent.TurnModel, error) { return b.models.backgroundRoute(state.MainSessionID) }
-	factory.Children = nil
 	factory.MemoryChanged = nil // its own work does not wake it recursively
 	factory.MemoryPlace = func(string) string { return "Background work" }
 	b.filePath = func(ref agent.NativeFileAttachmentRef) string {

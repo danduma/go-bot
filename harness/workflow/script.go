@@ -15,7 +15,7 @@ import (
 )
 
 // Delegate is the only external capability available to a workflow script.
-// The eventual Subagent adapter owns child admission, limits, and cleanup.
+// The coding agents behind it own admission, limits, and cleanup.
 type Delegate func(context.Context, string) (any, error)
 
 // AgentOptions are what a script asks for. What is empty in Agent, Account, Model and
