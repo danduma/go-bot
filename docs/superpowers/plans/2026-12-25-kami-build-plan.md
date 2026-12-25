@@ -206,9 +206,9 @@ file again right before editing it, and commit right after.
 
 **Files:** `sim/cases/chat/*.yaml`, `internal/host/chat_latency_test.go`, `frontend/src/chat/timing.ts`, `mobile/src/timing.ts`.
 
-- [ ] 20 scripted conversations: quick facts, plans with several limits, a long task, small talk, dictated text and two languages. Each lists the claims a right answer must contain. 10 also have a planted mistake for the checker.
-- [ ] Time four marks on phone and Web: tap to own bubble, to first sign, to first text, to finished. They stay on the device and in the Host log, without message text.
-- [ ] Commit `test(chat): measure answers and waiting`.
+- [x] 20 scripted conversations: quick facts, plans with several limits, a long task, small talk, dictated text and two languages. Each lists the claims a right answer must contain. 10 also have a planted mistake for the checker.
+- [x] Time four marks on phone and Web: tap to own bubble, to first sign, to first text, to finished. They stay on the device and in the Host log, without message text.
+- [x] Commit `test(chat): measure answers and waiting`.
 
 ### CHAT 1: First sign
 
