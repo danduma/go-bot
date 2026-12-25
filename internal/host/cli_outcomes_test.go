@@ -171,8 +171,10 @@ func TestFinishedTaskWakesItsChatOnceAlsoAfterARestart(t *testing.T) {
 	if err := os.WriteFile(path, append(open, []byte(`{"in":{"id":3,"jsonrpc":"2.0","method":"turn/start","params":{"clientUserMessageId":"$first","...":true}}}
 {"out":{"id":3,"result":{"turn":{"id":"turn"}}}}
 {"out":{"method":"turn/started","params":{"threadId":"fixture","turn":{"id":"turn"}}}}
+{"out":{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn","item":{"type":"userMessage","id":"user-one","clientId":"$first"}}}}
 {"in":{"id":4,"jsonrpc":"2.0","method":"turn/steer","params":{"clientUserMessageId":"$second","expectedTurnId":"turn","threadId":"fixture","input":"$_"}}}
 {"out":{"id":4,"result":{"turnId":"turn"}}}
+{"out":{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn","item":{"type":"userMessage","id":"user-two","clientId":"$second"}}}}
 {"out":{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn","item":{"type":"agentMessage","id":"answer","text":"The page is finished."}}}}
 {"out":{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn","status":"completed"}}}}
 `)...), 0600); err != nil {
