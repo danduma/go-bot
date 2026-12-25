@@ -35,6 +35,9 @@ func Run(ctx context.Context, args []string, in io.ReadCloser, out io.Writer, er
 		}
 		return kamitools.ServeMCP(ctx, kamitools.NewClient(os.Getenv("KAMI_SOCKET"), *session), in, writeCloser{out})
 	}
+	if len(args) > 0 && args[0] == "agents" {
+		return runAgents(ctx, args[1:], in, out, errOut)
+	}
 	if len(args) >= 2 && args[0] == "tools" {
 		session := os.Getenv(kamitools.SessionEnv)
 		if session == "" {
@@ -67,7 +70,7 @@ func Run(ctx context.Context, args []string, in io.ReadCloser, out io.Writer, er
 			return nil
 		}
 	}
-	return errors.New("usage: kami mcp --session <session> | tools list | tools call <name> --json '<object>' | skills get kami")
+	return errors.New("usage: kami mcp --session <session> | tools list | tools call <name> --json '<object>' | agents <command> | skills get kami")
 }
 
 // The caller owns its output stream.

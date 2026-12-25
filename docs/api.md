@@ -257,6 +257,40 @@ A connection with `method: "app"` signs in through
 `method: "signin"` signs in through `/v1/host/mcp/servers/{id}/authorize`. A
 rejected change returns 400 with a readable `message`.
 
+## Coding agents
+
+[Agents](agents.md) are the CLIs that do Kami's tasks. The Host serves these routes; the
+Controller only passes them on. Responses never contain a login or an API key.
+
+| Method/path | Purpose |
+| --- | --- |
+| GET /v1/agents | Versions, and accounts in the owner's order with sign-in, quota and models |
+| POST /v1/agents/accounts | Add an account with `{cli, name, note, forChannels}` and sign in. OpenCode also takes `service`, `method`, `apiKey` and `answer` |
+| PATCH /v1/agents/accounts/{id} | Change `name`, `note` or `enabled` |
+| DELETE /v1/agents/accounts/{id} | Sign out and remove. `409 account_in_use` lists the tasks on it; ask the owner, then repeat with `?stopActivity=true` |
+| PUT /v1/agents/order | `{accounts: [id, …]}`, the first choice first |
+| POST /v1/agents/accounts/{id}/sign-in | Sign in again |
+| POST /v1/agents/accounts/{id}/refresh | Read the quota again |
+| POST /v1/agents/sign-ins/{id}/code | `{code}` from the sign-in page |
+| DELETE /v1/agents/sign-ins/{id} | Cancel a sign-in |
+| POST /v1/agents/clis/{cli}/install, /update, /previous-version | Install, look for a newer version now, or go back and stay there. `202` after 20 seconds: it goes on by itself |
+| GET /v1/agents/tasks?sessionId=&active=true | Tasks with their helpers |
+| POST /v1/agents/tasks | Start one with `{description, prompt}` and optionally `sessionId`, `job`, `cli`, `account`, `model`, `effort`, `cwd`, `alsoWrite`, `worktree`, `includeConversation` |
+| GET /v1/agents/tasks/{id} | Messages, changed files and result |
+| POST /v1/agents/tasks/{id}/messages | `{text, questionId}` |
+| POST /v1/agents/tasks/{id}/stop | Stop a task or a helper |
+
+Failures are `{error, message}`. If no account can work, `resetsAt` says when one can, as
+far as that is known.
+
+Changes arrive on `GET /v1/host/stream` as events whose name begins with `agent.`:
+`agent.account.*`, `agent.signin.*`, `agent.quota.*`, `agent.models.changed`,
+`agent.install.*`, `agent.update.*`, `agent.task.*` and `agent.helper.*`. There is no
+second stream. After an event or a reconnect, read the snapshot, the list or the task
+again. Each of these has a `bootId` and a `revision`. Drop an answer with the same
+`bootId` and a lower `revision` than the one you show. Take any answer with a new
+`bootId`, because the Host has started again.
+
 ## Plugins
 
 The Host account.json `plugins` field contains only per-package selections:

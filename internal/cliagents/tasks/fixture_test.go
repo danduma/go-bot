@@ -264,7 +264,7 @@ func start(t *testing.T, root string, a *accounts) *host {
 		h.told = append(h.told, told{task, n})
 		return nil
 	})
-	h.engine, err = cliagent.Open(t.Context(), cliagent.Options{Root: folders.Session(""), Backend: a, Relayed: service.Relayed,
+	h.engine, err = cliagent.Open(t.Context(), cliagent.Options{Root: folders.Session(""), Backend: a, Relayed: service.Relayed, Began: service.Began,
 		Notify: func(ctx context.Context, n cliagent.Notice) error {
 			h.mu.Lock()
 			late := h.late

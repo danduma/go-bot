@@ -161,7 +161,13 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 			return none, err
 		}
 	}
+	readable := []string{e.Folders.Installs(), tools}
 	if !shared {
+		// The owner's PATH names the wrappers, with which a task runs another CLI by hand.
+		if err := e.Folders.WriteWrappers(); err != nil {
+			return none, fmt.Errorf("prepare the programs of the agents: %w", err)
+		}
+		readable = append(readable, e.Folders.Wrappers())
 		if err := kamiskill.Install(e.Folders.Skills()); err != nil {
 			return none, fmt.Errorf("prepare the Kami skill: %w", err)
 		}
@@ -207,7 +213,7 @@ func (e Environments) Open(s Session) (driver.Environment, error) {
 	}
 
 	access := executor.Access{
-		Own: own, Read: []string{e.Folders.Installs(), tools}, Connect: []string{e.Folders.Socket()},
+		Own: own, Read: readable, Connect: []string{e.Folders.Socket()},
 		Hidden: []string{e.Folders.private("..")}, Owner: !shared, Groups: groupsOf(s.Token),
 	}
 	folders := append([]string{}, s.AlsoWrite...)

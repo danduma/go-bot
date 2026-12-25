@@ -201,7 +201,7 @@ func (s *Service) claim(task Task) (e *entry, existing bool, err error) {
 		}
 	}
 	e = newEntry(task)
-	e.stepping = task.OneOff
+	e.stepping, e.untold = task.OneOff, true
 	s.tasks[task.ID] = e
 	if err := writeTasks(s.path, s.allLocked()); err != nil {
 		delete(s.tasks, task.ID)
@@ -216,6 +216,7 @@ func (s *Service) replace(old *entry, task Task) (*entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := newEntry(task)
+	e.untold = true
 	old.task.Replaced, s.tasks[task.ID] = true, e
 	if err := writeTasks(s.path, s.allLocked()); err != nil {
 		old.task.Replaced = false
@@ -324,7 +325,7 @@ func (s *Service) launch(ctx context.Context, engine *cliagent.Engine, id string
 	if err := s.change(id, func(t *Task) { t.Started = true }); err != nil {
 		slog.Error("save that a task has started", "task", id, "error", err)
 	}
-	s.publish("queued", task, nil)
+	s.tellQueued(task)
 	return Started{Task: s.get(id), Agent: agentOf(picked, in.Agent.Effort)}, nil
 }
 

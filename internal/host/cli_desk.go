@@ -255,6 +255,10 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	return startedView(started), nil
+}
+
+func startedView(started tasks.Started) any {
 	return struct {
 		ID        string      `json:"agent_id"`
 		Job       string      `json:"job"`
@@ -263,7 +267,7 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 		Branch    string      `json:"branch,omitempty"`
 		Continued bool        `json:"continued,omitempty"`
 		Note      string      `json:"note,omitempty"`
-	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, started.Note}, nil
+	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, started.Note}
 }
 
 // start is a task with what the Host knows of the chat that asks.

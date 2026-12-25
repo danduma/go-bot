@@ -32,7 +32,7 @@ type Options struct {
 	Publish  func(name string, data any) // named events; may be nil
 }
 
-// Event is the data of agent.task.queued, steered, waiting, completed, failed and cancelled,
+// Event is the data of agent.task.queued, started, steered, waiting, completed, failed and cancelled,
 // and of agent.helper.started, completed, failed and stopped.
 type Event struct {
 	Task    string              `json:"task"`
@@ -67,6 +67,9 @@ type entry struct {
 	// stepping is set while a workflow reads what a OneOff task does. It changes only while
 	// giving is held. No workflow outlives the Host, so it is not saved.
 	stepping bool
+	// untold is set until agent.task.queued is out. The agent can begin before that, and
+	// began keeps it until then.
+	untold, began bool
 }
 
 func newEntry(task Task) *entry {
@@ -289,6 +292,39 @@ func (s *Service) publish(name string, task Task, failure *enginebridge.Error) {
 	}
 }
 
+// tellQueued tells of a new task, and then that it has begun if it has already.
+func (s *Service) tellQueued(task Task) {
+	s.publish("queued", task, nil)
+	s.mu.Lock()
+	e := s.tasks[task.ID]
+	began := e != nil && e.began
+	if e != nil {
+		e.untold, e.began = false, false
+	}
+	s.mu.Unlock()
+	if began {
+		s.publish("started", task, nil)
+	}
+}
+
+// Began is for cliagent.Options.Began. A helper has told of its start already.
+func (s *Service) Began(ref enginebridge.SessionRef) {
+	s.mu.Lock()
+	e := s.tasks[ref.Handle]
+	if e == nil || e.task.Deleting || e.task.Lead != "" {
+		s.mu.Unlock()
+		return
+	}
+	if e.untold {
+		e.began = true
+		s.mu.Unlock()
+		return
+	}
+	task := e.task.clone()
+	s.mu.Unlock()
+	s.publish("started", task, nil)
+}
+
 // Notice wraps the delivery to chats, for cliagent.Options.Notify. It works before Attach,
 // because the engine delivers old notices as soon as it is open.
 func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) error) func(context.Context, cliagent.Notice) error {
@@ -297,6 +333,7 @@ func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) er
 		task := Task{ID: n.Session.Handle, Parent: n.Parent}
 		if e := s.tasks[task.ID]; e != nil {
 			task = e.task.clone()
+			e.began = false // This news is newer.
 		}
 		s.mu.Unlock()
 		if task.Deleting {

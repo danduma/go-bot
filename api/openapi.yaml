@@ -1809,6 +1809,496 @@ paths:
                   error: {type: string, enum: [already_answered, request_changed]}
                   request: {$ref: '#/components/schemas/ApprovalRequest'}
         '503': {description: Storage unavailable}
+  /v1/agents:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List the CLIs and accounts of the coding agents
+      operationId: getAgents
+      description: Read it again after an event whose name begins with agent. on the Host stream, and after a reconnect. See AgentsVersion for how to order two answers.
+      responses:
+        '200':
+          description: CLIs, and accounts in the order of the owner
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentsSnapshot'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/accounts:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Add an account and sign in
+      operationId: addAgentAccount
+      description: Installs the CLI first if it is missing. Events whose name begins with agent.signin. and the snapshot show the link and the progress. A new account whose first sign-in is cancelled is removed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentAccountInput'}
+      responses:
+        '201':
+          description: The sign-in
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentSignIn'}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/accounts/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      summary: Rename an account, change its note, or turn it on or off
+      operationId: updateAgentAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {name: {type: string, minLength: 1}, note: {type: string}, enabled: {type: boolean}}}
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentAccount'}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such account (account_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: This account comes from the model settings and is changed there (account_of_settings)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+    delete:
+      summary: Sign out and remove an account
+      operationId: removeAgentAccount
+      description: While tasks work on it, the answer is 409 with these tasks, so that the client can ask the owner. With stopActivity they are stopped first.
+      parameters:
+      - {name: stopActivity, in: query, schema: {type: boolean, default: false}}
+      responses:
+        '204': {description: Removed}
+        '404':
+          description: No such account (account_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: Tasks work on it (account_in_use, with tasks), or it comes from the model settings (account_of_settings)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/order:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    put:
+      summary: Set the order in which accounts are chosen
+      operationId: orderAgentAccounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [accounts], properties: {accounts: {type: array, minItems: 1, uniqueItems: true, items: {type: string}, description: Account ids. Those left out follow in their old order.}}}
+      responses:
+        '204': {description: Saved}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such account (account_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/accounts/{id}/sign-in:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Sign in to an account again
+      operationId: signInAgentAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentLogin'}
+      responses:
+        '201':
+          description: The sign-in
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentSignIn'}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such account (account_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: This account comes from the model settings and is changed there (account_of_settings)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/accounts/{id}/refresh:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Read the quota of an account again
+      operationId: refreshAgentAccount
+      description: An answer that is less than a minute old is used again. If the CLI does not answer, quotaError says why and quota is the last known one.
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentAccount'}
+        '404':
+          description: No such account (account_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/sign-ins/{id}/code:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Pass on the code that the sign-in page gave
+      operationId: giveAgentSignInCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [code], properties: {code: {type: string, writeOnly: true}}}
+      responses:
+        '200':
+          description: The sign-in
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentSignIn'}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such sign-in (sign_in_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: It expects no code now (code_not_expected)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/sign-ins/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    delete:
+      summary: Cancel a sign-in
+      operationId: cancelAgentSignIn
+      responses:
+        '204': {description: Cancelled}
+        '404':
+          description: No such sign-in (sign_in_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/clis/{cli}/install:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: cli, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Install a CLI
+      operationId: installAgentCLI
+      responses:
+        '200':
+          description: The CLI
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '202':
+          description: Still going on after 20 seconds. It continues without the request, and the Host stream tells how it ends.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '404':
+          description: No such CLI (cli_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '502':
+          description: It failed (agent_failed); message says why
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/clis/{cli}/update:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: cli, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Look for a newer version of a CLI now
+      operationId: updateAgentCLI
+      responses:
+        '200':
+          description: The CLI
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '202':
+          description: Still going on after 20 seconds. It continues without the request, and the Host stream tells how it ends.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '404':
+          description: No such CLI (cli_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '502':
+          description: It failed (agent_failed); message says why
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/clis/{cli}/previous-version:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: cli, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Go back to the version before and keep it
+      operationId: holdAgentCLI
+      responses:
+        '200':
+          description: The CLI
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '202':
+          description: Still going on after 20 seconds. It continues without the request, and the Host stream tells how it ends.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentCLI'}
+        '404':
+          description: No such CLI (cli_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: No earlier version is there (no_previous_version)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '502':
+          description: It failed (agent_failed); message says why
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/tasks:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List the tasks of the agents
+      operationId: listAgentTasks
+      parameters:
+      - {name: sessionId, in: query, schema: {type: string, format: uuid}, description: Only tasks of this chat}
+      - {name: active, in: query, schema: {type: boolean, default: false}, description: Only tasks that have not ended}
+      responses:
+        '200':
+          description: Tasks with their helpers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/AgentsVersion'}, {type: object, required: [tasks], properties: {tasks: {type: array, items: {$ref: '#/components/schemas/AgentTask'}}}}]}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+    post:
+      summary: Start a task
+      operationId: startAgentTask
+      description: Answers as soon as the task is saved. Questions and results go to its chat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentTaskInput'}
+      responses:
+        '201':
+          description: The task
+          content:
+            application/json:
+              schema: {type: object, required: [task, agent], properties: {task: {type: object, additionalProperties: true}, agent: {$ref: '#/components/schemas/AgentWorker'}, continued: {type: boolean, description: The work joined the lasting session of the app}, note: {type: string}}}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such chat (chat_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: No account can work now; resetsAt says when one can, if it is known
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/tasks/{id}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Read a task or a helper
+      operationId: getAgentTask
+      responses:
+        '200':
+          description: The task with its messages, changed files and result
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/AgentsVersion'}, {$ref: '#/components/schemas/AgentTaskDetail'}]}
+        '404':
+          description: No such task (task_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/tasks/{id}/messages:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Tell a task something, or answer its question
+      operationId: messageAgentTask
+      description: A helper takes messages only from its orchestrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [text], properties: {text: {type: string, minLength: 1}, questionId: {type: string}}}
+      responses:
+        '202': {description: Saved for the agent}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '404':
+          description: No such task (task_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '409':
+          description: It cannot take this now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+  /v1/agents/tasks/{id}/stop:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Stop a task with its helpers, or one helper
+      operationId: stopAgentTask
+      responses:
+        '204': {description: Stopped}
+        '404':
+          description: No such task (task_not_found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
+        '503':
+          description: The agents are unavailable (agents_unavailable)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentError'}
   /v1/speech/settings:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -2283,7 +2773,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions, chosen answers and links to messages in topics, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. chat.read carries the sessionId of a chat and a ChatRead after a message of either side was saved or a device reported reading further. It replaces the count before it. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again. Nor is chat.read; the counts are in /v1/sessions and /v1/topics."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions, chosen answers and links to messages in topics, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. chat.read carries the sessionId of a chat and a ChatRead after a message of either side was saved or a device reported reading further. It replaces the count before it. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again. Nor is chat.read; the counts are in /v1/sessions and /v1/topics. Events whose name begins with agent. tell of accounts, sign-ins, quotas, versions, tasks and helpers of the coding agents. They are not repeated after a reconnect. Clients then read /v1/agents and /v1/agents/tasks again, and after an event the one that it is about."
           content:
             text/event-stream:
               schema: {type: string}
@@ -4147,6 +4637,199 @@ components:
             properties:
               addresses: {type: array, items: {$ref: '#/components/schemas/AppFetchPermission'}}
   schemas:
+    AgentsVersion:
+      type: object
+      description: Orders the answers. Of two with the same bootId, the one with the higher revision was read later; ignore the other. A new bootId means that the Host has started again; take its answer whatever the revision is.
+      required: [bootId, revision]
+      properties:
+        bootId: {type: string}
+        revision: {type: integer, format: int64}
+    AgentError:
+      type: object
+      required: [error, message]
+      properties:
+        error: {type: string}
+        message: {type: string}
+        resetsAt: {type: string, format: date-time, description: When an account can work again}
+        tasks: {type: array, items: {$ref: '#/components/schemas/AgentTask'}, description: Only with account_in_use}
+    AgentsSnapshot:
+      allOf:
+      - {$ref: '#/components/schemas/AgentsVersion'}
+      - type: object
+        required: [clis, accounts]
+        properties:
+          clis: {type: array, items: {$ref: '#/components/schemas/AgentCLI'}}
+          accounts: {type: array, items: {$ref: '#/components/schemas/AgentAccount'}}
+    AgentCLI:
+      type: object
+      required: [id, name, installing, channels]
+      properties:
+        id: {type: string, enum: [codex, claude, agy, opencode]}
+        name: {type: string}
+        version: {type: string, description: Left out if none is installed}
+        previous: {type: string, description: The version that previous-version goes back to}
+        installing: {type: boolean}
+        channels: {type: boolean, description: Whether it can work for channels with other people}
+    AgentAccount:
+      type: object
+      required: [account, signedIn, quota, models]
+      properties:
+        account:
+          type: object
+          required: [id, cli, name, enabled, source]
+          properties:
+            id: {type: string}
+            cli: {type: string}
+            name: {type: string}
+            note: {type: string, description: When to use it}
+            enabled: {type: boolean}
+            source: {type: string, description: Where the login comes from. An account of the model settings is changed there.}
+            forChannels: {type: boolean}
+            createdAt: {type: string, format: date-time}
+            login: {type: object, additionalProperties: true, description: 'Who signed in, without the login itself'}
+        signedIn: {type: boolean}
+        quota:
+          type: object
+          required: [known, blocked]
+          properties:
+            known: {type: boolean, description: False for an account that pays for what it uses}
+            plan: {type: string}
+            blocked: {type: boolean}
+            checkedAt: {type: string, format: date-time}
+            windows:
+              type: array
+              items:
+                type: object
+                required: [name, usedPercent]
+                properties:
+                  name: {type: string}
+                  usedPercent: {type: number}
+                  resetsAt: {type: string, format: date-time}
+        quotaError: {type: string, description: Why the quota is not newer}
+        models:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              description: {type: string}
+              efforts: {type: array, items: {type: string}}
+              default: {type: boolean}
+        signIn: {$ref: '#/components/schemas/AgentSignIn'}
+    AgentLogin:
+      type: object
+      additionalProperties: false
+      description: Only OpenCode needs these. It signs in to many services.
+      properties:
+        service: {type: string}
+        method: {type: string}
+        apiKey: {type: string, writeOnly: true}
+        answer: {type: object, additionalProperties: true, description: Answers that some methods ask for}
+    AgentAccountInput:
+      type: object
+      additionalProperties: false
+      required: [cli]
+      properties:
+        cli: {type: string, enum: [codex, claude, agy, opencode]}
+        name: {type: string}
+        note: {type: string}
+        forChannels: {type: boolean, description: For tasks that other people can start. Such an account never works for the owner's own tasks.}
+        service: {type: string}
+        method: {type: string}
+        apiKey: {type: string, writeOnly: true}
+        answer: {type: object, additionalProperties: true}
+    AgentSignIn:
+      type: object
+      required: [id, cli, accountId, state, needsCode]
+      properties:
+        id: {type: string}
+        cli: {type: string}
+        accountId: {type: string}
+        state: {type: string, enum: [installing, waiting, checking, done, failed, expired]}
+        url: {type: string, description: The page to sign in on}
+        userCode: {type: string, description: A code to type on that page}
+        needsCode: {type: boolean, description: The page gives a code to pass on}
+        error: {type: string}
+        reason: {type: string}
+        sameAs: {type: string, description: The account that has this login already}
+    AgentWorker:
+      type: object
+      required: [cli, account, name]
+      properties:
+        cli: {type: string}
+        account: {type: string}
+        name: {type: string, description: The name of the account}
+        model: {type: string}
+        effort: {type: string}
+    AgentTaskInput:
+      type: object
+      additionalProperties: false
+      required: [description, prompt]
+      properties:
+        sessionId: {type: string, format: uuid, description: 'The chat that the task belongs to. Without it, the main chat.'}
+        description: {type: string, description: A short title}
+        job: {type: string, description: What kind of work it is, default: General assistant}
+        prompt: {type: string}
+        cli: {type: string, description: 'Without cli and account, Kami chooses by the order and the quota'}
+        account: {type: string, description: Id of an account}
+        model: {type: string}
+        effort: {type: string}
+        cwd: {type: string, description: 'Without it, the folder of the chat'}
+        alsoWrite: {type: array, items: {type: string}}
+        worktree: {type: boolean, description: Work on a Git branch and in a folder of its own}
+        includeConversation: {type: boolean}
+    AgentTask:
+      type: object
+      required: [task, state]
+      properties:
+        task:
+          type: object
+          additionalProperties: true
+          required: [id, job, description, workspace, createdAt]
+          properties:
+            id: {type: string}
+            job: {type: string}
+            description: {type: string}
+            parent: {type: string, description: The chat that hears of questions and results}
+            lead: {type: string, description: Only of a helper; the task that it works in}
+            name: {type: string, description: Only of a helper}
+            place: {type: object, properties: {topic: {type: string}, app: {type: string}}}
+            workspace: {type: string}
+            worktree: {type: object, properties: {path: {type: string}, branch: {type: string}, base: {type: string}, gitDir: {type: string}}}
+            createdAt: {type: string, format: date-time}
+        agent: {$ref: '#/components/schemas/AgentWorker'}
+        state: {type: string, enum: [queued, running, waiting, completed, failed, cancelled]}
+        step: {type: string, description: The last tool that it started}
+        since: {type: string, format: date-time}
+        background: {type: integer, description: Commands that it left running}
+        questions: {type: array, items: {type: object, additionalProperties: true, required: [id, kind, title]}}
+        failure: {type: object, additionalProperties: true, required: [code, message]}
+        helpers: {type: array, items: {$ref: '#/components/schemas/AgentTask'}}
+    AgentTaskDetail:
+      allOf:
+      - {$ref: '#/components/schemas/AgentTask'}
+      - type: object
+        properties:
+          messages: {type: array, items: {type: string}, description: The last messages of the agent}
+          result: {type: object, additionalProperties: true}
+          changed: {type: array, items: {type: string}, description: Changed files in its folder. Tasks that share a folder can have changed them too.}
+          changedError: {type: string}
+          talk:
+            type: array
+            description: What the agents told each other
+            items:
+              type: object
+              properties:
+                at: {type: string, format: date-time}
+                kind: {type: string, enum: [start, message, result]}
+                from: {type: string}
+                fromName: {type: string}
+                to: {type: string}
+                toName: {type: string}
+                text: {type: string}
+                state: {type: string, enum: [sent, delivered, failed]}
     Topic:
       type: object
       required: [slug, title, sessionId, path, archived]

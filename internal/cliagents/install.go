@@ -407,8 +407,8 @@ func (i *Installs) Hold(cli CLI, version string) (string, error) {
 		if installed.Version != version {
 			return nil
 		}
-		other := i.other(spec, installed)
-		if other == "" || slices.Contains(installed.Held, other) {
+		other := i.goesBackTo(spec, installed)
+		if other == "" {
 			return ErrNoOther
 		}
 		// Previous keeps this one on disk, for Release.
@@ -467,6 +467,14 @@ func (i *Installs) Release(cli CLI, version string) (string, error) {
 func (i *Installs) report(event Event) {
 	slog.Info(event.Name, "cli", event.CLI, "version", event.Version, "previous", event.Previous)
 	i.Tell(event)
+}
+
+// goesBackTo is where Hold goes: never to a version that is held itself.
+func (i *Installs) goesBackTo(spec Spec, installed Installed) string {
+	if other := i.other(spec, installed); !slices.Contains(installed.Held, other) {
+		return other
+	}
+	return ""
 }
 
 // other is the version to go back to: one that completed a run, if there is one.

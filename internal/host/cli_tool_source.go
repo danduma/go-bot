@@ -183,6 +183,12 @@ func (s *cliToolSource) tools(ctx context.Context, task cliagent.ToolSession) ([
 	return available, selection, nil
 }
 
+// selection is what an agent may use of the tools that Kami offers.
+func (s *cliToolSource) selection(ctx context.Context, task cliagent.ToolSession) (agentpreset.Selection, error) {
+	_, selection, err := s.scope(ctx, task)
+	return selection, err
+}
+
 func (s *cliToolSource) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

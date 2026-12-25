@@ -18,6 +18,7 @@ import (
 
 	"kami/extensions/catalog"
 	"kami/harness/agent"
+	"kami/harness/agentpreset"
 	"kami/harness/assembly"
 	"kami/harness/attachments"
 	"kami/harness/content"
@@ -36,6 +37,7 @@ import (
 	"kami/internal/authorization"
 	"kami/internal/board"
 	"kami/internal/channels"
+	"kami/internal/cliagents"
 	"kami/internal/cliagents/tasks"
 	"kami/internal/config"
 	"kami/internal/connectors"
@@ -113,11 +115,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}
 	var connectorRef atomic.Pointer[connectors.Service]
+	shells := &chatShells{}
 	builder.SessionEnvironment = func(id string) []string {
 		environment := metadata.Environment(id)
 		record, err := metadata.Read(id)
 		if service := connectorRef.Load(); service != nil && err == nil && record.OwnerScope == "personal" {
 			environment = append(environment, service.Environment()...)
+		}
+		if err == nil && record.OwnerScope == "personal" && sim == nil {
+			environment = append(environment, shells.environment(id, (cliagents.Folders{Root: root}).ToolSocket())...)
 		}
 		return environment
 	}
@@ -344,6 +350,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	desk.Register(removeAgentAccountKind, removeAgentAccount(cliAgents.Load))
 	chatDeleted := native.SessionDeleted
 	native.SessionDeleted = func(id string) error {
+		shells.deleted(id)
 		return errors.Join(chatDeleted(id), cliAgents.Load().chatDeleted(id), reads.deleted(id))
 	}
 	var titles journalCache[string]
@@ -649,9 +656,23 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			} else {
 				chatTasks.approval = func(ctx context.Context) tasks.Approval { return taskApproval.ofCall(ctx, runtime) }
 				taskApproval.follow(runtime)
+				carry := runtime.JobApproval
+				runtime.JobApproval = func() json.RawMessage {
+					shells.leaves(sid, taskApproval.ofTurn(runtime.OpenTurnEvents()))
+					return carry()
+				}
+			}
+			allowed := func(ctx context.Context) (agentpreset.Selection, error) {
+				composition := runtime.Identity.AgentPreset
+				if unattended {
+					composition = proactive.PresetID
+				}
+				binding, err := presets.Resolve(ctx, composition)
+				return binding.Definition().Tools, err
 			}
 			if sim == nil {
 				runtime.Factory.Workflows = chatTasks
+				shells.open(sid, chatTasks, allowed)
 			}
 			runtime.Factory.LocalToolSource = func(ctx context.Context, id string) ([]agent.Tool, error) {
 				available := append(pages.Tools(), heldTools(channelRef.Load(), connectorService, func() connectors.Scope { return scope(ctx) })...)
@@ -839,6 +860,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			Deliver: deliverTaskNews(native, backgroundRef.Load), Context: topicNotes(accountMemory),
 			Withdraw: func(task, why string) error { return desk.Withdraw(approvals.Origin{Task: task}, why) },
 			Opened:   taskApproval.tasks.Store,
+			Shells:   shells, Selection: toolSource.selection,
 		}, toolSource.tools)
 		if openErr != nil {
 			return openErr
@@ -953,6 +975,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	go func() { defer close(signInsWatched); desk.watchSignIns(runCtx) }()
 	defer func() { cancel(); <-signInsWatched }()
 	deskHTTP := desk.handler()
+	agentsHTTP := agentRoutes(root, cliAgents.Load(), shells, native, func() string { return mainOrigin().Chat })
 	speechHTTP, err := speechHandler(root)
 	if err != nil {
 		return err
@@ -995,6 +1018,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		default:
 			if r.URL.Path == channels.Path || strings.HasPrefix(r.URL.Path, channels.Path+"/") {
 				channelHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == httpapi.AgentsPath || strings.HasPrefix(r.URL.Path, httpapi.AgentsPath+"/") {
+				agentsHTTP.ServeHTTP(w, r)
 				return
 			}
 			if r.URL.Path == waitingPath || strings.HasPrefix(r.URL.Path, approvals.Path+"/") {

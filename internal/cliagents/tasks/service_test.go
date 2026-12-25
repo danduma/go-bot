@@ -379,3 +379,42 @@ func TestARestartSettlesWhatStartWasDoing(t *testing.T) {
 		t.Fatalf("a start before the engine is there: %v", err)
 	}
 }
+
+func TestATaskTellsWhenItsWorkBegins(t *testing.T) {
+	const slots = 6 // of the engine
+	hold, open := gate(t)
+	recordings := []string{}
+	for range slots {
+		recordings = append(recordings, session(t, begin(3), hold, end(3, "Done.")))
+	}
+	recordings = append(recordings, session(t, begin(3), end(3, "Last."), begin(4), end(4, "More.")))
+	h := start(t, t.TempDir(), &accounts{recordings: map[string][]string{"first": recordings}})
+	told := func(id string) (names []string) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for _, event := range h.events {
+			if name, of, _ := strings.Cut(event, " "); of == id {
+				names = append(names, strings.TrimPrefix(name, "agent.task."))
+			}
+		}
+		return names
+	}
+	for range slots {
+		id := h.begin(work(t, "chat")).Task.ID
+		eventually(t, "the task runs", func() bool { return h.state(id) == "running" })
+		eventually(t, "it says so", func() bool { return slices.Equal(told(id), []string{"queued", "started"}) })
+	}
+	last := h.begin(work(t, "chat")).Task.ID
+	if state, names := h.state(last), told(last); state != "queued" || !slices.Equal(names, []string{"queued"}) {
+		t.Fatalf("a task that waits for its turn is %s and told %q", state, names)
+	}
+	open()
+	eventually(t, "the last one completes", func() bool { return slices.Equal(told(last), []string{"queued", "started", "completed"}) })
+	if err := h.Send(t.Context(), Message{Caller: "chat", ID: last, Text: "More."}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "it completes again", func() bool { return h.happened("agent.task.completed "+last) == 2 })
+	if h.happened("agent.task.started "+last) != 2 {
+		t.Fatalf("it told %q", told(last))
+	}
+}

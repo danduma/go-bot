@@ -219,6 +219,41 @@ A new OpenCode server first says that it has no services and no models, and then
 them in steps, also those of its own settings. Kami waits until the list has stayed the
 same for a second.
 
+## From a shell: `kami agents`
+
+`kami agents` does in a shell what Kami's own tools do. It works in the shells of chats that
+have full access, and in those of agents.
+
+```sh
+kami agents status
+kami agents run --agent codex "Fix the failing test in internal/board"
+kami agents read <task>
+kami agents send <task> "Also update the docs"
+kami agents stop <task>
+kami agents add claude --name Work
+kami agents code <sign-in> <code>
+kami agents update codex
+```
+
+`--json` prints the whole answer for programs. `run` prints the id of the task and ends at
+once, so an agent that uses it does not hold a place while it waits. The result goes to the
+chat. A single `-` reads the prompt or the message from the input.
+
+`KAMI_SESSION` says whose shell it is, and what it may do follows from that:
+
+- A chat sees and directs its own tasks. An agent sees and directs those that it started.
+- A command is off where the owner has turned off the tool that does the same.
+- A task that an agent starts has the agent's folder and access, its duties and its approval
+  rules. Helpers and steps of a workflow cannot start tasks.
+- There is no command that removes an account. Kami asks the owner for that in the chat.
+
+`kami agents shell <account> -- <arguments>` runs a CLI by hand, and
+`kami agents shell --default codex -- <arguments>` runs it on the first account in the
+owner's order that can work. The CLI runs in the current folder, and its exit code is that of
+the command. It has no terminal, so use the forms that need none, such as `codex exec` or
+`claude -p`. `agents/bin` has a small program for each CLI that does the same as
+`--default`, so `codex exec "…"` works in those shells as well.
+
 ## Folders
 
 ```text
@@ -228,6 +263,7 @@ same for a second.
   installs/<cli>/current      link to the version in use, for people who look
   staging/<cli>/              an installation that is under way
   leases/<cli>/               empty files for active-version kernel locks
+  bin/<cli>                   runs the CLI on the default account, for shells
 ```
 
 `agents.json` decides which version is used, and Kami starts programs from their

@@ -45,6 +45,10 @@ type taskHooks struct {
 	Withdraw func(task, why string) error
 	// Opened gets the service before the engine goes on with the tasks of an earlier Host.
 	Opened func(*tasks.Service)
+	// Shells and Selection say who may use `kami agents`, and for what. Without Selection
+	// an agent may use all of it.
+	Shells    *chatShells
+	Selection func(context.Context, cliagent.ToolSession) (agentpreset.Selection, error)
 }
 
 // openTasks opens the engine and the service of its tasks. The engine delivers what an
@@ -65,7 +69,7 @@ func openTasks(ctx context.Context, chat cliagent.Options, o tasks.Options, hook
 	if deliver != nil {
 		chat.Notify = service.Notice(deliver)
 	}
-	chat.Relayed = service.Relayed
+	chat.Relayed, chat.Began = service.Relayed, service.Began
 	engine, err := cliagent.Open(ctx, chat)
 	if err != nil {
 		return nil, nil, err
@@ -89,21 +93,32 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 	socket := (cliagents.Folders{Root: root}).ToolSocket()
 	var listener *cliToolListener
 	var err error
-	catalog := &cliToolCatalog{}
+	catalog, opened := &cliToolCatalog{}, &hostCLIAgents{Manager: manager, stop: stop}
 	ready := make(chan struct{})
 	if len(sources) > 0 {
 		catalog.source = sources[0]
-		listener, err = listenCLITools(socket, func(ctx context.Context, token string) (kamitools.Session, error) {
+		available := func(ctx context.Context) error {
 			select {
 			case <-ready:
 			case <-ctx.Done():
-				return kamitools.Session{}, ctx.Err()
+				return ctx.Err()
 			}
 			if catalog.engine == nil {
-				return kamitools.Session{}, errors.New("CLI engine unavailable")
+				return errors.New("CLI engine unavailable")
+			}
+			return nil
+		}
+		listener, err = listenPrivately(socket, kamitools.WithAgents(func(ctx context.Context, token string) (kamitools.AgentCommands, error) {
+			if err := available(ctx); err != nil {
+				return nil, err
+			}
+			return opened.commands(ctx, token, hooks.Shells, hooks.Selection)
+		}, kamitools.NewHandler(func(ctx context.Context, token string) (kamitools.Session, error) {
+			if err := available(ctx); err != nil {
+				return kamitools.Session{}, err
 			}
 			return catalog.resolve(ctx, token)
-		})
+		})))
 		if err != nil {
 			stop()
 			return nil, err
@@ -112,6 +127,7 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 	}
 	engine, service, err := openTasks(ctx, chat, tasks.Options{Folders: cliagents.Folders{Root: root}, Programs: programs, Home: home, Pick: manager.Pick, Publish: publish}, hooks)
 	catalog.engine, catalog.tasks = engine, service
+	opened.Engine, opened.Tasks, opened.tools = engine, service, listener
 	close(ready)
 	if err != nil {
 		_ = listener.Close()
@@ -119,7 +135,7 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 		slog.Error("open the CLI engine", "error", err) // Kami can chat without it.
 		return nil, nil
 	}
-	return &hostCLIAgents{Engine: engine, Manager: manager, Tasks: service, stop: stop, tools: listener}, nil
+	return opened, nil
 }
 
 // maxOutcome is how much of a result goes into the chat.

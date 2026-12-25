@@ -14,6 +14,7 @@ import (
 
 type Client struct {
 	http    *http.Client
+	dial    func(context.Context) (net.Conn, error)
 	session string
 }
 
@@ -21,12 +22,11 @@ func NewClient(socket, session string) *Client {
 	if socket == "" {
 		socket = DefaultSocket
 	}
-	return &Client{session: session, http: &http.Client{Timeout: ToolTimeout, Transport: &http.Transport{
+	dial := func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "unix", socket) }
+	return &Client{session: session, dial: dial, http: &http.Client{Timeout: ToolTimeout, Transport: &http.Transport{
 		// Each operation reconnects; never retry a call that may have had effects.
 		DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		},
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
 	}}}
 }
 

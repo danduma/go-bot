@@ -621,6 +621,9 @@ func (s *session) drive() {
 		s.engine.poolState(s.ref.Handle, s.conn, false, s.data.Background)
 		conn, message, joins := s.conn, r.Message, s.turnLive
 		s.turnLive = true
+		if !joins && s.engine.Began != nil {
+			s.engine.Began(s.ref)
+		}
 		// A CLI that had nothing to do has closed its process, and starts another one now.
 		err = s.unlocked(func(ctx context.Context) error {
 			if joins {
