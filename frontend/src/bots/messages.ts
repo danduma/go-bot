@@ -110,7 +110,7 @@ export const botChinese: Readonly<Record<string, string>> = {
   "I read, compare and come back with an answer and its sources.": "我会阅读、比较，带着答案和来源回来。",
   "I bring a whole team": "我还有一整支团队",
   "For bigger jobs I coordinate specialists, each with their own skills.": "遇到大任务，我会协调各有所长的专家。",
-  "Now make me yours": "现在，把我变成你的专属",
+  "How should I look?": "我该长什么样子？",
   "Pick a color and a shape. You can change them anytime.": "选一个颜色和形状，随时都能改。",
   "What shall we do first?": "我们先做什么？",
   "Pick one and I’ll get the conversation going.": "选一个，我来开个头。",

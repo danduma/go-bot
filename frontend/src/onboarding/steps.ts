@@ -13,7 +13,7 @@ export type Step = {
 }
 export const steps: Step[] = [
   { id: 'hello', title: 'Hi, I’m {name}!', text: 'I’m your chief of staff. What would you like to call me?', state: 'waiting' },
-  { id: 'design', title: 'Now make me yours', text: 'Pick a color and a shape. You can change them anytime.', state: 'idle' },
+  { id: 'design', title: 'How should I look?', text: 'Pick a color and a shape. You can change them anytime.', state: 'idle' },
   { id: 'manner', title: 'How should I talk to you?', text: 'Pick the one you like. You can change it anytime.', state: 'waiting' },
   { id: 'marketing', title: 'I run your marketing', text: 'Posts, newsletters and campaigns, written in your voice.', state: 'working', as: { body: 'clover', bit: 'dot', verb: 'scribble' },
     cards: [{ title: 'Launch post', detail: 'Ready for your review' }, { title: 'Newsletter', detail: 'Goes out on Tuesday' }] },

@@ -33,7 +33,7 @@ async function run() {
     assert.ok(!over.wide && over.footer <= 1, name + ' fits the window')
   }
   const names = ['hello', 'design', 'manner', 'marketing', 'customers', 'trips', 'research', 'team', 'start']
-  const titles = ['Hi, I’m Kami!', 'Now make me yours', 'How should I talk to you?', 'I run your marketing', 'I reply to your customers', 'I help you book trips', 'I look into things', 'I bring a whole team', 'What shall we do first?']
+  const titles = ['Hi, I’m Kami!', 'How should I look?', 'How should I talk to you?', 'I run your marketing', 'I reply to your customers', 'I help you book trips', 'I look into things', 'I bring a whole team', 'What shall we do first?']
   try {
     await open(); await intro().waitFor()
     const seen = new Set()
