@@ -278,7 +278,7 @@ try to reach devices on the home network. Searching a build for `RTCPeerConnecti
 **Limits on messages.** Above 20,000 messages or 32 MB at once, or for long 1,000 messages or 8 MB a second, a message is
 refused: `kamiNative.postMessage` returns `false`, and the page can send it again a little later. Only a page that goes on
 regardless, for 50,000 refused messages, is closed with `flood`. One message may have 3 MB. Three honest apps that an earlier limit
-closed are now tests on both systems: a drawing saved whole after each of 300 strokes, a 250 KB record saved 60 times a
+closed are now tests on both systems: a drawing saved whole after each of 400 strokes, a 250 KB record saved 60 times a
 second, and 12,000 small records at the first start. @FLOOD@
 
 **For the next steps:**

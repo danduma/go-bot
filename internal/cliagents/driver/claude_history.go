@@ -14,21 +14,29 @@ import (
 )
 
 // Claude Code records a conversation as it goes, one line of JSON for each step, in
-// projects/<folder>/<session>.jsonl of the account. A message is written there before it
-// is given to the model, and repeated on our side only afterwards.
+// projects/<folder>/<session>.jsonl of the account. It writes a line some hundredths of a
+// second after the step, also after it has repeated the message to us and the model has
+// begun to answer. If it is killed before that, the conversation does not have the
+// message. So only the record says that a message is in the conversation.
 
 // claudeRecord is what a session's file says.
 type claudeRecord struct {
-	found bool // there is a file, so its id cannot be given to a new conversation
-	turns []Turn
+	account, session string
+	found            bool // there is a file, so its id cannot be given to a new conversation
+	turns            []Turn
+	ids              map[string]bool  // of the messages
+	seen             map[string]bool  // rows
+	read             map[string]int64 // how much of each file
+	answer           string           // the id of the last one, which can have several parts
+}
+
+func readClaudeRecord(account, session string) (*claudeRecord, error) {
+	r := &claudeRecord{account: account, session: session, ids: map[string]bool{}, seen: map[string]bool{}, read: map[string]int64{}}
+	return r, r.refresh()
 }
 
 // holds reports whether a message is in the conversation.
-func (r claudeRecord) holds(id string) bool {
-	return slices.ContainsFunc(r.turns, func(t Turn) bool {
-		return slices.ContainsFunc(t.Messages, func(m HistoryMessage) bool { return m.ID == id })
-	})
-}
+func (r *claudeRecord) holds(id string) bool { return r.ids[id] }
 
 type claudeRow struct {
 	Type       string
@@ -54,63 +62,66 @@ type claudeRow struct {
 // claudeRowKinds are the only lines worth decoding. Others repeat whole requests.
 var claudeRowKinds = [][]byte{[]byte(`"type":"user"`), []byte(`"type":"assistant"`), []byte(`"type":"queued_command"`)}
 
-// readClaudeRecord reads the file of a session. Claude may write in the account's
-// folder, so nothing here follows a link out of it or waits for a pipe.
-func readClaudeRecord(account, session string) (claudeRecord, error) {
-	var record claudeRecord
-	root, err := os.OpenRoot(account)
+// refresh reads what was added. Claude may write in the account's folder, so nothing
+// here follows a link out of it or waits for a pipe.
+func (r *claudeRecord) refresh() error {
+	root, err := os.OpenRoot(r.account)
 	if err != nil {
-		return record, err
+		return err
 	}
 	defer root.Close()
 	folders, err := fs.ReadDir(root.FS(), "projects")
 	if errors.Is(err, fs.ErrNotExist) {
-		return record, nil
+		return nil
 	} else if err != nil {
-		return record, err
+		return err
 	}
 	for _, folder := range folders {
-		name := path.Join("projects", folder.Name(), session+".jsonl")
+		name := path.Join("projects", folder.Name(), r.session+".jsonl")
 		info, err := root.Stat(name)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
+		r.found = true
+		if info.Size() == r.read[name] {
+			continue
+		}
 		file, err := root.Open(name)
 		if err != nil {
-			return record, err
+			return err
 		}
-		record.found = true
-		err = record.read(file)
+		if _, err = file.Seek(r.read[name], io.SeekStart); err == nil {
+			err = r.readFrom(file, name)
+		}
 		_ = file.Close()
 		if err != nil {
-			return record, err
+			return err
 		}
 	}
-	return record, nil
+	return nil
 }
 
-func (r *claudeRecord) read(file io.Reader) error {
-	seen := map[string]bool{}
-	answer := "" // the id of the last one, which can have several parts
+func (r *claudeRecord) readFrom(file io.Reader, name string) error {
 	lines := bufio.NewReaderSize(file, 256<<10)
 	for {
 		line, readErr := lines.ReadBytes('\n')
 		var row claudeRow
-		// The last line is cut short if Claude was killed. Nothing followed from it.
+		// The last line is cut short if Claude was killed, or is still being written.
 		if slices.ContainsFunc(claudeRowKinds, func(kind []byte) bool { return bytes.Contains(line, kind) }) &&
-			json.Unmarshal(line, &row) == nil && row.UUID != "" && !row.Sidechain && !seen[row.UUID] {
-			seen[row.UUID] = true
-			r.add(row, &answer)
+			json.Unmarshal(line, &row) == nil && row.UUID != "" && !row.Sidechain && !r.seen[row.UUID] {
+			r.seen[row.UUID] = true
+			r.add(row)
 		}
 		if errors.Is(readErr, io.EOF) {
 			return nil
 		} else if readErr != nil {
 			return readErr
 		}
+		r.read[name] += int64(len(line))
 	}
 }
 
-func (r *claudeRecord) add(row claudeRow, answer *string) {
+func (r *claudeRecord) add(row claudeRow) {
 	var turn *Turn
 	if len(r.turns) > 0 {
 		turn = &r.turns[len(r.turns)-1]
@@ -135,10 +146,14 @@ func (r *claudeRecord) add(row claudeRow, answer *string) {
 			}
 			started.Messages = append(started.Messages, HistoryMessage{ID: row.UUID, Text: text})
 			started.ID = started.Messages[0].ID
+			for _, message := range started.Messages {
+				r.ids[message.ID] = true
+			}
 		}
 		r.turns = append(r.turns, started)
 	case row.Type == "attachment" && row.Attachment.Type == "queued_command" && row.Attachment.SourceUUID != "" && turn != nil:
 		text, _ := claudeText(row.Attachment.Prompt)
+		r.ids[row.Attachment.SourceUUID] = true
 		turn.Messages = append(turn.Messages, HistoryMessage{ID: row.Attachment.SourceUUID, Text: text})
 	case row.Type == "assistant" && turn != nil:
 		if row.APIError {
@@ -146,10 +161,10 @@ func (r *claudeRecord) add(row claudeRow, answer *string) {
 			return
 		}
 		if text, _ := claudeText(row.Message.Content); text != "" {
-			if *answer == row.Message.ID && turn.Final != "" {
+			if r.answer == row.Message.ID && turn.Final != "" {
 				text = turn.Final + text
 			}
-			turn.Final, *answer = text, row.Message.ID
+			turn.Final, r.answer = text, row.Message.ID
 		}
 		turn.Outcome = ""
 		if reason := row.Message.StopReason; reason != "" && reason != "tool_use" && reason != "pause_turn" {

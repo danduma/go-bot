@@ -152,7 +152,7 @@ class Program:
 
     program = ""
     patience = 300
-    a_call = 0  # Tokens for one call, as measured with the clear texts.
+    a_call = 0  # Tokens for one call with 36 questions, as many as eight steps have. From calls with 12 and with 69.
 
     def __init__(self, model: str, effort="low"):
         self.model, self.effort = model, effort
@@ -183,7 +183,7 @@ class Program:
 
 class Claude(Program):
     program = "claude"
-    a_call = 3_500
+    a_call = 9_000
 
     def arguments(self, place):
         return ["-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", self.model,
@@ -203,7 +203,7 @@ class Claude(Program):
 
 class Codex(Program):
     program = "codex"
-    a_call = 6_500
+    a_call = 9_500
     # It has no switch for "no tools". Without these, what is left can neither run nor write anything,
     # and an answer that came with a tool call is not used.
     off = ("shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "remote_plugin", "hooks", "goals", "multi_agent", "memories", "browser_use",

@@ -1,6 +1,7 @@
 package driver_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,9 @@ const missingVariable = "KAMI_TEST_OPENCODE_WITHOUT"
 func TestMain(m *testing.M) {
 	if without, found := os.LookupEnv(missingVariable); found {
 		beOpenCode(without)
+	}
+	if deaths, found := os.LookupEnv(fakeVariable); found {
+		beClaude(deaths)
 	}
 	os.Exit(m.Run())
 }
@@ -78,9 +82,13 @@ func TestChecksOfTheOthers(t *testing.T) {
 	codex := `{"start":{"arguments":["app-server"]}}
 {"in":{"id":1,"method":"initialize","params":"$_"}}
 `
-	claude := `{"start":{"arguments":["-p","--input-format","stream-json","--output-format","stream-json","--verbose"]}}
-{"in":{"type":"control_request","request_id":"$id","request":{"subtype":"initialize"}}}
-`
+	recorded, err := os.ReadFile(recorded("signed-out.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the arguments, as it gets tools as well, and without the end.
+	claude := strings.ReplaceAll(string(recorded[bytes.IndexByte(recorded, '\n')+1:bytes.LastIndex(recorded, []byte(`{"after"`))]), `"content":"Hello."`, `"content":"$text"`)
+	greeting := strings.Join(claudeHello, "\n") + "\n" + hears("m") + "\n" + strings.Join(begins("m"), "\n") + "\n"
 	acp := `{"start":{"arguments":["acp"]}}
 {"in":{"jsonrpc":"2.0","id":1,"method":"initialize","params":"$_"}}
 `
@@ -88,14 +96,18 @@ func TestChecksOfTheOthers(t *testing.T) {
 		check           func(context.Context, driver.Environment) error
 		recording, says string
 	}{
-		"codex":                 {driver.CheckCodex, codex + `{"out":{"method":"configWarning","params":{}}}` + "\n" + `{"out":{"id":1,"result":{"userAgent":"kami/0.180.0"}}}`, ""},
-		"codex refuses":         {driver.CheckCodex, codex + `{"out":{"id":1,"error":{"message":"Invalid request"}}}`, "Invalid request"},
-		"codex ends":            {driver.CheckCodex, codex + `{"err":"error: no such command"}` + "\n" + `{"exit":2}`, "code 2: error: no such command"},
-		"claude":                {driver.CheckClaude, claude + `{"out":{"type":"system"}}` + "\n" + `{"out":{"type":"control_response","response":{"subtype":"success","request_id":"$id","response":{"models":[{"value":"default"}]}}}}`, ""},
-		"claude without models": {driver.CheckClaude, claude + `{"out":{"type":"control_response","response":{"subtype":"success","request_id":"$id","response":{}}}}`, "initialize was answered with"},
-		"claude is cut short":   {driver.CheckClaude, claude + `{"raw":"{\"type\":\"contr"}` + "\n" + `{"exit":0}`, "ended with code 0"},
-		"acp":                   {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}`, ""},
-		"acp of a later kind":   {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2}}}`, "initialize was answered with"},
+		"codex":                              {driver.CheckCodex, codex + `{"out":{"method":"configWarning","params":{}}}` + "\n" + `{"out":{"id":1,"result":{"userAgent":"kami/0.180.0"}}}`, ""},
+		"codex refuses":                      {driver.CheckCodex, codex + `{"out":{"id":1,"error":{"message":"Invalid request"}}}`, "Invalid request"},
+		"codex ends":                         {driver.CheckCodex, codex + `{"err":"error: no such command"}` + "\n" + `{"exit":2}`, "code 2: error: no such command"},
+		"claude without a record":            {driver.Claude{}.Check, claude, "did not record"},
+		"claude without models":              {driver.CheckClaude, claudeHello[0] + "\n" + `{"out":{"type":"control_response","response":{"subtype":"success","request_id":"$hello","response":{}}}}`, "named no models"},
+		"claude is cut short":                {driver.CheckClaude, claudeHello[0] + "\n" + `{"raw":"{\"type\":\"contr"}` + "\n" + `{"exit":0}`, "ended with code 0"},
+		"claude ends":                        {driver.CheckClaude, greeting + `{"err":"a bug"}` + "\n" + `{"exit":1}`, "ended with code 1: a bug"},
+		"claude ends later":                  {driver.CheckClaude, greeting + repeats("m") + "\n" + says("One.") + "\n" + `{"err":"a bug"}` + "\n" + `{"exit":1}`, "ended with code 1: a bug"},
+		"claude does not repeat the message": {driver.CheckClaude, greeting + ends, "without repeating the message"},
+		"claude ends a turn in another way":  {driver.CheckClaude, greeting + repeats("m") + "\n" + `{"out":{"type":"result","is_error":"perhaps"}}`, "could not read"},
+		"acp":                                {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}`, ""},
+		"acp of a later kind":                {driver.CheckACP, acp + `{"out":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2}}}`, "initialize was answered with"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			recording := filepath.Join(t.TempDir(), "recording.jsonl")
@@ -107,6 +119,12 @@ func TestChecksOfTheOthers(t *testing.T) {
 				t.Errorf("%v, want %q", err, test.says)
 			}
 		})
+	}
+}
+
+func TestCheckClaude(t *testing.T) {
+	if err := (driver.Claude{}).Check(t.Context(), fakeEnvironment(t, 0)); err != nil {
+		t.Error(err)
 	}
 }
 

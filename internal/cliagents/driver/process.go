@@ -11,8 +11,11 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
+
+	"kami/internal/executor"
 )
 
 // SessionVariable marks every process of a session, as the groups in its Access do.
@@ -24,11 +27,14 @@ const (
 	drainGrace  = 2 * time.Second // for output that is still on its way
 	stderrLimit = 64 << 10
 	stderrLines = 40
+	// trialOutput is all that a version on trial may write. The Host reads it into
+	// memory, and a check needs only a few answers.
+	trialOutput = 16 << 20
 )
 
 // Process is a running CLI that talks in lines.
 type Process struct {
-	program *exec.Cmd
+	program *executor.Program
 	session string
 	groups  []int
 
@@ -39,6 +45,7 @@ type Process struct {
 	reader *bufio.Reader
 	output *os.File
 	stderr tail
+	flood  *flood // of a program on trial
 
 	exited chan struct{}
 	exit   error
@@ -81,7 +88,11 @@ func Start(env Environment, folder string, arguments ...string) (*Process, error
 	for _, theirs := range []*os.File{pipes[0], pipes[3], pipes[5]} {
 		_ = theirs.Close()
 	}
-	p := &Process{program: program.Cmd, session: session, groups: env.Access.Groups, input: pipes[1], output: pipes[2], reader: bufio.NewReaderSize(pipes[2], 64<<10), exited: make(chan struct{})}
+	p := &Process{program: program, session: session, groups: env.Access.Groups, input: pipes[1], output: pipes[2], reader: bufio.NewReaderSize(pipes[2], 64<<10), exited: make(chan struct{})}
+	if env.Access.Trial != nil {
+		p.flood = &flood{source: pipes[2], left: trialOutput, stop: func() { p.signal(syscall.SIGKILL) }}
+		p.reader.Reset(p.flood)
+	}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -171,11 +182,14 @@ type Exit struct {
 	Code   int // -1 if a signal ended it
 	Signal string
 	Stderr string // the last lines
+	Limit  string // what Kami ended it for; only for a program on trial
 }
 
 func (e Exit) Error() string {
 	reason := fmt.Sprintf("the CLI ended with code %d", e.Code)
-	if e.Signal != "" {
+	if e.Limit != "" {
+		reason = "Kami ended the CLI, because " + e.Limit
+	} else if e.Signal != "" {
 		reason = "the CLI was ended by the signal " + e.Signal
 	}
 	if e.Stderr != "" {
@@ -187,7 +201,10 @@ func (e Exit) Error() string {
 // Exit waits for the CLI to end.
 func (p *Process) Exit() Exit {
 	<-p.exited
-	exit := Exit{Stderr: p.Stderr()}
+	exit := Exit{Stderr: p.Stderr(), Limit: p.program.Exceeded()}
+	if p.flood != nil && p.flood.over.Load() {
+		exit.Limit = fmt.Sprintf("it wrote more than %d MB", trialOutput>>20)
+	}
 	var failed *exec.ExitError
 	if errors.As(p.exit, &failed) {
 		exit.Code = failed.ExitCode()
@@ -247,6 +264,27 @@ func (p *Process) gone() bool {
 
 // signal reaches the CLI's process group, which also holds most of its commands.
 func (p *Process) signal(signal syscall.Signal) { _ = syscall.Kill(-p.PID(), signal) }
+
+// flood ends a program that writes without end. The Host keeps a line until it is
+// whole, and one that never ends would take all its memory.
+type flood struct {
+	source io.Reader
+	left   int
+	stop   func()
+	over   atomic.Bool
+}
+
+func (f *flood) Read(buffer []byte) (int, error) {
+	if f.left == 0 {
+		if !f.over.Swap(true) {
+			f.stop()
+		}
+		return 0, io.EOF
+	}
+	n, err := f.source.Read(buffer[:min(len(buffer), f.left)])
+	f.left -= n
+	return n, err
+}
 
 // tail keeps the end of what is written to it.
 type tail struct {

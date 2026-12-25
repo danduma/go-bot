@@ -283,12 +283,10 @@ func TestRealClaudeLosesAndRepeatsNothing(t *testing.T) {
 	c := newRealClaude(t, false, modelLogin(model)...)
 	c.open()
 	texts, applied, refused := map[string]string{}, map[string]string{}, map[string]bool{}
-	var everything [][]driver.Event
 	sessions, deaths, turns, outcomes := 1, 0, 0, map[driver.Outcome]int{}
 	collect := func() {
 		t.Helper()
 		events := c.Rest()
-		everything = append(everything, events)
 		for _, e := range events {
 			switch e.Kind {
 			case driver.Applied:
@@ -379,12 +377,6 @@ func TestRealClaudeLosesAndRepeatsNothing(t *testing.T) {
 		times := recorded[id]
 		if want := map[bool]int{true: 1}[applied[id] != ""]; times != want || (applied[id] != "") == refused[id] {
 			t.Errorf("%s: applied=%v refused=%v, recorded %d times", id, applied[id] != "", refused[id], times)
-			for _, events := range everything {
-				at := slices.IndexFunc(events, func(e driver.Event) bool { return e.MessageID == id && e.Kind == driver.Applied })
-				if at >= 0 {
-					t.Logf("AROUND %s (%d of %d)\n%s", id[:6], at, len(events), clifixture.Describe(events[max(0, at-6):min(len(events), at+7)]))
-				}
-			}
 		}
 	}
 	t.Logf("%d messages: %d applied, %d refused; %d sessions, %d processes, %d deaths; %d turns: %v", len(texts), len(applied), len(refused), sessions, c.started, deaths, turns, outcomes)

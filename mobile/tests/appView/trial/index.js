@@ -1,7 +1,7 @@
 import { registerRootComponent } from 'expo'
 import { File, Paths } from 'expo-file-system'
 import { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { AppView, deleteAppData } from './modules/app-view'
 
 // Stands in for Kami: runs the scenario that android.cjs asks for, in a release build, against the real view.
@@ -73,6 +73,18 @@ const scenarios = {
     `), [404, 404, 404, 404, 404], 'strange addresses')
     equal(of('refused').map(event => event.what + event.url), ['message'], 'a message that is too long')
     equal(of('message').filter(event => event.data.includes('half a character')).length, 1, 'a broken character')
+    equal(await run(`
+      const sources = [], look = () => new Error().stack
+      Error.prepareStackTrace = (error, sites) => { for (const site of sites) { const found = site.getFunction(); if (found) sources.push(Function.prototype.toString.call(found)) } return '' }
+      const real = window.String
+      // Android reads every property of an object it is given, and so runs this inside our own functions.
+      const sly = { length: 1, toString() { look(); return 'sly' }, get inside() { look(); return 1 } }
+      window.String = () => sly
+      kamiNative.postMessage(sly)
+      window.String = real; delete Error.prepareStackTrace;
+      [sources.length > 0, sources.filter(source => /[0-9a-f]{8}-[0-9a-f]{4}/.test(source)).length]
+    `), [true, 0], 'the key in our own functions')
+    equal(await run("[kamiNative.postMessage('fits'), kamiNative.postMessage('x'.repeat(3 * 1024 * 1024 + 1))]"), [true, false], 'what the page is told')
     equal(of('ready').length, 1, 'a page cannot give itself a new number')
     equal(last('message').start, start, 'the number')
   },
@@ -126,11 +138,11 @@ const scenarios = {
     await wait(2000)
     const began = Date.now()
     await send(plan.flood)
-    await until('the end of the app', () => last('stopped'), 60)
+    await until('the end of the app', () => last('stopped'), 140)
     equal(last('stopped').reason, 'flood', 'the reason')
     const received = of('message').length, seconds = (Date.now() - began) / 1000
     // What may come at once, and a thousand for each second it took.
-    if (received > 10000 + 1000 * seconds) throw Error(`Received ${received} in ${seconds} seconds`)
+    if (received > 20000 + 1000 * seconds) throw Error(`Received ${received} in ${seconds} seconds`)
     await wait(3000)
     equal(of('message').length, received, 'messages after the end')
     await view.current.reload()
@@ -138,9 +150,24 @@ const scenarios = {
     return received
   },
 
+  async honest() {
+    for (const [name, message, count] of [['drawing', 'drawing', 400], ['record', 'record', 900], ['firstStart', 'small', 12000]]) {
+      await open(app('driven'))
+      await send(`honest.${name}()`)
+      await until(name, () => said('first') || last('stopped'), 90)
+      equal(last('stopped')?.reason ?? null, null, name)
+      equal(said(message), count, name)
+      if (name === 'firstStart') equal(of('message').filter(event => event.data.startsWith('["small"')).length, count, 'all of them')
+      show(undefined)
+      await wait(500)
+    }
+  },
+
   /** Leaves an app open for android.cjs to end Kami with. */
   async stayOpen() {
-    await open(app('driven'))
+    await open({ ...app('driven'), second: plan.second && { ...app('driven', 2), ...plan.second } })
+    // The next build of the app arrives as soon as Kami is in the background.
+    if (plan.newBuild) AppState.addEventListener('change', state => { if (state === 'background') show(app('works')) })
     await run("localStorage.before = 'kept'; 1")
     // Android writes the first things a new app stores a few seconds late.
     await wait(5000)
@@ -158,7 +185,12 @@ const scenarios = {
       equal([last('stopped').reason, last('stopped').start], ['closedKami', 0], 'the reason')
       await wait(2000)
       equal([of('ready').length, of('message').length], [0, 0], 'nothing ran')
-      await open(app('driven', 2))
+      if (plan.both) {
+        events = []
+        show(app('driven', 2))
+        await until('the refusal of the other', () => last('stopped'))
+        equal([last('stopped').appId, last('stopped').reason], [app('', 2).appId, 'closedKami'], 'the other')
+      } else await open(app('driven', 2))
       events = []
       show(app('driven'))
       await until('the refusal again', () => last('stopped'))
@@ -240,10 +272,11 @@ function Trial() {
   useEffect(() => { scenarios[plan.scenario]().then(value => tell('passed', value ?? null), error => tell('failed', String(error?.message ?? error))) }, [])
   const on = kind => ({ nativeEvent }) => { const { target, ...event } = nativeEvent; events.push({ kind, ...event }) }
   if (!shown) return <View />
-  const { top, ...props } = shown
+  const { top, second, ...props } = shown
   return <View removeClippedSubviews style={{ flex: 1, overflow: 'hidden' }}>
     <AppView ref={view} {...props} style={{ position: 'absolute', top, left: 0, right: 0, height: '100%' }}
       onReady={on('ready')} onMessage={on('message')} onRefused={on('refused')} onCanGoBack={on('canGoBack')} onStopped={on('stopped')} />
+    {second && <AppView {...second} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '30%' }} />}
   </View>
 }
 registerRootComponent(Trial)

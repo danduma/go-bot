@@ -43,7 +43,7 @@ func CheckClaude(ctx context.Context, env Environment) (err error) {
 	s, err := openClaude(ctx, Options{
 		Process:   func(context.Context) (Lease, error) { return Lease{Environment: env}, nil },
 		Workspace: env.Files, Context: "Kami is trying a new version of you.", Tools: ToolServer{Command: "/bin/false"},
-	}, claudeRest)
+	}, usualTimes)
 	if err != nil {
 		return err
 	}
@@ -67,11 +67,17 @@ func CheckClaude(ctx context.Context, env Environment) (err error) {
 			switch {
 			case event.Kind == Applied && event.MessageID == message:
 				applied = true
+			case event.Kind == TurnEnded && event.Failure != nil && event.Failure.Code == Crashed:
+				// The last event says why.
 			case event.Kind == TurnEnded && !applied:
 				return fail(ProtocolError, "Claude Code ended the turn without repeating the message", nil)
 			case event.Kind == TurnEnded && event.Failure != nil && event.Failure.Code == ProtocolError:
 				return failed{event.Failure, nil}
 			case event.Kind == TurnEnded:
+				// After a crash, only this tells which messages Claude has.
+				if turns, err := s.History(ctx); err != nil || len(turns) != 1 || turns[0].ID != message {
+					return fail(ProtocolError, "Claude Code did not record the message where Kami looks for it", err)
+				}
 				return nil
 			case event.Kind == Exited:
 				return *s.lost
@@ -152,7 +158,7 @@ func openCodeGet(ctx context.Context, env Environment, address string) ([]byte, 
 		return nil, err
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	data, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	if err == nil && response.StatusCode != http.StatusOK {
 		err = fmt.Errorf("%s was answered with %s: %s", request.URL.Path, response.Status, shortened(data))
 	}

@@ -91,12 +91,11 @@ def test_an_outage_gets_another_try_with_a_limit(tmp_path):
 
 def test_every_attempt_needs_room_below_the_limit(tmp_path):
     """The limit has room for two attempts, and the provider is away in all of them."""
-    limits = play.Limits(tokens=60_000)
     folder = tmp_path / "attempts"
-    first = runner(folder, lambda job: ScriptedModel(lambda asked: AWAY), plan(LEAK[:1]), side_by_side=1, limits=limits)
+    first = runner(folder, lambda job: ScriptedModel(lambda asked: AWAY), plan(LEAK[:1]), side_by_side=1)
     alone = play.play(first.measurement.jobs[0].pair, first.measurement.jobs[0].case, "today", model := ScriptedModel(lambda asked: AWAY), tmp_path / "size")
     model.close()
-    first.limit = limits.most + round(total(alone["tokens"]) * 1.5)
+    first.limit = play.Limits().most + round(total(alone["tokens"]) * 1.5)
     assert "another run may need" in first.run()
     m = Measurement.open(folder)
     assert len(m.attempts("outage")) == 2 and m.spent() <= first.limit and len(m.open_jobs()) == 2

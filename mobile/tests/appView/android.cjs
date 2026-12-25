@@ -1,5 +1,6 @@
 // Tries the app view on an Android emulator of its own: node mobile/tests/appView/android.cjs
 //   --keep           leaves the build and the emulator for the next run, which then takes a minute
+//   --module folder  tries a copy of the module, for example with an old fault in it, instead of the real one
 //   --only a,b       runs only these scenarios; their names are in trial/index.js
 const assert = require('node:assert/strict')
 const { execFileSync, spawn } = require('node:child_process')
@@ -19,17 +20,19 @@ const run = (command, args, options = {}) => execFileSync(command, args, { env, 
 const adb = (...args) => run(path.join(sdk, 'platform-tools/adb'), ['-s', serial, ...args], { maxBuffer: 1 << 28 })
 const tried = (...args) => { try { return adb(...args) } catch { return '' } }
 const wait = ms => new Promise(done => setTimeout(done, ms))
-const { keep, only } = require('node:util').parseArgs({ options: { keep: { type: 'boolean' }, only: { type: 'string' } } }).values
+const { keep, only, module: copy } = require('node:util').parseArgs({ options: { keep: { type: 'boolean' }, only: { type: 'string' }, module: { type: 'string' } } }).values
 
+const subject = copy ? path.resolve(copy) : path.join(mobile, 'modules/app-view')
 function build() {
   if (!fs.existsSync(project)) {
     fs.cpSync(path.join(__dirname, 'trial'), project, { recursive: true })
     // A copy that shares its disk space with the original.
     run('cp', ['-c', '-R', path.join(mobile, 'node_modules'), path.join(project, 'node_modules')], { timeout: 600000 })
     fs.mkdirSync(path.join(project, 'modules'))
-    fs.symlinkSync(path.join(mobile, 'modules/app-view'), path.join(project, 'modules/app-view'))
+    fs.symlinkSync(subject, path.join(project, 'modules/app-view'))
     run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install'], { cwd: project, timeout: 300000 })
   }
+  if (fs.realpathSync(path.join(project, 'modules/app-view')) !== fs.realpathSync(subject)) throw Error('The kept build is of another module. Delete ' + scratch)
   fs.copyFileSync(path.join(__dirname, 'trial/index.js'), path.join(project, 'index.js'))
   run('./gradlew', ['--no-daemon', '--max-workers=3', '-PreactNativeArchitectures=arm64-v8a', ':kami-app-view:testDebugUnitTest', ':app:assembleRelease'],
     { cwd: path.join(project, 'android'), timeout: 1800000, maxBuffer: 1 << 28 })
@@ -108,6 +111,12 @@ async function scenario(plan, seconds = 150) {
   throw Error('Nothing came in ' + seconds + ' seconds')
 }
 
+/** For a scenario that is meant to close Kami. */
+const closes = plan => scenario(plan).then(() => { throw Error('Kami stays open now: correct the plan') }, error => {
+  if (!error.closed) throw error
+  return error.measured
+})
+
 const batches = code => `for (let batch = 0; batch < 100; batch++) setTimeout(() => { for (let i = 0; i < 20000; i++) ${code} }); 1`
 const inFrame = code => `document.body.append(Object.assign(document.createElement('iframe'), { srcdoc: ${JSON.stringify(`<script>${code}</script>`)} })); 1`
 async function flood(code) {
@@ -153,8 +162,14 @@ const checks = {
   flood: () => flood(batches(`kamiNative.postMessage('["n",' + i + ']')`)),
   // A frame has the object that Kami's own script takes away from the page.
   floodFromFrame: () => flood(inFrame(batches(`kamiBridge.send('', '', 'text', '["n",' + i + ']')`))),
+  honest: () => scenario({ scenario: 'honest' }, 300),
   async closedKami() {
-    const ends = plan => assert.rejects(scenario({ scenario: 'stayOpen', ...plan }), { closed: true })
+    const ends = plan => closes({ scenario: 'stayOpen', ...plan })
+    await ends({ then: 'home', newBuild: true })
+    await scenario({ scenario: 'nextStart' })
+    // The other app is hidden, so it is not the one to ask about.
+    await ends({ then: 'end', second: { paused: true } })
+    await scenario({ scenario: 'nextStart', refused: true })
     await ends({ then: 'home' })
     await scenario({ scenario: 'nextStart' })
     await ends({ then: 'end' })
@@ -162,14 +177,22 @@ const checks = {
     await ends({ then: 'end' })
     await scenario({ scenario: 'nextStart', refused: true, remove: true })
   },
+  // A known hole: Android copies a message into Kami's memory before any code of ours sees it. While it ends Kami
+  // for that, it also says that Kami leaves the front.
+  async hugeMessage() {
+    const end = inFrame("kamiBridge.send('', '', 'text', 'x'.repeat(200 * 1024 * 1024))")
+    for (const both of [false, true]) {
+      await closes({ scenario: 'stayOpen', second: both ? {} : undefined, end, then: 'nothing' })
+      await scenario({ scenario: 'nextStart', refused: true, both })
+    }
+  },
   // A known hole: Android keeps every waiting request in Kami's memory, before any code of ours runs.
   async floodOfRequests() {
-    const error = await scenario({ scenario: 'stayOpen', end: `for (let i = 0; i < 300000; i++) fetch('nothing' + i).catch(() => {}); 1`, then: 'measure' }).then(() => assert.fail('Kami stays open now: correct the plan'), error => error)
-    assert.ok(error.closed, error)
+    const measured = await closes({ scenario: 'stayOpen', end: `for (let i = 0; i < 300000; i++) fetch('nothing' + i).catch(() => {}); 1`, then: 'measure' })
     await wait(10000)
     assert.equal(tried('shell', 'pidof', name), '', 'Android starts Kami again')
     await scenario({ scenario: 'nextStart', refused: true })
-    return `Closed Kami at ${Math.max(...error.measured)} MB. It does not start by itself, and does not open the app again by itself`
+    return `Closed Kami at ${Math.max(...measured)} MB. It does not start by itself, and does not open the app again by itself`
   },
   crash: () => scenario({ scenario: 'crash' }),
   paused: async () => (await scenario({ scenario: 'paused' })).value,
@@ -195,7 +218,7 @@ async function main() {
     if (!keep) {
       if (fs.existsSync(path.join(scratch, 'running'))) { tried('emu', 'kill'); await wait(5000) }
       fs.rmSync(scratch, { recursive: true, force: true })
-      fs.rmSync(path.join(mobile, 'modules/app-view/android/build'), { recursive: true, force: true })
+      fs.rmSync(path.join(subject, 'android/build'), { recursive: true, force: true })
     }
   }
   process.exitCode = failed ? 1 : 0

@@ -83,44 +83,76 @@ final class AppViewTests: XCTestCase {
 
   func testAPageMaySendMuchButNotEverything() {
     var allowance = MessageAllowance(now: 100)
-    for _ in 0..<10_000 { XCTAssertTrue(allowance.take(10, now: 100)) }
-    XCTAssertFalse(allowance.take(10, now: 100))
-    XCTAssertTrue(allowance.take(10, now: 100.1))
+    for _ in 0..<20_000 { XCTAssertEqual(allowance.take(10, now: 100), .yes) }
+    XCTAssertEqual(allowance.take(10, now: 100), .later)
+    XCTAssertEqual(allowance.take(10, now: 100.1), .yes)
     allowance = MessageAllowance(now: 0)
-    for _ in 0..<8 { XCTAssertTrue(allowance.take(4 * 1024 * 1024, now: 0)) }
-    XCTAssertFalse(allowance.take(1, now: 0))
-    // Hours of rest do not add up to a larger burst.
+    for _ in 0..<8 { XCTAssertEqual(allowance.take(4 * 1024 * 1024, now: 0), .yes) }
+    XCTAssertEqual(allowance.take(1, now: 0), .later)
+    // A message that was refused costs nothing, so a smaller one still gets through.
     allowance = MessageAllowance(now: 0)
-    XCTAssertFalse(allowance.take(33 * 1024 * 1024, now: 100_000))
+    XCTAssertEqual(allowance.take(33 * 1024 * 1024, now: 100_000), .later)
+    XCTAssertEqual(allowance.take(32 * 1024 * 1024, now: 100_000), .yes)
     // A steady thousand a second is allowed for as long as it lasts.
     allowance = MessageAllowance(now: 0)
-    for at in 1...100_000 { XCTAssertTrue(allowance.take(1000, now: Double(at) / 1000)) }
+    for at in 1...100_000 { XCTAssertEqual(allowance.take(1000, now: Double(at) / 1000), .yes) }
+    // Asking again with every frame is no flood either, however long it takes.
+    for frame in 1...100_000 { XCTAssertNotEqual(allowance.take(4 * 1024 * 1024, now: 100 + Double(frame) / 60), .flood) }
+    allowance = MessageAllowance(now: 0)
+    XCTAssertEqual((0..<70_001).map { _ in allowance.take(1, now: 0) }.firstIndex(of: .flood), 70_000)
   }
 
   func testAnAppThatClosedKamiIsNotOpenedByItself() {
     let marks = folder.deletingLastPathComponent().appendingPathComponent("open")
-    var apps = OpenApps(folder: marks)
+    var apps = OpenApps(folder: marks, isInFront: true)
+    let one = NSObject(), two = NSObject(), three = NSObject()
     XCTAssertTrue(apps.mayOpen("a"))
-    apps.opened("a"); apps.opened("a"); apps.opened("b"); apps.opened("c")
+    apps.show("a", in: one); apps.show("a", in: two); apps.show("b", in: three)
     // Opened again in the same run, as for a new build.
     XCTAssertTrue(apps.mayOpen("a"))
-    apps.closed("a"); apps.closed("b")
-    // Kami ends here, with "a" and "c" open.
-    apps = OpenApps(folder: marks)
+    apps.show(nil, in: two)
+    apps.show("c", in: three)
+    // Kami ends here, with "a" and "c" in front.
+    apps = OpenApps(folder: marks, isInFront: true)
     XCTAssertEqual(["a", "b", "c"].map(apps.mayOpen), [false, true, false])
     // Not at the start after that either, until the person says so.
-    apps.background(); apps.foreground()
-    apps = OpenApps(folder: marks)
+    apps.isInFront = false; apps.isInFront = true
+    apps = OpenApps(folder: marks, isInFront: true)
     XCTAssertFalse(apps.mayOpen("a"))
     apps.allow("a")
     XCTAssertTrue(apps.mayOpen("a"))
-    apps.opened("a")
+    apps.show("a", in: one)
     // Kami ending in the background is what phones do all day, and no app's fault.
-    apps.background()
-    apps = OpenApps(folder: marks)
+    apps.isInFront = false
+    XCTAssertTrue(OpenApps(folder: marks, isInFront: true).mayOpen("a"))
+    // Nor is it the fault of an app that gets a new build there.
+    apps.show(nil, in: one); apps.show("a", in: one)
+    apps = OpenApps(folder: marks, isInFront: false)
     XCTAssertEqual(["a", "c"].map(apps.mayOpen), [true, false])
-    apps.opened("a"); apps.background(); apps.foreground()
-    XCTAssertFalse(OpenApps(folder: marks).mayOpen("a"))
+    apps.show("a", in: one)
+    XCTAssertTrue(OpenApps(folder: marks, isInFront: true).mayOpen("a"))
+    apps.isInFront = true
+    XCTAssertFalse(OpenApps(folder: marks, isInFront: true).mayOpen("a"))
+    // Hidden or paused.
+    apps.show(nil, in: one)
+    XCTAssertTrue(OpenApps(folder: marks, isInFront: true).mayOpen("a"))
+  }
+
+  /// Three apps that a limit once closed.
+  @MainActor func testAnAppThatSendsALotIsNotClosed() async throws {
+    let apps = try ["drawing", "record", "firstStart"].map { ($0, try Visit("driven")) }
+    defer { for (_, app) in apps { app.page.close() } }
+    for (name, app) in apps {
+      try await app.wait("loaded")
+      app.run("honest.\(name)()")
+    }
+    for (name, app) in apps {
+      try await app.until(seconds: 60) { app.said["first"] != nil || app.stopped != nil }
+      XCTAssertNil(app.stopped, name)
+    }
+    XCTAssertEqual(apps[0].1.said["drawing"], 400)
+    XCTAssertEqual(apps[1].1.said["record"], 900)
+    XCTAssertEqual(apps[2].1.count["small"], 12_000)
   }
 
   @MainActor func testAnOrdinaryAppFindsWhatItNeeds() async throws {
@@ -209,13 +241,15 @@ final class AppViewTests: XCTestCase {
       for (const detail of [new ArrayBuffer(8), { page: 'x' }, {}, [], 1, null, undefined, new Date(), '']) dispatchEvent(new CustomEvent('kami-out', { detail }))
       kamiNative.postMessage('x'.repeat(3 * 1024 * 1024 + 1))
       kamiNative.postMessage(''); kamiNative.postMessage('\\ud800 half a character \\0')
-      fetch('/' + 'a'.repeat(300)).then(r => r.status + ' ' + typeof window.webkit?.messageHandlers?.kamiNative)
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      const answers = [kamiNative.postMessage('fits'), kamiNative.postMessage('x'.repeat(3 * 1024 * 1024 + 1))]
+      fetch('/' + 'a'.repeat(300)).then(r => answers + ' ' + r.status + ' ' + typeof window.webkit?.messageHandlers?.kamiNative)
       """)
     try await app.wait("first")
-    XCTAssertEqual(app.said["first"], "404 undefined")
-    XCTAssertEqual(app.other.count, 1)
+    XCTAssertEqual(app.said["first"], "true,false 404 undefined")
+    XCTAssertEqual(app.other.count, 2)
     XCTAssertTrue(app.other[0].contains("half a character \0"))
-    XCTAssertEqual(app.refused, ["message "])
+    XCTAssertEqual(app.refused, ["message ", "message "])
     XCTAssertEqual(app.starts.count, 1, "a page cannot give itself a new number")
     app.refused = []; app.said = [:]
     app.run("location.href = 'https://example.com/' + 'a'.repeat(9000); setTimeout(() => location.href = 'https://example.com/gone', 200); 1")
@@ -246,8 +280,17 @@ final class AppViewTests: XCTestCase {
     app.page = nil
     let end = Date().addingTimeInterval(4)
     while Date() < end { highest = max(highest, footprint()); try await Task.sleep(nanoseconds: 20_000_000) }
-    XCTAssertLessThan(app.received, 13_000)
+    XCTAssertLessThan(app.received, 30_000)
     print("Flood of 2,000,000 messages: \(before) MB before, \(highest) MB at most, \(footprint()) MB four seconds later")
+  }
+
+  /// A page that loads again has a count that starts afresh, but Kami's own goes on.
+  @MainActor func testLoadingAgainDoesNotHelpAFlood() async throws {
+    let app = try Visit("driven", startScript: "onload = () => { for (let i = 0; i < 20000; i++) kamiNative.postMessage('x'); location.reload() }")
+    defer { app.page.close() }
+    try await app.until(seconds: 30) { app.stopped != nil }
+    XCTAssertEqual(app.stopped, "flood")
+    XCTAssertGreaterThan(app.starts.count, 1)
   }
 
   /// One message can be larger than all the memory Kami may use, so its size is looked at before it leaves the page.

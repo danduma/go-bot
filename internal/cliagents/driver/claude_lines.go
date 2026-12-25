@@ -106,11 +106,12 @@ func (p *claudeProcess) hear(data []byte) {
 	var line claudeLine
 	err := json.Unmarshal(data, &line)
 	s := p.session
+	p.seek(line)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p.heard = time.Now()
 	if err != nil && (line.Type == "" || slices.Contains([]string{"assistant", "user", "result", "control_response"}, line.Type)) {
-		p.unreadable = shortened(data)
+		p.unreadable = s.secrets.shortened(string(data))
 	}
 	switch line.Type {
 	case "control_response":
@@ -195,16 +196,62 @@ func (p *claudeProcess) prove(m *claudeWaiting) {
 	}
 }
 
-// proven does so for all messages that Claude has repeated. It repeats some of them a
-// moment before it records them, so this waits until it goes on with its work: after
-// that a crash cannot lose them.
+// proven does so for all messages that Claude has repeated and recorded. If a message is
+// nowhere in the record, though Claude goes on with it, Claude's word has to do.
 func (p *claudeProcess) proven() {
 	for _, waiting := range slices.Clone(p.waiting) {
-		if waiting.repeated {
+		if waiting.repeated && (waiting.recorded || waiting.sought) {
 			p.prove(waiting)
 		}
 	}
 }
+
+// claudePatience is how long Claude may take to record a message that it works on. It
+// needs a tenth of a second.
+const claudePatience = time.Second
+
+// seek looks in Claude's record for the messages that a line decides about, and waits for
+// them if necessary. Those of a process that was killed too early are never found; what
+// became of them is told when it is certain that it has ended.
+func (p *claudeProcess) seek(line claudeLine) {
+	p.session.mu.Lock()
+	var sought []*claudeWaiting
+	for _, waiting := range p.waiting {
+		decided := false
+		switch line.Type {
+		case "stream_event", "assistant":
+			decided = line.Helper == nil && waiting.repeated
+		case "result":
+			decided = waiting.repeated || line.names(waiting.id) || line.aborted() && waiting.started
+		case "command_lifecycle":
+			decided = line.Command == waiting.id && (line.State == "completed" || line.State == "cancelled" && (waiting.repeated || waiting.started))
+		}
+		if decided && !waiting.recorded && !waiting.sought && !waiting.missing {
+			sought = append(sought, waiting)
+		}
+	}
+	p.session.mu.Unlock()
+	for late := time.Now().Add(claudePatience); len(sought) > 0; time.Sleep(5 * time.Millisecond) {
+		over := time.Now().After(late)
+		gone := p.gone()
+		err := p.record.refresh()
+		p.session.mu.Lock()
+		sought = slices.DeleteFunc(sought, func(waiting *claudeWaiting) bool {
+			waiting.recorded = err == nil && p.record.holds(waiting.id)
+			waiting.sought, waiting.missing = over && !gone, gone
+			return waiting.recorded || over || gone
+		})
+		p.session.mu.Unlock()
+	}
+}
+
+// names reports whether a turn answers a message.
+func (l claudeLine) names(message string) bool {
+	return l.Opener == message || slices.Contains(l.Messages, message)
+}
+
+// aborted reports whether a result is that of an interrupted turn.
+func (l claudeLine) aborted() bool { return strings.HasPrefix(l.TerminalReason, "aborted") }
 
 // refuse reports that a message is not in the conversation and will not be.
 func (p *claudeProcess) refuse(m *claudeWaiting) {
@@ -230,18 +277,24 @@ func (p *claudeProcess) followed(line claudeLine) {
 			p.waiting[at].started = true
 		}
 	case "completed":
-		if at >= 0 {
+		if at >= 0 && (p.waiting[at].recorded || p.waiting[at].sought) {
 			p.prove(p.waiting[at])
 		}
 	case "cancelled":
-		if at < 0 {
-			break
+		if at >= 0 {
+			p.stopped(p.waiting[at])
 		}
-		if waiting := p.waiting[at]; waiting.started || waiting.repeated {
-			p.prove(waiting) // The turn that it was in was ended.
-		} else {
-			p.refuse(waiting)
-		}
+	}
+}
+
+// stopped decides about a message whose turn was ended, perhaps before it was in the
+// conversation.
+func (p *claudeProcess) stopped(m *claudeWaiting) {
+	switch {
+	case m.recorded:
+		p.prove(m)
+	case m.sought || !m.started && !m.repeated:
+		p.refuse(m)
 	}
 }
 
@@ -269,7 +322,7 @@ func (p *claudeProcess) answered(line claudeLine) {
 	delete(p.answers, id)
 	answer := claudeAnswer{data: line.Response.Response}
 	if line.Response.Subtype != "success" {
-		answer.err = fail(ProtocolError, "Claude Code refused a request: "+line.Response.Error, nil)
+		answer.err = fail(ProtocolError, "Claude Code refused a request: "+p.session.secrets.hide(line.Response.Error), nil)
 	}
 	waiting <- answer
 }
@@ -280,6 +333,7 @@ func (p *claudeProcess) system(line claudeLine) {
 	case "init":
 		if s.process == p && line.Session != "" && line.Session != s.id {
 			s.id, s.begun = line.Session, false
+			p.record, _ = readClaudeRecord(s.account, s.id)
 			s.tell(Event{Kind: SessionOpened, Text: s.id})
 		}
 		for _, server := range line.Servers {
@@ -345,7 +399,7 @@ func (p *claudeProcess) said(line claudeLine) {
 			if p.turn != nil {
 				p.turn.tools[block.ID] = block.Name
 			}
-			s.tell(Event{Kind: ToolStarted, TurnID: p.turnID(), ToolID: block.ID, Label: block.Name, Text: claudeCall(block.Input)})
+			s.tell(Event{Kind: ToolStarted, TurnID: p.turnID(), ToolID: block.ID, Label: block.Name, Text: s.secrets.shortened(claudeCall(block.Input))})
 		}
 	}
 	if usage := line.Message.Usage; usage != nil && line.Helper == nil {
@@ -353,16 +407,16 @@ func (p *claudeProcess) said(line claudeLine) {
 	}
 }
 
-// claudeCall says in one line what a call is about.
+// claudeCall says what a call is about.
 func claudeCall(input json.RawMessage) string {
 	var fields map[string]any
 	_ = json.Unmarshal(input, &fields)
 	for _, name := range []string{"command", "file_path", "notebook_path", "path", "url", "query", "pattern", "skill", "description", "prompt"} {
 		if text, ok := fields[name].(string); ok && text != "" {
-			return shortened([]byte(text))
+			return text
 		}
 	}
-	return shortened(input)
+	return string(input)
 }
 
 // repeated deals with the messages of the user's side: ours, which Claude repeats, and
@@ -391,7 +445,7 @@ func (p *claudeProcess) repeated(line claudeLine) {
 			delete(p.turn.tools, block.Call)
 		}
 		text, _ := claudeText(block.Content)
-		event.Text = shortened([]byte(text))
+		event.Text = p.session.secrets.shortened(text)
 		p.session.tell(event)
 	}
 }
@@ -404,10 +458,13 @@ func (p *claudeProcess) finished(line claudeLine, unreadable error) {
 		return
 	}
 	p.begin(line)
-	p.proven()
-	for _, message := range append(line.Messages, line.Opener) {
-		if at := p.find(message); at >= 0 {
-			p.prove(p.waiting[at])
+	for _, waiting := range slices.Clone(p.waiting) {
+		named := waiting.repeated || line.names(waiting.id)
+		switch {
+		case line.aborted() && (named || waiting.started):
+			p.stopped(waiting)
+		case named && (waiting.recorded || waiting.sought):
+			p.prove(waiting)
 		}
 	}
 	turn := p.turn
@@ -440,7 +497,7 @@ func (p *claudeProcess) finished(line claudeLine, unreadable error) {
 // enough: the turn can have failed on its own before.
 func (l claudeLine) ended(turn *claudeTurn) bool {
 	if l.TerminalReason != "" {
-		return turn.interrupted && strings.HasPrefix(l.TerminalReason, "aborted")
+		return turn.interrupted && l.aborted()
 	}
 	return turn.interrupted && l.Subtype == "error_during_execution" && l.APIError == "" && l.APIErrorStatus == 0
 }

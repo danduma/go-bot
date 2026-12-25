@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +19,7 @@ import (
 // nothing to do.
 type claudeSession struct {
 	options Options
-	rest    time.Duration
+	times   claudeTimes
 	events  *Events
 	life    context.Context // ends with Close
 	end     context.CancelFunc
@@ -50,6 +51,8 @@ type claudeProcess struct {
 	changed chan struct{} // holds something after each line
 	timer   *time.Timer
 
+	record *claudeRecord // used only by launch and then by follow
+
 	answers    map[string]chan claudeAnswer // to requests that somebody waits for
 	interrupts map[string]bool              // requests whose answers name what was withdrawn
 	refusal    string                       // why it did not start, in its own words
@@ -63,7 +66,7 @@ type claudeProcess struct {
 	retired    bool // closed because it had nothing to do
 	ended      bool
 	unreadable string // a whole line that made no sense
-	stopped    string // why Kami ended it, if it did
+	endedFor   string // why Kami ended it, if it did
 }
 
 type claudeTurn struct {
@@ -80,11 +83,22 @@ type claudeWaiting struct {
 	id          string
 	repeated    bool // Claude has repeated it, but perhaps not recorded it yet
 	started     bool
+	recorded    bool
+	sought      bool // in vain, though Claude had the time to record it
+	missing     bool // from the record of a process that is gone
 	interrupted bool // Kami asked for the end of all that was sent up to here
 }
 
-func openClaude(ctx context.Context, o Options, rest time.Duration) (*claudeSession, error) {
-	s := &claudeSession{options: o, rest: rest, events: NewEvents(), door: make(chan struct{}, 1), closed: make(chan struct{}),
+// claudeTimes are how long a process must have been silent.
+type claudeTimes struct {
+	rest time.Duration // before it is closed because it has nothing to do
+	// settling is the same for one that has to be replaced now. When a command in the
+	// background ends, Claude says so a moment before it starts the turn about it.
+	settling time.Duration
+}
+
+func openClaude(ctx context.Context, o Options, times claudeTimes) (*claudeSession, error) {
+	s := &claudeSession{options: o, times: times, events: NewEvents(), door: make(chan struct{}, 1), closed: make(chan struct{}),
 		id: o.SessionID, begun: o.SessionID != "", known: map[string]bool{}}
 	if s.id == "" {
 		s.id = uuid.NewString()
@@ -130,10 +144,13 @@ func (s *claudeSession) History(context.Context) ([]Turn, error) {
 	account, id, hidden := s.account, s.id, s.secrets
 	s.mu.Unlock()
 	record, err := readClaudeRecord(account, id)
+	if err != nil {
+		return nil, err
+	}
 	for at := range record.turns {
 		record.turns[at].Final = hidden.hide(record.turns[at].Final)
 	}
-	return record.turns, err
+	return record.turns, nil
 }
 
 // start starts a process and waits until it can take messages. The caller holds the door.
@@ -152,7 +169,7 @@ func (s *claudeSession) start(ctx context.Context) error {
 		lease.done()
 		return err
 	}
-	go p.listen()
+	go p.follow(p.listen())
 	var ready struct{ Models []json.RawMessage }
 	err = p.ask(ctx, `{"subtype":"initialize"}`, &ready)
 	if err == nil {
@@ -199,23 +216,20 @@ func (s *claudeSession) launch(lease Lease) (*claudeProcess, string, error) {
 		// It was killed before the first message was in the conversation. It can neither
 		// resume this id nor begin with it.
 		id = uuid.NewString()
+		record.session = id
 	}
 	arguments, err := claudeArguments(s.options, env, id, resume)
 	if err != nil {
 		return nil, "", err
 	}
 	s.mu.Lock()
-	for _, turn := range record.turns {
-		for _, message := range turn.Messages {
-			s.known[message.ID] = true
-		}
-	}
+	maps.Copy(s.known, record.ids)
 	s.mu.Unlock()
 	process, err := Start(env, s.options.Workspace, arguments...)
 	if err != nil {
 		return nil, "", err
 	}
-	return &claudeProcess{Process: process, session: s, lease: lease, read: make(chan struct{}), changed: make(chan struct{}, 1),
+	return &claudeProcess{Process: process, session: s, lease: lease, record: record, read: make(chan struct{}), changed: make(chan struct{}, 1),
 		answers: map[string]chan claudeAnswer{}, interrupts: map[string]bool{}, withdrawn: map[string]bool{}, heard: time.Now()}, id, nil
 }
 
@@ -227,7 +241,7 @@ func (p *claudeProcess) whyNot(err error, hidden secrets) error {
 	if errors.As(err, new(failed)) {
 		return err
 	}
-	exit := p.Exit()
+	exit := hidden.hideInExit(p.Exit())
 	said := p.refusal
 	if said == "" {
 		said = exit.Error()
@@ -277,7 +291,7 @@ func (s *claudeSession) Send(ctx context.Context, m Message) error {
 	// It ended, or it has half a line and can take no more. What became of the message
 	// is known once it has gone.
 	s.mu.Lock()
-	p.stopped = "it did not take a message"
+	p.endedFor = "it did not take a message"
 	s.mu.Unlock()
 	go func() { _ = p.Stop(nil) }()
 	return nil
@@ -285,11 +299,6 @@ func (s *claudeSession) Send(ctx context.Context, m Message) error {
 
 // Steer is the same as Send for Claude.
 func (s *claudeSession) Steer(ctx context.Context, m Message) error { return s.Send(ctx, m) }
-
-// settling is how long a process must have been silent before it is replaced by one of a
-// newer version. When a command in the background ends, Claude says so a moment before
-// it starts the turn about it.
-const settling = time.Second
 
 // admit finds or starts the process for a message and has it wait for the message.
 func (s *claudeSession) admit(ctx context.Context, m *claudeWaiting) (*claudeProcess, error) {
@@ -311,12 +320,23 @@ func (s *claudeSession) admit(ctx context.Context, m *claudeWaiting) (*claudePro
 		}
 		idle := p != nil && p.idle()
 		again := p != nil && p.withdrawn[m.id]
-		silent := p != nil && time.Since(p.heard) >= settling
+		var unsettled time.Duration
+		if p != nil {
+			unsettled = s.times.settling - time.Since(p.heard)
+		}
 		s.mu.Unlock()
 		if again && !idle {
 			return nil, fmt.Errorf("message %s was withdrawn, and Claude Code would take it for one it has had; send it under a new id", m.id)
 		}
-		if again || idle && silent && p.lease.outdated() {
+		if again && unsettled > 0 {
+			select {
+			case <-time.After(unsettled):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			continue
+		}
+		if again || idle && unsettled <= 0 && p.lease.outdated() {
 			if err := p.retire(); err != nil {
 				return nil, err
 			}
@@ -453,9 +473,9 @@ func (p *claudeProcess) settle() {
 		return
 	}
 	if p.timer == nil {
-		p.timer = time.AfterFunc(p.session.rest, p.expire)
+		p.timer = time.AfterFunc(p.session.times.rest, p.expire)
 	} else {
-		p.timer.Reset(p.session.rest)
+		p.timer.Reset(p.session.times.rest)
 	}
 }
 
@@ -467,7 +487,7 @@ func (p *claudeProcess) expire() {
 	defer s.leave()
 	s.mu.Lock()
 	current := s.process == p && !p.ended && p.idle() && !s.closing
-	rested := time.Since(p.heard) >= s.rest
+	rested := time.Since(p.heard) >= s.times.rest
 	if current && !rested {
 		p.settle()
 	}
@@ -513,17 +533,64 @@ func (p *claudeProcess) ask(ctx context.Context, request string, into any) error
 	}
 }
 
-// listen reads what the process writes until it ends. Nothing in here waits for the
-// session, so Claude never waits either.
-func (p *claudeProcess) listen() {
+// claudeQueue keeps what the process wrote until somebody has time for it.
+type claudeQueue struct {
+	mu    sync.Mutex
+	lines [][]byte
+	added chan struct{}
+	ended bool
+}
+
+func (q *claudeQueue) add(line []byte, ended bool) {
+	q.mu.Lock()
+	if q.ended = ended; !ended {
+		q.lines = append(q.lines, line)
+	}
+	q.mu.Unlock()
+	select {
+	case q.added <- struct{}{}:
+	default:
+	}
+}
+
+func (q *claudeQueue) take() ([][]byte, bool) {
 	for {
-		line, err := p.ReadLine()
-		// The last line can be cut short. It can also be whole, but for its end.
-		if len(line) > 0 && (err == nil || errors.Is(err, io.ErrUnexpectedEOF) && json.Valid(line)) {
-			p.hear(line)
+		q.mu.Lock()
+		lines, ended := q.lines, q.ended
+		q.lines = nil
+		q.mu.Unlock()
+		if len(lines) > 0 || ended {
+			return lines, len(lines) > 0
 		}
-		if err != nil {
-			break
+		<-q.added
+	}
+}
+
+// listen reads what the process writes until it ends. It waits for nothing else, so
+// Claude never waits either.
+func (p *claudeProcess) listen() *claudeQueue {
+	queue := &claudeQueue{added: make(chan struct{}, 1)}
+	go func() {
+		for {
+			line, err := p.ReadLine()
+			// The last line can be cut short. It can also be whole, but for its end.
+			if len(line) > 0 && (err == nil || errors.Is(err, io.ErrUnexpectedEOF) && json.Valid(line)) {
+				queue.add(line, false)
+			}
+			if err != nil {
+				queue.add(nil, true)
+				return
+			}
+		}
+	}()
+	return queue
+}
+
+// follow deals with all that the process writes, and with its end.
+func (p *claudeProcess) follow(queue *claudeQueue) {
+	for lines, more := queue.take(); more; lines, more = queue.take() {
+		for _, line := range lines {
+			p.hear(line)
 		}
 	}
 	select {
@@ -532,16 +599,17 @@ func (p *claudeProcess) listen() {
 	}
 	// Commands that it started must not go on beside the next process.
 	left := p.Stop(nil)
-	p.leaveSession(p.Exit(), left)
+	p.leaveSession(left)
 	p.lease.done()
 	close(p.read)
 }
 
 // leaveSession tells what became of the work of a process that has ended.
-func (p *claudeProcess) leaveSession(exit Exit, left error) {
+func (p *claudeProcess) leaveSession(left error) {
 	s := p.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	exit := s.secrets.hideInExit(p.Exit())
 	p.ended = true
 	if p.timer != nil {
 		p.timer.Stop()
@@ -554,12 +622,12 @@ func (p *claudeProcess) leaveSession(exit Exit, left error) {
 		return // The next message starts another one.
 	}
 	code := Crashed
-	if p.unreadable != "" && exit.Signal == "" && p.stopped == "" {
+	if p.unreadable != "" && exit.Signal == "" && p.endedFor == "" {
 		code = ProtocolError
 	}
 	text := exit.Error()
-	if p.stopped != "" {
-		text = "Kami ended it because " + p.stopped + "; " + text
+	if p.endedFor != "" {
+		text = "Kami ended it because " + p.endedFor + "; " + text
 	}
 	if p.unreadable != "" {
 		text += "\nIt wrote a line that Kami could not read: " + p.unreadable
@@ -567,12 +635,12 @@ func (p *claudeProcess) leaveSession(exit Exit, left error) {
 	failure := newFailure(code, text)
 
 	if len(p.waiting) > 0 {
-		record, err := readClaudeRecord(s.account, s.id)
+		err := p.record.refresh()
 		for _, waiting := range slices.Clone(p.waiting) {
 			switch {
 			case err != nil:
 				// Its fate stays open, and whoever recovers the session asks again.
-			case record.holds(waiting.id):
+			case p.record.holds(waiting.id):
 				p.prove(waiting)
 			default:
 				p.refuse(waiting)
@@ -591,7 +659,9 @@ func (p *claudeProcess) leaveSession(exit Exit, left error) {
 		}
 		s.tell(event)
 	}
-	if !s.closing {
+	// One that Kami closed in a quiet moment, just as it began a turn by itself, does not
+	// end the session.
+	if !s.closing && !p.retired {
 		s.lost = &failed{failure, errors.Join(exit, left)}
 		s.tell(Event{Kind: Exited, Failure: failure})
 		s.events.Close()

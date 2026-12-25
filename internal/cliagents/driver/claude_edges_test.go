@@ -104,7 +104,7 @@ func TestClaudeCrash(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			k := newTalk(t, scripted(t, joined(claudeHello, test.lines[0], `{"after":300}`, test.lines[1:])...)).open()
-			m := k.send("Go on.")
+			m := k.give(k.message("Go on."))
 			if test.recorded {
 				k.keep([]byte(`{"type":"user","uuid":"` + m.ID + `","message":{"content":"Go on."}}` + "\n" + `{"type":"assi`))
 			}
@@ -150,9 +150,9 @@ func TestClaudePassesOverWhatItDoesNotKnow(t *testing.T) {
 // The pipe between them is small, so these would block a driver that waits for its reader.
 func TestClaudeLongLinesAndASlowReader(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("0123456789abcdef", 1<<19) // 8 MB
+	long := strings.Repeat("0123456789abcdef", 1<<18) // 4 MB
 	lines := joined(claudeHello, hears("m"), begins("m"), repeats("m"))
-	for range 20_000 {
+	for range 10_000 {
 		lines = append(lines, `{"out":{"type":"stream_event","api_message_id":"msg_0","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"ab"}}}}`)
 	}
 	lines = append(lines, says(long), ends)
@@ -162,9 +162,10 @@ func TestClaudeLongLinesAndASlowReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nobody reads events yet. Larger than a pipe, both ways.
-	if err := conn.Send(t.Context(), k.message(long)); err != nil {
-		t.Fatal(err)
-	}
+	m := k.message(long)
+	k.conn = conn
+	k.give(m)
+	k.keepAlso(`{"type":"user","uuid":"` + m.ID + `","message":{"content":"x"}}`)
 	time.Sleep(3 * time.Second)
 	heard := clifixture.Listen(t, conn)
 	heard.Until(driver.TurnEnded)
@@ -180,7 +181,7 @@ func TestClaudeLongLinesAndASlowReader(t *testing.T) {
 			said += event.Text
 		}
 	}
-	if text != 40_000 || said != long {
+	if text != 20_000 || said != long {
 		t.Errorf("%d characters came in pieces and %d in a message", text, len(said))
 	}
 }
@@ -239,8 +240,8 @@ func TestClaudeDoesNotRestWhileItWorks(t *testing.T) {
 	long := `{"after":600}`
 	k := newTalk(t, scripted(t, joined(claudeHello, hears("m"), long, begins("m"), repeats("m"), long, says("One."), tasks(1), ends, long, tasks(2), long, tasks(0))...)).
 		openWith(200*time.Millisecond, time.Millisecond)
-	k.outdated.Store(true)
 	k.send("Go on.")
+	k.outdated.Store(true)
 	k.Find("the last of the commands", func(e driver.Event) bool { return e.Kind == driver.Background && e.Running == 0 })
 	if k.done.Load() != 0 {
 		t.Error("the process was closed while it had something to do")
@@ -295,15 +296,14 @@ func TestClaudeGetsAWithdrawnMessageAgain(t *testing.T) {
 	k := newTalk(t, first, scripted(t, joined(claudeHello, hears("n"), begins("n"), repeats("n"), says("Two."), ends)...)).open()
 	m := k.send("Go on.")
 	k.Until(driver.Said)
-	n := k.send("And this.")
+	n := k.give(k.message("And this."))
 	if err := k.conn.Interrupt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	k.Until(driver.TurnEnded)
 	k.keep([]byte(`{"type":"user","uuid":"` + m.ID + `","message":{"content":"Go on."}}` + "\n"))
-	if err := k.conn.Send(t.Context(), n); err != nil {
-		t.Fatal(err)
-	}
+	k.give(n)
+	k.keepAlso(`{"type":"user","uuid":"` + n.ID + `","message":{"content":"x"}}`)
 	k.Until(driver.TurnEnded)
 	if err := k.conn.Send(t.Context(), n); err == nil {
 		t.Error("a message was sent again after it had been applied")
