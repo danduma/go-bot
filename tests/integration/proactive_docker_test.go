@@ -66,7 +66,7 @@ func TestDockerProactiveQuietTimedNotifyAndRecovery(t *testing.T) {
 				case <-r.Context().Done():
 					return
 				}
-				output = []any{webCall("notify-main", "send_to_main", `{"message":"A verified proactive update is ready for the user."}`)}
+				output = []any{webCall("notify-main", "message_owner", `{"text":"A verified proactive update is ready for the user.","important":true,"chance":0.9,"reason":"The user asked for it."}`)}
 			case 4:
 				args, _ := json.Marshal(map[string]string{"operation": "create", "at": time.Now().Add(24 * time.Hour).Format(time.RFC3339Nano), "purpose": "Continue when more information is expected."})
 				output = []any{webCall("progress-next", "background_progress", string(args))}

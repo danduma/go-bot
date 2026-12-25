@@ -96,6 +96,7 @@ type dutyDesk struct {
 	accounts *connectors.Service
 	folder   *memory.Folder
 	duties   *topics.Duties
+	topics   *topics.Service
 }
 
 func newDutyDesk(t *testing.T, endpoint string) *dutyDesk {
@@ -140,7 +141,7 @@ func newDutyDesk(t *testing.T, endpoint string) *dutyDesk {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &dutyDesk{backgroundFixture: f, root: root, desk: desk, web: web, accounts: accounts, folder: folder, duties: duties}
+	return &dutyDesk{backgroundFixture: f, root: root, desk: desk, web: web, accounts: accounts, folder: folder, topics: service, duties: duties}
 }
 
 // set makes or changes a duty of the topic.

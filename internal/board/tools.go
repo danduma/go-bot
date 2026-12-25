@@ -152,9 +152,9 @@ func (s *Store) Sections() []agent.RuntimeContextSection {
 func (s *Store) BackgroundSection() agent.RuntimeContextSection {
 	state := s.Snapshot()
 	checkIns := map[string]string{
-		"fewer":  "The user wants few messages: use send_to_main only for things that cannot wait or need their decision.",
-		"normal": "Use send_to_main when something matters to the user today.",
-		"more":   "The user enjoys frequent check-ins: also use send_to_main for progress, reminders and useful findings.",
+		"fewer":  "The user wants few messages: use message_owner only for things that cannot wait or need their decision.",
+		"normal": "Use message_owner when something matters to the user today.",
+		"more":   "The user enjoys frequent check-ins: also use message_owner for progress, reminders and useful findings.",
 	}[state.CheckIns]
 	open := []Goal{}
 	for _, goal := range state.Goals {

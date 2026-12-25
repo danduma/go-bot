@@ -3,7 +3,6 @@ package host
 import (
 	"encoding/json"
 	"log/slog"
-	"strings"
 	"time"
 
 	"kami/harness/agent"
@@ -47,17 +46,7 @@ func recordDuties(duties *topics.Duties, sessionID string, events []sessionforma
 				continue
 			}
 			result.Seq, result.MessageID = event.Seq, sessionformat.MessageBubble(events, event.Seq)
-			var data struct {
-				Message struct{ Content []struct{ Type, Text string } }
-			}
-			_ = json.Unmarshal(event.Data, &data)
-			var parts []string
-			for _, block := range data.Message.Content {
-				if block.Type == "text" {
-					parts = append(parts, block.Text)
-				}
-			}
-			result.Text = strings.TrimSpace(sessionformat.SplitReply(strings.Join(parts, "\n")).Text)
+			result.Text = visibleText(event)
 		case "turn/end":
 			var end struct {
 				Reason struct {
@@ -92,6 +81,6 @@ func newsDuties(duties *topics.Duties) (agent.RuntimeContextSection, []topics.Du
 		return section, nil
 	}
 	data, _ := json.Marshal(rows)
-	section.Text = "Standing duties that the owner set up in their topics, to be done when news fits them. This list replaces earlier ones. For each new mail, event or other item in this run, decide whether it fits a duty; if so do what its instructions say, now, and tell the user what came of it. Do nothing for a duty that nothing fits. Whatever its instructions say needs approval must not be done without it. lastResult is what came of it before: " + string(data)
+	section.Text = "Standing duties that the owner set up in their topics, to be done when news fits them. This list replaces earlier ones. For each new mail, event or other item in this run, decide whether it fits a duty; if so do what its instructions say, now, and tell the user what came of it with message_owner, giving the path of the duty as duty. Do nothing for a duty that nothing fits. Whatever its instructions say needs approval must not be done without it. lastResult is what came of it before: " + string(data)
 	return section, rows
 }

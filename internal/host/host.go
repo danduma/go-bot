@@ -685,6 +685,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	background.reports = connectorService
 	background.forgotten = forgotten
 	background.duties, background.approvals = duties, taskApproval
+	background.topics, background.copies = topicService, connectorService
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {

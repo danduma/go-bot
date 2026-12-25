@@ -2283,7 +2283,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. chat.read carries the sessionId of a chat and a ChatRead after a message of either side was saved or a device reported reading further. It replaces the count before it. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again. Nor is chat.read; the counts are in /v1/sessions and /v1/topics."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions, chosen answers and links to messages in topics, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. topics.changed carries a Topic after it, one of its duties or a duty's last result changed; clients then read /v1/topics again. approval.changed carries the sessionId of a chat and an ApprovalRequest after it was asked, revised, answered, withdrawn or finished. chat.read carries the sessionId of a chat and a ChatRead after a message of either side was saved or a device reported reading further. It replaces the count before it. drafts.state carries the sessionId of a chat and {drafts}, every MailDraft that waits there now, and replaces the list before it. It is sent after a change and, on connecting, for each chat in cursors. waiting.changed says that the list of /v1/waiting may have changed. approval.changed and waiting.changed are not repeated after a reconnect, so clients then read that list again. Nor is chat.read; the counts are in /v1/sessions and /v1/topics."
           content:
             text/event-stream:
               schema: {type: string}
@@ -4233,6 +4233,17 @@ components:
         user: {type: string, description: The user's emoji on a message of Kami}
         kami: {type: string, description: Kami's emoji on a message of the user}
         choice: {type: string, description: The offered answer that the user picked}
+        link: {$ref: "#/components/schemas/MessageLink"}
+    MessageLink:
+      type: object
+      description: The message in a topic that a line in the main chat is about. The Host sets it; it is not part of the text.
+      required: [topic, title, sessionId, seq]
+      properties:
+        topic: {type: string, description: Slug of the topic}
+        title: {type: string, description: The topic's name when the line was written}
+        sessionId: {type: string, format: uuid, description: The topic's chat}
+        messageId: {type: string, description: The message as transcripts name it. Left out if Kami wrote no message there.}
+        seq: {type: integer, minimum: 0}
     ChatCard:
       type: object
       description: A card that the model filled in. It never asks for approval and names no action; the client decides what its buttons do. Clients show text for a version or component that they do not know.

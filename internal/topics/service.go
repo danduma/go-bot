@@ -258,6 +258,25 @@ func (s *Service) Active(slug string) (Topic, error) {
 	}
 	return topic, err
 }
+
+// Find takes the slug or the title of a topic that is not archived.
+func (s *Service) Find(name string) (Topic, error) {
+	topics, err := s.List(false)
+	var titles []string
+	for _, same := range []func(Topic) bool{
+		func(t Topic) bool { return t.Slug == name },
+		func(t Topic) bool { return strings.EqualFold(t.Title, name) },
+	} {
+		if i := slices.IndexFunc(topics, same); i >= 0 {
+			return topics[i], nil
+		}
+	}
+	for _, topic := range topics {
+		titles = append(titles, topic.Slug)
+	}
+	return Topic{}, errors.Join(fmt.Errorf("there is no topic %q; the topics are: %s", name, strings.Join(titles, ", ")), err)
+}
+
 func (s *Service) Create(ctx context.Context, title string) (Topic, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

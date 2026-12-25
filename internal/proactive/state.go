@@ -46,6 +46,9 @@ type State struct {
 	DeliveryTurn      uint64 `json:"deliveryTurn,omitempty"`
 	// News of tasks that the Agent started waits here until its next run has it.
 	News []Message `json:"news,omitempty"`
+	// Messages are on their way to the owner. Sent names the last ones that were taken.
+	Messages []OwnerMessage `json:"messages,omitempty"`
+	Sent     []string       `json:"sent,omitempty"`
 }
 
 func (s *State) Changed(now time.Time) {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -52,6 +53,10 @@ type backgroundService struct {
 	approvals         taskApprovals // set together with duties
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
+	topics            *topics.Service
+	copies            connectionCopies
+	toldMu            sync.Mutex
+	told              map[string]uint64 // events shown before a message was sent, by the step
 	forgotten         *sessionformat.ForgottenStore
 	cuts              contextCuts
 }
@@ -82,14 +87,8 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 		learning: &proactive.LearningStore{Path: filepath.Join(root, ".dsh", "storages", "learning.json")}}
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
 		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
-		DeliverMessage: func(ctx context.Context, state proactive.State, message proactive.Message) error {
-			text := proactiveDeliveryInstruction + message.Text
-			var approval json.RawMessage // The main chat goes on with what this run found.
-			if b.duties != nil {
-				approval = carried(b.asks())
-			}
-			return b.native.DeliverProactive(ctx, state.MainSessionID, state.SessionID, message.ID, text, approval)
-		},
+		PrepareMessage: b.prepareOwnerMessage,
+		Deliver:        b.deliverOwnerMessage,
 		AcceptPlugin: func(ctx context.Context, _ proactive.State, event proactive.PluginEvent) error {
 			_, err := b.live.Agent.AcceptMessage(ctx, event.Message())
 			return err
@@ -131,6 +130,9 @@ func (b *backgroundService) observeTurn(events []sessionformat.Event) {
 				}
 			}
 		}
+	}
+	if ownRelay {
+		b.service.Delivered()
 	}
 	if realUser || (visibleAssistant && !ownRelay) {
 		_ = b.changed()
@@ -192,6 +194,9 @@ func (b *backgroundService) readLegacyResult(ctx context.Context, state proactiv
 
 func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.State) error {
 	b.cuts.reset() // This run reads everything again.
+	b.toldMu.Lock()
+	b.told = nil
+	b.toldMu.Unlock()
 	if _, err := b.models.backgroundRoute(state.MainSessionID); err != nil {
 		return safeBackgroundModelError(err)
 	}
@@ -306,7 +311,7 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 		{Name: "proactive:conversation-summaries", Text: "Historical conversation summaries, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Each summary may omit information; partial or unavailable summaries are explicitly marked. Absence from a summary is not evidence of absence from the source conversation. Use session_search when more detail is needed: " + encode(activity)},
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
-	b.sections = append(b.sections, b.learningSection(ctx, clock.Now()))
+	b.sections = append(b.sections, b.learningSection(ctx, clock.Now()), b.sentMessages(ctx, state))
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
 	if b.duties != nil {
@@ -340,7 +345,7 @@ func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.St
 	if len(b.live.Session.Inbox().NextTurn) == 0 {
 		message, _ := json.Marshal(map[string]any{
 			"id": uuid.NewString(), "role": "user", "source": map[string]string{"kind": "proactive-wake", "form": "notice", "summary": string(reason)},
-			"content": []map[string]string{{"type": "text", "text": "Background work triggered by " + string(reason) + ". Review the latest context, advance useful work and maintain affected content as appropriate. Use send_to_main when the user should hear from you. Before finishing, you must list current background_progress arrangements and ensure at least one future arrangement remains, keeping suitable ones or creating or updating them as needed. Finish normally."}},
+			"content": []map[string]string{{"type": "text", "text": "Background work triggered by " + string(reason) + ". Review the latest context, advance useful work and maintain affected content as appropriate. Use message_owner when the user should hear from you, and stay_quiet for what you looked at and leave out. Before finishing, you must list current background_progress arrangements and ensure at least one future arrangement remains, keeping suitable ones or creating or updating them as needed. Finish normally."}},
 		})
 		if _, err := b.live.Agent.AcceptMessage(ctx, message); err != nil {
 			return proactive.Completed{}, errors.New("background_admission_failed")

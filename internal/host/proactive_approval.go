@@ -4,6 +4,7 @@ import (
 	sessionformat "kami/harness/session"
 	"kami/internal/cliagents/tasks"
 	"kami/internal/connectors"
+	"kami/internal/topics"
 )
 
 // asks is what the background Agent's run is held to: by the tasks whose news it answers,
@@ -14,7 +15,7 @@ func (b *backgroundService) asks() tasks.Approval {
 	a := b.approvals
 	var approval tasks.Approval
 	for _, duty := range b.newsDuties {
-		if of := a.now(tasks.Approval{Duties: []string{duty.Path}, AskFirst: duty.AskFirst}); of.AskFirst {
+		if of := a.now(approvalOf(duty)); of.AskFirst {
 			approval.Add(of)
 		}
 	}
@@ -30,6 +31,10 @@ func (b *backgroundService) asks() tasks.Approval {
 		approval.Add(of)
 	}
 	return approval
+}
+
+func approvalOf(duty topics.Duty) tasks.Approval {
+	return tasks.Approval{Duties: []string{duty.Path}, AskFirst: duty.AskFirst}
 }
 
 // holdBackground is hold for work that has no chat of its own. The owner is asked in the

@@ -20,6 +20,8 @@ type chatMark struct {
 	User   string `json:"user,omitempty"`
 	Kami   string `json:"kami,omitempty"`
 	Choice string `json:"choice,omitempty"`
+	// Link is the message in a topic that this one is about.
+	Link *sessionformat.MessageLink `json:"link,omitempty"`
 }
 
 func selectMarks(marks sessionformat.ChatMarks, keep func(id string, changed uint64) bool) map[string]chatMark {
@@ -43,6 +45,12 @@ func selectMarks(marks sessionformat.ChatMarks, keep func(id string, changed uin
 		if mark, ok := selected[choice.MessageID]; ok {
 			mark.Choice = choice.Option
 			selected[choice.MessageID] = mark
+		}
+	}
+	for id, link := range marks.Links {
+		if mark, ok := selected[id]; ok {
+			mark.Link = &link
+			selected[id] = mark
 		}
 	}
 	return selected

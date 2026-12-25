@@ -633,7 +633,7 @@ func (d *Duties) Chat(paths []string) string {
 
 const maxDutyResult = 2000
 
-// Record keeps what came of a duty. MEM11 calls it for a duty that follows the news.
+// Record keeps what came of a duty.
 func (d *Duties) Record(path string, result DutyResult) error {
 	slug, _, ok := dutyPath(path)
 	if !ok {

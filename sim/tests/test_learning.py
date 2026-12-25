@@ -246,7 +246,7 @@ def test_three_ignored_or_dismissed_messages_of_a_kind_become_one_rule(host, mod
         if len(ignored) < 3 or "NO-FARES" in told(asked) or NEWS in json.dumps(asked.body, ensure_ascii=False):
             return again
         sources = ", ".join(f"{s['sessionId']}#{s['seq']}" for row in ignored.values() for s in row["sources"])
-        return [again, rule("me", f"NO-FARES, inferred from {sources}."), Call("send_to_main", {"message": NEWS})]
+        return [again, rule("me", f"NO-FARES, inferred from {sources}."), Call("message_owner", {"text": NEWS, "important": True, "chance": 0.9, "reason": "They asked for it"})]
 
     model.chat, model.background = chat, background
     chat_id = host.new_chat()
@@ -266,7 +266,7 @@ def test_three_ignored_or_dismissed_messages_of_a_kind_become_one_rule(host, mod
     if learned:
         assert saved.count("NO-FARES") == 1 and saved.count(f"{chat_id}#") == 3
     agent = host.requests(purpose="background")[-1]["chat"]
-    announced = [e for e in host.journal(agent) if e["type"] == "tool/call" and e["data"]["name"] == "send_to_main"]
+    announced = [e for e in host.journal(agent) if e["type"] == "tool/call" and e["data"]["name"] == "message_owner"]
     assert len(announced) == learned
     assert any(NEWS in json.dumps(r["body"], ensure_ascii=False) for r in host.requests(purpose="chat", chat=host.main)) == learned
     assert host.say(host.new_chat(), "Any news?") == ("Nothing about fares." if learned else "Lisbon costs 90 euros.")

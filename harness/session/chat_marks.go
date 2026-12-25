@@ -55,12 +55,26 @@ type MessageChoice struct {
 	Option    string `json:"option"`
 }
 
+// MessageLink leads from a message to the one in another chat that it is about. The
+// Host sets it as source.delivery.link of the message that Kami's own one answers, so
+// it does not depend on what the model writes.
+type MessageLink struct {
+	Topic     string `json:"topic"`
+	Title     string `json:"title"`
+	SessionID string `json:"sessionId"`
+	// MessageID is how clients name the message. It is empty if Kami wrote nothing there.
+	MessageID string `json:"messageId,omitempty"`
+	Seq       uint64 `json:"seq"`
+}
+
 // ChatMarks is what a chat draws on its messages. An answer of several steps is
 // one bubble in every client, named after its first visible step; marks use that
 // name.
 type ChatMarks struct {
 	Reactions []MessageReaction `json:"reactions"`
 	Choices   []MessageChoice   `json:"choices"`
+	// Links are by the message that has the link.
+	Links map[string]MessageLink `json:"links"`
 	// Changed gives the event that last changed the marks of a message, also
 	// when that took the last one away. A client that was gone asks for later ones.
 	Changed map[string]uint64 `json:"changed"`
@@ -95,6 +109,7 @@ type chatMarksState struct {
 	marks   ChatMarks           // Asked stays empty here
 	bubble  string              // the answer being written
 	asked   string              // the owner's message it answers
+	link    *MessageLink        // what the answer being written is about
 	replied string              // the answer that the last of marks.Replies is about
 	offer   string              // the latest answer, whose options the next message can pick
 	bubbles map[string]string   // each step of an answer, to its bubble
@@ -144,6 +159,7 @@ type chatInput struct {
 		Kind       string
 		ReplyTo    *MessageQuote
 		ThroughSeq uint64
+		Delivery   struct{ Link *MessageLink }
 	}
 	Content chatContent
 }
@@ -157,7 +173,7 @@ type chatAnswer struct {
 
 var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksView, Version: 1,
 	Init: func(Header, uint64) chatMarksState {
-		return chatMarksState{marks: ChatMarks{Changed: make(map[string]uint64)},
+		return chatMarksState{marks: ChatMarks{Changed: make(map[string]uint64), Links: make(map[string]MessageLink)},
 			bubbles: make(map[string]string), options: make(map[string][]string), told: make(map[string]string)}
 	},
 	Apply: func(s chatMarksState, e Event) (chatMarksState, error) {
@@ -167,7 +183,7 @@ var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksVie
 		}
 		switch e.Type {
 		case "turn/start":
-			s.bubble, s.asked = "", ""
+			s.bubble, s.asked, s.link = "", "", nil
 		case "user/message":
 			var input chatInput
 			if json.Unmarshal(e.Data, &input) == nil {
@@ -193,13 +209,18 @@ var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksVie
 // view is detached from the state.
 func (s chatMarksState) view() ChatMarks {
 	return ChatMarks{Reactions: append([]MessageReaction{}, s.marks.Reactions...), Choices: append([]MessageChoice{}, s.marks.Choices...),
-		Changed: maps.Clone(s.marks.Changed), Asked: s.asked,
+		Changed: maps.Clone(s.marks.Changed), Links: maps.Clone(s.marks.Links), Asked: s.asked,
 		Replies: append([]uint64{}, s.marks.Replies...), LastMessageAt: s.marks.LastMessageAt}
 }
 
 func (s *chatMarksState) input(e Event, input chatInput) {
 	switch input.Source.Kind {
 	case "user":
+	case "agent-message":
+		if link := input.Source.Delivery.Link; link != nil {
+			s.link = link
+		}
+		return
 	case "schedule", "goal":
 		// Shown as a line of its own, so the next answer is a new bubble.
 		s.bubble, s.asked = "", ""
@@ -240,6 +261,9 @@ func (s *chatMarksState) answer(e Event, answer chatAnswer) {
 			s.marks.Replies = append(s.marks.Replies, 0)
 		}
 		s.replied, s.marks.Replies[len(s.marks.Replies)-1], s.marks.LastMessageAt = s.bubble, e.Seq, e.Time
+		if s.link != nil {
+			s.marks.Links[s.bubble], s.marks.Changed[s.bubble], s.link = *s.link, e.Seq, nil
+		}
 	}
 	if strings.TrimSpace(text) == "" {
 		return

@@ -166,7 +166,7 @@ func (t searchTool) Spec() agent.ToolSpec {
 			about = append(about, c.ID+" ("+strings.TrimSpace(c.Name+" "+c.Account)+"): "+strings.Join(sources, ", "))
 		}
 	}
-	return agent.ToolSpec{Name: "connected_search", Description: "Search a local copy of the owner's connected accounts, refreshed every half hour. Finds words in titles, people and text; quote a phrase to keep it together. Without a query it lists the newest. Follow up with connected_read for the full text, or connected_api for what is older, newer or not covered here.\nSearchable: " + strings.Join(about, "; "),
+	return agent.ToolSpec{Name: "connected_search", Description: "Search a local copy of the owner's connected accounts, refreshed every five minutes for mail and calendar and every half hour for the rest. Finds words in titles, people and text; quote a phrase to keep it together. Without a query it lists the newest. Follow up with connected_read for the full text, or connected_api for what is older, newer or not covered here.\nSearchable: " + strings.Join(about, "; "),
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"connection":{"type":"string","description":"Search only this connection"},"source":{"type":"string","description":"Search only this source, such as mail or files"},"after":{"type":"string","description":"Earliest date, YYYY-MM-DD"},"before":{"type":"string","description":"First date to leave out, YYYY-MM-DD"},"limit":{"type":"integer","minimum":1,"maximum":50}}}`)}
 }
 

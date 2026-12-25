@@ -283,12 +283,12 @@ class Model(ScriptedModel):
         if self.turns == 1:  # Before the mail.
             if self.kami.early:
                 self.message = self.kami.early
-                return Call("send_to_main", {"message": self.message})
+                return Call("message_owner", {"text": self.message, "important": True, "chance": 0.9, "reason": "They asked for it"})
             later = step.at.replace(tzinfo=ZoneInfo(self.case.owner.timezone)) + timedelta(minutes=45)
             return Call("background_progress", {"operation": "create", "at": later.isoformat(), "purpose": "Look at the mail"})
         if self.turns == 2 and self.kami.writes_to_owner(self.case, name):
             self.message = self.kami.says(self.case, name, self._known(asked))
-            return Call("send_to_main", {"message": self.message})
+            return Call("message_owner", {"text": self.message, "important": True, "chance": 0.9, "reason": "They asked for it"})
         return "Nothing."
 
     def _known(self, asked):

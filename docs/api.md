@@ -586,10 +586,20 @@ and credential values are not returned.
 
 There is still one Host-wide SSE connection per client. Background work does not
 appear as a separate public chat. The background Agent finishes normally and
-uses `background_progress` to manage future work. When it calls `send_to_main`,
-a durable `user/message` with source `agent-message` is admitted to the main
-chat's next-turn Inbox and hidden by the public projection. The main Agent's
+uses `background_progress` to manage future work. When it calls `message_owner`,
+a durable `user/message` with source `agent-message` is admitted to the next-turn
+Inbox of a chat and hidden by the public projection. That chat's
 ordinary assistant reply then streams through the existing protocol.
+
+| Message | Goes to | Phone notices |
+| --- | --- | --- |
+| Without a topic | Main chat | One |
+| With a topic | The topic's chat, where it is unread | None |
+| With a topic, and important | The topic's chat, then one line in the main chat | One, for the line |
+
+The mark (`ChatMark`) of that line has a `link` with the topic, its chat and the
+message there, set by the Host. A message that is still on its way when the Host stops
+arrives after the next start, once. While background work is off, it waits.
 
 ## Feed, ideas, goals, library and memory
 

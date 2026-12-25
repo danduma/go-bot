@@ -116,8 +116,10 @@ Model and connected-service calls can consume the user's API credits.
 Host manages an independent persistent background personal Agent using the existing
 Go AgentLoop. It can research opportunities, advance work, and maintain Apps and
 other content. It finishes normally; ordinary output stays in its own history.
-`send_to_main` explicitly delivers a message through the main chat's existing durable
-inbox. `background_progress` creates, lists, updates, or cancels multiple future
+`message_owner` delivers a message through the durable inbox of a topic's chat or the main
+chat. An important message in a topic also gets one line in the main chat. Before it is
+sent, the connected accounts that the run used are read again, and the Agent gets what is
+new instead of sending. `stay_quiet` records what it looked at and left out. `background_progress` creates, lists, updates, or cancels multiple future
 arrangements for this same Agent. Each has a time and a purpose, and tool changes
 persist even if later work fails. A successful run retires its due arrangements
 unless rescheduled. With no arrangements it waits for external information.

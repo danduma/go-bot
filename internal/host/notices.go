@@ -17,7 +17,8 @@ func (c codexImages) Generate(ctx context.Context, _ string, prompt string, refe
 }
 
 // unpromptedReply returns the last answer of a turn that no user message
-// started: a schedule or the background Agent did. The phone announces it.
+// started: a schedule or the background Agent did. The phone announces it, unless it is
+// a message in a topic, which the main chat has a line about if it is important.
 func unpromptedReply(events []sessionformat.Event) string {
 	unprompted, text := false, ""
 	for _, event := range events {
@@ -25,7 +26,8 @@ func unpromptedReply(events []sessionformat.Event) string {
 		case "user/message":
 			var message struct {
 				Source struct {
-					Kind string `json:"kind"`
+					Kind     string        `json:"kind"`
+					Delivery relayDelivery `json:"delivery"`
 				} `json:"source"`
 			}
 			if json.Unmarshal(event.Data, &message) != nil {
@@ -35,7 +37,7 @@ func unpromptedReply(events []sessionformat.Event) string {
 			case "user":
 				return ""
 			case "schedule", "agent-message":
-				unprompted = true
+				unprompted = unprompted || !message.Source.Delivery.Quiet
 			}
 		case "assistant/message":
 			var data struct {

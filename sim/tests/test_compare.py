@@ -377,7 +377,7 @@ class Kami(ScriptedModel):
                 self.waits = False
                 return "Nothing."
             self.told = True
-            return Call("send_to_main", {"message": "The ferry of Friday will not sail."})
+            return Call("message_owner", {"text": "The ferry of Friday will not sail.", "important": True, "chance": 0.9, "reason": "They asked for it"})
         return "Nothing."
 
 

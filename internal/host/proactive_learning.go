@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -15,9 +16,8 @@ import (
 
 // observeLearningTurn uses committed Host journal identity and times. Ordinary
 // owner-requested replies are excluded; their owner message answers the message it
-// quotes, or else the last proactive delivery in this chat. Richer MEM11 delivery
-// uses RecordMessage directly with the same ID for a topic's detail and main-chat
-// relay.
+// quotes, or else the last proactive delivery in this chat. A message in a
+// topic and its line in the main chat have the same ID, so they count as one.
 func (b *backgroundService) observeLearningTurn(sessionID, topic string, events []sessionformat.Event) {
 	if b.learning == nil {
 		return
@@ -33,8 +33,9 @@ func (b *backgroundService) observeLearningTurn(sessionID, topic string, events 
 			var message struct {
 				ID     string `json:"id"`
 				Source struct {
-					Kind    string                      `json:"kind"`
-					ReplyTo *sessionformat.MessageQuote `json:"replyTo"`
+					Kind     string                      `json:"kind"`
+					ReplyTo  *sessionformat.MessageQuote `json:"replyTo"`
+					Delivery relayDelivery               `json:"delivery"`
 				} `json:"source"`
 			}
 			if json.Unmarshal(event.Data, &message) != nil {
@@ -57,7 +58,8 @@ func (b *backgroundService) observeLearningTurn(sessionID, topic string, events 
 					slog.Warn("record learning reply", "error", err)
 				}
 			case "schedule", "agent-message":
-				deliveryID, kind = message.ID, message.Source.Kind
+				// Another attempt at the same message has an ID of its own.
+				deliveryID, kind = cmp.Or(message.Source.Delivery.ID, message.ID), message.Source.Kind
 			}
 		case "assistant/message":
 			if visibleLearningMessage(*event) {
@@ -113,12 +115,15 @@ func (b *backgroundService) learningSection(ctx context.Context, now time.Time) 
 	return section
 }
 
-func visibleLearningMessage(event sessionformat.Event) bool {
+func visibleLearningMessage(event sessionformat.Event) bool { return visibleText(event) != "" }
+
+// visibleText is what the owner can read of an assistant/message.
+func visibleText(event sessionformat.Event) string {
 	var data struct {
 		Message struct{ Content []struct{ Type, Text string } }
 	}
 	if json.Unmarshal(event.Data, &data) != nil {
-		return false
+		return ""
 	}
 	var parts []string
 	for _, block := range data.Message.Content {
@@ -126,5 +131,5 @@ func visibleLearningMessage(event sessionformat.Event) bool {
 			parts = append(parts, block.Text)
 		}
 	}
-	return strings.TrimSpace(sessionformat.SplitReply(strings.Join(parts, "\n")).Text) != ""
+	return strings.TrimSpace(sessionformat.SplitReply(strings.Join(parts, "\n")).Text)
 }

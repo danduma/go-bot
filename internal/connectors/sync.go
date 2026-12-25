@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -63,6 +64,44 @@ func (s *Service) follow(id string, l *live, release func()) {
 		timer.Reset(s.nextSync(due))
 		release()
 	}
+}
+
+// Refresh looks for changes in these connections now, and returns when what it found has
+// been reported. Without ids it takes all of them. A connection that nothing follows, such
+// as a tool server, has no copy to refresh.
+func (s *Service) Refresh(ctx context.Context, ids ...string) error {
+	type request struct{ done, gone <-chan struct{} }
+	var requests []request
+	s.mu.Lock()
+	if len(ids) == 0 {
+		ids = slices.Collect(maps.Keys(s.live))
+	}
+	for _, id := range ids {
+		l := s.live[id]
+		if l == nil || l.sync == nil {
+			continue
+		}
+		hold, done := clock.Hold(), make(chan struct{})
+		release := sync.OnceFunc(func() { hold(); close(done) })
+		select {
+		case waiting := <-l.sync: // One run answers both, and has not begun yet.
+			mine := release
+			release = func() { waiting(); mine() }
+		default:
+		}
+		l.sync <- release // There is room: whoever else sends holds mu too.
+		requests = append(requests, request{done, l.ctx.Done()})
+	}
+	s.mu.Unlock()
+	for _, each := range requests {
+		select {
+		case <-each.done:
+		case <-each.gone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 func (s *Service) mark(l *live, syncing bool) {

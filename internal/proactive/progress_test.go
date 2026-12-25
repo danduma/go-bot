@@ -150,48 +150,6 @@ func TestLegacyTimerMigratesOnceAndCompletionRecoveryRetiresDueWork(t *testing.T
 	}
 }
 
-func TestSendToMainUsesExistingDeliveryAndReturnsFailureToAgent(t *testing.T) {
-	hooks := testHooks()
-	fail := true
-	var ids []string
-	hooks.DeliverMessage = func(_ context.Context, state State, m Message) error {
-		if state.MainSessionID != mainID {
-			t.Fatal("wrong target")
-		}
-		ids = append(ids, m.ID)
-		if fail {
-			return errors.New("main unavailable")
-		}
-		return nil
-	}
-	s, err := NewService(&memoryStorage{}, hooks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Configure(true, mainID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SendToMain(t.Context(), "stable-id", "Useful finding"); err == nil {
-		t.Fatal("delivery failure hidden")
-	}
-	fail = false
-	if _, err := s.SendToMain(t.Context(), "stable-id", "Useful finding"); err != nil {
-		t.Fatal(err)
-	}
-	if len(ids) != 2 || ids[0] != ids[1] {
-		t.Fatal("delivery identity changed")
-	}
-	raw, _ := json.Marshal(s.Snapshot())
-	if string(raw) == "" || json.Valid(raw) == false {
-		t.Fatal("invalid state")
-	}
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &fields)
-	if _, ok := fields["outbox"]; ok {
-		t.Fatal("manufactured a separate message store")
-	}
-}
-
 func TestProgressToolCanCorrectInvalidTimeAndDoesNotExposeOtherTools(t *testing.T) {
 	s, err := NewService(&memoryStorage{}, testHooks())
 	if err != nil {

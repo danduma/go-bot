@@ -1,7 +1,6 @@
 package proactive
 
 import (
-	"context"
 	"errors"
 	"sort"
 	"strings"
@@ -103,24 +102,4 @@ func (s *Service) ManageProgress(operation, id, at, purpose string) (any, error)
 	}
 	sort.SliceStable(next.Progress, func(i, j int) bool { return next.Progress[i].UnixMilli() < next.Progress[j].UnixMilli() })
 	return item, s.saveLocked(next)
-}
-
-// SendToMain uses the main Session's existing durable inbox and idempotent
-// admission. Tool errors are handled by the ordinary Agent loop.
-func (s *Service) SendToMain(ctx context.Context, id, text string) (Message, error) {
-	if strings.TrimSpace(text) == "" || len([]rune(text)) > 8000 {
-		return Message{}, errors.New("message must contain 1–8000 characters")
-	}
-	s.mu.Lock()
-	state := s.snapshotLocked()
-	enabled := s.enabled
-	s.mu.Unlock()
-	if !enabled || state.MainSessionID == "" || s.hooks.DeliverMessage == nil {
-		return Message{}, errors.New("background main-message delivery unavailable")
-	}
-	message := Message{ID: id, Text: text}
-	if err := s.hooks.DeliverMessage(ctx, state, message); err != nil {
-		return Message{}, err
-	}
-	return message, nil
 }

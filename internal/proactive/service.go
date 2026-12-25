@@ -69,9 +69,13 @@ type Hooks struct {
 	DeliverLegacyNotification func(context.Context, State, Completed, string) error
 	AcceptPlugin              func(context.Context, State, PluginEvent) error
 	// EventTaken runs on the driver after durable inbox admission, never in Notify.
-	EventTaken     func(PluginEvent) error
-	Disabled       func() error
-	DeliverMessage func(context.Context, State, Message) error
+	EventTaken func(PluginEvent) error
+	Disabled   func() error
+	// PrepareMessage finds where a message goes. It gives news that the Agent has to look at
+	// first, if there is any.
+	PrepareMessage func(context.Context, *OwnerMessage) (news string, err error)
+	// Deliver takes a message one step further. Repeating a step changes nothing.
+	Deliver func(context.Context, State, OwnerMessage) (OwnerMessage, Delivery, error)
 	// AcceptNews puts news of a task in the Agent's inbox, once per message ID.
 	AcceptNews func(context.Context, State, Message) error
 }
@@ -83,6 +87,7 @@ type Service struct {
 	hooks         Hooks
 	now           func() time.Time
 	wake          chan func() // carries the release of a clock.Hold
+	messages      chan func() // the same for the messages to the owner
 	enabled       bool
 	configured    bool
 	enablePending bool // a user off→on transition, not initial Host synchronization
@@ -123,7 +128,7 @@ func NewService(storage Storage, hooks Hooks) (*Service, error) {
 			return nil, err
 		}
 	}
-	return &Service{state: state, storage: storage, hooks: hooks, now: clock.Now, wake: make(chan func(), 1)}, nil
+	return &Service{state: state, storage: storage, hooks: hooks, now: clock.Now, wake: make(chan func(), 1), messages: make(chan func(), 1)}, nil
 }
 
 func (s *Service) signal() {
@@ -167,6 +172,9 @@ func (s *Service) configure(enabled bool, main string) error {
 	if enabled && !s.enabled {
 		s.state.LastError = ""
 		s.enablePending = configured
+		for i := range s.state.Messages {
+			s.state.Messages[i].RetryAt = 0
+		}
 	}
 	s.enabled = enabled
 	if !enabled {
@@ -178,6 +186,9 @@ func (s *Service) configure(enabled bool, main string) error {
 	}
 	err := s.save(s.state)
 	s.signal()
+	if enabled {
+		s.Delivered()
+	}
 	return err
 }
 
@@ -275,8 +286,12 @@ func (s *Service) ModelChanged() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.LastError = ""
+	for i := range s.state.Messages {
+		s.state.Messages[i].RetryAt = 0
+	}
 	err := s.save(s.state)
 	s.signal()
+	s.Delivered()
 	return err
 }
 
@@ -285,6 +300,8 @@ func (s *Service) snapshotLocked() State {
 	state.Progress = slices.Clone(state.Progress)
 	state.ActiveProgress = slices.Clone(state.ActiveProgress)
 	state.News = slices.Clone(state.News)
+	state.Messages = slices.Clone(state.Messages)
+	state.Sent = slices.Clone(state.Sent)
 	if state.NextCheck != nil {
 		value := *state.NextCheck
 		state.NextCheck = &value
@@ -528,6 +545,12 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	s.driving = true
 	s.mu.Unlock()
+	if s.hooks.Deliver != nil {
+		ctx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); s.deliverMessages(ctx) }()
+		defer func() { cancel(); <-done }()
+	}
 	s.timer, s.release = clock.NewTimer(0), clock.Hold()
 	defer func() {
 		s.timer.Stop()

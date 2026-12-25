@@ -262,7 +262,7 @@ func TestANewsDutysMessageToTheMainChatAsksFirst(t *testing.T) {
 		n.answer.Store(&call)
 	}
 	tell := func() []any {
-		return backgroundCall("send_to_main", map[string]string{"message": "The list has an old item."})
+		return backgroundCall("message_owner", ownerMessage("The list has an old item.", nil))
 	}
 
 	then(1)

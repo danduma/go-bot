@@ -247,7 +247,7 @@ func TestBackgroundPresetCanSaveWorkWithoutPresentingOrNotifyingMain(t *testing.
 		for _, spec := range req.Tools {
 			names[spec.Name] = true
 		}
-		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "app", "background_progress", "send_to_main"} {
+		for _, name := range []string{"writefile", "readfile", "shellexecute", "skill", "schedule_list", "schedule_view", "app", "background_progress", "message_owner", "stay_quiet"} {
 			if !names[name] {
 				t.Errorf("missing capability %s", name)
 			}
@@ -332,7 +332,7 @@ func TestBackgroundHostRunsQuietThenTimedNotificationWithStandardContext(t *test
 		case 2:
 			backgroundResponse(w, backgroundText("Future work arranged quietly."))
 		case 3:
-			backgroundResponse(w, backgroundCall("send_to_main", map[string]string{"message": "AI 行业报告有一项已核实的新信息。"}))
+			backgroundResponse(w, backgroundCall("message_owner", ownerMessage("AI 行业报告有一项已核实的新信息。", nil)))
 		default:
 			backgroundResponse(w, backgroundText("Main conversation informed."))
 		}
