@@ -32,9 +32,11 @@ type Options struct {
 	Publish  func(name string, data any) // named events; may be nil
 }
 
-// Event is the data of agent.task.queued, steered, waiting, completed, failed and cancelled.
+// Event is the data of agent.task.queued, steered, waiting, completed, failed and cancelled,
+// and of agent.helper.started, completed, failed and stopped.
 type Event struct {
 	Task    string              `json:"task"`
+	Helper  string              `json:"helper,omitempty"`
 	Parent  string              `json:"parent,omitempty"`
 	Job     string              `json:"job"`
 	Failure *enginebridge.Error `json:"failure,omitempty"`
@@ -49,6 +51,9 @@ type Service struct {
 	mu     sync.Mutex
 	engine *cliagent.Engine // nil until Attach has tidied up
 	tasks  map[string]*entry
+
+	attached   chan struct{} // closed when engine is set
+	attachOnce sync.Once
 }
 
 type entry struct {
@@ -81,7 +86,7 @@ func (e *entry) release() { <-e.giving }
 
 // Open reads the saved tasks. Notice works at once, and everything else after Attach.
 func Open(o Options) (*Service, error) {
-	s := &Service{Options: o, path: filepath.Join(filepath.Dir(o.Folders.State()), "tasks.json"), tasks: map[string]*entry{}}
+	s := &Service{Options: o, path: filepath.Join(filepath.Dir(o.Folders.State()), "tasks.json"), tasks: map[string]*entry{}, attached: make(chan struct{})}
 	saved, err := readTasks(s.path)
 	if err != nil {
 		return nil, err
@@ -130,9 +135,11 @@ func (s *Service) Attach(ctx context.Context, engine *cliagent.Engine) error {
 			problems = append(problems, s.change(task.ID, func(t *Task) { t.Replaced = false }))
 		}
 	}
+	problems = append(problems, s.settleHelpers(ctx, engine))
 	s.mu.Lock()
 	s.engine = engine
 	s.mu.Unlock()
+	s.attachOnce.Do(func() { close(s.attached) })
 	return errors.Join(problems...)
 }
 
@@ -179,12 +186,17 @@ func (s *Service) change(id string, edit func(*Task)) error {
 	return nil
 }
 
-// Task returns what is saved of a task. It works before Attach.
+// Task returns what is saved of a task or helper. It works before Attach. What a duty asks
+// for holds for the whole task, so a helper has the approval of its orchestrator.
 func (s *Service) Task(id string) (Task, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e := s.tasks[id]; e != nil {
-		return e.task.clone(), true
+		task := e.task.clone()
+		if lead := s.tasks[task.Lead]; lead != nil {
+			task.Approval = lead.task.clone().Approval
+		}
+		return task, true
 	}
 	return Task{}, false
 }
@@ -261,7 +273,18 @@ func (s *Service) give(ctx context.Context, caller, id string) (task Task, relea
 }
 
 func (s *Service) publish(name string, task Task, failure *enginebridge.Error) {
-	if s.Publish != nil {
+	if s.Publish == nil {
+		return
+	}
+	if task.Lead != "" {
+		switch name {
+		case "queued":
+			name = "started"
+		case "cancelled":
+			name = "stopped"
+		}
+		s.Publish("agent.helper."+name, Event{Task: task.Lead, Helper: task.ID, Job: task.Job, Failure: failure})
+	} else {
 		s.Publish("agent.task."+name, Event{Task: task.ID, Parent: task.Parent, Job: task.Job, Failure: failure})
 	}
 }
@@ -278,6 +301,14 @@ func (s *Service) Notice(deliver func(context.Context, Task, cliagent.Notice) er
 		s.mu.Unlock()
 		if task.Deleting {
 			return nil
+		}
+		if task.Lead != "" {
+			return s.helperNews(ctx, task, n)
+		}
+		if n.Question == nil {
+			if err := s.closeTeam(ctx, task); err != nil {
+				return err
+			}
 		}
 		if task.tells(n.Run) {
 			if err := deliver(ctx, task, n); err != nil {
@@ -400,10 +431,14 @@ func (s *Service) standing(ctx context.Context, task Task) (string, error) {
 		lead = "You do one step of a workflow for Kami, the assistant of the person this work is for. Do the work and check it. " +
 			"Only your last message is read, so it must hold the whole result, in the form that the step asks for."
 	}
-	parts := []string{lead}
-	if !task.OneOff {
-		parts = append(parts, "Use ask_kami only for what you cannot find out or decide yourself, and go on with what does not depend on the answer.")
+	if task.Lead != "" {
+		lead = helperLead(task, s.get(task.Lead))
 	}
+	parts := []string{lead}
+	if task.Lead == "" && !task.OneOff {
+		parts = append(parts, orchestrating, "Use ask_kami only for what you cannot find out or decide yourself, and go on with what does not depend on the answer.")
+	}
+	parts = append(parts, amongAgents)
 	if task.Worktree != nil {
 		parts = append(parts, fmt.Sprintf("You work in a Git worktree of your own, on the branch %s. Commit your work there. Other tasks can be at work in the repository's main folder, so leave that alone.", task.Worktree.Branch))
 	}
@@ -419,7 +454,8 @@ func (s *Service) standing(ctx context.Context, task Task) (string, error) {
 	return strings.Join(parts, "\n\n"), nil
 }
 
-// Stop ends what a task is doing. A later message continues it.
+// Stop ends what a task and its helpers are doing, and closes their CLIs. A later message
+// continues it.
 func (s *Service) Stop(ctx context.Context, caller, id string) error {
 	engine, err := s.running()
 	if err != nil {
@@ -429,10 +465,22 @@ func (s *Service) Stop(ctx context.Context, caller, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.halt(ctx, engine, task)
+	if err := s.halt(ctx, engine, task); err != nil {
+		return err
+	}
+	return s.stopHelpers(ctx, engine, s.helpersOf(task.ID), s.halt)
 }
 
+// halt is for work that somebody stopped, so what it asked the owner for is taken back.
 func (s *Service) halt(ctx context.Context, engine *cliagent.Engine, task Task) error {
+	if err := s.rest(ctx, engine, task); err != nil {
+		return err
+	}
+	return s.withdraw(task, "The task was stopped.")
+}
+
+// rest ends what an agent does and closes its CLI.
+func (s *Service) rest(ctx context.Context, engine *cliagent.Engine, task Task) error {
 	session, err := engine.Resume(ctx, task.ref())
 	if err != nil {
 		return err
@@ -448,7 +496,7 @@ func (s *Service) halt(ctx context.Context, engine *cliagent.Engine, task Task) 
 			}
 		}
 	}
-	return s.withdraw(task, "The task was stopped.")
+	return engine.Rest(ctx, task.ref())
 }
 
 func (s *Service) withdraw(task Task, why string) error {
@@ -522,6 +570,16 @@ func (s *Service) remove(ctx context.Context, engine *cliagent.Engine, id string
 	if err := engine.DeleteScope(ctx, task.scope()); err != nil {
 		return nil, err
 	}
+	// Its helpers go first, because the work of one can be merged into its worktree.
+	if err := s.removeHelpers(ctx, engine, id); err != nil {
+		return nil, err
+	}
+	if task.Lead != "" {
+		err := engine.HelperRests(ctx, Task{ID: task.Lead}.ref(), id)
+		if err != nil && enginebridge.Code(err) != driver.SessionMissing {
+			return nil, err
+		}
+	}
 	if err := s.withdraw(task, "The task was deleted."); err != nil {
 		return nil, err
 	}
@@ -555,13 +613,16 @@ func (s *Service) remove(ctx context.Context, engine *cliagent.Engine, id string
 // the engine's; see Engine.ForgetSessions.
 func (s *Service) Forget(match func(string) bool) error {
 	for _, task := range s.all() {
-		job, description := match(task.Job), match(task.Description)
-		if !job && !description {
+		job, description, name := match(task.Job), match(task.Description), match(task.Name)
+		if !job && !description && !name {
 			continue
 		}
 		if err := s.change(task.ID, func(t *Task) {
 			if job {
 				t.Job = "General assistant"
+			}
+			if name {
+				t.Name = "Helper " + t.ID[:8]
 			}
 			if description {
 				t.Description = "[" + sessionformat.ForgottenText + "]"
@@ -597,6 +658,7 @@ type Status struct {
 	Background int                        `json:"background,omitempty"`
 	Questions  []enginebridge.Interaction `json:"questions,omitempty"`
 	Failure    *enginebridge.Error        `json:"failure,omitempty"`
+	Helpers    []Status                   `json:"helpers,omitempty"` // of List and Read
 }
 
 // Detail is a Status with what the agent has said and changed.
@@ -608,6 +670,9 @@ type Detail struct {
 	// worktree some may be the work of others.
 	Changed      []string `json:"changed,omitempty"`
 	ChangedError string   `json:"changedError,omitempty"`
+	// Talk is what the agents of the task told each other, and those of other tasks, the
+	// oldest first. The user did not say any of it.
+	Talk []Spoken `json:"talk,omitempty"`
 }
 
 // List returns the tasks that a chat may direct, the oldest first, or all for the Host.
@@ -618,11 +683,14 @@ func (s *Service) List(ctx context.Context, caller string) ([]Status, error) {
 	}
 	list := []Status{}
 	for _, task := range s.all() {
-		if task.Deleting || caller != "" && !task.belongs(caller) {
+		if task.Deleting || task.Lead != "" || caller != "" && !task.belongs(caller) {
 			continue
 		}
 		status, _, err := s.status(ctx, engine, task, 0)
 		if err != nil {
+			return nil, err
+		}
+		if status.Helpers, err = s.helperStatus(ctx, engine, task.ID); err != nil {
 			return nil, err
 		}
 		list = append(list, status)
@@ -680,6 +748,18 @@ func (s *Service) Read(ctx context.Context, caller, id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
+	detail, err := s.detail(ctx, engine, task)
+	if err != nil {
+		return Detail{}, err
+	}
+	if detail.Helpers, err = s.helperStatus(ctx, engine, task.ID); err != nil {
+		return Detail{}, err
+	}
+	detail.Talk, err = s.talk(ctx, engine, task.ID)
+	return detail, err
+}
+
+func (s *Service) detail(ctx context.Context, engine *cliagent.Engine, task Task) (Detail, error) {
 	status, view, err := s.status(ctx, engine, task, shownMessages)
 	if err != nil {
 		return Detail{}, err

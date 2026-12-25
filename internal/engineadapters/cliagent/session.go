@@ -36,6 +36,7 @@ type session struct {
 	currentTurn string
 	abort       context.CancelFunc // ends the step that waits for a CLI; see unlocked
 	pendingEnd  *driver.Event
+	rest        bool // close the CLI once the turn has ended; see Rest
 	subscribers map[string]map[chan enginebridge.LiveEvent]struct{}
 
 	// While something is forgotten; see forget.go.
@@ -144,6 +145,11 @@ func (s *session) admit(ctx context.Context, in enginebridge.Input, steer bool) 
 }
 
 func (s *session) admitLocked(ctx context.Context, in enginebridge.Input, steer bool) (enginebridge.RunRef, error) {
+	return s.admitFrom(ctx, in, steer, nil)
+}
+
+// admitFrom also takes the message of another agent, which has an id already.
+func (s *session) admitFrom(ctx context.Context, in enginebridge.Input, steer bool, relay *Relay) (enginebridge.RunRef, error) {
 	if s.deleted || s.engine.stopping() {
 		return enginebridge.RunRef{}, rejected(enginebridge.NewError(driver.Unavailable, "CLI engine is shutting down"))
 	}
@@ -151,7 +157,11 @@ func (s *session) admitLocked(ctx context.Context, in enginebridge.Input, steer 
 	if err != nil {
 		return enginebridge.RunRef{}, rejected(err)
 	}
-	r := &run{ID: message.ID, Order: s.engine.serial.Add(1), At: clock.Now(), Message: message, Steer: steer, State: enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}}
+	var peer *Peer
+	if relay != nil {
+		message.ID, peer = relay.ID, newPeer(relay, s.ref.Handle)
+	}
+	r := &run{Peer: peer, ID: message.ID, Order: s.engine.serial.Add(1), At: clock.Now(), Message: message, Steer: steer, State: enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}}
 	s.data.Runs = append(s.data.Runs, r)
 	if err = s.save("written", true); err != nil {
 		s.data.Runs = s.data.Runs[:len(s.data.Runs)-1]
@@ -236,7 +246,7 @@ func (s *session) Cancel(ctx context.Context, ref enginebridge.RunRef) error {
 	// this message was sent there is no turn, and the others still need the CLI.
 	// Ordinary queued submissions can still start a later task in this session.
 	for _, pending := range s.data.Runs {
-		if r.Sent && pending != r && pending.Steer && !pending.Sent && !pending.State.Terminal() {
+		if r.Sent && pending != r && pending.continues() && !pending.Sent && !pending.State.Terminal() {
 			pending.Cancelled = true
 			s.finish(pending, "cancelled", nil)
 		}
@@ -514,6 +524,9 @@ func (s *session) drive() {
 		return
 	}
 	s.leaveStopped()
+	if s.resting() {
+		return
+	}
 	if s.data.Forgetting && !s.detach() {
 		return // Nothing new goes into the old conversation.
 	}
@@ -585,7 +598,7 @@ func (s *session) drive() {
 		}
 		if err != nil {
 			s.finish(r, "failed", safeFailure(err))
-			if !s.turnLive && r.Steer {
+			if !s.turnLive && r.continues() {
 				s.failWaiting(safeFailure(err))
 			}
 			_ = s.save("failed", true)
@@ -601,7 +614,7 @@ func (s *session) drive() {
 		r.Sent = true
 		r.State.Execution = "running"
 		r.Turn = ""
-		s.data.Transcript = append(s.data.Transcript, "User: "+r.Message.Text)
+		s.data.Transcript = append(s.data.Transcript, r.writer()+": "+r.Message.Text)
 		if err := s.save("sending", true); err != nil {
 			return
 		}
@@ -626,7 +639,7 @@ func (s *session) drive() {
 				s.finish(r, "cancelled", nil)
 			} else {
 				s.finish(r, "failed", safeFailure(err))
-				if !joins && r.Steer {
+				if !joins && r.continues() {
 					s.failWaiting(safeFailure(err))
 				}
 			}
@@ -739,7 +752,7 @@ func (s *session) evict() {
 	s.data.Background = 0
 	text := "Background commands stopped to make room for another CLI process."
 	for _, r := range s.data.Runs {
-		if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 {
+		if r.State.Execution == "waiting" && !s.pausedByTask() {
 			r.Note = text
 			s.finish(r, "completed", nil)
 		}

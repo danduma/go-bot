@@ -65,6 +65,7 @@ func openTasks(ctx context.Context, chat cliagent.Options, o tasks.Options, hook
 	if deliver != nil {
 		chat.Notify = service.Notice(deliver)
 	}
+	chat.Relayed = service.Relayed
 	engine, err := cliagent.Open(ctx, chat)
 	if err != nil {
 		return nil, nil, err
@@ -110,7 +111,7 @@ func openHostCLIAgents(ctx context.Context, root string, programs driver.Program
 		chat.Tools = func(_ enginebridge.SessionRef, token string) driver.ToolServer { return cliToolServer(socket, token) }
 	}
 	engine, service, err := openTasks(ctx, chat, tasks.Options{Folders: cliagents.Folders{Root: root}, Programs: programs, Home: home, Pick: manager.Pick, Publish: publish}, hooks)
-	catalog.engine = engine
+	catalog.engine, catalog.tasks = engine, service
 	close(ready)
 	if err != nil {
 		_ = listener.Close()

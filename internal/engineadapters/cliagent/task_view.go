@@ -19,6 +19,8 @@ type View struct {
 	Runs       []RunView // in the order in which they were asked for
 	Questions  []enginebridge.Interaction
 	Background int
+	Helpers    []string // that still work for it
+	Untold     bool     // Notify has not accepted all news yet
 	Messages   []string // the last ones, with the names of tools
 }
 
@@ -30,6 +32,7 @@ type RunView struct {
 	Step     string // the last tool that it started
 	Answer   string // the agent's own last message, without what the engine adds in Output
 	Output   *enginebridge.FinalOutput
+	Peer     *Peer // the agent that asked for it, if one did
 }
 
 // View returns a copy with up to the given number of messages.
@@ -41,9 +44,10 @@ func (e *Engine) View(ctx context.Context, ref enginebridge.SessionRef, messages
 	s := raw.(*session)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	view := View{Picked: copyJSON(s.data.Picked), Effort: s.data.Effort, Background: s.data.Background}
+	view := View{Picked: copyJSON(s.data.Picked), Effort: s.data.Effort, Background: s.data.Background, Helpers: slices.Clone(s.data.Helpers)}
+	view.Untold = slices.ContainsFunc(s.data.Notices, func(n noticeState) bool { return !n.Accepted })
 	for _, r := range s.data.Runs {
-		run := RunView{Ref: s.runRef(r), At: r.At, State: copyJSON(r.State), Stopping: r.Cancelled, Answer: r.Text}
+		run := RunView{Ref: s.runRef(r), At: r.At, State: copyJSON(r.State), Stopping: r.Cancelled, Answer: r.Text, Peer: copyJSON(r.Peer)}
 		if len(r.Tools) > 0 {
 			run.Step = r.Tools[len(r.Tools)-1]
 		}

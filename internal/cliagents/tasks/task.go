@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"kami/enginebridge"
+	"kami/internal/cliagents/peers"
 	"kami/internal/durablefs"
 	"kami/internal/localstate"
 )
@@ -76,6 +77,11 @@ type Task struct {
 	Worktree  *Worktree `json:"worktree,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 
+	// Lead is set for a helper: the task that it works in, which is also the id of its
+	// orchestrator. No chat sees or directs a helper.
+	Lead string `json:"lead,omitempty"`
+	Name string `json:"name,omitempty"` // of a helper, the only one of its task
+
 	Started  bool `json:"started,omitempty"`  // the engine has its first message
 	Deleting bool `json:"deleting,omitempty"` // goes on at the next start of the Host
 	Replaced bool `json:"replaced,omitempty"` // while another agent takes over an app
@@ -112,8 +118,28 @@ func (t Task) belongs(chat string) bool {
 // sameApp tells whether both are work on one app that can share a session. A chat that may
 // only read, or one with other people, never goes on in a session that can do more.
 func (t Task) sameApp(other Task) bool {
-	return t.Place.App != "" && t.Place.App == other.Place.App && !t.OneOff && !other.OneOff &&
+	return t.Lead == "" && other.Lead == "" && t.Place.App != "" && t.Place.App == other.Place.App && !t.OneOff && !other.OneOff &&
 		t.Parent == other.Parent && t.Channel == other.Channel && t.ReadOnly == other.ReadOnly
+}
+
+// team is the id of the task that the agent works in.
+func (t Task) team() string {
+	if t.Lead != "" {
+		return t.Lead
+	}
+	return t.ID
+}
+
+// called is how other agents know the one that works on this.
+func (t Task) called() string {
+	if t.Lead != "" {
+		return t.Name
+	}
+	return t.Job
+}
+
+func (t Task) sender() peers.Sender {
+	return peers.Sender{ID: t.ID, Name: t.called(), Task: t.team()}
 }
 
 // continued tells whether its chat goes on with a step of a workflow.

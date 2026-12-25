@@ -173,6 +173,7 @@ type taskRow struct {
 	Background  int                        `json:"background_commands,omitempty"`
 	Questions   []enginebridge.Interaction `json:"questions,omitempty"`
 	Failure     *enginebridge.Error        `json:"failure,omitempty"`
+	Helpers     []taskRow                  `json:"helpers,omitempty"` // report to this agent, not to the chat
 }
 
 func rowOf(s tasks.Status) taskRow {
@@ -183,6 +184,9 @@ func rowOf(s tasks.Status) taskRow {
 	}
 	if active(s) && !s.Since.IsZero() {
 		row.Running = clock.Now().Sub(s.Since).Round(time.Second).String()
+	}
+	for _, helper := range s.Helpers {
+		row.Helpers = append(row.Helpers, rowOf(helper))
 	}
 	return row
 }
@@ -225,7 +229,9 @@ func (d taskDesk) Read(ctx context.Context, id string) (any, error) {
 		Changed  []string `json:"changed_files,omitempty"`
 		Problem  string   `json:"changed_files_problem,omitempty"`
 		Result   string   `json:"result,omitempty"`
-	}{taskRow: rowOf(detail.Status), Messages: detail.Messages, Changed: detail.Changed, Problem: detail.ChangedError}
+		// Talk is what the agents told each other. The user did not say it.
+		Talk []tasks.Spoken `json:"messages_between_agents,omitempty"`
+	}{taskRow: rowOf(detail.Status), Talk: detail.Talk, Messages: detail.Messages, Changed: detail.Changed, Problem: detail.ChangedError}
 	if detail.Result != nil {
 		var parts []string
 		for _, block := range detail.Result.Content {

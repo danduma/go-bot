@@ -312,7 +312,12 @@ func (s *Service) launch(ctx context.Context, engine *cliagent.Engine, id string
 	if err != nil {
 		return Started{}, err
 	}
-	if _, err := session.Submit(ctx, input(task, prompt)); err != nil {
+	if task.Lead != "" {
+		err = s.beginHelper(ctx, engine, task, prompt)
+	} else {
+		_, err = session.Submit(ctx, input(task, prompt))
+	}
+	if err != nil {
 		return Started{}, err
 	}
 	// It runs now. Without this mark the next start of the Host finds that out by itself.

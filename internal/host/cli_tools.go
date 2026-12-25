@@ -20,6 +20,7 @@ import (
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
 	"kami/internal/cliagents/driver"
+	"kami/internal/cliagents/tasks"
 	"kami/internal/engineadapters/cliagent"
 	"kami/internal/kamitools"
 )
@@ -28,6 +29,7 @@ import (
 // rather than caching the capabilities that happened to be enabled at launch.
 type cliToolCatalog struct {
 	engine *cliagent.Engine
+	tasks  *tasks.Service // nil for the jobs of apps, which are no agents
 	source func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)
 }
 
@@ -41,11 +43,22 @@ func (c *cliToolCatalog) resolve(ctx context.Context, token string) (kamitools.S
 }
 
 func (c *cliToolCatalog) tools(ctx context.Context, session cliagent.ToolSession) ([]agent.Tool, error) {
+	helper := false
+	var among []agent.Tool
+	if c.tasks != nil {
+		among = c.tasks.AgentTools(session.Session.Handle)
+		if task, _ := c.tasks.Task(session.Session.Handle); task.Lead != "" {
+			// A helper has the access of the chat that its orchestrator works for, and what
+			// it asks the owner to approve belongs there.
+			lead, _ := c.tasks.Task(task.Lead)
+			session.Options.Parent, helper = lead.Parent, true
+		}
+	}
 	available, selection, err := c.source(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]agent.Tool, 0, len(available)+1)
+	result := make([]agent.Tool, 0, len(available)+len(among)+1)
 	for _, tool := range available {
 		source := agentpreset.BuiltinToolSource(tool.Spec().Name)
 		if contributed, ok := tool.(interface{ ContributionSource() string }); ok {
@@ -55,8 +68,9 @@ func (c *cliToolCatalog) tools(ctx context.Context, session cliagent.ToolSession
 			result = append(result, tool)
 		}
 	}
-	// Helpers have no Kami parent; workflows collect their needs in their result.
-	if session.Options.Parent != "" && !session.Options.OneOff {
+	result = append(result, among...)
+	// Helpers ask their orchestrator; workflows collect their needs in their result.
+	if session.Options.Parent != "" && !helper && !session.Options.OneOff {
 		result = append(result, askKami{engine: c.engine, run: session.Run})
 	}
 	return result, nil

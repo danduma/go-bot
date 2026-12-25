@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"kami/enginebridge"
 	"kami/harness/clock"
 	"kami/internal/cliagents/driver"
@@ -303,7 +305,7 @@ func TestHelperResultContinuesWaitingOrchestratorBeforePublishing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.Helpers(t.Context(), ref, 1); err != nil {
+	if err = e.HelperWorks(t.Context(), ref.Session, "helper"); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -313,7 +315,7 @@ func TestHelperResultContinuesWaitingOrchestratorBeforePublishing(t *testing.T) 
 	s.currentTurn = "first"
 	s.endTurn(driver.Event{TurnID: "first", Outcome: driver.Completed})
 	s.mu.Unlock()
-	if err = e.Helpers(t.Context(), ref, 0); err != nil {
+	if err = e.Relay(t.Context(), ref.Session, Relay{ID: uuid.NewString(), Input: input("The helper is done."), Open: true, Ended: "helper"}); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -321,9 +323,17 @@ func TestHelperResultContinuesWaitingOrchestratorBeforePublishing(t *testing.T) 
 	if r.State.Execution != "waiting" || len(s.data.Notices) != 0 {
 		t.Fatal("orchestrator reported before reading helper result")
 	}
+	message := s.data.Runs[len(s.data.Runs)-1]
+	if message == r || message.Peer == nil || len(s.data.Helpers) != 0 {
+		t.Fatalf("the result was not queued together with the end of the helper: %+v", message)
+	}
+	message.Sent = true
 	s.event(driver.Event{Kind: driver.TurnStarted, TurnID: "after-helper"})
 	s.event(driver.Event{Kind: driver.Said, TurnID: "after-helper", Text: "Checked the helper's work."})
 	s.endTurn(driver.Event{TurnID: "after-helper", Outcome: driver.Completed})
+	if len(s.data.Notices) != 1 {
+		t.Fatalf("one turn was reported %d times", len(s.data.Notices))
+	}
 	if r.State.Execution != "completed" || r.Output.ID != "after-helper" || r.Output.Content[0].Text != "Checked the helper's work." {
 		t.Fatal(r)
 	}

@@ -116,6 +116,9 @@ func (s *session) event(ev driver.Event) {
 		}
 		for _, r := range s.data.Runs {
 			if (r.Message.ID == ev.MessageID || source != "" && r.Follows == source) && !r.State.Terminal() {
+				if r.State.Context != "applied" {
+					s.relayed(r, "delivered")
+				}
 				r.State.Context = "applied"
 				r.State.Execution = "running"
 				r.Turn = ev.TurnID
@@ -193,7 +196,7 @@ func (s *session) event(ev driver.Event) {
 		s.data.Background = ev.Running
 		if s.data.Background == 0 {
 			for _, r := range s.data.Runs {
-				if r.State.Execution == "waiting" && len(s.data.Questions) == 0 && s.data.Helpers == 0 && !s.hasQueuedSteer() {
+				if r.State.Execution == "waiting" && !s.pausedByTask() {
 					s.finish(r, "completed", nil)
 				}
 			}
@@ -227,11 +230,11 @@ func (s *session) unproven() (count int) {
 	return count
 }
 
-// Queued corrections and question answers continue the task even when its last
+// Queued corrections, question answers and messages of agents continue the task even when its last
 // question has closed. Keep its run waiting while that continuation is queued.
 func (s *session) hasQueuedSteer() bool {
 	for _, r := range s.data.Runs {
-		if r.Steer && !r.Sent && !r.Cancelled && !r.State.Terminal() {
+		if r.continues() && !r.Sent && !r.Cancelled && !r.State.Terminal() {
 			return true
 		}
 	}
@@ -264,7 +267,7 @@ func (s *session) endTurn(ev driver.Event) {
 			s.finish(r, "failed", turnFailure(ev))
 		case ev.Outcome == driver.Cancelled:
 			s.finish(r, "cancelled", nil)
-		case len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.data.Background > 0 || s.hasQueuedSteer():
+		case s.data.Background > 0 || s.pausedByTask():
 			r.State.Execution = "waiting"
 			r.QuietAt = clock.Now()
 		default:
@@ -284,7 +287,7 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 	r.State.Execution = state
 	r.State.Failure = copyJSON(f)
 	r.State.ResultAvailable = state == "completed"
-	notice := Notice{ID: "task:" + r.ID + ":result", Session: s.ref, Run: s.runRef(r), Failure: copyJSON(f)}
+	notice := Notice{ID: resultNotice(r), Session: s.ref, Run: s.runRef(r), Failure: copyJSON(f)}
 	if state == "completed" {
 		text := r.Text
 		if strings.TrimSpace(text) == "" {
@@ -310,7 +313,12 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 			}
 		}
 	}
-	s.data.Notices = append(s.data.Notices, noticeState{Notice: notice})
+	if r.State.Context != "applied" {
+		s.relayed(r, "delivery_failed")
+	}
+	if !s.toldElsewhere(r) {
+		s.data.Notices = append(s.data.Notices, noticeState{Notice: notice})
+	}
 	s.closeSubscribers(r.ID)
 	if state != "completed" {
 		// After a handover one message goes on for all that shared the turn.
@@ -323,7 +331,7 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 }
 func (s *session) quiet() {
 	for _, r := range s.data.Runs {
-		if r.State.Execution == "waiting" && s.data.Background > 0 && len(s.data.Questions) == 0 && s.data.Helpers == 0 && clock.Now().Sub(r.QuietAt) >= 10*time.Minute {
+		if r.State.Execution == "waiting" && s.data.Background > 0 && len(s.data.Questions) == 0 && len(s.data.Helpers) == 0 && clock.Now().Sub(r.QuietAt) >= 10*time.Minute {
 			r.Note = fmt.Sprintf("%d background command(s) are still running.", s.data.Background)
 			s.finish(r, "completed", nil)
 			_ = s.save("background.quiet", true)
@@ -355,7 +363,7 @@ func (s *session) notify() {
 	}
 }
 
-// Ask and Helpers are used by the task/tool service. Waiting work releases its
+// Ask is used by the task/tool service. Waiting work releases its
 // turn slot; only background commands make a waiting session active.
 func (e *Engine) Ask(ctx context.Context, ref enginebridge.RunRef, q enginebridge.Interaction) error {
 	raw, err := e.Resume(ctx, ref.Session)
@@ -386,23 +394,6 @@ func (e *Engine) Ask(ctx context.Context, ref enginebridge.RunRef, q enginebridg
 	s.data.Notices = append(s.data.Notices, noticeState{Notice: Notice{ID: "task:" + r.ID + ":question:" + q.ID, Session: s.ref, Run: ref, Question: &question}})
 	s.nudge()
 	return s.save("question", true)
-}
-func (e *Engine) Helpers(ctx context.Context, ref enginebridge.RunRef, running int) error {
-	raw, err := e.Resume(ctx, ref.Session)
-	if err != nil {
-		return err
-	}
-	s := raw.(*session)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err = s.find(ref); err != nil {
-		return err
-	}
-	s.data.Helpers = running
-	// The helper result is delivered as a message by the task service. Keep
-	// its orchestrator waiting until that message starts the next turn.
-	s.nudge()
-	return s.save("helpers", true)
 }
 
 func turnFailure(ev driver.Event) *enginebridge.Error {

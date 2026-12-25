@@ -276,7 +276,7 @@ func (s *session) detach() bool {
 	for id, question := range s.data.Questions {
 		s.data.Transcript = append(s.data.Transcript, "Question to Kami, id "+id+": "+strings.TrimSpace(question.Title+"\n"+question.Detail))
 	}
-	waits := len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.hasQueuedSteer()
+	waits := s.pausedByTask()
 	var primary *run
 	for _, r := range s.data.Runs {
 		if !r.State.Terminal() && r.Sent && r.Follows == "" && (r.State.Execution != "waiting" || background > 0 && !waits) {
@@ -447,6 +447,9 @@ func (p *projection) change(with func(string) string) {
 	}
 	for _, r := range p.Runs {
 		r.Message.Text, r.Text = with(r.Message.Text), with(r.Text)
+		if r.Peer != nil {
+			r.Peer.Text, r.Peer.Name = with(r.Peer.Text), with(r.Peer.Name)
+		}
 		for i, text := range r.Tools {
 			r.Tools[i] = with(text)
 		}

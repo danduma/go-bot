@@ -51,7 +51,10 @@ type Options struct {
 	// Resource opens a resource already authorized by the caller.
 	Resource func(context.Context, enginebridge.ResourceRef) (enginebridge.ResourceReader, error)
 	// Tools registers the persisted identity with the Host before opening a worker.
-	Tools                   func(enginebridge.SessionRef, string) driver.ToolServer
+	Tools func(enginebridge.SessionRef, string) driver.ToolServer
+	// Relayed hears whether an agent got the message of another: delivered or
+	// delivery_failed. It must not call the engine. May be nil.
+	Relayed                 func(Peer, string)
 	TurnLimit, ProcessLimit int
 }
 

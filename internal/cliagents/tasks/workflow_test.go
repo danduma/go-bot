@@ -25,10 +25,10 @@ func (h *host) script(ctx context.Context, in Start, script string) (workflow.Re
 		})
 }
 
-// said is everything in the conversation of a step.
+// said is everything in the conversation of a step or helper.
 func (h *host) said(id string) string {
 	h.t.Helper()
-	detail, err := h.Read(h.t.Context(), "chat", id)
+	detail, err := h.Read(h.t.Context(), "", id)
 	if err != nil {
 		h.t.Fatal(err)
 	}

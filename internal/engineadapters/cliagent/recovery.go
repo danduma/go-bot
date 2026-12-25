@@ -47,9 +47,9 @@ func (s *session) restore() error {
 			if first == nil {
 				first = r
 			}
-			// Waiting for the owner is a normal pause, not a stopped CLI turn.
-			waitingForOwner := r.State.Execution == "waiting" && len(s.data.Questions) > 0 && s.data.Background == 0
-			if (r.Sent || r.State.Execution == "waiting") && !s.data.BudgetPaused && !waitingForOwner {
+			// Waiting for the owner or for helpers is a normal pause, not a stopped CLI turn.
+			paused := r.State.Execution == "waiting" && (len(s.data.Questions) > 0 || len(s.data.Helpers) > 0) && s.data.Background == 0
+			if (r.Sent || r.State.Execution == "waiting") && !s.data.BudgetPaused && !paused {
 				r.Recoveries++
 				if r.Recoveries >= 2 {
 					return enginebridge.NewError(driver.ExecutionFailed, "CLI stopped twice without making progress")
@@ -90,56 +90,46 @@ func (s *session) restore() error {
 	}
 	s.data.Background = 0
 	// Look up every unproven message, including messages written after the last
-	// completed turn. A queued vendor inbox item is not sent again.
+	// completed turn. A queued vendor inbox item is not sent again. All are looked up
+	// before any run ends, because one can continue the work of another.
+	places := map[*run]place{}
+	var latest place // the last turn that a message for waiting work got to
+	inbox := false   // such a message is in the CLI's own queue
+	for _, r := range s.data.Runs {
+		if r.State.Terminal() {
+			continue
+		}
+		at := s.locate(r, history)
+		places[r] = at
+		switch {
+		case at.turn == nil:
+			if r.State.Context != "applied" || !r.Sent {
+				r.Sent = false
+				r.Turn = ""
+				r.State.Execution = "queued"
+			}
+		case !r.continues():
+		case at.queued:
+			inbox = true
+		case latest.turn == nil || at.index > latest.index:
+			// A correction can be newer than a queued message and still join an older turn.
+			latest = at
+		}
+	}
 	var continuing []*run
 	for _, r := range s.data.Runs {
 		if r.State.Terminal() {
 			continue
 		}
-		var found *driver.Turn
-		messageID := r.Message.ID
-		if r.Follows != "" {
-			for _, leader := range s.data.Runs {
-				if leader.ID == r.Follows {
-					messageID = leader.Message.ID
-					break
-				}
-			}
-		}
-		// An applied run can span several turns after a question answer. Its
-		// recorded turn is newer evidence than the original message's history.
-		if r.State.Context == "applied" && r.Turn != "" {
-			messageID = ""
-		}
-		queued := false
-		for i := range history {
-			turn := &history[i]
-			if messageID == "" {
-				if turn.ID == r.Turn {
-					found = turn
-					break
-				}
-				continue
-			}
-			for _, m := range turn.Messages {
-				if m.ID == messageID || m.ID == "" && strings.Contains(m.Text, messageID) {
-					found = turn
-					queued = m.Queued
-					break
-				}
-			}
-			if found != nil {
-				break
-			}
+		found, queued := places[r].turn, places[r].queued
+		waited := r.State.Execution == "waiting"
+		if waited && latest.turn != nil {
+			found, queued = latest.turn, false // As when a turn starts while the Host runs.
 		}
 		if found == nil {
-			if r.State.Context == "applied" && r.Sent {
+			if r.Sent {
 				continuing = append(continuing, r)
-				continue
 			}
-			r.Sent = false
-			r.Turn = ""
-			r.State.Execution = "queued"
 			continue
 		}
 		r.Sent = true
@@ -151,11 +141,14 @@ func (s *session) restore() error {
 			s.currentTurn = found.ID
 			continue
 		}
+		if r.State.Context != "applied" {
+			s.relayed(r, "delivered")
+		}
 		r.State.Context = "applied"
 		r.Text = found.Final
 		switch {
 		case found.Outcome == driver.Completed:
-			if len(s.data.Questions) > 0 || s.data.Helpers > 0 || s.hasQueuedSteer() {
+			if s.pausedByTask() || waited && inbox {
 				r.State.Execution = "waiting"
 			} else {
 				s.finish(r, "completed", nil)
@@ -196,6 +189,46 @@ func (s *session) restore() error {
 	s.engine.poolState(s.ref.Handle, s.conn, !s.turnLive, 0)
 	return s.save("recovered", true)
 }
+
+// place is where a message is in the CLI's own record.
+type place struct {
+	turn   *driver.Turn // nil if it is not there
+	index  int          // of the turn in the history
+	queued bool         // it waits in the CLI's queue
+}
+
+func (s *session) locate(r *run, history []driver.Turn) place {
+	messageID := r.Message.ID
+	if r.Follows != "" {
+		for _, leader := range s.data.Runs {
+			if leader.ID == r.Follows {
+				messageID = leader.Message.ID
+				break
+			}
+		}
+	}
+	// An applied run can span several turns after a question answer. Its
+	// recorded turn is newer evidence than the original message's history.
+	if r.State.Context == "applied" && r.Turn != "" {
+		messageID = ""
+	}
+	for i := range history {
+		turn := &history[i]
+		if messageID == "" {
+			if turn.ID == r.Turn {
+				return place{turn: turn, index: i}
+			}
+			continue
+		}
+		for _, m := range turn.Messages {
+			if m.ID == messageID || m.ID == "" && strings.Contains(m.Text, messageID) {
+				return place{turn: turn, index: i, queued: m.Queued}
+			}
+		}
+	}
+	return place{}
+}
+
 func (s *session) continueWith(r *run, text string) {
 	r.Message = driver.Message{ID: uuid.NewString(), Text: text}
 	r.Sent = false
@@ -212,7 +245,7 @@ func (s *session) handover(primary *run, reason string) {
 	// Inputs that never reached the old process still belong to the task too.
 	for _, r := range s.data.Runs {
 		if !r.State.Terminal() && !r.Sent {
-			text.WriteString("\n\nUser: " + r.Message.Text)
+			text.WriteString("\n\n" + r.writer() + ": " + r.Message.Text)
 		}
 	}
 	s.continueWith(primary, text.String())

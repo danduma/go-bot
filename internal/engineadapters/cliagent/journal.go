@@ -40,7 +40,7 @@ type projection struct {
 	Background     int                                 `json:"background,omitempty"`
 	ResetAt        time.Time                           `json:"resetAt,omitzero"`
 	Questions      map[string]enginebridge.Interaction `json:"questions,omitempty"`
-	Helpers        int                                 `json:"helpers,omitempty"`
+	Helpers        []string                            `json:"helpers,omitempty"` // that still work for this session
 	Notices        []noticeState                       `json:"notices,omitempty"`
 	Shutdown       bool                                `json:"shutdown,omitempty"`
 	// Copies are the conversations that CLIs keep of this session. Those in Dispose have
@@ -74,6 +74,7 @@ type run struct {
 	RecoveryMessage bool                     `json:"recoveryMessage,omitempty"`
 	Cancelled       bool                     `json:"cancelled,omitempty"`
 	QuietAt         time.Time                `json:"quietAt,omitzero"`
+	Peer            *Peer                    `json:"peer,omitempty"` // the agent that wrote Message
 }
 
 // Each row is an event and its projection. A completion and its unsent notice

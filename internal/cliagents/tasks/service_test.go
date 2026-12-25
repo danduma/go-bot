@@ -123,13 +123,14 @@ func TestMessageAndAnswerJoinTheRunningTurn(t *testing.T) {
 
 func TestAStoppedTaskCanGoOn(t *testing.T) {
 	h := start(t, t.TempDir(), &accounts{recordings: map[string][]string{
-		"first": {session(t, begin(3), interrupted(4, 3), begin(5), end(5, "Later."))}}})
+		"first": {session(t, begin(3), interrupted(4, 3)), resumed(t, begin(3), end(3, "Later."))}}})
 	task := h.begin(work(t, "chat")).Task
 	eventually(t, "it runs", func() bool { return h.state(task.ID) == "running" })
 	if err := h.Stop(t.Context(), "chat", task.ID); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "it stops", func() bool { return h.state(task.ID) == "cancelled" })
+	eventually(t, "its process ends", func() bool { live, _ := h.accounts.processes(); return live == 0 })
 	h.mu.Lock()
 	withdrawn := slices.Clone(h.withdrawn)
 	h.mu.Unlock()

@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,6 +29,8 @@ type accounts struct {
 	names      map[string]string // other names of models
 	opened     []cliagents.OpenSession
 	live, most int // processes that are open now, and at most
+	// tape chooses the recording instead, for tests where any idle process can be closed.
+	tape func(cliagents.OpenSession) string
 }
 
 // process counts as live until it is closed, or has ended by itself.
@@ -53,6 +56,9 @@ func (a *accounts) Pick(_ context.Context, r cliagents.Request) (cliagents.Picke
 	if model := a.names[r.Model]; model != "" {
 		r.Model = model
 	}
+	if r.CLI == cliagents.Claude && len(a.recordings["claude"]) > 0 {
+		return cliagents.Picked{Account: cliagents.Account{ID: "claude", Name: "CLAUDE", CLI: cliagents.Claude, Enabled: true}, Model: r.Model}, nil
+	}
 	for _, id := range []string{"first", "second"} {
 		if (r.Account == "" || r.Account == id) && !a.out[id] && !slices.Contains(r.Tried, id) && (r.CLI == "" || r.CLI == cliagents.Codex) {
 			return cliagents.Picked{Account: cliagents.Account{ID: id, Name: strings.ToUpper(id), CLI: cliagents.Codex, Enabled: true}, Model: r.Model}, nil
@@ -66,17 +72,29 @@ func (a *accounts) Open(ctx context.Context, o cliagents.OpenSession) (*cliagent
 	a.opened = append(a.opened, o)
 	id := o.Picked.Account.ID
 	left := a.recordings[id]
+	if a.tape != nil {
+		left = []string{a.tape(o)}
+	}
 	if len(left) == 0 {
 		a.mu.Unlock()
 		return nil, fmt.Errorf("unexpected process of the account %s", id)
 	}
-	a.recordings[id] = left[1:]
+	if a.tape == nil {
+		a.recordings[id] = left[1:]
+	}
 	a.mu.Unlock()
 	environment := clifixture.Environment(a.t, left[0])
-	conn, err := (driver.Codex{}).Open(ctx, driver.Options{SessionID: o.SessionID, Workspace: o.Workspace, Context: o.Context,
+	var cli driver.Driver = driver.Codex{}
+	if o.Picked.Account.CLI == cliagents.Claude {
+		cli = driver.Claude{}
+	}
+	conn, err := cli.Open(ctx, driver.Options{SessionID: o.SessionID, Workspace: o.Workspace, Context: o.Context,
 		Process: func(context.Context) (driver.Lease, error) { return driver.Lease{Environment: environment}, nil }})
 	if err != nil {
 		return nil, err
+	}
+	if o.Picked.Account.CLI == cliagents.Claude {
+		conn = claudeRecord{conn, environment.Private}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -102,6 +120,24 @@ func (a *accounts) openedWith(t *testing.T, at int) cliagents.OpenSession {
 		t.Fatalf("only %d processes were started", len(a.opened))
 	}
 	return a.opened[at]
+}
+
+// claudeRecord writes the row that the real Claude keeps of a message.
+type claudeRecord struct {
+	driver.Conn
+	private string
+}
+
+func (c claudeRecord) Send(ctx context.Context, m driver.Message) error {
+	folder := filepath.Join(c.private, "projects", "-work")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	row, _ := json.Marshal(map[string]any{"type": "user", "uuid": m.ID, "sessionId": c.SessionID(), "message": map[string]any{"content": m.Text}})
+	if err := os.WriteFile(filepath.Join(folder, c.SessionID()+".jsonl"), append(row, '\n'), 0o600); err != nil {
+		return err
+	}
+	return c.Conn.Send(ctx, m)
 }
 
 const opening = `{"in":{"id":1,"jsonrpc":"2.0","method":"initialize","params":"$_"}}
@@ -211,7 +247,12 @@ func start(t *testing.T, root string, a *accounts) *host {
 		Publish: func(name string, data any) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			h.events = append(h.events, name+" "+data.(Event).Task)
+			switch data := data.(type) {
+			case Event:
+				h.events = append(h.events, name+" "+data.Task)
+			case PeerEvent:
+				h.events = append(h.events, name+" "+data.From+" "+data.To)
+			}
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +264,7 @@ func start(t *testing.T, root string, a *accounts) *host {
 		h.told = append(h.told, told{task, n})
 		return nil
 	})
-	h.engine, err = cliagent.Open(t.Context(), cliagent.Options{Root: folders.Session(""), Backend: a,
+	h.engine, err = cliagent.Open(t.Context(), cliagent.Options{Root: folders.Session(""), Backend: a, Relayed: service.Relayed,
 		Notify: func(ctx context.Context, n cliagent.Notice) error {
 			h.mu.Lock()
 			late := h.late
