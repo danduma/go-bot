@@ -14,6 +14,7 @@ import (
 
 func (s *session) event(ev driver.Event) {
 	if len(s.forgets) > 0 {
+		ev.Text = cutEnd(ev, s.forgotten)
 		ev = changeEvent(ev, s.cut)
 	}
 	if s.data.Picked != nil {

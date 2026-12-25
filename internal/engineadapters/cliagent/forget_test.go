@@ -2,6 +2,7 @@ package cliagent
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"kami/enginebridge"
 	"kami/internal/cliagents"
+	"kami/internal/cliagents/driver"
 )
 
 const marker = "Zebra Street 9"
@@ -46,6 +48,17 @@ func eventually(t *testing.T, what string, happened func() bool) {
 	for end := time.Now().Add(5 * time.Second); !happened(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("never happened: " + what)
+		}
+	}
+}
+
+// gate is a step at which a recording waits, and what lets it go on.
+func gate(t *testing.T) (step string, open func()) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "go-on")
+	return fmt.Sprintf(`{"until":%q}`+"\n", path), func() {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -120,7 +133,8 @@ func TestForgettingStartsANewConversationWithoutTheFact(t *testing.T) {
 }
 
 func TestForgettingLetsAnAnswerEndAndCutsIt(t *testing.T) {
-	late := strings.Replace(strings.ReplaceAll(endTurn, "Done.", "You lived at "+marker+". All packed."), `{"out"`, `{"after":500,"out"`, 1)
+	until, goOn := gate(t)
+	late := until + strings.ReplaceAll(endTurn, "Done.", "You lived at "+marker+". All packed.")
 	e, b := testEngine(t, t.TempDir(), fixture(t, anyTurn(late)))
 	s := newSession(t, e)
 	r, err := s.Submit(t.Context(), input("Where did I live? Near "+marker+"?"))
@@ -138,6 +152,7 @@ func TestForgettingLetsAnAnswerEndAndCutsIt(t *testing.T) {
 	if len(b.deleted()) != 0 {
 		t.Fatal("deleted while the CLI had it open")
 	}
+	goOn()
 	if st := await(t, s, r); st.Execution != "completed" {
 		t.Fatal(st)
 	}
@@ -151,31 +166,139 @@ func TestForgettingLetsAnAnswerEndAndCutsIt(t *testing.T) {
 	}
 }
 
+// The next tool's text is cut in the middle of the fact, which only its whole text shows.
 func TestForgettingStopsATurnAtItsNextToolAndGoesOn(t *testing.T) {
-	tool := `{"after":500,"out":{"method":"item/started","params":{"threadId":"fixture","turnId":"turn-one","item":{"id":"tool","type":"commandExecution","command":"sleep 100"}}}}
-{"in":"$_"}
-`
-	e, b := testEngine(t, t.TempDir(), fixture(t, anyTurn(tool)), fixture(t, anyTurn(endTurn)))
-	s := newSession(t, e)
-	r, err := s.Submit(t.Context(), input("Send boxes to the new flat. "+marker+" is empty."))
-	if err != nil {
-		t.Fatal(err)
+	command := "echo " + strings.Repeat("x", 480) + ". echo " + marker
+	for name, test := range map[string]struct {
+		interrupt string
+		limit     time.Duration
+	}{
+		// What Codex does. It ends when its input is closed.
+		"interrupted": {`{"in":{"id":4,"jsonrpc":"2.0","method":"turn/interrupt","params":"$_"}}
+{"out":{"id":4,"result":{}}}
+{"out":{"method":"turn/completed","params":{"threadId":"fixture","turn":{"id":"turn-one","status":"interrupted"}}}}
+`, 5 * time.Second},
+		// One that does nothing about it is ended after the driver's five seconds.
+		"stuck": {`{"in":"$_"}
+`, 20 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			until, goOn := gate(t)
+			tool := until + fmt.Sprintf(`{"out":{"method":"item/started","params":{"threadId":"fixture","turnId":"turn-one","item":{"id":"tool","type":"commandExecution","command":%q}}}}
+`, command) + test.interrupt
+			e, b := testEngine(t, t.TempDir(), fixture(t, anyTurn(tool)), fixture(t, anyTurn(endTurn)))
+			s := newSession(t, e)
+			r, err := s.Submit(t.Context(), input("Send boxes to the new flat. "+marker+" is empty."))
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitApplied(t, s, r)
+			if _, pending, err := e.ForgetSessions(t.Context(), []string{s.Ref().Handle}, holdsMarker); err != nil || len(pending) != 1 {
+				t.Fatal(pending, err)
+			}
+			goOn()
+			if st := awaitFor(t, s, r, test.limit); st.Execution != "completed" {
+				t.Fatal(st)
+			}
+			text := sentText(t, s, r)
+			if strings.Contains(text, "Zebra") || !strings.Contains(text, "Send boxes to the new flat.") || !strings.Contains(text, "Tool: shell echo xxx") {
+				t.Fatal(text)
+			}
+			if strings.Contains(journalOf(t, s), "Zebra") {
+				t.Fatal("the journal has the fact")
+			}
+			eventually(t, "the conversation is deleted", func() bool { return slices.Equal(b.deleted(), []string{"first/fixture"}) })
+		})
 	}
-	eventually(t, "the turn begins", func() bool {
-		st, _ := s.Inspect(t.Context(), r)
-		return st.Context == "applied"
-	})
-	if _, pending, err := e.ForgetSessions(t.Context(), []string{s.Ref().Handle}, holdsMarker); err != nil || len(pending) != 1 {
-		t.Fatal(pending, err)
+}
+
+// Kami shows the first 500 bytes of what a CLI's own tools did. Its conversation has it all.
+func TestForgettingFindsLongToolTexts(t *testing.T) {
+	item := func(id, command, output string) string {
+		return fmt.Sprintf(`{"out":{"method":"item/started","params":{"threadId":"fixture","turnId":"turn-one","item":{"id":%[1]q,"type":"commandExecution","command":%[2]q}}}}
+{"out":{"method":"item/completed","params":{"threadId":"fixture","turnId":"turn-one","item":{"id":%[1]q,"type":"commandExecution","command":%[2]q,"aggregatedOutput":%[3]q,"status":"completed"}}}}
+`, id, command, output)
 	}
-	if st := await(t, s, r); st.Execution != "completed" {
-		t.Fatal(st)
+	// The marker begins at this byte, after a sentence of its own.
+	at := func(offset int) string { return "First. " + strings.Repeat("x", offset-9) + ". " + marker + ". Last." }
+	for name, tool := range map[string]string{
+		"output, after the limit":     item("tool", "cat notes.md", at(5000)),
+		"output, across the limit":    item("tool", "cat notes.md", at(495)),
+		"output, from the limit on":   item("tool", "cat notes.md", at(500)),
+		"command, after the limit":    item("tool", at(5000), "done"),
+		"command, across the limit":   item("tool", at(495), "done"),
+		"command, up to the limit":    item("tool", at(500-len(marker)), "done"),
+		"the same command, two times": item("tool", at(495), "done") + item("again", at(495), "done"),
+	} {
+		for _, restart := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, restart %v", name, restart), func(t *testing.T) {
+				root := t.TempDir()
+				// The turn says nothing, so that its result is the list of its tools.
+				_, end, _ := strings.Cut(endTurn, "\n")
+				e, b := testEngine(t, root, fixture(t, anyTurn(tool+end)), fixture(t, anyTurn(endTurn)))
+				s := newSession(t, e)
+				first, err := s.Submit(t.Context(), input("Read my notes."))
+				if err != nil {
+					t.Fatal(err)
+				}
+				await(t, s, first)
+				if restart {
+					if err := e.Close(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+					e, b = testEngine(t, root, fixture(t, anyTurn(endTurn)))
+					if s, err = e.Resume(t.Context(), s.Ref()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				found, err := e.MatchSessions(t.Context(), holdsMarker)
+				if err != nil || !slices.Equal(found, []string{s.Ref().Handle}) {
+					t.Fatal(found, err)
+				}
+				if removed, _, err := e.ForgetSessions(t.Context(), found, holdsMarker); err != nil || !slices.Equal(removed, found) {
+					t.Fatal(removed, err)
+				}
+				if got := b.deleted(); !slices.Equal(got, []string{"first/fixture"}) {
+					t.Fatalf("deleted conversations: %v", got)
+				}
+				out, err := s.Result(t.Context(), first)
+				if err != nil || strings.Contains(out.Content[0].Text, "Zebra") || !strings.Contains(out.Content[0].Text, "shell: ") {
+					t.Fatal(out, err)
+				}
+				next, err := s.Submit(t.Context(), input("Go on."))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if st := await(t, s, next); st.Execution != "completed" {
+					t.Fatal(st)
+				}
+				text := sentText(t, s, next)
+				if strings.Contains(text, "Zebra") || !strings.Contains(text, "Read my notes.") || !strings.Contains(text, "Tool: shell ") {
+					t.Fatal(text)
+				}
+				if strings.Contains(journalOf(t, s), "Zebra") {
+					t.Fatal("the journal has the start of the fact")
+				}
+			})
+		}
 	}
-	text := sentText(t, s, r)
-	if strings.Contains(text, marker) || !strings.Contains(text, "Send boxes to the new flat.") {
-		t.Fatal(text)
+}
+
+func TestCutEnd(t *testing.T) {
+	const note = "[Removed at the owner's request]"
+	for _, tc := range []struct{ text, whole, want string }{
+		{"Short " + marker, "", "Short " + marker},         // The ordinary cut deals with it.
+		{"One. Zeb…", "One. Zebra Crossing.", "One. Zeb…"}, // Something else.
+		{"One. Zeb…", "One. " + marker + ". Two.", "One. " + note},
+		{"One. Two…", "One. Two. " + marker, "One. Two…"}, // It is not in the shortened text.
+		{"I wait…", "I wait…\n" + marker, "I wait…"},      // It is not shortened.
+		{"Zeb…", marker, note},
+	} {
+		if got := cutEnd(driver.Event{Text: tc.text, Whole: tc.whole}, holdsMarker); got != tc.want {
+			t.Errorf("%q became %q, not %q", tc.text, got, tc.want)
+		}
 	}
-	eventually(t, "the conversation is deleted", func() bool { return slices.Equal(b.deleted(), []string{"first/fixture"}) })
 }
 
 // The Host stops while the turn goes on. Afterwards nothing may resume the conversation.

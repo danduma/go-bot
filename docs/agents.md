@@ -158,6 +158,9 @@ record. The CLI's old conversation is deleted, and nothing else in the account's
 | Antigravity | `agy conversations clean --yes <id>`, and Kami removes its folder in `brain` |
 | OpenCode | `DELETE /api/session/{id}` |
 
+Kami shows only the start of a long command or result. Its record of the task has all of it,
+so a fact further on is found too.
+
 If that fails, Kami tries again every 15 minutes and after a restart. Files in the task's
 folder and attachments stay.
 

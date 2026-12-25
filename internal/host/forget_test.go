@@ -31,15 +31,17 @@ const oldAddress = "Rua Augusta 7"
 // forgetFixture is a Host with real chats, notes and approvals. Its model asks to forget
 // the old address when the owner's message says so, and otherwise says "All right.".
 type forgetFixture struct {
-	t         *testing.T
-	root      string
-	chat      string
-	native    *hostruntime.NativeHost
-	folder    *memory.Folder
-	forgotten *sessionformat.ForgottenStore
-	desk      *approvalDesk
-	forget    *forgetting
-	tasks     *forgetTasks
+	t          *testing.T
+	root       string
+	chat       string
+	native     *hostruntime.NativeHost
+	folder     *memory.Folder
+	forgotten  *sessionformat.ForgottenStore
+	desk       *approvalDesk
+	forget     *forgetting
+	pages      *board.Store
+	background *backgroundService
+	tasks      *forgetTasks
 
 	mu       sync.Mutex
 	requests []string
@@ -85,7 +87,8 @@ func newForgetFixture(t *testing.T) *forgetFixture {
 		backgroundResponse(w, backgroundText("All right."))
 	}))
 	t.Cleanup(func() { backend.CloseClientConnections(); backend.Close() })
-	f.native = newBackgroundFixture(t, f.root, uuid.NewString(), backend.URL, false).native
+	background := newBackgroundFixture(t, f.root, uuid.NewString(), backend.URL, false)
+	f.native, f.background = background.native, background.b
 	f.folder = memory.NewFolder(filepath.Join(f.root, "memory"))
 	if err := f.folder.Prepare(); err != nil {
 		t.Fatal(err)
@@ -94,14 +97,14 @@ func newForgetFixture(t *testing.T) *forgetFixture {
 	if f.forgotten, err = sessionformat.OpenForgotten(filepath.Join(f.root, ".dsh", "storages", "forgotten.json")); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := board.Open(filepath.Join(f.root, "board.json"))
-	if err != nil {
+	if f.pages, err = board.Open(filepath.Join(f.root, "board.json")); err != nil {
 		t.Fatal(err)
 	}
-	if f.desk, err = openApprovals(filepath.Join(f.root, "approvals.sqlite"), f.native, pages); err != nil {
+	if f.desk, err = openApprovals(filepath.Join(f.root, "approvals.sqlite"), f.native, f.pages); err != nil {
 		t.Fatal(err)
 	}
 	f.forget = &forgetting{root: f.root, folder: f.folder, chats: f.forgotten, native: f.native, claim: (&sessionformat.ProcessClaims{}).Acquire,
+		pages: f.pages, background: func() *backgroundService { return f.background },
 		desk: f.desk.Service, cli: func() cliForgetter { return f.tasks }}
 	f.forget.register()
 	if err := f.desk.Start(); err != nil {

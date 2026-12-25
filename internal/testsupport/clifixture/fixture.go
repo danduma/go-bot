@@ -9,11 +9,13 @@
 //	{"after":120,"out":{"id":1,"result":{}}}
 //	{"after":10,"raw":"half a li"}
 //	{"err":"warning: something"}
+//	{"until":"/a/file"}
 //	{"after":50,"exit":1}
 //
 // "in" is the next line the CLI must receive, "out" a line it writes, "raw" text
 // without a line end, "err" a line on its error output. "after" is the pause
-// before a step, in milliseconds. In "in", a string "$name" accepts any value and
+// before a step, in milliseconds. "until" waits for a file, which a test creates when
+// the CLI may go on. In "in", a string "$name" accepts any value and
 // remembers it, and the same name stands for that value from then on, also inside
 // longer strings of "out". "$_" accepts any value. An object with "...":true may
 // have further fields. A recording ends when its input is closed, or with "exit".
@@ -50,6 +52,7 @@ type step struct {
 		Variables map[string]any `json:"variables"`
 	} `json:"start"`
 	After int             `json:"after"`
+	Until string          `json:"until"`
 	In    json.RawMessage `json:"in"`
 	Out   json.RawMessage `json:"out"`
 	Raw   *string         `json:"raw"`
@@ -137,6 +140,13 @@ func (p *Player) take(s step, input *bufio.Reader) error {
 			if err := p.match(want, value, name); err != nil {
 				return err
 			}
+		}
+	case s.Until != "":
+		for {
+			if _, err := os.Stat(s.Until); err == nil {
+				return nil
+			}
+			time.Sleep(time.Millisecond)
 		}
 	case s.In != nil:
 		line, err := input.ReadBytes('\n')

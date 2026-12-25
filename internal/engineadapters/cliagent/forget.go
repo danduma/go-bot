@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"kami/enginebridge"
 	"kami/harness/clock"
@@ -64,10 +65,6 @@ func (s *session) holds(match func(string) bool) (bool, error) {
 	if s.deleted {
 		return false, nil
 	}
-	data, err := os.ReadFile(filepath.Join(s.folder(), "journal.jsonl"))
-	if err != nil {
-		return false, err
-	}
 	seen, found := map[string]bool{}, false // Each row repeats the texts of those before it.
 	look := func(text string) string {
 		if !found && text != "" && !seen[text] {
@@ -76,20 +73,35 @@ func (s *session) holds(match func(string) bool) (bool, error) {
 		}
 		return text
 	}
-	for line := range bytes.Lines(data) {
-		var row record
-		if err := json.Unmarshal(line, &row); err != nil {
-			return false, err
-		}
+	err := s.rows(func(row record) bool {
 		if row.State.change(look); row.Event != nil {
 			changeEvent(*row.Event, look)
 		}
-		if found {
-			return true, nil
-		}
+		return !found
+	})
+	if found || err != nil {
+		return found, err
 	}
 	results, err := s.results(match)
 	return len(results) > 0, err
+}
+
+// rows goes through the journal for as long as visit returns true.
+func (s *session) rows(visit func(record) bool) error {
+	data, err := os.ReadFile(filepath.Join(s.folder(), "journal.jsonl"))
+	if err != nil {
+		return err
+	}
+	for line := range bytes.Lines(data) {
+		var row record
+		if err := json.Unmarshal(line, &row); err != nil {
+			return err
+		}
+		if !visit(row) {
+			return nil
+		}
+	}
+	return nil
 }
 
 // results are the files with long tool results that hold a match. Other files there are
@@ -179,7 +191,19 @@ func (s *session) forget(match func(string) bool) (<-chan struct{}, error) {
 		return nil, nil
 	}
 	s.forgets = append(s.forgets, match)
-	s.data.change(s.cut)
+	// The shortened text of a tool call is in the transcript, and only its event has the
+	// rest. After this the events are gone.
+	var ends []string // each such text and what replaces it
+	err := s.rows(func(row record) bool {
+		if row.Event != nil {
+			if text := cutEnd(*row.Event, match); text != row.Event.Text {
+				ends = append(ends, row.Event.Text, text)
+			}
+		}
+		return true
+	})
+	replace := strings.NewReplacer(ends...)
+	s.data.change(func(text string) string { return s.cut(replace.Replace(text)) })
 	s.data.Dispose = append(s.data.Dispose, s.data.Copies...)
 	s.data.Copies = nil
 	s.data.SessionID = ""
@@ -189,7 +213,8 @@ func (s *session) forget(match func(string) bool) (<-chan struct{}, error) {
 	if s.detached == nil {
 		s.detached = make(chan struct{})
 	}
-	results, err := s.results(match)
+	results, readErr := s.results(match)
+	err = errors.Join(err, readErr)
 	for _, path := range results {
 		err = errors.Join(err, os.Remove(path))
 	}
@@ -350,6 +375,32 @@ func (s *session) cut(text string) string {
 	return text
 }
 
+// forgotten tells whether a text has something of what is being forgotten.
+func (s *session) forgotten(text string) bool {
+	return slices.ContainsFunc(s.forgets, func(match func(string) bool) bool { return match(text) })
+}
+
+// cutEnd returns the text of an event without a sentence that match finds only in the
+// whole of it. The start of a phrase can stand at the end of a shortened text.
+func cutEnd(ev driver.Event, match func(string) bool) string {
+	head, shortened := strings.CutSuffix(ev.Text, "…")
+	if !shortened || !strings.HasPrefix(ev.Whole, head) || strings.HasPrefix(ev.Whole, ev.Text) {
+		return ev.Text
+	}
+	left := cutText(ev.Whole, match)
+	if strings.HasPrefix(left, head) {
+		return ev.Text
+	}
+	same := 0
+	for same < min(len(left), len(head)) && left[same] == head[same] {
+		same++
+	}
+	for same > 0 && !utf8.RuneStart(head[same]) {
+		same--
+	}
+	return head[:same] + "[" + sessionformat.ForgottenText + "]"
+}
+
 var sentence = regexp.MustCompile(`[.!?]["')\]]*\s+`)
 
 // cutText puts a note in place of each sentence that match finds.
@@ -442,7 +493,7 @@ func changeQuestion(question *enginebridge.Interaction, with func(string) string
 }
 
 func changeEvent(event driver.Event, with func(string) string) driver.Event {
-	event.Text, event.Label = with(event.Text), with(event.Label)
+	event.Text, event.Label, event.Whole = with(event.Text), with(event.Label), with(event.Whole)
 	if event.Failure != nil {
 		failure := *event.Failure
 		changeFailure(&failure, with)

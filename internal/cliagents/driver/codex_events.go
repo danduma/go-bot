@@ -20,14 +20,29 @@ type codexItem struct {
 	ProcessID        string
 	AggregatedOutput string
 
-	Changes []struct{ Path string }
+	Changes []struct{ Path, Diff string }
 
 	Server, Tool string
 	Arguments    json.RawMessage
-	Result       *struct{ Content []struct{ Text string } }
-	Error        *struct{ Message string }
+	Result       *struct {
+		Content           []struct{ Text string }
+		StructuredContent json.RawMessage
+	}
+	Error *struct{ Message string }
 
 	Query, Path, Prompt string
+	AgentsStates        json.RawMessage // what its helpers answered
+}
+
+// details are what the conversation has of a tool besides its text and output. Some, such
+// as the query of a search, are known only at the end.
+func (i codexItem) details() json.RawMessage {
+	all := []any{i.Command, i.Changes, i.Arguments, i.Query, i.Path, i.Prompt, i.AgentsStates}
+	if i.Result != nil {
+		all = append(all, i.Result.StructuredContent)
+	}
+	data, _ := json.Marshal(all)
+	return data
 }
 
 // said returns the text of a message of the user.
@@ -45,7 +60,7 @@ func (i codexItem) said() string {
 
 // tool describes a step that is the use of a tool.
 func (i codexItem) tool() (rpcTool, bool) {
-	tool := rpcTool{label: i.Type}
+	tool := rpcTool{label: i.Type, more: i.details()}
 	switch i.Type {
 	case "commandExecution":
 		// The command itself, without the shell around it.
@@ -196,7 +211,7 @@ func (c *codex) step(item codexItem, turn string, ended bool) {
 			if item.Status == "failed" || item.Status == "declined" {
 				outcome = Failed
 			}
-			c.endTool(item.ID, item.output(), outcome)
+			c.endTool(item.ID, item.output(), outcome, tool.more)
 		}
 		return
 	}

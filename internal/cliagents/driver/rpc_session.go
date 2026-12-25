@@ -95,7 +95,10 @@ type rpcTurn struct {
 	context     int64 // tokens in the last request and its answer
 }
 
-type rpcTool struct{ turn, label, text, process string }
+type rpcTool struct {
+	turn, label, text, process string
+	more                       json.RawMessage // of the call, that text does not say
+}
 
 // rpcMessage is a message that is not proven to be in the conversation.
 type rpcMessage struct {
@@ -685,10 +688,10 @@ func (p *rpcProcess) startTool(id string, tool rpcTool) {
 	}
 	tool.turn = p.turn.id
 	p.turn.tools[id] = tool
-	p.session.tell(Event{Kind: ToolStarted, TurnID: tool.turn, ToolID: id, Label: tool.label, Text: p.session.secrets.shortened(tool.text)})
+	p.session.tell(p.session.secrets.ofTool(Event{Kind: ToolStarted, TurnID: tool.turn, ToolID: id, Label: tool.label}, tool.text, tool.more))
 }
 
-func (p *rpcProcess) endTool(id, text string, outcome Outcome) {
+func (p *rpcProcess) endTool(id, text string, outcome Outcome, more ...json.RawMessage) {
 	var tool rpcTool
 	found := false
 	if p.turn != nil {
@@ -702,7 +705,7 @@ func (p *rpcProcess) endTool(id, text string, outcome Outcome) {
 		}
 		delete(p.background, id)
 	}
-	p.session.tell(Event{Kind: ToolEnded, TurnID: tool.turn, ToolID: id, Label: tool.label, Text: p.session.secrets.shortened(text), Outcome: outcome})
+	p.session.tell(p.session.secrets.ofTool(Event{Kind: ToolEnded, TurnID: tool.turn, ToolID: id, Label: tool.label, Outcome: outcome}, text, more...))
 	if behind {
 		p.tellBackground()
 	}

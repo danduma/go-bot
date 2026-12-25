@@ -104,7 +104,11 @@ func testEngine(t *testing.T, root string, paths ...string) (*Engine, *fixtureBa
 }
 func await(t *testing.T, s enginebridge.Session, r enginebridge.RunRef) enginebridge.RunState {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	return awaitFor(t, s, r, 5*time.Second)
+}
+func awaitFor(t *testing.T, s enginebridge.Session, r enginebridge.RunRef, limit time.Duration) enginebridge.RunState {
+	t.Helper()
+	deadline := time.After(limit)
 	for {
 		st, err := s.Inspect(t.Context(), r)
 		if err != nil {

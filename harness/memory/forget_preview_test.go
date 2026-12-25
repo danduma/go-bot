@@ -105,6 +105,29 @@ func TestForgetAppliesOnlyWhatWasApproved(t *testing.T) {
 	contains(t, contents(t, f, "me/core.md"), "Likes chess.")
 }
 
+// The description of a short note is its whole text, so it changes with either fact.
+func TestForgetTwoApprovedFactsOfOneNote(t *testing.T) {
+	f := newFolder(t)
+	path := save(t, f, Note{Place: "people", Title: "Anna", Body: "Her cat is Miso. She plays chess. She lived at Rua Augusta 7."})
+	facts := [][]string{{"Miso"}, {"Rua Augusta 7"}}
+	var plans [][]NoteCut
+	for _, phrases := range facts {
+		plan, err := f.PreviewForget(path, phrases)
+		if err != nil || len(plan) != 1 || len(plan[0].Texts) != 1 {
+			t.Fatal(plan, err)
+		}
+		plans = append(plans, plan)
+	}
+	for i, phrases := range facts {
+		if gone, err := f.ForgetApproved(t.Context(), path, phrases, plans[i]); err != nil || len(gone.Paths) != 1 {
+			t.Fatal(phrases, gone, err)
+		}
+	}
+	note := contents(t, f, path)
+	contains(t, note, "She plays chess.")
+	lacks(t, note, "Miso", "Augusta")
+}
+
 // A title that is gone can still be in the log.
 func TestForgetCleansTheLogWithoutANote(t *testing.T) {
 	f := newFolder(t)

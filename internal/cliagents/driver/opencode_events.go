@@ -381,7 +381,7 @@ func (o *openCode) called(id, name string, input json.RawMessage) {
 	delete(o.names, id)
 	var about struct{ Command, Path string }
 	_ = json.Unmarshal(input, &about)
-	tool := rpcTool{label: name, text: string(input)}
+	tool := rpcTool{label: name, text: string(input), more: input}
 	switch {
 	case name == "shell":
 		tool.text = about.Command

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -220,5 +221,9 @@ func shortened(data []byte) string {
 	if len(data) <= limit {
 		return string(data)
 	}
-	return string(slices.Concat(data[:limit], []byte("…")))
+	end := limit
+	for end > 0 && !utf8.RuneStart(data[end]) {
+		end--
+	}
+	return string(data[:end]) + "…"
 }

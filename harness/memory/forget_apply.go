@@ -57,11 +57,7 @@ func (f *Folder) Forget(ctx context.Context, name string, phrases []string) (For
 // something else to remove by now, nothing is changed and the error is ErrChanged.
 // What is gone already is fine.
 func (f *Folder) ForgetApproved(ctx context.Context, name string, phrases []string, cuts []NoteCut) (Forgotten, error) {
-	return f.forget(ctx, name, phrases, func(now NoteCut) bool {
-		at := slices.IndexFunc(cuts, func(c NoteCut) bool { return c.Path == now.Path })
-		return at >= 0 && (cuts[at].Whole || !now.Whole) &&
-			!slices.ContainsFunc(now.Texts, func(text string) bool { return !slices.Contains(cuts[at].Texts, text) })
-	})
+	return f.forget(ctx, name, phrases, func(now NoteCut) bool { return now.approvedBy(cuts) })
 }
 
 func (f *Folder) toForget(name string, phrases []string) (string, *regexp.Regexp, error) {
@@ -134,7 +130,7 @@ func (n *Note) forget(phrase *regexp.Regexp) (NoteCut, error) {
 		}
 	}
 	if !n.Broken {
-		if err := next.forgetFront(phrase, &gone); err != nil {
+		if err := next.forgetFront(phrase, &gone, summary(n.Text())); err != nil {
 			return gone, err
 		}
 	}
@@ -150,9 +146,13 @@ func (n *Note) forget(phrase *regexp.Regexp) (NoteCut, error) {
 }
 
 // forgetFront takes the phrases out of the front matter, which programs and models read.
-func (n *Note) forgetFront(phrase *regexp.Regexp, gone *NoteCut) error {
+// before is the summary of the text as it was. A description that only repeats it is
+// not shown, or forgetting one sentence would change what is approved for another.
+func (n *Note) forgetFront(phrase *regexp.Regexp, gone *NoteCut, before string) error {
 	if phrase.MatchString(n.Description) {
-		gone.Texts = append(gone.Texts, n.Description)
+		if n.Description != before || len(gone.Texts) == 0 {
+			gone.Texts = append(gone.Texts, n.Description)
+		}
 		if err := n.Set(keyDescription, orNil(summary(n.Text()))); err != nil {
 			return err
 		}

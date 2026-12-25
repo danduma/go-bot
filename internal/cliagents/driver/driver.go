@@ -166,11 +166,15 @@ type Event struct {
 	MessageID   string
 	ToolID      string // tells calls apart that run at the same time
 	Text, Label string
-	Running     int     // background: commands that still run after their turn
-	Outcome     Outcome // of a turn, a tool call, or a message that an interrupt withdrew
-	Failure     *enginebridge.Error
-	Usage       *Usage
-	Quota       *Quota
+	// Whole is all that the conversation keeps of a tool call or its result. It begins with
+	// the text that Text can have the start of, and is empty if there is no more than Text.
+	// It is for finding things in Kami's record, not for showing.
+	Whole   string  `json:",omitempty"`
+	Running int     // background: commands that still run after their turn
+	Outcome Outcome // of a turn, a tool call, or a message that an interrupt withdrew
+	Failure *enginebridge.Error
+	Usage   *Usage
+	Quota   *Quota
 }
 
 type Usage struct{ Input, CachedInput, Output, Context int64 }

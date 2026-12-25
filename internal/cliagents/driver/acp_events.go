@@ -16,9 +16,17 @@ type acpUpdate struct {
 	Title     string
 	Status    string
 	Used      int64
-	RawOutput struct {
-		ExitCode int `json:"exit_code"` // agy's own, of a command
+	RawInput  json.RawMessage
+	RawOutput json.RawMessage
+}
+
+// failed tells whether a command that a tool ran did. The code is agy's own.
+func (u acpUpdate) failed() bool {
+	var output struct {
+		ExitCode int `json:"exit_code"`
 	}
+	_ = json.Unmarshal(u.RawOutput, &output)
+	return u.Status == "failed" || output.ExitCode != 0
 }
 
 func (u acpUpdate) text() string {
@@ -163,15 +171,15 @@ func (a *acp) notified(method string, params json.RawMessage) {
 	case "tool_call", "tool_call_update":
 		if u.Kind == "tool_call" {
 			a.said()
-			a.startTool(u.ToolID, rpcTool{label: firstOf(u.Name, u.ToolKind), text: u.Title})
+			a.startTool(u.ToolID, rpcTool{label: firstOf(u.Name, u.ToolKind), text: u.Title, more: u.RawInput})
 		}
 		switch u.Status {
 		case "completed", "failed":
 			outcome := Completed
-			if u.Status == "failed" || u.RawOutput.ExitCode != 0 {
+			if u.failed() {
 				outcome = Failed
 			}
-			a.endTool(u.ToolID, u.output(), outcome)
+			a.endTool(u.ToolID, u.output(), outcome, u.RawInput, u.RawOutput)
 		}
 	case "usage_update": // comes when an answer of the model is complete
 		a.said()

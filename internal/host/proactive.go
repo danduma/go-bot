@@ -49,6 +49,7 @@ type backgroundService struct {
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
 	forgotten         *sessionformat.ForgottenStore
+	cuts              contextCuts
 }
 
 type backgroundSettings struct {
@@ -181,6 +182,7 @@ func (b *backgroundService) readLegacyResult(ctx context.Context, state proactiv
 }
 
 func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.State) error {
+	b.cuts.reset() // This run reads everything again.
 	if _, err := b.models.backgroundRoute(state.MainSessionID); err != nil {
 		return safeBackgroundModelError(err)
 	}
@@ -205,7 +207,7 @@ func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.St
 		return factory.FileAttachments.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
 	}
 	factory.ContextSource = func(context.Context, string) ([]agent.RuntimeContextSection, error) {
-		return b.sections, nil
+		return b.cuts.apply(b.sections), nil
 	}
 	extra := factory.LocalToolSource
 	factory.LocalToolSource = func(ctx context.Context, sid string) ([]agent.Tool, error) {

@@ -450,6 +450,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}()
 	defer func() { cancel(); <-indexed }()
 	forget := &forgetting{root: root, folder: accountMemory, chats: forgotten, native: native, topics: topicService, claim: claims.Acquire,
+		pages: pages, background: backgroundRef.Load,
 		desk: desk.Service, main: func() string { return mainOrigin().Chat }, changed: noteBackgroundChange, cli: func() cliForgetter {
 			if agents := cliAgents.Load(); agents != nil {
 				return &cliCopies{engine: agents.Engine}

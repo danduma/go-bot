@@ -1,6 +1,10 @@
 package driver
 
 import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	"kami/enginebridge"
@@ -77,13 +81,57 @@ func (s secrets) hide(text string) string {
 // shortened hides first, or a part of a secret could stay at the cut.
 func (s secrets) shortened(text string) string { return shortened([]byte(s.hide(text))) }
 
+// ofTool fills in what a tool was asked or what it answered. more has parts of it that
+// people are not shown.
+func (s secrets) ofTool(event Event, text string, more ...json.RawMessage) Event {
+	event.Text = s.shortened(text)
+	whole := []string{text}
+	for _, part := range more {
+		whole = append(whole, jsonTexts(part)...)
+	}
+	if all := strings.Join(whole, "\n"); s.hide(all) != event.Text {
+		event.Whole = all
+	}
+	return event
+}
+
+// jsonTexts returns the names and values in it as they are read, without their escapes.
+func jsonTexts(data json.RawMessage) (texts []string) {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber() // A telephone number keeps its digits.
+	if decoder.Decode(&value) != nil {
+		return nil
+	}
+	var add func(any)
+	add = func(value any) {
+		switch value := value.(type) {
+		case string:
+			texts = append(texts, value)
+		case json.Number:
+			texts = append(texts, value.String())
+		case []any:
+			for _, item := range value {
+				add(item)
+			}
+		case map[string]any:
+			for _, name := range slices.Sorted(maps.Keys(value)) {
+				texts = append(texts, name)
+				add(value[name])
+			}
+		}
+	}
+	add(value)
+	return texts
+}
+
 func (s secrets) hideInExit(exit Exit) Exit {
 	exit.Stderr = s.hide(exit.Stderr)
 	return exit
 }
 
 func (s secrets) hideIn(event Event) Event {
-	event.Text, event.Label = s.hide(event.Text), s.hide(event.Label)
+	event.Text, event.Label, event.Whole = s.hide(event.Text), s.hide(event.Label), s.hide(event.Whole)
 	if event.Failure != nil {
 		failure := *event.Failure
 		failure.Message = s.hide(failure.Message)

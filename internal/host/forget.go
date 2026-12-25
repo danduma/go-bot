@@ -15,6 +15,7 @@ import (
 	"kami/harness/memory"
 	sessionformat "kami/harness/session"
 	"kami/internal/approvals"
+	"kami/internal/board"
 	"kami/internal/hostruntime"
 	"kami/internal/sessionmeta"
 	"kami/internal/topics"
@@ -44,8 +45,11 @@ type forgetting struct {
 	topics *topics.Service
 	claim  sessionformat.OwnerClaim
 	desk   *approvals.Service
-	main   func() string       // the chat for requests of work that the owner does not see
-	cli    func() cliForgetter // nil or gives nil without CLI agents
+	pages  *board.Store
+	// background gives nil until the background Agent is set up.
+	background func() *backgroundService
+	main       func() string       // the chat for requests of work that the owner does not see
+	cli        func() cliForgetter // nil or gives nil without CLI agents
 	// changed tells that notes have changed.
 	changed func()
 
@@ -60,16 +64,29 @@ type forgetScope struct {
 	// Chats are the phrases to look for in chats. For a whole note they are its sentences.
 	Chats []string         `json:"chats,omitempty"`
 	Notes []memory.NoteCut `json:"notes,omitempty"`
+	// Pages are the cuts of goals, ideas, posts and the owner's own descriptions.
+	Pages []memory.NoteCut `json:"pages,omitempty"`
+	// Plans are the cuts of what the background Agent has arranged to do.
+	Plans []memory.NoteCut `json:"plans,omitempty"`
 }
 
 // about tells whether two requests are about the same fact, so that the second one
-// corrects the first instead of adding to it.
+// corrects the first instead of adding to it. Two facts in one note, or one fact in two
+// notes, are two requests: the new card would not remove what the older one shows.
 func (s forgetScope) about(other forgetScope) bool {
-	if s.Path != "" && s.Path == other.Path {
-		return true
+	if s.Path != other.Path && s.Path != "" && other.Path != "" {
+		return false
 	}
-	return slices.ContainsFunc(s.Phrases, func(a string) bool {
-		return slices.ContainsFunc(other.Phrases, func(b string) bool {
+	if len(s.Phrases) == 0 || len(other.Phrases) == 0 {
+		return len(s.Phrases) == len(other.Phrases) && s.Path == other.Path
+	}
+	return covers(s.Phrases, other.Phrases) || covers(other.Phrases, s.Phrases)
+}
+
+// covers tells whether each of the phrases is a longer or shorter form of one of all.
+func covers(all, phrases []string) bool {
+	return !slices.ContainsFunc(phrases, func(a string) bool {
+		return !slices.ContainsFunc(all, func(b string) bool {
 			a, b := strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
 			return a != "" && b != "" && (strings.Contains(a, b) || strings.Contains(b, a))
 		})
@@ -98,7 +115,7 @@ func (f *forgetting) ask(ctx context.Context, origin approvals.Origin, path stri
 		return nil, err
 	}
 	if request == nil {
-		return map[string]string{"result": "Nothing was found, neither in the notes nor in the chats. Other words may find it."}, nil
+		return map[string]string{"result": "Nothing was found, neither in the notes and pages nor in the chats. Other words may find it."}, nil
 	}
 	return map[string]any{"result": approvals.WaitText, "chats": found.chats, "tasks": len(found.tasks)}, nil
 }
@@ -117,12 +134,13 @@ func (f *forgetting) request(ctx context.Context, origin approvals.Origin, scope
 			scope.Chats = append(scope.Chats, memory.Facts(strings.Join(note.Texts, "\n"))...)
 		}
 	}
+	scope.Pages, scope.Plans = f.previewPages(scope.Chats)
 	found = f.find(ctx, scope.Chats)
 	found.problem = errors.Join(problem, found.problem)
 	if ctx.Err() != nil {
 		return nil, found, ctx.Err()
 	}
-	if len(scope.Notes) == 0 && found.messages == 0 && len(found.tasks) == 0 {
+	if len(scope.Notes) == 0 && len(scope.Pages) == 0 && len(scope.Plans) == 0 && found.messages == 0 && len(found.tasks) == 0 {
 		return nil, found, found.problem
 	}
 	payload, err := json.Marshal(scope)
@@ -239,8 +257,45 @@ func (f *forgetting) eachChat(ctx context.Context, visit func(forgetChat) error)
 	return errors.Join(problems...)
 }
 
-// apply carries out an approved request. Notes come first, because only they can have
-// changed so much that the owner has to look again.
+// previewPages gives what would go from the pages and from the background Agent's plans.
+func (f *forgetting) previewPages(words []string) (pages, plans []memory.NoteCut) {
+	phrases, err := memory.NewPhrases(words)
+	if err != nil {
+		return nil, nil // A note without a sentence to look for.
+	}
+	if background := f.background(); background != nil {
+		plans = background.service.PreviewForget(phrases)
+	}
+	return f.pages.PreviewForget(phrases), plans
+}
+
+// applyPages counts what went. Text that was added after apply looked is not removed
+// and is in the error.
+func (f *forgetting) applyPages(scope forgetScope) (removed int, err error) {
+	phrases, none := memory.NewPhrases(scope.Chats)
+	if none != nil {
+		return 0, nil
+	}
+	background := f.background()
+	if background != nil {
+		background.cuts.add(phrases)
+	}
+	pages, err := f.pages.ForgetApproved(phrases, scope.Pages)
+	if err != nil {
+		err = fmt.Errorf("the pages: %w", err)
+	}
+	if background == nil {
+		return len(pages), err
+	}
+	plans, planErr := background.service.ForgetApproved(phrases, scope.Plans)
+	if planErr != nil {
+		err = errors.Join(err, fmt.Errorf("the background plans: %w", planErr))
+	}
+	return len(pages) + len(plans), err
+}
+
+// apply carries out an approved request. Notes, pages and plans come first, because only
+// they can have changed so much that the owner has to look again.
 func (f *forgetting) apply(ctx context.Context, r approvals.Request) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -248,19 +303,26 @@ func (f *forgetting) apply(ctx context.Context, r approvals.Request) (string, er
 	if err := json.Unmarshal(r.Payload, &scope); err != nil {
 		return "", errors.Join(approvals.ErrNotMade, err)
 	}
-	notes, err := f.folder.ForgetApproved(ctx, scope.Path, scope.Phrases, scope.Notes)
+	var notes memory.Forgotten
+	var err error
+	if pages, plans := f.previewPages(scope.Chats); memory.Approved(pages, scope.Pages) && memory.Approved(plans, scope.Plans) {
+		notes, err = f.folder.ForgetApproved(ctx, scope.Path, scope.Phrases, scope.Notes)
+	} else {
+		err = memory.ErrChanged
+	}
 	if errors.Is(err, memory.ErrChanged) {
 		if _, _, err := f.request(ctx, r.Origin, forgetScope{Path: scope.Path, Phrases: scope.Phrases}); err != nil {
-			return "", fmt.Errorf("%w: the notes changed since the card was shown: %w", approvals.ErrNotMade, f.clean(scope, err))
+			return "", fmt.Errorf("%w: the notes or pages changed since the card was shown: %w", approvals.ErrNotMade, f.clean(scope, err))
 		}
-		return "", fmt.Errorf("%w: the notes changed since the card was shown, so a new card shows what would go now", approvals.ErrNotMade)
+		return "", fmt.Errorf("%w: the notes or pages changed since the card was shown, so a new card shows what would go now", approvals.ErrNotMade)
 	}
-	if len(notes.Paths) > 0 && f.changed != nil {
+	pages, pagesErr := f.applyPages(scope)
+	if len(notes.Paths)+pages > 0 && f.changed != nil {
 		f.changed()
 	}
 	chats, pending, rest := f.applyChats(ctx, scope.Chats)
-	err = f.clean(scope, errors.Join(err, rest))
-	result := forgetResult(len(notes.Paths), chats, pending, err)
+	err = f.clean(scope, errors.Join(err, pagesErr, rest))
+	result := forgetResult(len(notes.Paths), pages, chats, pending, err)
 	if err != nil {
 		slog.Error("memory.forget.incomplete", "error", err)
 		return "", errors.New(result)
@@ -345,14 +407,19 @@ func forgetDetail(scope forgetScope, found forgetFound) string {
 	if len(scope.Notes) > 0 {
 		out.WriteString("Removed from the notes for good, and from their index and log:\n")
 		for _, note := range scope.Notes {
-			if note.Whole {
-				out.WriteString("\n" + note.Path + " (the whole note)\n")
-			} else {
-				out.WriteString("\n" + note.Path + "\n")
-			}
-			for _, text := range note.Texts {
-				out.WriteString("- " + strings.TrimSpace(text) + "\n")
-			}
+			writeCut(&out, note.Path, " (the whole note)", note)
+		}
+	}
+	if len(scope.Pages) > 0 {
+		out.WriteString("\nRemoved for good from your goals, ideas and feed, and from what you wrote about them:\n")
+		for _, row := range scope.Pages {
+			writeCut(&out, row.Title, " (all of it)", row)
+		}
+	}
+	if len(scope.Plans) > 0 {
+		out.WriteString("\nRemoved for good from what Kami plans to do in the background:\n")
+		for _, row := range scope.Plans {
+			writeCut(&out, row.Title, " (all of it)", row)
 		}
 	}
 	if len(found.lines) > 0 {
@@ -370,8 +437,21 @@ func forgetDetail(scope forgetScope, found forgetFound) string {
 	return strings.TrimSpace(out.String())
 }
 
-func forgetResult(notes, chats, pending int, left error) string {
+func writeCut(out *strings.Builder, name, whole string, cut memory.NoteCut) {
+	if cut.Whole {
+		name += whole
+	}
+	out.WriteString("\n" + name + "\n")
+	for _, text := range cut.Texts {
+		out.WriteString("- " + strings.TrimSpace(text) + "\n")
+	}
+}
+
+func forgetResult(notes, pages, chats, pending int, left error) string {
 	text := fmt.Sprintf("Removed from %d notes and hidden from Kami in %d chats.", notes, chats)
+	if pages > 0 {
+		text += fmt.Sprintf(" Also removed from %d goals, ideas, posts, descriptions or plans.", pages)
+	}
 	if pending > 0 {
 		text += fmt.Sprintf(" The copies of %d running tasks go when their turn ends.", pending)
 	}

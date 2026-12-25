@@ -402,7 +402,7 @@ func (p *claudeProcess) said(line claudeLine) {
 			if p.turn != nil {
 				p.turn.tools[block.ID] = block.Name
 			}
-			s.tell(Event{Kind: ToolStarted, TurnID: p.turnID(), ToolID: block.ID, Label: block.Name, Text: s.secrets.shortened(claudeCall(block.Input))})
+			s.tell(s.secrets.ofTool(Event{Kind: ToolStarted, TurnID: p.turnID(), ToolID: block.ID, Label: block.Name}, claudeCall(block.Input), block.Input))
 		}
 	}
 	if usage := line.Message.Usage; usage != nil && line.Helper == nil {
@@ -448,8 +448,7 @@ func (p *claudeProcess) repeated(line claudeLine) {
 			delete(p.turn.tools, block.Call)
 		}
 		text, _ := claudeText(block.Content)
-		event.Text = p.session.secrets.shortened(text)
-		p.session.tell(event)
+		p.session.tell(p.session.secrets.ofTool(event, text))
 	}
 }
 
