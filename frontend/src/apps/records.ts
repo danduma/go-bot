@@ -197,6 +197,7 @@ function isRefusal(error: unknown) {
 }
 
 export function recordErrorCode(error: unknown) {
-  const failure = error as { code?: string; details?: { error?: string } } | null
-  return failure?.details?.error || failure?.code || 'request_failed'
+  const failure = error as { code?: unknown; details?: { error?: unknown } } | null
+  // A DOMException has a number as its code.
+  return [failure?.details?.error, failure?.code].find((code): code is string => typeof code === 'string' && !!code) ?? 'request_failed'
 }

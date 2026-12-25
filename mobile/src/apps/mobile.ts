@@ -5,6 +5,7 @@ import { appPath } from '../../../frontend/src/apps/bridge'
 import { mobileAppStorage, mobileBuildDisk } from '../appStorage'
 import { MobileAppMedia } from '../appMedia'
 import type { Controller } from '../api'
+import { appDeadline } from '../deadline'
 import { AppLibrary } from './library'
 import { MobileAppCache } from './cache'
 
@@ -36,7 +37,7 @@ export function mobileAppCache(api: Controller) {
     return new Uint8Array(await response.arrayBuffer())
   }, value => sha256(value))
   void pending.retry().catch(() => {})
-  return new MobileAppCache((path, options) => api.request(path, options), {
+  return new MobileAppCache((path, options) => api.request(path, options, appDeadline(path)), {
     ...storage,
     async remove(id) { await storage.remove(id); await pending.run(id) },
   }, builds, new MobileAppMedia(api))

@@ -6,8 +6,11 @@ import { frameDocument, handleAppMessage, type AppRequest } from '../src/apps/br
 import { nativeStartScript } from '../../mobile/src/apps/nativeBridge.ts'
 const runtime = readFileSync(new URL('../../internal/apps/runtime.go', import.meta.url), 'utf8').split('const bridgeJS = `')[1].split('`')[0]
 const html = '<head><script>' + runtime + '</script></head><body>Dashboard</body>'
+// Some browsers and phone web views read a request's bytes, but have no Request.body.
+class RequestWithoutBody extends Request {}
+Object.defineProperty(RequestWithoutBody.prototype, 'body', { value: undefined })
 const tick = () => new Promise(resolve => setImmediate(resolve))
-for (const native of [false, true]) test((native ? 'mobile' : 'web') + ' SDK fetch and ask cross the real bridge with bodies and pending approvals', async () => {
+for (const native of [false, true]) for (const PageRequest of [Request, RequestWithoutBody]) test((native ? 'mobile' : 'web') + (PageRequest === Request ? '' : ' without Request.body') + ' SDK fetch and ask cross the real bridge with bodies and pending approvals', async () => {
   const sent: any[] = []
   const request: AppRequest = async <T>(path: string, options?: RequestInit) => {
     const body = JSON.parse(String(options?.body)); sent.push({ path, body })
@@ -23,7 +26,7 @@ for (const native of [false, true]) test((native ? 'mobile' : 'web') + ' SDK fet
   const dispatch = (message: any) => { void handleAppMessage(message, 'owned', request).then(reply => window.kamiReceive(reply)) }
   parent.postMessage = dispatch
   window.kamiNative = { postMessage: (text: string) => { dispatch(JSON.parse(text)); return true } }
-  const context = { window, crypto, Uint8Array, Map, Set, Promise, Error, Object, Array, JSON, setTimeout, clearTimeout, Request, Response, Headers, TextEncoder, TextDecoder, btoa, atob }
+  const context = { window, crypto, Uint8Array, Map, Set, Promise, Error, Object, Array, JSON, setTimeout, clearTimeout, Request: PageRequest, Response, Headers, TextEncoder, TextDecoder, btoa, atob }
   if (native) vm.runInNewContext(nativeStartScript(html), context)
   else {
     const doc = frameDocument(html).document
@@ -37,6 +40,8 @@ for (const native of [false, true]) test((native ? 'mobile' : 'web') + ' SDK fet
   assert.equal(pending.pending, true); assert.equal(pending.approval.id, 'waiting')
   assert.equal(sent.at(-1).body.body, Buffer.from('✓').toString('base64'))
   assert.equal(sent.at(-1).body.key, 'weather-key')
+  await window.kami.fetch('https://weather.example/today', { method: 'POST' })
+  assert.equal(sent.at(-1).body.body, undefined)
   assert.deepEqual(await window.kami.ask('Weather?', { type: 'object' }), { weather: 'sunny' })
   assert.equal(sent.at(-1).path, '/v1/apps/owned/ask')
   await assert.rejects(window.kami.ask('denied', {}), { code: 'app_market_forbidden' })
@@ -47,6 +52,19 @@ for (const native of [false, true]) test((native ? 'mobile' : 'web') + ' SDK fet
   assert.equal(empty.status, 204); assert.equal(await empty.text(), '')
   assert.equal(typeof window.kami.records.collection, 'function')
   await tick()
+})
+test('live calls report what the Host answered through the real web client', async t => {
+  const { request } = await import('../src/api/controller.ts')
+  const answers = [Response.json({ error: 'app_fetch_address_refused' }, { status: 503 }), new Response(null, { status: 502 }), new Response('<h1>Bad gateway</h1>', { status: 502 })]
+  t.mock.method(globalThis, 'fetch', async () => answers.shift()!)
+  for (const code of ['app_fetch_address_refused', 'request_failed', 'request_failed']) {
+    const reply = await handleAppMessage({ channel: 'kami-app', id: '1', method: 'fetch', args: { url: 'https://example.test' } }, 'owned', request)
+    assert.deepEqual(reply, { channel: 'kami-app-result', id: '1', code, error: code })
+  }
+})
+test('a live call that was stopped reports a text code', async () => {
+  const reply = await handleAppMessage({ channel: 'kami-app', id: '1', method: 'ask', args: {} }, 'owned', async () => { throw new DOMException('Stopped', 'AbortError') })
+  assert.equal(reply?.code, 'request_failed') // DOMException has a number as its code.
 })
 test('page bridge binds live calls to its app, preserves errors and cannot set owner permissions', async () => {
   const calls: string[] = []

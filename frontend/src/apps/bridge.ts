@@ -92,9 +92,7 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
       reply.error = media?.transport.translate?.(mediaError(error)) ?? mediaError(error)
       return reply
     }
-    const liveCall = m.method === 'fetch' || m.method === 'ask'
-    const code = (error as { code?: unknown })?.code
-    reply.code = readOnly ? 'read_only' : liveCall ? (typeof code === 'string' ? code : 'request_failed') : recordErrorCode(error)
+    reply.code = readOnly ? 'read_only' : recordErrorCode(error)
     reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : reply.code
   }
   return reply

@@ -1,4 +1,5 @@
 /** Added to the records runtime by both document adapters, before author scripts. */
+// Not every browser has Request.body, so the script reads the bytes instead.
 export const liveSDKScript = `(()=>{
 const kami=window.kami;
 if(!kami||kami.fetch)return;
@@ -8,7 +9,7 @@ kami.fetch=async(input,options={})=>{
  const {key,...init}=options;
  const request=new Request(input,init),headers={};
  request.headers.forEach((value,name)=>{headers[name]=[value]});
- const body=request.body?encode(await request.arrayBuffer()):undefined;
+ const body=['GET','HEAD'].includes(request.method)?undefined:encode(await request.arrayBuffer())||undefined;
  const result=await kami.__call('fetch',{url:request.url,method:request.method,headers,body,key},300000);
  if(result.pending)return {pending:true,approval:result.approval};
  const response=new Response([101,204,205,304].includes(result.status)||request.method==='HEAD'?null:decode(result.body),{status:result.status,headers:Object.entries(result.headers||{}).flatMap(([name,values])=>values.map(value=>[name,value]))});
