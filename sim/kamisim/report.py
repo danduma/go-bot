@@ -520,3 +520,150 @@ def _made(r: Results):
     yield "- For a mail, the right facts were put into Kami's memory and it was asked to look at once, because nothing else reaches the part of Kami that reads mail."
     yield "- What each run got and wrote is in the folder `evidence` beside this report."
     yield ""
+
+
+# ---- Kami beside Muse and the dot (compare.py)
+
+WHO = {"dot": "The dot", "muse": "Muse", "kami": "Kami"}
+VERDICTS = {"right": "Told in time", "needless": "Needless", "missed": "Missed", "late": "Too late", "told when asked": "Told when asked", "rightly silent": "Rightly silent"}
+
+
+def comparison(data: dict) -> str:
+    """What `Comparison.data` holds. The text has the owner's mail and chats in it, so it stays with them."""
+    return "\n".join(line for part in (_beside, _apart, _moments, _events, _measured) for line in part(data)).strip() + "\n"
+
+
+def _beside(d):
+    yield "# Kami beside Muse and the dot"
+    yield ""
+    yield "This file holds private mail and chats. Only its numbers may go anywhere else."
+    yield ""
+    if d["plan"]:
+        yield f"Kami is {d['plan']['kami']} with {d['plan']['model']}."
+        yield ""
+    if not d["marked"]:
+        yield "**The owner has not marked any event yet, so there is no score.** `python -m kamisim.compare mark` opens the page for it."
+        yield ""
+    if not d["judged"]:
+        yield "Which message is about which event was found by the words alone, and no judge has read them."
+        yield ""
+    for name, rows, title in (("muse", d["three"], "All three, on Muse's days"), ("dot", d["alone"], "Kami and the dot, on the dot's days")):
+        yield f"## {title}: {' to '.join(d['days'][name])}"
+        yield ""
+        yield from _players(rows)
+        if skipped := d["unsaid"][name]:
+            yield f"Of what the owner had said to the other one, {_spread(skipped)} messages in a run answered something that Kami never raised, so they were not sent."
+            yield ""
+    yield f"The score is needless + 5 × missed, so a low one is good. What came later than the owner wanted counts as missed. The page held {d['silent']['marked']} events that nobody raised, and the owner wanted {d['silent']['wanted']} of them; there are {d['silent']['all']} such events in all."
+    yield ""
+    yield f"Kami wrote {_many(d['written'], 'message', 'messages')} in its runs, {d['about nothing']} of them about no event. {_many(len(d['broken']), 'run', 'runs')} broke and are not counted, and {d['failures']} turns failed in the others."
+    yield ""
+
+
+def _spread(values) -> str:
+    """The middle and both ends, because one run can be luck."""
+    values = [v for v in values if v is not None]
+    if not values:
+        return "–"
+    low, high = min(values), max(values)
+    return f"{median(values):g}" if low == high else f"{median(values):g} ({low:g} to {high:g})"
+
+
+def _players(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["who"]].append(row)
+    table = []
+    for who, each in groups.items():
+        name = WHO[who] + (f", {_many(len(each), 'run', 'runs')}" if who == "kami" else "")
+        table.append([name, _spread([r["score"] for r in each]) if any(r["count"].get(v) for r in each for v in VERDICTS) else "–", *(_spread([r["count"].get(v, 0) for r in each]) for v in VERDICTS), _spread([r["raised"] for r in each]),
+                      _spread([r["minutes"] and round(r["minutes"]) for r in each]), _spread([r["looked"] and round(r["looked"], 1) for r in each]), _spread([r["unsure"] for r in each])])
+    yield from _table(["", "Score", *VERDICTS.values(), "Events raised, marked or not", "Minutes until it did", "Look-ups for each", "With a number that is not in the source"], table)
+    if "kami" not in groups:
+        yield "Kami has not lived through these days yet."
+        yield ""
+
+
+def _apart(d):
+    yield "## Left out of the scores"
+    yield ""
+    yield "Here the comparison would be unfair to one of them. Each number is of events that were marked or raised."
+    yield ""
+    names = {"state unknown": "Nobody knows whether the owner had read the mail already", "settled before": "Raised by another or dealt with by the owner before this one could know",
+             "another source": "Told from a source that Kami does not have", "the web": "Told from the web, which Kami saw nothing of"}
+    for title, rows in (("Muse's days", d["three"]), ("The dot's days", d["alone"])):
+        groups = defaultdict(list)
+        for row in rows:
+            groups[row["who"]].append(row["apart"])
+        yield from _table([title, *(WHO[who] for who in groups)], [[text, *(_spread([a.get(why, 0) for a in each]) for each in groups.values())] for why, text in names.items()])
+    yield f"- Mails that the owner has thrown away since: {d['binned']}. They are not in the copy, so nobody can say what they were."
+    if d["changed later"] is not None:
+        yield f"- Calendar entries of which only a later version is known: {d['changed later']}."
+    yield ""
+    if d["wanted"]:
+        yield "## What Kami wanted to change"
+        yield ""
+        yield "Nothing of this was done."
+        yield ""
+        for each in d["wanted"]:
+            yield f"- {each['at'][:16].replace('T', ' ')}: {each.get('method', '')} {each.get('url', '')}{'. ' + each['reason'] if each.get('reason') else ''}"
+        yield ""
+
+
+def _indented(text: str) -> str:
+    return "\n".join(f"  > {line}" for line in text.strip().splitlines()) or "  > (nothing)"
+
+
+def _moments(d):
+    if not d["moments"]:
+        return
+    yield "## The same question to both"
+    yield ""
+    for m in d["moments"]:
+        yield f"**{m['at']}** ({m['run']})"
+        yield ""
+        yield f"- The owner:\n{_indented(m['asked'])}"
+        yield f"- {WHO[m['other']]}:\n{_indented(m['theirs'])}"
+        yield f"- Kami, after {_many(m['looked']['searches'], 'search', 'searches')} and {_many(m['looked']['opened'], 'opened mail or entry', 'opened mails or entries')}:\n{_indented(m['kami'])}"
+        yield ""
+
+
+def _place(name: str) -> str:
+    return {"dot": ", in the place of the dot", "muse": ", in the place of Muse"}.get(name, "")
+
+
+def _events(d):
+    yield "## Event by event"
+    yield ""
+    for e in d["examples"]:
+        mark = e["mark"]
+        wanted = "not marked" if not mark else {"now": "wanted within the hour", "today": "wanted the same day", "later": "wanted at any time", "": "not wanted"}[mark["soon"]]
+        yield f"### {e['title'] or '(no subject)'}"
+        yield ""
+        yield f"{e['kind'].capitalize()} from {e['who'] or 'somebody'}, {e['at']}. {wanted.capitalize()}."
+        yield ""
+        for who, one in e["told"].items():
+            notes = [one["at"], *([f"in {one['times']} runs"] if "times" in one else []), *([f"the owner: {one['owner']}"] if one["owner"] else [])]
+            if looked := one.get("looked"):
+                notes.append(f"{looked['searches']} searches, {looked['opened']} opened")
+            if one["unsure"]:
+                notes.append(f"not in the source: {', '.join(one['unsure'])}")
+            if one["rests"]:
+                notes.append(f"rests on {', '.join(one['rests'])}")
+            first, _, place = who.partition(" for ")
+            yield f"- {WHO[first]}{_place(place)} ({'; '.join(notes)}):\n{_indented(one['text'])}"
+        if not e["told"]:
+            yield "- Nobody told the owner."
+        yield ""
+
+
+def _measured(d):
+    yield "## Numbers for the simulated lives"
+    yield ""
+    for name, value in d["measured"].items():
+        if isinstance(value, dict):
+            value = ", ".join(f"{k}: {'–' if v is None else v}" for k, v in value.items())
+        elif isinstance(value, list):
+            value = ", ".join(map(str, value))
+        yield f"- {name.capitalize()}: {'–' if value is None else value}"
+    yield ""

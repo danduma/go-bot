@@ -120,10 +120,9 @@ type acp struct {
 	loading  *acpReplay
 	record   []Turn // the conversation so far, as the CLI would replay it
 	prompts  []*acpPrompt
-	stopping bool       // the end of all prompts was asked for
-	refused  bool       // a prompt just now, though the turn goes on
-	unsure   *acpPrompt // cancelled, and perhaps in the conversation
-	seeking  bool       // the record is being read for messages that were cancelled
+	stopping bool // the end of all prompts was asked for
+	refused  bool // a prompt just now, though the turn goes on
+	seeking  bool // the record is being read for messages that were cancelled
 	writing  struct{ id, text string }
 	// complaint is an error of the model, which agy writes in place of an answer.
 	complaint string
@@ -248,7 +247,7 @@ func acpRefusal(err error) error {
 
 // pump sends one message at a time, and the next when that one is proven.
 func (a *acp) pump() {
-	if a.stopping || a.refused || a.seeking {
+	if a.stopping || a.refused {
 		return
 	}
 	for _, m := range a.waiting {
@@ -338,7 +337,6 @@ func (a *acp) answered(prompt *acpPrompt, data json.RawMessage, refusal *rpcErro
 		failure = fail(ProtocolError, "Antigravity ended a request in a way that Kami could not read: "+a.session.secrets.shortened(string(data)), nil)
 	}
 	unproven := a.find(prompt.message.ID) == prompt.message
-	cancelled := result.StopReason == "cancelled"
 	switch {
 	case unproven && failure != nil && len(a.prompts) > 0:
 		// agy takes no second prompt while a permission is open or the turn is being
@@ -351,6 +349,11 @@ func (a *acp) answered(prompt *acpPrompt, data json.RawMessage, refusal *rpcErro
 		return
 	case unproven && failure != nil:
 		a.stopping = false
+		if a.turn != nil && a.turn.interrupted {
+			a.refuse(prompt.message, nil)
+			a.close("cancelled", nil)
+			return
+		}
 		if a.turn != nil {
 			a.refuse(prompt.message, failure)
 			a.close("", failure)
@@ -358,7 +361,9 @@ func (a *acp) answered(prompt *acpPrompt, data json.RawMessage, refusal *rpcErro
 		}
 		a.reject(prompt.message, failure)
 		return
-	case unproven && !cancelled:
+	case unproven:
+		// Also when it was cancelled: agy still adds it to the conversation, though
+		// sometimes only after this answer, so its record cannot be asked now.
 		a.accept(prompt)
 	}
 	if usage := result.Usage; usage != nil && a.turn != nil {
@@ -369,57 +374,17 @@ func (a *acp) answered(prompt *acpPrompt, data json.RawMessage, refusal *rpcErro
 		a.turn.usage.CachedInput += usage.CachedReadTokens
 		a.turn.usage.Output += usage.OutputTokens + usage.ThoughtTokens
 	}
-	if unproven && cancelled {
-		a.unsure = prompt
-	}
 	if len(a.prompts) > 0 {
-		if !cancelled {
+		if result.StopReason != "cancelled" {
 			// The next message has taken its place in the turn.
 			a.accept(a.prompts[0])
 		}
 		return
 	}
 	a.stopping = false
-	if prompt := a.unsure; prompt != nil {
-		a.unsure = nil
-		a.seek(prompt, result.StopReason)
-		return
-	}
 	if a.turn != nil {
 		a.close(result.StopReason, failure)
 	}
-}
-
-// seek looks in agy's record for a message that was cancelled before it had an effect.
-// It is mostly there, and then it must not be sent again.
-func (a *acp) seek(prompt *acpPrompt, reason string) {
-	a.seeking = true
-	a.loading = &acpReplay{session: a.id}
-	a.call("session/load", object{"sessionId": a.id, "cwd": a.session.options.Workspace, "mcpServers": a.servers()}, func(_ json.RawMessage, refusal *rpcError) {
-		replayed := a.loading.turns
-		a.seeking, a.loading = false, nil
-		switch {
-		case refusal == nil && countText(replayed, prompt.text) > countText(a.record, prompt.text):
-			a.accept(prompt)
-		default:
-			a.refuse(prompt.message, nil)
-		}
-		if a.turn != nil {
-			a.close(reason, nil)
-		}
-	})
-}
-
-func countText(turns []Turn, text string) int {
-	count := 0
-	for _, turn := range turns {
-		for _, message := range turn.Messages {
-			if message.Text == text {
-				count++
-			}
-		}
-	}
-	return count
 }
 
 // close ends the turn for the reason that agy gave.

@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
-async function startFixture({ webRoot, videos = false, appBackend, appCard, csp } = {}) {
+async function startFixture({ newcomer = false, webRoot, videos = false, appBackend, appCard, csp } = {}) {
   const id = '10000000-0000-4000-8000-000000000001'
   const events = [
     { seq: 1, type: 'user/message', data: { id: 'user-1', blocks: [{ id: 'u1', type: 'text', text: '帮我整理桌面客户端的实现计划。' }] } },
@@ -27,6 +27,8 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
     events.splice(3, 0, ...[1,2].map(n => ({ seq: n + 3, type: 'tool/result', data: { callId: 'show-' + n, status: 'succeeded', app: { id: appCard } } })))
     events.at(-1).seq = 6
   }
+  // A new account's main chat has nothing but the greeting that the Host stores.
+  if (newcomer) events.splice(0, events.length, { seq: 1, type: 'assistant/message', data: { message: { id: 'welcome', blocks: [{ id: 'w1', type: 'text', text: 'Hi, I\'m Kami, your personal AI assistant.\n\nWhat would you like a hand with today?' }] } } })
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
   let beforeMessage // Holds a message on its way; false refuses it.
   const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
@@ -71,7 +73,7 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
     }
     records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
     const send = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
-    if (url.pathname.startsWith('/v1/') && !['/v1/accounts', '/v1/session', '/v1/capabilities'].includes(url.pathname) && !req.headers.cookie?.includes('kami_session=fixture')) { req.resume(); return send({ error: 'sign_in_required' }, 401) }
+    if (url.pathname.startsWith('/v1/') && !['/v1/accounts', '/v1/session', '/v1/capabilities'].includes(url.pathname) && !req.headers.cookie?.includes('kami_session=fixture') && req.headers.authorization !== 'Bearer fixture') { req.resume(); return send({ error: 'sign_in_required' }, 401) }
     if (url.pathname === '/v1/host/stream') {
       streamCount++; streams.add(res)
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }); res.write(': connected\n\n'); res.write('event: host\ndata: ' + JSON.stringify({ sessionId: id, type: 'session.cursor', data: { cursor: sequence } }) + '\n\n')
@@ -85,7 +87,7 @@ async function startFixture({ webRoot, videos = false, appBackend, appCard, csp 
       const signedIn = req.method === 'POST'
       res.setHeader('Set-Cookie', 'kami_session=' + (signedIn ? 'fixture; Max-Age=34560000' : '; Max-Age=0') + '; Path=/; HttpOnly; SameSite=Strict')
       if (!signedIn) { res.writeHead(204); res.end(); return }
-      return send({ userId: 'desktop-fixture', appAccess: 'fixture-app-access' }, url.pathname === '/v1/accounts' ? 201 : 200)
+      return send({ userId: 'desktop-fixture', appAccess: 'fixture-app-access', ...(req.headers['x-kami-session'] === 'token' && { token: 'fixture' }) }, url.pathname === '/v1/accounts' ? 201 : 200)
     }
     if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: 'stopped' })
     if (url.pathname === '/v1/host/start') return send({ mainSessionId: id })

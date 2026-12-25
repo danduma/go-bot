@@ -1,6 +1,7 @@
 """Runs Kami on the owner's real mail and calendar, as they were on a day in the past.
 
     python -m kamisim.private prepare          # after each run of save_google.py
+    python -m kamisim.private chats            # the owner's chats with Muse and the dot
     python -m kamisim.private compare-search   # against Gmail itself; prints only counts
     python -m kamisim.private measure          # time and disk of a run; prints only counts
 
@@ -32,8 +33,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .checks import arrived, check, parts
 from .host import REPOSITORY, Call, Host, Inbox, ScriptedModel, build, plain_answer
@@ -223,6 +226,137 @@ def _invitations(out, parts, own: Path, google: Google):
         out.execute("INSERT OR REPLACE INTO invitations VALUES(?,?,?)", (mail, part, body))
 
 
+def opened(archive: Path) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{urllib.parse.quote(str(archive))}?mode=ro&immutable=1", uri=True)
+
+
+def zone_of(archive: Path) -> str:
+    """The time zone of the owner's own calendar."""
+    with contextlib.closing(opened(archive)) as db:
+        found = [json.loads(body) for body, in db.execute("SELECT body FROM calendars")]
+    return next((c["timeZone"] for c in found if c.get("primary") and c.get("timeZone")), "UTC")
+
+
+# ---- the chats with the two others
+
+OTHERS = {name: REPOSITORY / ".local" / f"{name}-reference" / "conversation.json" for name in ("dot", "muse")}
+OWNER = {"owner", "user", "me", "you", "human"}
+PAUSE = timedelta(hours=3)  # A longer one begins another exchange.
+FRESH = timedelta(hours=1)  # What comes later than this after the owner's words is no answer to them.
+
+_FIELDS = {  # What each part of a message can be called.
+    "at": ("at", "time", "timestamp", "date", "ts", "created_at", "createdAt"), "who": ("who", "from", "role", "author", "sender"),
+    "text": ("text", "content", "body", "markdown", "message"), "options": ("options", "buttons", "choices", "replies"),
+    "reactions": ("reactions", "reaction"), "tap": ("tap", "tapped", "button", "is_tap"),
+}
+
+
+@dataclass(frozen=True)
+class Message:
+    """One message of a chat, the same for all assistants."""
+
+    id: str
+    at: datetime
+    who: str  # owner or assistant
+    text: str
+    options: tuple[str, ...] = ()
+    reactions: tuple[str, ...] = ()
+    tap: bool = False  # The owner pressed a button instead of writing.
+    own: bool = False  # The assistant wrote it without being asked.
+
+
+class Unreadable(Exception):
+    """A chat has another format. The text names fields and places, and nothing of the content."""
+
+
+def read_chat(path: Path, name: str, zone: str) -> tuple[list[Message], list[str]]:
+    """The messages in the order of their times, and the names of fields that were not used."""
+    raw = json.loads(Path(path).read_text())
+    if isinstance(raw, dict):
+        raw = next((raw[key] for key in ("messages", "conversation", "items") if isinstance(raw.get(key), list)), None)
+    if not isinstance(raw, list):
+        raise Unreadable(f"{name}: there is no list of messages")
+    found, unused = [], set()
+    for n, each in enumerate(raw, 1):
+        if not isinstance(each, dict):
+            raise Unreadable(f"{name}: message {n} is no object")
+        names = {part: next((key for key in keys if key in each), None) for part, keys in _FIELDS.items()}
+        if missing := [part for part in ("at", "who", "text") if names[part] is None]:
+            raise Unreadable(f"{name}: message {n} has no {' and no '.join(missing)}; its fields are {', '.join(sorted(each))}")
+        unused |= each.keys() - set(names.values())
+        value = {part: each[key] if key else None for part, key in names.items()}
+        try:
+            at = _when(value["at"], ZoneInfo(zone))
+        except (TypeError, ValueError):
+            raise Unreadable(f"{name}: the time of message {n} cannot be read") from None
+        who = "owner" if str(value["who"]).lower() in OWNER else "assistant"
+        found.append((at, n, who, "\n".join(_labels(value["text"])).strip(), _labels(value["options"]), _labels(value["reactions"]), who == "owner" and bool(value["tap"])))
+    if len({who for _, _, who, *_ in found}) < 2:
+        raise Unreadable(f"{name}: all messages are from one side")
+    found.sort(key=lambda each: each[:2])
+    messages, asked, last = [], None, None
+    for at, n, who, *rest in found:
+        if last and at - last > PAUSE:
+            asked = None
+        messages.append(Message(f"{name}:{n}", at, who, *rest, own=who == "assistant" and (asked is None or at - asked > FRESH)))
+        asked, last = at if who == "owner" else asked, at
+    return messages, sorted(unused)
+
+
+def _when(value, zone: ZoneInfo) -> datetime:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, timezone.utc)
+    at = datetime.fromisoformat(value)
+    return (at if at.tzinfo else at.replace(tzinfo=zone)).astimezone(timezone.utc)
+
+
+def _labels(value) -> tuple[str, ...]:
+    """The texts in a value that can be one, an object with one, or a list of them."""
+    if not value:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    if isinstance(value, dict):
+        return _labels(next((value[key] for key in ("text", "label", "title", "emoji", "name", "content") if value.get(key)), None))
+    return tuple(label for each in value for label in _labels(each)) if isinstance(value, list) else ()
+
+
+def exchanges(messages: list[Message]) -> list[list[Message]]:
+    found: list[list[Message]] = []
+    for m in messages:
+        if not found or m.at - found[-1][-1].at > PAUSE:
+            found.append([])
+        found[-1].append(m)
+    return found
+
+
+def put(path: Path, value):
+    """Writes a file with private things in it: whole or not at all, and for the owner only."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fresh = path.with_name(path.name + ".new")
+    fresh.unlink(missing_ok=True)
+    with open(os.open(fresh, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "w") as file:
+        file.write(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=1))
+    os.replace(fresh, path)
+
+
+def import_chats(folder: Path, zone: str, sources: dict[str, Path] = OTHERS) -> dict:
+    """Puts both chats into one format. The counts show whether they were understood."""
+    counts = {}
+    for name, path in sources.items():
+        messages, unused = read_chat(path, name, zone)
+        put(folder / "chats" / f"{name}.json", [asdict(m) | {"at": m.at.isoformat()} for m in messages])
+        talks = exchanges(messages)
+        counts[name] = {"from the owner": sum(m.who == "owner" for m in messages), "of these taps": sum(m.tap for m in messages), "from the assistant": sum(m.who == "assistant" for m in messages),
+                        "exchanges": len(talks), "begun by the assistant": sum(t[0].who == "assistant" for t in talks), "without text": sum(not m.text for m in messages), "fields not used": unused}
+    return counts
+
+
+def chat(folder: Path, name: str) -> list[Message]:
+    lists = ("options", "reactions")
+    return [Message(**{**m, "at": datetime.fromisoformat(m["at"]), **{key: tuple(m[key]) for key in lists}}) for m in json.loads((folder / "chats" / f"{name}.json").read_text())]
+
+
 # ---- a run
 
 def begin(at: datetime, model=None, *, inbox: Inbox | None = None, main=(), zone="UTC", folder: Path | None = None, binary: Path | None = None) -> Host:
@@ -370,7 +504,7 @@ def measure(inbox: Inbox, at: datetime, days: int) -> dict:
 
 def main():
     p = argparse.ArgumentParser(prog="python -m kamisim.private", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=["prepare", "compare-search", "measure"])
+    p.add_argument("what", choices=["prepare", "chats", "compare-search", "measure"])
     p.add_argument("--folder", type=Path, default=FOLDER)
     p.add_argument("--client", type=Path, default=CLIENT)
     p.add_argument("--dates", nargs=2, default=["2026-12-10", "2026-12-20"], help="for compare-search")
@@ -390,6 +524,8 @@ def main():
         result |= {"MB": inbox.archive.stat().st_size // 10**6, "seconds": round(time.monotonic() - began, 1)}
     elif a.what == "compare-search":
         result = compare_search(inbox, [day(d) for d in a.dates], a.seed)
+    elif a.what == "chats":
+        result = import_chats(a.folder, zone_of(inbox.archive))
     else:
         result = measure(inbox, day(a.start), a.days)
     print(json.dumps(result, indent=1))
