@@ -130,7 +130,8 @@ const checks = {
       // The known holes: see "What the trial found" in docs/kami-apps-plan.md.
       assert.deepEqual(through, ['motion', 'webrtc from a blank frame', 'webrtc from a javascript: frame', 'webrtc from a loading frame', 'webrtc from a stopped frame'])
       assert.deepEqual(listener.heard(), ['preconnect', 'webrtc'])
-      const asked = () => fs.readFileSync(path.join(scratch, 'network.pcap')).includes(dns.split('.')[0])
+      // The emulator writes its record in blocks, so more traffic brings out the last of it.
+      const asked = () => tried('shell', 'ping -c20 -i0.05 -s1000 10.0.2.2') && fs.readFileSync(path.join(scratch, 'network.pcap')).includes(dns.split('.')[0])
       for (const end = Date.now() + 15000; !asked(); await wait(1000)) if (Date.now() > end) throw Error('dns-prefetch no longer gets out: correct the plan')
       return value
     } finally { listener.close() }

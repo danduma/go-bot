@@ -28,7 +28,8 @@ const until = async (what, met, seconds = 20) => {
     await wait(20)
   }
 }
-const said = name => of('message').map(event => { try { return JSON.parse(event.data) } catch { return [] } }).filter(pair => pair[0] === name).at(-1)?.[1]
+const pair = event => { try { return [JSON.parse(event.data)].flat() } catch { return [] } }
+const said = name => of('message').map(pair).filter(([first]) => first === name).at(-1)?.[1]
 const open = async props => { events = []; show(props); await until('the page', () => said('loaded') || said('done'), 60) }
 const send = code => view.current.postMessage(last('ready').appId, last('ready').start, code)
 /** Runs code in the driven page and gives what it returned. */
@@ -36,7 +37,7 @@ const run = async (code, title = 'first') => {
   const before = of('message').length
   equal(await send(code), true, 'postMessage')
   let answer
-  await until('an answer to ' + code.slice(0, 80), () => (answer = of('message').slice(before).map(event => { try { return JSON.parse(event.data) } catch { return [] } }).find(pair => pair[0] === title)))
+  await until('an answer to ' + code.slice(0, 80), () => (answer = of('message').slice(before).map(pair).find(([first]) => first === title)))
   return answer[1]
 }
 

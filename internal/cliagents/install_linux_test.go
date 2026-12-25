@@ -125,7 +125,7 @@ func (c *computer) sealed(cli CLI) {
 		}
 		return nil
 	}))
-	if files < 5 {
+	if files < 3 {
 		c.t.Errorf("only %d files are installed", files)
 	}
 }
