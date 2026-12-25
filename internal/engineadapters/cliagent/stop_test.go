@@ -254,6 +254,52 @@ func TestStopBeforeTheTurnBeginsFreesTheSession(t *testing.T) {
 	}
 }
 
+// The turn of a stopped message can begin after the next message was sent. Its end is not
+// the end of that message, which completes with its own turn.
+func TestAMessageAfterAStopGetsItsOwnTurn(t *testing.T) {
+	for _, began := range []bool{true, false} {
+		e, _ := testEngine(t, t.TempDir())
+		e.pause = true
+		s := newSession(t, e).(*session)
+		first, err := s.Submit(t.Context(), input("work"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := s.Submit(t.Context(), input("go on"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.mu.Lock()
+		a, _ := s.find(first)
+		b, _ := s.find(second)
+		a.Sent, a.Cancelled, b.Sent, s.turnLive = true, true, true, true
+		s.finish(a, "cancelled", nil)
+		turn := func(id string, r *run, outcome driver.Outcome) {
+			s.event(driver.Event{Kind: driver.TurnStarted, TurnID: id})
+			s.event(driver.Event{Kind: driver.Applied, TurnID: id, MessageID: r.Message.ID})
+			s.event(driver.Event{Kind: driver.TurnEnded, TurnID: id, Outcome: outcome})
+			if s.pendingEnd != nil {
+				ev := *s.pendingEnd
+				s.pendingEnd = nil
+				s.endTurn(ev)
+			}
+		}
+		if began {
+			turn("stopped", a, driver.Cancelled)
+		} else {
+			s.event(driver.Event{Kind: driver.Refused, MessageID: a.Message.ID, Outcome: driver.Cancelled})
+		}
+		if b.State.Terminal() {
+			t.Errorf("began=%v: the stop also ended the next message: %+v", began, b.State)
+		}
+		turn("next", b, driver.Completed)
+		if a.State.Execution != "cancelled" || b.State.Execution != "completed" || len(s.data.Runs) != 2 {
+			t.Errorf("began=%v: %+v, %+v, %d runs", began, a.State, b.State, len(s.data.Runs))
+		}
+		s.mu.Unlock()
+	}
+}
+
 // Messages that shared a turn are continued by one of them after a handover. If that one
 // ends before it was sent, nothing else would ever end the others.
 func TestRunsThatFollowAHandoverEndWithIt(t *testing.T) {
