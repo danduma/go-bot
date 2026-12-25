@@ -4,7 +4,7 @@
 .message { margin: 0 0 30px; min-width: 0; animation: message-arrive 280ms var(--ease); }
 .reply-mark { display: block; width: 29px; height: 29px; object-fit: contain; flex: none; }
 .message-blocks { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-size: 15px; line-height: 1.8; }
-.user-message { display: flex; justify-content: flex-end; margin-left: 9%; }
+.user-message { display: flex; flex-direction: column; align-items: flex-end; margin-left: 9%; }
 .user-message .message-blocks { background: var(--bubble); border-radius: 11px 11px 3px 11px; padding: 11px 16px; max-width: 94%; font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; gap: 10px; }
 .assistant-message .message-blocks > div:empty { display: none; }
 .markdown { color: var(--ink); overflow-wrap: anywhere; }
@@ -46,7 +46,6 @@
 .composer-actions, .composer-tools, .composer-submit { display: flex; align-items: center; gap: 7px; }
 .composer-actions { justify-content: space-between; }
 .composer-tools { min-width: 0; }
-.composer-hint { color: var(--quiet); font-size: 10px; }
 .attachment-button { width: 30px; height: 30px; display: grid; place-items: center; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
 .attachment-button:hover { background: var(--surface-2); color: var(--ink); }
 .send-button, .stop-generation { width: 32px; height: 32px; display: grid; place-items: center; flex: none; padding: 0; border-radius: 8px; }
@@ -195,9 +194,6 @@
   .markdown h1 { font-size: 23px; }.markdown h2 { font-size: 20px; }.markdown h3 { font-size: 17px; }
   .model-picker-label { max-width: min(210px,46vw); }.model-picker-trigger { min-height: 44px; padding: 5px 10px; }
   .model-picker-label, .model-picker-label strong { font-size: 13px; }.model-picker-trigger > svg:first-child { display: none; }
-  .permission-trigger { min-width: 44px; justify-content: center; }
-  .permission-trigger > span, .permission-trigger > svg:last-child { display: none; }
-  .permission-picker .permission-trigger > svg:first-child { display: block; }
   .model-picker-menu { position: fixed; top: 62px; left: 12px; right: 12px; width: auto; max-height: calc(100dvh - 140px); overflow: auto; font-size: 13px; }
   .model-picker-options > button, .model-picker-effort button, .model-picker-menu select { min-height: 44px; font-size: 13px; }
   .model-picker-options strong { font-size: 14px; }.model-picker-options small { font-size: 12px; }
@@ -205,7 +201,7 @@
   .composer-actions button { min-width: 44px; min-height: 44px; }
   .welcome-copy .welcome-avatar { width: 112px; height: 112px; }
   .welcome-copy h1 { font-size: 28px; }.welcome-copy p { font-size: 18px; }
-  .chat-image-row { --image-size:146px; --image-fade:26px; } .chat-image-row.compact-images { --image-size:118px; }.composer-hint { display: none; }
+  .chat-image-row { --image-size:146px; --image-fade:26px; } .chat-image-row.compact-images { --image-size:118px; }
   .markdown th, .markdown td { min-width: 90px; padding: 8px 11px; }
   .image-preview { padding: 65px 10px 20px; }
 }

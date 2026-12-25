@@ -1,46 +1,44 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react'
-import { ArrowUp, FileText, LoaderCircle, Mic, Phone, Plus, Square, X } from 'lucide-react'
-import { useChief } from '../bots/chief'
+import { ArrowUp, FileText, LoaderCircle, Mic, Plus, Square, X } from 'lucide-react'
 import { useLocale } from '../locale'
 import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
 import { Drafts, joinText, MessageIds } from './drafts'
+import type { MessageQuote } from './marks'
+import { Quote } from './MessageParts'
 import { useListening, voiceAvailable } from './voice'
 import { joinSpeech } from './voiceStream'
 
-export const drafts = new Drafts<{ text: string; files: File[] }>()
+export const drafts = new Drafts<{ text: string; files: File[]; replyTo?: MessageQuote }>()
 export const messageIds = new MessageIds()
 
 /** What the chat puts into the message box. */
-export type ComposerHandle = { append: (text: string) => void; restore: (text: string) => void }
+export type ComposerHandle = { append: (text: string) => void; restore: (text: string) => void; quote: (message: MessageQuote) => void; stopDictation: () => void }
 
 /** The message box owns its text, so typing and streaming do not render each other. */
-export const Composer = memo(function Composer({ handle, input: box, draftKey, blocked, submitting, generating, stopping, deliver, stop, call, onProblem, onResize }: {
+export const Composer = memo(function Composer({ handle, input: box, draftKey, blocked, submitting, generating, stopping, deliver, stop, onProblem, onResize }: {
   handle: Ref<ComposerHandle>; input: RefObject<HTMLTextAreaElement | null>; draftKey: string
   blocked: boolean; submitting: boolean; generating: boolean; stopping: boolean
-  deliver: (text: string, files: File[], tapped: number) => Promise<boolean>; stop: () => void; call: () => void
+  deliver: (text: string, files: File[], tapped: number, replyTo?: MessageQuote) => Promise<boolean>; stop: () => void
   onProblem: (message: string) => void; onResize: () => void
 }) {
   const { t, language } = useLocale()
-  const { called } = useChief()
   const [input, setInput] = useState(() => drafts.get(draftKey)?.text ?? '')
   const [files, setFiles] = useState<File[]>(() => drafts.get(draftKey)?.files ?? [])
+  const [replyTo, setReplyTo] = useState(() => drafts.get(draftKey)?.replyTo)
   const [fileIssues, setFileIssues] = useState<ReturnType<typeof addMessageFiles>['issues']>([])
   const filePicker = useRef<HTMLInputElement>(null)
-  useEffect(() => { drafts.keep(draftKey, input || files.length ? { text: input, files } : undefined) }, [draftKey, input, files])
+  useEffect(() => { drafts.keep(draftKey, input || files.length || replyTo ? { text: input, files, ...(replyTo && { replyTo }) } : undefined) }, [draftKey, input, files, replyTo])
   // Also reaches a chat that was closed and opened again while its message was on the way.
   useEffect(() => drafts.subscribe((chat, sent, returned) => {
     if (chat !== draftKey) return
-    if (returned) { setInput(returned.text); setFiles(returned.files) }
+    if (returned) { setInput(returned.text); setFiles(returned.files); setReplyTo(returned.replyTo) }
     if (sent === undefined) return
     setInput(value => value === sent ? '' : value)
     setFiles([])
+    setReplyTo(undefined)
     setFileIssues([])
   }), [draftKey])
-  useLayoutEffect(onResize, [files.length, onResize])
-  useImperativeHandle(handle, () => ({
-    append: text => setInput(value => joinText(value, text)),
-    restore: text => setInput(value => value || text),
-  }), [])
+  useLayoutEffect(onResize, [files.length, replyTo, onResize])
 
   function addFiles(incoming: File[]) {
     if (!incoming.length || submitting) return
@@ -55,19 +53,27 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
     onProblem, onEnd: () => box.current?.focus({ preventScroll: true }),
   })
 
+  useImperativeHandle(handle, () => ({
+    append: text => setInput(value => joinText(value, text)),
+    restore: text => setInput(value => value || text),
+    quote: setReplyTo,
+    stopDictation: dictation.cancel,
+  }), [dictation.cancel])
+
   const pressed = useRef(0)
   async function submit(tapped: number) {
     if ((!input.trim() && !files.length) || submitting || blocked) return
     dictation.cancel()
     if (files.length) { // An upload can take a while; its files stay visible here.
-      if (await deliver(input.trim(), files, tapped)) drafts.sent(draftKey, input)
+      if (await deliver(input.trim(), files, tapped, replyTo)) drafts.sent(draftKey, input)
       return
     }
     // Text leaves the box at once, and returns only if it cannot be sent.
     drafts.sent(draftKey, input)
-    if (!await deliver(input.trim(), files, tapped)) drafts.giveBack(draftKey, { text: input, files })
+    if (!await deliver(input.trim(), files, tapped, replyTo)) drafts.giveBack(draftKey, { text: input, files, ...(replyTo && { replyTo }) })
   }
 
+  const written = Boolean(input.trim() || files.length)
   return (
     <form className="composer" onSubmit={event => { event.preventDefault(); void submit(pressed.current || event.timeStamp); pressed.current = 0 }}
       onPaste={event => {
@@ -81,6 +87,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         event.currentTarget.value = ''
         box.current?.focus()
       }} />
+      {replyTo && <Quote quote={replyTo} onRemove={() => { setReplyTo(undefined); box.current?.focus() }} />}
       {files.length > 0 && <ul className="draft-files" aria-label={t('Attachments to send')}>
         {files.map((file, index) => <li key={file.name + ':' + file.lastModified + ':' + index}>
           <DraftFilePreview file={file} />
@@ -108,20 +115,19 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         <div className="composer-tools">
           <button type="button" className="attachment-button" aria-label={t('Add attachments')} title={t('Add attachments')}
             disabled={submitting} onClick={() => filePicker.current?.click()}><Plus size={21} /></button>
-          <span className="composer-hint">{t('Message {name}', { name: called })}</span>
         </div>
         <div className="composer-submit">
           {generating && <button className="stop-generation" type="button" title={t('Stop generating')}
             aria-label={t('Stop generating')} disabled={stopping} onClick={stop}>
             {stopping ? <LoaderCircle className="spinner" size={16} /> : <Square size={15} />}
           </button>}
-          {voiceAvailable && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
+          {/* The send button takes the place of the microphone when there is something to send. */}
+          {voiceAvailable && (!written && !submitting || dictation.listening) && <button type="button" className="voice-button" aria-label={t(dictation.listening ? 'Stop dictation' : 'Dictate')} title={t(dictation.listening ? 'Stop dictation' : 'Dictate')} aria-pressed={dictation.listening} disabled={submitting}
             onClick={() => { if (dictation.listening) dictation.stop(); else { onProblem(''); beforeDictation.current = input.trim(); dictation.start() } }}><Mic size={18} /></button>}
-          {voiceAvailable && <button type="button" className="voice-button" aria-label={t('Talk to {name}', { name: called })} title={t('Talk to {name}', { name: called })} onClick={() => { dictation.cancel(); call() }}><Phone size={18} /></button>}
-          <button className="send-button" type="submit" aria-label={t('Send message')} onClick={event => { pressed.current = event.timeStamp }}
-            disabled={(!input.trim() && !files.length) || submitting || blocked}>
+          {(!voiceAvailable || written || submitting) && <button className="send-button" type="submit" aria-label={t('Send message')} onClick={event => { pressed.current = event.timeStamp }}
+            disabled={!written || submitting || blocked}>
             {submitting ? <LoaderCircle className="spinner" size={20} /> : <ArrowUp size={21} />}
-          </button>
+          </button>}
         </div>
       </div>
     </form>

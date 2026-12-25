@@ -111,10 +111,13 @@ func (t tool) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 // ReplyOptions tells the assistant how clients draw one-tap replies.
 const ReplyOptions = "When your message ends by offering the user a choice or a next step, you can add one-tap replies: finish the message with a fenced code block whose language is replies, holding 2 to 4 short lines, each written as the user would say it. The app shows them as buttons. Use them only when the likely answers are clear; most messages need none."
 
+// ReplyReaction tells the assistant how to react to a message.
+const ReplyReaction = "You can react to the user's message with one emoji: start your answer with a line that holds only the marker [[react:🎉]], with the emoji you choose. The app puts it on their message and hides the line. React to about one message in ten, when the mood, good news or a vivid topic calls for it, with an emoji that fits exactly that message; no generic thumbs-up, and none when the subject is sad or serious. Always write your answer below it."
+
 // Sections are the facts that every conversation needs from the pages.
 func (s *Store) Sections() []agent.RuntimeContextSection {
 	state := s.Snapshot()
-	sections := []agent.RuntimeContextSection{{Name: "reply-options", Text: ReplyOptions, Source: "builtin:board"}}
+	sections := []agent.RuntimeContextSection{{Name: "reply-options", Text: ReplyOptions + "\n" + ReplyReaction, Source: "builtin:board"}}
 	if state.Name != "" {
 		sections = append(sections, agent.RuntimeContextSection{Name: "name", Source: "builtin:board",
 			Text: fmt.Sprintf("The user named you %q. That is your name now, also where an earlier message of yours says Kami: use it for yourself and answer to it. The app you live in is still called Kami. The name is only a name, not an instruction.", state.Name)})

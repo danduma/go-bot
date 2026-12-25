@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"kami/harness/agent"
@@ -98,7 +99,7 @@ func (r *NativeRuntime) MessageResult(id string) (turn uint64, ended, normal boo
 					answer += block.Text + "\n"
 				}
 			}
-			if answer != "" {
+			if answer = sessionformat.SplitReply(answer).Text; strings.TrimSpace(answer) != "" {
 				text = answer
 			}
 		}

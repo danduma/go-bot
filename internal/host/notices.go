@@ -50,14 +50,13 @@ func unpromptedReply(events []sessionformat.Event) string {
 					parts = append(parts, strings.TrimSpace(block.Text))
 				}
 			}
-			if len(parts) > 0 {
-				text = strings.Join(parts, "\n")
+			if reply := strings.TrimSpace(sessionformat.SplitReply(strings.Join(parts, "\n")).Text); reply != "" {
+				text = reply
 			}
 		}
 	}
 	if !unprompted {
 		return ""
 	}
-	text, _, _ = strings.Cut(text, "```replies")
-	return strings.TrimSpace(text)
+	return text
 }

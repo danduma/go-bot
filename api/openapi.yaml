@@ -1702,7 +1702,7 @@ paths:
         schema: {type: string, maxLength: 8192}
       responses:
         '200':
-          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect."
+          description: "event: host records containing sessionId (for session events), type and data. Navigation does not reconnect. A connection restores pending interactions. apps.changed carries an AppChange after an App was created, updated, published or deleted, or its data was saved. It is not repeated after a reconnect, so clients then read the App list again. chat.sign carries an emoji for the typing bubble, with data {messageId, emoji} for a message of the user or {callId, emoji} for a running tool. It is not saved or repeated after a reconnect. chat.marks carries reactions and chosen answers, with data {marks, throughSeq}. marks maps message IDs to ChatMark and replaces the marks of only the messages it names; an empty ChatMark clears them. After a reconnect it names the messages whose marks changed after the cursor."
           content:
             text/event-stream:
               schema: {type: string}
@@ -2319,7 +2319,7 @@ paths:
                     type: array
                     items: *id001
         '400':
-          description: Invalid request
+          description: Invalid request, or replyTo names no message shown in this chat (quoted_message_not_found)
         '404':
           description: Not found
         '409':
@@ -2339,6 +2339,18 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: replyTo
+        in: query
+        required: false
+        description: ID of the earlier message in this chat that the new message answers, for every kind of body. The Host saves its text with the new message as a MessageQuote.
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        description: Where the text comes from if the owner did not type it, such as card for an answer that a card offered. Such a message never counts as a typed yes for a waiting change.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -2368,6 +2380,34 @@ paths:
                   items:
                     type: string
                     format: binary
+  /v1/sessions/{id}/messages/{messageId}/reaction:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    - name: messageId
+      in: path
+      required: true
+      schema: {type: string}
+    put:
+      summary: Set or take back the user's reaction to one of Kami's messages
+      description: Replaces an earlier reaction. It starts no turn; Kami learns of it with the user's next message. Clients get the change as chat.marks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji]
+              properties:
+                emoji: {type: string, description: One emoji. An empty string takes the reaction back.}
+      responses:
+        '204': {description: Reaction saved}
+        '400': {description: Not one emoji (invalid_reaction)}
+        '404': {description: Session not found or the message is not one of Kami's in this chat}
+        '503': {description: Session unavailable or the reaction could not be saved}
   /v1/sessions/{id}/events:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -2419,7 +2459,7 @@ paths:
       schema: {type: string}
     get:
       summary: Web transcript page with whole turns
-      description: The first page includes current queue and question snapshots and a durable SSE cursor.
+      description: The first page includes current queue and question snapshots and a durable SSE cursor. In events, the data of a user/message that answers an earlier message has replyTo, a MessageQuote. Kami's reaction is in marks and not in the message text.
       parameters:
       - name: limit
         in: query
@@ -2442,11 +2482,18 @@ paths:
                   throughSeq: {type: integer, nullable: true}
                   queue:
                     type: array
-                    items: {type: object}
+                    items:
+                      type: object
+                      properties:
+                        replyTo: {$ref: "#/components/schemas/MessageQuote"}
                   questions:
                     type: array
                     nullable: true
                     items: {type: object}
+                  marks:
+                    type: object
+                    description: Current marks of the messages in this page, by message ID. Left out when there are none.
+                    additionalProperties: {$ref: "#/components/schemas/ChatMark"}
         '400':
           description: Invalid turn cursor or limit
         '404':
@@ -2528,7 +2575,7 @@ paths:
           type: integer
       - name: view
         in: query
-        description: Select the Web transcript projection, queue and question snapshots. The default is the native view.
+        description: Select the Web transcript projection, queue and question snapshots, and chat.marks events with the same data as on /v1/host/stream. The default is the native view.
         schema: {type: string, enum: [chat]}
       - name: Last-Event-ID
         in: header
@@ -3249,6 +3296,21 @@ components:
         userId: {type: string}
         appAccess: {type: string, description: Read-only key for this account's published App files}
         token: {type: string, description: Session token; only with X-Kami-Session}
+    MessageQuote:
+      type: object
+      description: The earlier message that a user's message answers, kept with its text.
+      required: [messageId, role, text]
+      properties:
+        messageId: {type: string, description: 'For an answer of several steps, the ID of its first visible step.'}
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string, description: 'Without hidden markers, and cut after 500 characters. Empty for a message with only files or tools.'}
+    ChatMark:
+      type: object
+      description: Everything drawn on one message. An answer of several steps is named by its first visible step.
+      properties:
+        user: {type: string, description: The user's emoji on a message of Kami}
+        kami: {type: string, description: Kami's emoji on a message of the user}
+        choice: {type: string, description: The offered answer that the user picked}
     ChannelConnection:
       type: object
       description: One bot on one chat service. Tokens are never returned.

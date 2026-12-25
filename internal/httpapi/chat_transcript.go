@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,6 +56,8 @@ type chatApp struct {
 type chatMessage struct {
 	ID     string      `json:"id"`
 	Blocks []chatBlock `json:"blocks"`
+	// ReplyTo is the earlier message that the owner answers with this one.
+	ReplyTo *sessionformat.MessageQuote `json:"replyTo,omitempty"`
 }
 
 type chatQueueItem struct {
@@ -64,8 +67,11 @@ type chatQueueItem struct {
 
 func projectChatMessage(raw json.RawMessage, assistant bool) (chatMessage, string) {
 	var row struct {
-		ID      string                `json:"id"`
-		Source  struct{ Kind string } `json:"source"`
+		ID     string `json:"id"`
+		Source struct {
+			Kind    string
+			ReplyTo *sessionformat.MessageQuote
+		} `json:"source"`
 		Content []struct {
 			Type, Text, ID, Name string
 			Attachment           json.RawMessage `json:"attachment"`
@@ -74,10 +80,16 @@ func projectChatMessage(raw json.RawMessage, assistant bool) (chatMessage, strin
 	if json.Unmarshal(raw, &row) != nil || row.ID == "" {
 		return chatMessage{}, ""
 	}
-	message := chatMessage{ID: row.ID, Blocks: []chatBlock{}}
+	message := chatMessage{ID: row.ID, Blocks: []chatBlock{}, ReplyTo: row.Source.ReplyTo}
+	started := !assistant
 	for _, block := range row.Content {
 		switch block.Type {
 		case "text":
+			if !started && strings.TrimSpace(block.Text) != "" {
+				// The reaction is in the marks of the message it is on.
+				started = true
+				_, block.Text = sessionformat.SplitReaction(block.Text)
+			}
 			message.Blocks = append(message.Blocks, chatBlock{Type: "text", Text: block.Text})
 		case "image", "file":
 			var ref chatAttachment
@@ -285,6 +297,8 @@ type chatTranscriptPage struct {
 	Questions  []interaction.Pending                `json:"questions"`
 	Baseline   *agent.NativeAssistantStreamBaseline `json:"baseline,omitempty"`
 	Permission *permission.State                    `json:"permission,omitempty"`
+	// Marks are the current reactions and choices on the messages of this page.
+	Marks map[string]chatMark `json:"marks,omitempty"`
 }
 
 func makeChatTranscript(events []sessionformat.Event, before *uint64, limit int) (chatTranscriptPage, error) {
@@ -311,6 +325,11 @@ func makeChatTranscript(events []sessionformat.Event, before *uint64, limit int)
 			page.Events = append(page.Events, public)
 		}
 	}
+	marks, err := sessionformat.FoldChatMarks(events)
+	if err != nil {
+		return chatTranscriptPage{}, err
+	}
+	page.Marks = pageMarks(marks, events[start:end])
 	if before != nil || len(events) == 0 {
 		return page, nil
 	}
@@ -368,7 +387,7 @@ func serveChatTranscript(w http.ResponseWriter, r *http.Request, events []sessio
 				return
 			}
 			unsubscribe()
-			baseline = publicNativeAssistantBaseline(baseline, true)
+			baseline = new(liveReply).baseline(baseline)
 			page.Baseline = &baseline
 		}
 		state := permission.Read(events)
@@ -452,6 +471,21 @@ func waitForChatRuntime(w http.ResponseWriter, r *http.Request, host *hostruntim
 				return nil, r
 			}
 		}
+	}
+	marks, err := sessionformat.FoldChatMarks(events)
+	if err != nil {
+		return nil, r
+	}
+	var after, through *uint64
+	if start > 0 {
+		seq := uint64(start - 1)
+		after = &seq
+	}
+	if len(events) > 0 {
+		through = &events[len(events)-1].Seq
+	}
+	if changed := marksBetween(marks, after, through); len(changed) > 0 && !writeChatSSE(w, "chat.marks", marksState(changed, through)) {
+		return nil, r
 	}
 	if !writeChatSSE(w, "chat.idle", struct{}{}) ||
 		!writeChatSSE(w, "queue.state", map[string]any{"queue": chatQueue(inbox)}) ||

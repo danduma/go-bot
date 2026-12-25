@@ -197,6 +197,30 @@ func TestProactiveSummariesReadEveryRecentSurfaceAndKeepPartialFailures(t *testi
 	}
 }
 
+func TestProactiveConversationActivityCountsOwnerReactionWithoutFollowUp(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		want int64
+	}{
+		{"answer", `{"messageId":"a1","emoji":"❤️","text":"How about a trip?"}`, 200},
+		{"taken back", `{"messageId":"a1","emoji":"","text":"How about a trip?"}`, 100},
+		{"invalid event", `{`, 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			events := []sessionformat.Event{
+				{Type: "assistant/message", Time: 100, Data: json.RawMessage(`{"message":{"content":[{"type":"text","text":"How about a trip?"}]}}`)},
+				{Type: sessionformat.ChatReactionEvent, Time: 200, Data: json.RawMessage(tc.data), Ignorable: true},
+				{Type: "session/title", Time: 300, Data: json.RawMessage(`{"title":"Travel"}`)},
+			}
+			// No later owner text or chat-context note is needed.
+			if got := proactiveConversationActivity(events); got != tc.want {
+				t.Fatalf("activity = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestProactiveSummaryBudgetAndReadableBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		text    string

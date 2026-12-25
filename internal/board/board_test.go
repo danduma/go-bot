@@ -323,3 +323,13 @@ func TestLibraryThumbnails(t *testing.T) {
 		t.Fatalf("thumbnail: %+v %d %v", size, len(small), err)
 	}
 }
+
+func TestThePromptExplainsTheMarkersThatClientsDraw(t *testing.T) {
+	store, _ := open(t)
+	text := store.Sections()[0].Text
+	for _, want := range []string{"language is replies", "[[react:🎉]]"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q is missing from %q", want, text)
+		}
+	}
+}

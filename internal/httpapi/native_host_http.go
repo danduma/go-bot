@@ -510,8 +510,9 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			serveColdSessionHistory(w, r, host, &historyCache, id)
 			return
 		}
-		if !ok && r.Method == http.MethodPost && uuid.Validate(id) == nil &&
-			(suffix == "messages" || suffix == "permissions" || (strings.HasPrefix(suffix, "questions/") && strings.HasSuffix(suffix, "/answer"))) {
+		reaction := r.Method == http.MethodPut && strings.HasPrefix(suffix, "messages/") && strings.HasSuffix(suffix, "/reaction")
+		if !ok && uuid.Validate(id) == nil && (reaction || r.Method == http.MethodPost &&
+			(suffix == "messages" || suffix == "permissions" || (strings.HasPrefix(suffix, "questions/") && strings.HasSuffix(suffix, "/answer")))) {
 			historyCache.invalidate(id)
 			var err error
 			runtime, err = host.Activate(r.Context(), id, true)

@@ -237,3 +237,14 @@ func TestDamagedSessionKeepsItsIndexAndTheOthers(t *testing.T) {
 		t.Fatalf("indexed sessions: %d %v", sessions, err)
 	}
 }
+
+func TestMarkersAreNotSearchable(t *testing.T) {
+	text := "[[react:🎉]]\nWell done!\n```replies\nDinner\n```"
+	if role, body := visibleText(historyEvent(1, "assistant/message", "model", text)); role != "assistant" || body != "Well done!" {
+		t.Fatalf("answer = %s %q", role, body)
+	}
+	// The user can write about a marker.
+	if _, body := visibleText(historyEvent(0, "user/message", "user", text)); body != text {
+		t.Fatalf("question = %q", body)
+	}
+}

@@ -6,10 +6,10 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useChief } from '../bots/chief'
 import { greetedBy } from './welcome'
 import { useLocale } from '../locale'
-import { PanelLeft } from 'lucide-react'
+import { PanelLeft, Phone } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useChiefState } from '../bots/useChiefState'
-import { APIError, logChatTiming, readTranscript, sendMessage, stopTurn, updateQueue } from '../api/controller'
+import { APIError, logChatTiming, readTranscript, saveReaction, sendMessage, stopTurn, updateQueue } from '../api/controller'
 import { MessageBubble } from './ChatContent'
 import { partOpacity } from './partOpacity'
 import { ApprovalPanel, PermissionPicker } from './PermissionControls'
@@ -17,14 +17,17 @@ import { QuestionPanel } from './QuestionPanel'
 import { Composer, drafts, messageIds, type ComposerHandle } from './Composer'
 import { ModelRequiredDialog } from './ModelRequiredDialog'
 import { ModelPicker } from './ModelPicker'
+import { ChatOptions } from './ChatOptions'
+import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageQuote } from './marks'
+import type { MessageCalls } from './MessageParts'
 import { TypingBubble } from './TypingBubble'
 import { currentSign } from './sign'
 import { useAwaited } from './useAwaited'
 import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
-import { splitReplies } from './replies'
 import { VoiceCall } from './VoiceCall'
+import { voiceAvailable } from './voice'
 import { useStable } from '../useStable'
 import { reconnectNoticeDelay, useDelayed } from '../useDelayed'
 import { usePlaybackPreference } from './usePlaybackPreference'
@@ -92,6 +95,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [connecting, setConnecting] = useState(false)
   const reconnecting = useDelayed(connecting, reconnectNoticeDelay)
   const [loading, setLoading] = useState(Boolean(id && !cached))
+  const [optionsOpen, setOptionsOpen] = useState(false)
   const [modelSaving, setModelSaving] = useState(false)
   const [permissionSaving, setPermissionSaving] = useState(false)
   const draftKey = userId + '/' + id
@@ -267,8 +271,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   }
 
   const [calling, setCalling] = useState(false)
-  const latest = replies.at(-1)
-  const quickReplies = activeTurn === null && !playback.pending && !awaitingMessage && !queue.length && latest?.role === 'assistant' ? splitReplies(messageText(latest)).replies : []
+  const places = useMemo(() => messagePlaces(transcript.messages), [transcript.messages])
+  const offers = offeredReplies(replies, places, transcript.marks, activeTurn === null && !playback.pending && !awaitingMessage && !queue.length)
   const spoken = transcript.messages.filter(message => message.role === 'assistant').at(-1)
   useEffect(() => { if (transcript.questions.length) setCalling(false) }, [transcript.questions.length])
   useEffect(() => {
@@ -291,29 +295,29 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
 
   /** `tapped` is when the person sent it by hand, if they did. */
-  async function deliver(text: string, files: File[], tapped?: number) {
+  async function deliver(text: string, files: File[], tapped?: number, fromCard = false, replyTo?: MessageQuote) {
     if (!id || (!text && !files.length) || modelSaving || permissionSaving || loading || historyError || !drafts.startSending(draftKey)) return false
     setFailure('')
-    const messageId = messageIds.next(draftKey, text, files)
+    const messageId = messageIds.next(draftKey, text, files, replyTo?.messageId)
     if (tapped !== undefined) timings.tap(id, messageId, tapped, transcript, files.length > 0)
     const showImmediately = transcript.activeTurn === null && transcript.queue.length === 0 && pendingMessages.length === 0
     if (showImmediately && !files.length) {
       following.current = true
       setAwaitingMessage(messageId)
-      setPending(items => [...items, textMessage(messageId, text)])
+      setPending(items => [...items, { ...textMessage(messageId, text), replyTo }])
     }
     try {
-      const { messageId: accepted } = await sendMessage(userId, id, text, files, messageId)
+      const { messageId: accepted } = await sendMessage(userId, id, text, files, messageId, fromCard, replyTo?.messageId)
       onAccepted(id, text)
       if (showImmediately && files.length && mounted.current) setAwaitingMessage(accepted)
       else if (accepted !== messageId && mounted.current) { // An older Host chooses its own IDs.
         setAwaitingMessage(current => current === messageId ? accepted : current)
-        setPending(items => items.map(item => item.id === messageId ? textMessage(accepted, text) : item))
+        setPending(items => items.map(item => item.id === messageId ? { ...textMessage(accepted, text), replyTo } : item))
       }
       return true
     } catch (error) {
       if (cache.hasMessage(id, messageId)) { onAccepted(id, text); return true } // Only the answer was lost.
-      messageIds.failed(draftKey, messageId, text, files)
+      messageIds.failed(draftKey, messageId, text, files, replyTo?.messageId)
       timings.failed(messageId)
       if (mounted.current) {
         setAwaitingMessage(current => current === messageId ? '' : current)
@@ -332,9 +336,19 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     }
   }
 
-  const sendDraft = useStable(deliver)
+  const sendDraft = useStable((text: string, files: File[], tapped: number, replyTo?: MessageQuote) => deliver(text, files, tapped, false, replyTo))
+  const sendReply = useStable((text: string, tapped: number) => deliver(text, [], tapped, true))
+  const messageCalls = useMemo((): MessageCalls => ({
+    react: (messageId, emoji) => {
+      if (id) void toggleReaction(cache, id, messageId, emoji, next => saveReaction(userId, id, messageId, next)).catch(() => cache.notice(id, 'The reaction could not be saved. Try again.'))
+    },
+    reply: (message, messageId) => { composerText.current?.quote(quoteOf(message, messageId)); composer.current?.focus() },
+    show: messageId => [...scroll.current?.querySelectorAll<HTMLElement>('[data-place]') ?? []].find(item => item.dataset.place === messageId)
+      ?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }),
+    // Kami wrote these words, so they are sent like those of a card.
+    choose: (text, tapped) => { void sendReply(text, tapped) },
+  }), [cache, id, userId, sendReply])
   const stopReply = useStable(() => { void stopGenerating() })
-  const openCall = useCallback(() => setCalling(true), [])
   const followEnd = useCallback(() => {
     const panel = scroll.current
     if (panel && following.current) panel.scrollTop = panel.scrollHeight
@@ -344,13 +358,16 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
       <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} actions={headerActions} start={<>
         <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>
+        <ChatOptions open={optionsOpen} setOpen={setOptionsOpen}>
         <ModelPicker generating={activeTurn !== null} userId={userId} id={id} settingsVersion={settingsVersion} onSettings={onSettings} onSaving={setModelSaving} />
         {id && <PermissionPicker key={id} userId={userId} sessionId={id} streamState={transcript.permission}
           disabled={activeTurn !== null || submitting} onSaving={setPermissionSaving} />}
+        </ChatOptions>
+        {id && voiceAvailable && <button type="button" className="icon-button" aria-label={t('Talk to {name}', { name: called })} title={t('Talk to {name}', { name: called })} onClick={() => { composerText.current?.stopDictation(); setCalling(true) }}><Phone size={18} /></button>}
       </>} />
       {modelRequired && <ModelRequiredDialog selection={modelRequired === 'selection'} onClose={() => setModelRequired(undefined)}
         onSettings={() => { setModelRequired(undefined); onSettings() }} onChoose={() => {
-          setModelRequired(undefined); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.model-picker-trigger')?.click())
+          setModelRequired(undefined); setOptionsOpen(true); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.model-picker-trigger')?.click())
         }} />}
       {calling && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={Boolean(awaitingMessage) || activeTurn !== null || transcript.queue.length > 0} send={text => deliver(text, [])} close={() => setCalling(false)} />}
       {!id ? (
@@ -379,8 +396,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 {olderError && <p className="feedback" role="alert">{t(olderError)}</p>}
               </div>}
               {renderBrowsers(null)}
-              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
-              {quickReplies.length > 0 && <div className="quick-replies">{quickReplies.map(option => <button key={option} type="button" disabled={submitting} onClick={event => void deliver(option, [], event.timeStamp)}>{option}</button>)}</div>}
+              {replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}
               {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
                 <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} />
@@ -415,7 +431,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 : <QuestionPanel key={item.callId} item={item} userId={userId} sessionId={id} />)}
             </div>}
             <Composer handle={composerText} input={composer} draftKey={draftKey} submitting={submitting} blocked={modelSaving || permissionSaving || loading || Boolean(historyError)}
-              generating={activeTurn !== null} stopping={stopping} deliver={sendDraft} stop={stopReply} call={openCall} onProblem={setFailure} onResize={followEnd} />
+              generating={activeTurn !== null} stopping={stopping} deliver={sendDraft} stop={stopReply} onProblem={setFailure} onResize={followEnd} />
           </div>
         </div>
       )}

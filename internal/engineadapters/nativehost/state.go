@@ -300,6 +300,7 @@ func (s *session) Result(ctx context.Context, ref enginebridge.RunRef) (enginebr
 			}
 		}
 	}
+	var texts []string
 	for _, raw := range last {
 		var b struct {
 			Type string
@@ -309,8 +310,20 @@ func (s *session) Result(ctx context.Context, ref enginebridge.RunRef) (enginebr
 			continue
 		}
 		if b.Type == "text" && b.Text != "" {
-			out.Content = append(out.Content, enginebridge.ContentBlock{Type: "text", Text: b.Text})
+			texts = append(texts, b.Text)
 		}
+	}
+	// Other services draw no buttons, so the offered answers become a list.
+	reply := sessionformat.SplitReply(strings.Join(texts, "\n\n"))
+	text := reply.Text
+	for i, option := range reply.Options {
+		if i == 0 {
+			text += "\n"
+		}
+		text += "\n- " + option
+	}
+	if strings.TrimSpace(text) != "" {
+		out.Content = append(out.Content, enginebridge.ContentBlock{Type: "text", Text: text})
 	}
 	return out, nil
 }

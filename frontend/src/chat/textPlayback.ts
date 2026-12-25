@@ -22,7 +22,7 @@ function extended(previous: Text, text: string) {
 
 // Draft IDs and committed message/block IDs differ. turn/step is the common
 // identity already carried by both; file-only deliveries keep their own ID.
-function messageKey(message: Message) {
+export function messageKey(message: Message) {
   return message.role === 'assistant' && message.turn !== undefined && message.step !== undefined
     ? `step/${message.turn}/${message.step}` : `message/${message.id}`
 }

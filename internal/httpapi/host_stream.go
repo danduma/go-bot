@@ -183,6 +183,14 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 				seq := opening.Count - 1
 				through = &seq
 			}
+			marks, err := historyMarks(opening)
+			if err != nil {
+				return
+			}
+			if changed := marksBetween(marks, after, through); len(changed) > 0 &&
+				send(hostStreamEvent{SessionID: id, Type: "chat.marks", Data: marksState(changed, through)}) != nil {
+				return
+			}
 			for _, event := range []hostStreamEvent{
 				{SessionID: id, Type: "questions.state", Data: map[string]any{"questions": questions, "throughSeq": through}},
 				{SessionID: id, Type: "session.state", Data: map[string]any{"activeTurn": nil, "throughSeq": through}},
@@ -214,6 +222,18 @@ func streamHostEvents(w http.ResponseWriter, r *http.Request, host *hostruntime.
 					return
 				}
 			}
+		}
+		marks, err := sessionformat.FoldChatMarks(artifact.Events)
+		if err != nil {
+			return
+		}
+		var through *uint64
+		if len(artifact.Events) > 0 {
+			through = &artifact.Events[len(artifact.Events)-1].Seq
+		}
+		if changed := marksBetween(marks, after, through); len(changed) > 0 &&
+			send(hostStreamEvent{SessionID: id, Type: "chat.marks", Data: marksState(changed, through)}) != nil {
+			return
 		}
 		if send(hostStreamEvent{SessionID: id, Type: "questions.state", Data: map[string]any{"questions": coldChatQuestions(artifact.Events)}}) != nil {
 			return
@@ -327,9 +347,20 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 		return err
 	}
 	defer unsubscribe()
+	reply := liveReply{worker: worker}
+	baseline = reply.baseline(baseline)
 
 	var inbox sessionformat.InboxState
 	var activeTurn *uint64
+	// Marks changed after this event are new to the client.
+	marksAfter := after
+	sinceStart := func(first uint64) {
+		marksAfter = nil
+		if first > 0 {
+			before := first - 1
+			marksAfter = &before
+		}
+	}
 	if reader, ok := worker.(historyWindowRuntime); ok {
 		request := sessionformat.HistoryRequest{Kind: sessionformat.HistoryState}
 		if !replay {
@@ -348,7 +379,7 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 			turn := opening.Boundary.Turn
 			activeTurn = &turn
 		}
-		if err := send("assistant-stream-baseline", map[string]any{"baseline": publicNativeAssistantBaseline(baseline, true)}); err != nil {
+		if err := send("assistant-stream-baseline", map[string]any{"baseline": baseline}); err != nil {
 			return err
 		}
 		if replay {
@@ -375,6 +406,9 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 				}
 			}
 		} else {
+			if len(opening.Events) > 0 {
+				sinceStart(opening.Events[0].Seq)
+			}
 			for _, event := range opening.Events {
 				if projected, ok := publicChatEvent(event); ok {
 					if err := send("session", projected); err != nil {
@@ -413,8 +447,9 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 			if len(page.Events) > 0 {
 				recentStart = page.Events[0].Seq
 			}
+			sinceStart(recentStart)
 		}
-		if err := send("assistant-stream-baseline", map[string]any{"baseline": publicNativeAssistantBaseline(baseline, true)}); err != nil {
+		if err := send("assistant-stream-baseline", map[string]any{"baseline": baseline}); err != nil {
 			return err
 		}
 		for _, event := range events {
@@ -442,6 +477,24 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 	}
 
 	if err := send("session.state", map[string]any{"activeTurn": activeTurn, "throughSeq": after}); err != nil {
+		return err
+	}
+	sendMarks := func(marks map[string]chatMark) error {
+		if len(marks) == 0 {
+			return nil
+		}
+		return send("chat.marks", marksState(marks, after))
+	}
+	marks, err := worker.ChatMarks()
+	if err != nil {
+		return err
+	}
+	if err := sendMarks(marksBetween(marks, marksAfter, after)); err != nil {
+		return err
+	}
+	if placed, err := reply.place(); err != nil {
+		return err
+	} else if err := sendMarks(placed); err != nil {
 		return err
 	}
 	if err := send("queue.state", map[string]any{"queue": chatQueue(inbox), "throughSeq": after}); err != nil {
@@ -492,6 +545,7 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 	poll := func() error {
 		moved, queueDirty := false, false
 		for {
+			pageStart := after
 			page, err := worker.DurableEventsAfter(after, 200)
 			if err != nil {
 				return err
@@ -515,6 +569,13 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 						return err
 					}
 				}
+			}
+			changed, err := followedMarks(worker, page, pageStart, after)
+			if err != nil {
+				return err
+			}
+			if err := sendMarks(changed); err != nil {
+				return err
 			}
 			if len(page) < 200 {
 				break
@@ -553,6 +614,13 @@ func followHostSession(ctx context.Context, worker NativeWorkerHTTPRuntime, afte
 		}
 		if projected, ok := publicNativeAssistantFrame(frame); ok {
 			projected.Chunk = chatAssistantChunk(projected.Chunk)
+			projected, marks, err := reply.forward(projected)
+			if err != nil {
+				return err
+			}
+			if err := sendMarks(marks); err != nil {
+				return err
+			}
 			return send("assistant-stream", map[string]any{"frame": projected})
 		}
 		return nil

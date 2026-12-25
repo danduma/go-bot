@@ -89,6 +89,9 @@ func NewLiveSession(header Header, journal EventJournal) (*LiveSession, error) {
 	if _, err := RegisterProjection(s, &inboxHistoryDefinition); err != nil {
 		return nil, err
 	}
+	if _, err := RegisterProjection(s, &chatMarksDefinition); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -178,6 +181,9 @@ func replaySession(artifact PhysicalArtifact, journal EventJournal, durable int)
 		return nil, err
 	}
 	if _, err := RegisterProjection(s, &inboxHistoryDefinition); err != nil {
+		return nil, err
+	}
+	if _, err := RegisterProjection(s, &chatMarksDefinition); err != nil {
 		return nil, err
 	}
 	return s, nil

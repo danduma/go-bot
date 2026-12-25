@@ -172,7 +172,8 @@ func (b *backgroundService) summarizeConversation(ctx context.Context, header se
 }
 
 // Activity is actual committed conversation input/output, including attachment
-// messages and tool-only progress, not log mtime, metadata or compaction itself.
+// messages, tool-only progress and owner reactions (answers without follow-up
+// text), not log mtime, metadata or compaction itself.
 func proactiveConversationActivity(events []sessionformat.Event) int64 {
 	var latest int64
 	for _, event := range events {
@@ -182,6 +183,12 @@ func proactiveConversationActivity(events []sessionformat.Event) int64 {
 		}
 		raw := event.Data
 		switch event.Type {
+		case sessionformat.ChatReactionEvent:
+			var reaction sessionformat.ChatReaction
+			if json.Unmarshal(raw, &reaction) == nil && reaction.Emoji != "" && event.Time > latest {
+				latest = event.Time
+			}
+			continue
 		case "user/message":
 			if json.Unmarshal(raw, &message) != nil || message.Source.Kind != "user" {
 				continue

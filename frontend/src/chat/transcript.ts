@@ -2,6 +2,7 @@ import type { AppPresentation } from '../apps/bridge'
 import type { PermissionMode, SessionPermission } from './permissions'
 import type { SessionEvent } from '../api/controller.ts'
 import { addSign, type Sign } from './sign.ts'
+import { mergeMarks, type ChatMarks, type MessageQuote } from './marks.ts'
 
 export type AttachmentRef = { attachmentId: string; name?: string; mediaType?: string; width?: number; height?: number }
 export type FileRef = { source: 'attachment'; attachmentId: string } | { source: 'presented'; path: string }
@@ -78,7 +79,7 @@ export function messageBlocksForDisplay(message: Message): Block[] {
     ...message.blocks.filter(block => block.type !== 'image' && block.type !== 'file')]
 }
 
-type MessageData = { id: string; blocks: Block[] }
+type MessageData = { id: string; blocks: Block[]; replyTo?: MessageQuote }
 export type Message = MessageData & { role: 'user' | 'assistant' | 'notice'; turn?: number; step?: number; streaming?: boolean }
 export type QueueItem = MessageData & { placement: 'queued' | 'steering' }
 export type Question = {
@@ -128,6 +129,8 @@ export type Transcript = {
   questions: PendingQuestion[]
   permission?: SessionPermission
   toolResults: Record<string, ToolProgress>
+  /** Reactions and chosen answers, by message. Their messages do not have to be loaded. */
+  marks?: ChatMarks
   /** Emojis for the typing bubble. Live only: they are in no history. */
   signs?: Sign[]
   // Client-only reset boundary for a restored stream snapshot, not a log fact.
@@ -304,6 +307,7 @@ export function applyStreamEvent(state: Transcript, kind: string, data: unknown)
     return { ...state, activeTurn, draft: activeTurn === null ? null : state.draft }
   }
   if (kind === 'chat.idle') return { ...state, draft: null, activeTurn: null }
+  if (kind === 'chat.marks') return { ...state, marks: mergeMarks(state.marks, (data as { marks: ChatMarks }).marks) }
   if (kind === 'chat.sign') return { ...state, signs: addSign(state.signs, data as Sign) }
   if (kind === 'queue.state') return { ...state, queue: (data as { queue: QueueItem[] }).queue }
   if (kind === 'permissions.state') return { ...state, permission: data as SessionPermission }

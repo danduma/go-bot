@@ -367,3 +367,23 @@ func TestSessionEnvironmentIsDurableAndIndependentFromInstructions(t *testing.T)
 		t.Fatal(environment)
 	}
 }
+
+type markerModel struct{}
+
+func (markerModel) Complete(context.Context, []agent.Message, []agent.ToolSpec) (modeldata.AssistantMessage, error) {
+	return modeldata.AssistantMessage{Content: "[[react:🚆]]\nWhich one?\n```replies\nTrain\nPlane\n```"}, nil
+}
+
+func TestResultGivesOtherServicesPlainText(t *testing.T) {
+	s, err := testEngine(t, t.TempDir(), markerModel{}).Create(t.Context(), enginebridge.SessionOptions{Scope: "channel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := s.Submit(t.Context(), textInput("Plan my trip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := awaitNative(t, s, ref); len(out.Content) != 1 || out.Content[0].Text != "Which one?\n\n- Train\n- Plane" {
+		t.Fatalf("result = %+v", out)
+	}
+}

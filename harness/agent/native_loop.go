@@ -732,6 +732,9 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 		if err = a.ensureTimeContext(ctx, turn, step); err != nil {
 			return "", err
 		}
+		if err = a.ensureChatContext(); err != nil {
+			return "", err
+		}
 		if err = a.ensureInvokedSkills(ctx, claimed); err != nil {
 			return "", err
 		}

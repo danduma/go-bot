@@ -6,6 +6,7 @@ import type { PermissionMode, SessionPermission } from '../chat/permissions'
 import { messageRequest } from '../chat/attachments.ts'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transcript'
+import { sendQuery, type ChatMarks } from '../chat/marks.ts'
 import type { Timing } from '../chat/timing'
 import type { ProactiveStatus } from '../settings/proactiveState'
 
@@ -30,6 +31,7 @@ export type TranscriptPage = {
   throughSeq: number | null
   queue: QueueItem[]
   questions: PendingQuestion[] | null
+  marks?: ChatMarks
   baseline?: { revision: number; activeAttempt?: unknown }
   permission?: SessionPermission
 }
@@ -225,8 +227,13 @@ export function archiveSession(userId: string, id: string, stopActivity = false)
   return request<void>(sessionPath(id) + (stopActivity ? '?stopActivity=true' : ''), { method: 'DELETE' }, userId)
 }
 
-export function sendMessage(userId: string, id: string, content: string, files: File[], messageId: string) {
-  return request<{ messageId: string }>(sessionPath(id) + '/messages?id=' + messageId, messageRequest(content, files), userId)
+export function sendMessage(userId: string, id: string, content: string, files: File[], messageId: string, fromCard = false, replyTo?: string) {
+  return request<{ messageId: string }>(sessionPath(id) + '/messages' + sendQuery(messageId, fromCard, replyTo), messageRequest(content, files), userId)
+}
+
+/** Sets the owner's reaction to one of Kami's messages. An empty one takes it back. */
+export function saveReaction(userId: string, id: string, messageId: string, emoji: string) {
+  return request<void>(sessionPath(id) + '/messages/' + encodeURIComponent(messageId) + '/reaction', write('PUT', { emoji }), userId)
 }
 
 /** Writes how long one message took to the Host's log. The answer does not depend on it. */

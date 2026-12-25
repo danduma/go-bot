@@ -2,8 +2,11 @@ import { AppCard } from '../apps/AppCard'
 import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, Wrench, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, X } from 'lucide-react'
 import { MarkdownText } from './MarkdownText'
+import { activityLine } from './activity'
+import { MessageFooter, OfferButtons, Quote, type MessageCalls } from './MessageParts'
+import type { ChatMark, OfferedReplies } from './marks'
 import { splitReplies } from './replies'
 import { ChatVideo } from './ChatVideo'
 export { MarkdownText } from './MarkdownText'
@@ -14,13 +17,18 @@ import { groupDisplaySections, messageBlocksForDisplay, messageText, type ChatIm
 type SessionAddress = { userId: string; sessionId?: string; fileBase?: string }
 
 type MessageProps = SessionAddress & { message: Message; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; tools: Transcript['toolResults']; onOpenApp: (id: string) => void }
+/** `place` is the saved ID of a message. One that is still arriving has none, and nothing can be put on it. */
+type BubbleProps = MessageProps & { place?: string; mark?: ChatMark; offer?: OfferedReplies; busy?: boolean; calls: MessageCalls }
 /** One bot answers in each chat, so messages carry no picture or name. Screen readers still hear who speaks. */
-export const MessageBubble=memo(function MessageBubble(props:MessageProps) {
- const {t}=useLocale();const {called}=useChief();const {message}=props
+export const MessageBubble=memo(function MessageBubble({place,mark,offer,busy,calls,...props}:BubbleProps) {
+ const {t}=useLocale();const {called}=useChief();const {message}=props;const {replyTo}=message
  if(message.role==='notice')return <p className="chat-status">{t(messageText(message))}</p>
  const assistant=message.role==='assistant'
- return <article className={'message '+(assistant?'assistant-message':'user-message')} aria-label={assistant?called:undefined} data-message={message.id} data-turn={message.turn}>
- <MessageContent {...props}/></article>
+ return <article className={'message '+(assistant?'assistant-message':'user-message')} aria-label={assistant?called:undefined} data-message={message.id} data-place={place} data-turn={message.turn}>
+ {replyTo&&<Quote quote={replyTo} onShow={()=>calls.show(replyTo.messageId)}/>}
+ <MessageContent {...props}/>
+ {offer&&<OfferButtons offer={offer} busy={busy} choose={calls.choose}/>}
+ {place&&<MessageFooter message={message} place={place} mark={mark} calls={calls}/>}</article>
 })
 export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInline,...address}:MessageProps){
  const {t}=useLocale();const isAssistant=message.role==='assistant'
@@ -32,9 +40,9 @@ export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInli
             case 'text':
               return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}>{block.text}</div>
             case 'tool':
-              return <ToolCard key={block.id} block={block} progress={tools[block.callId]} />
+              return <Activity key={block.id} blocks={[block]} tools={tools} />
             case 'tool-group':
-              return <ToolGroup key={block.id} blocks={block.tools} tools={tools} />
+              return <Activity key={block.id} blocks={block.tools} tools={tools} />
             case 'image-tools':
               return <ImageToolGroup key={block.id} blocks={block.tools} images={block.images} tools={tools} {...address} />
             case 'video':
@@ -64,17 +72,16 @@ const toolLabels: Record<string, string> = {
   schedule_view: 'View scheduled task', schedule_edit: 'Edit scheduled task',
 }
 
-function ToolGroup({ blocks, tools }: { blocks: ToolBlock[]; tools: Transcript['toolResults'] }) {
+/** One plain line for what Kami does. The steps behind it open on request. */
+function Activity({ blocks, tools }: { blocks: ToolBlock[]; tools: Transcript['toolResults'] }) {
   const { t } = useLocale()
-  const statuses = blocks.map(block => tools[block.callId]?.status)
-  const remaining = statuses.filter(status => !status).length
-  const issues = statuses.filter(status => status === 'failed' || status === 'cancelled').length
-  return <details className="tool-card tool-group">
+  const { text, running, issues } = activityLine(blocks, tools, t)
+  return <details className="activity">
     <summary>
-      <Wrench size={15} aria-hidden="true" />
-      <span>{t('{count} tool steps', { count: blocks.length })}</span>
-      {remaining > 0 ? <small>{t('{count} running', { count: remaining })}</small> : issues > 0 ? <small>{t('{count} interrupted', { count: issues })}</small> : <Check size={15} className="tool-state done" aria-label={t('Finished')} />}
-      <ChevronRight size={15} className="tool-chevron" aria-hidden="true" />
+      {running && <LoaderCircle size={14} className="spinner" aria-hidden="true" />}
+      <span>{text}</span>
+      {!running && issues > 0 && <CircleAlert size={14} aria-label={t('{count} interrupted', { count: issues })} />}
+      <ChevronRight size={14} className="tool-chevron" aria-hidden="true" />
     </summary>
     <div className="tool-group-items">
       {blocks.map(block => <ToolCard key={block.id} block={block} progress={tools[block.callId]} />)}

@@ -171,6 +171,15 @@ func (*nativeHTTPWorker) AnswerQuestion(context.Context, string, interaction.Ans
 func (*nativeHTTPWorker) CancelQuestion(context.Context, string) error {
 	return interaction.ErrNotPending
 }
+func (*nativeHTTPWorker) React(context.Context, string, string) error {
+	return sessionformat.ErrChatMessageNotFound
+}
+func (w *nativeHTTPWorker) ChatMarks() (sessionformat.ChatMarks, error) {
+	return sessionformat.FoldChatMarks(w.events)
+}
+func (*nativeHTTPWorker) QuoteMessage(string) (sessionformat.MessageQuote, error) {
+	return sessionformat.MessageQuote{}, sessionformat.ErrChatMessageNotFound
+}
 func (w *nativeHTTPWorker) Close() error {
 	select {
 	case <-w.done:

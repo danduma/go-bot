@@ -7,6 +7,7 @@ import { File } from 'expo-file-system'
 import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
+import { sendQuery } from '../../frontend/src/chat/marks'
 import type { Timing } from '../../frontend/src/chat/timing'
 import type { LibraryEntry } from './library'
 import type { Session } from './session'
@@ -169,8 +170,8 @@ export class Controller {
     }
   }
 
-  send(id: string, content: string, attachments: LibraryEntry[], messageId: string) {
-    const path = session(id) + '/messages?id=' + messageId
+  send(id: string, content: string, attachments: LibraryEntry[], messageId: string, fromCard = false, replyTo?: string) {
+    const path = session(id) + '/messages' + sendQuery(messageId, fromCard, replyTo)
     if (!attachments.length) return this.request<{ messageId: string }>(path, json('POST', { content }))
     const body = new FormData()
     body.append('content', content)
@@ -178,6 +179,10 @@ export class Controller {
       body.append(attachment.kind === 'image' ? 'images' : 'files', new File(attachment.uri), attachment.name)
     }
     return this.request<{ messageId: string }>(path, { method: 'POST', body }, requestDeadline(attachments))
+  }
+  /** Sets the owner's reaction to one of Kami's messages. An empty one takes it back. */
+  react(id: string, messageId: string, emoji: string) {
+    return this.request<void>(session(id) + '/messages/' + part(messageId) + '/reaction', json('PUT', { emoji }))
   }
   /** Writes how long one message took to the Host's log. */
   logTiming(client: string, timing: Timing) { return this.request<void>('/v1/host/chat-timings', json('POST', { client, ...timing }), 8000) }

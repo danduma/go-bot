@@ -1,4 +1,5 @@
 import { applySessionEvent, applyStreamEvent, emptyTranscript, turnEndNotice, type Transcript } from './transcript.ts'
+import { mergeMarks, type ChatMark } from './marks.ts'
 import type { SessionEvent, TranscriptPage } from '../api/controller.ts'
 
 export type CachedTranscript = {
@@ -54,6 +55,14 @@ export class TranscriptCache {
   }
   /** Shows a message in the chat, whichever page has it open. */
   notice(id: string, message: string) { this.noticeListeners.get(id)?.forEach(listener => listener(message)) }
+  /** Changes what is drawn on one message, before the Host confirms it. */
+  mark(id: string, messageId: string, change: ChatMark) {
+    const entry = this.chats.get(id)
+    if (!entry) return
+    const { marks } = entry.transcript
+    entry.transcript = { ...entry.transcript, marks: { ...marks, [messageId]: { ...marks?.[messageId], ...change } } }
+    this.notify(id)
+  }
   private notify(key: string) { this.listeners.get(key)?.forEach(listener => listener()) }
   connection(connecting: boolean) {
     if (connecting) this.streamReady.clear()
@@ -150,7 +159,7 @@ export function cacheTranscript(page: TranscriptPage): CachedTranscript {
   return {
     before: page.before,
     cursor: page.throughSeq,
-    transcript: { ...history, seenThrough: page.throughSeq ?? -1, queue: page.queue, questions: page.questions ?? [] },
+    transcript: { ...history, seenThrough: page.throughSeq ?? -1, queue: page.queue, questions: page.questions ?? [], ...(page.marks && { marks: page.marks }) },
   }
 }
 
@@ -173,5 +182,6 @@ export function prependTranscriptPage(entry: CachedTranscript, page: TranscriptP
     ...current,
     messages: [...history.messages.filter(message => !ids.has(message.id)), ...current.messages],
     toolResults: { ...history.toolResults, ...current.toolResults },
+    ...(page.marks && { marks: mergeMarks(page.marks, current.marks) }),
   }
 }

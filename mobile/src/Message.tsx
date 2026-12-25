@@ -3,14 +3,18 @@ import { useLocale } from './locale'
 import { Fragment, memo, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
+import { activityLine } from '../../frontend/src/chat/activity'
+import type { ChatMark, OfferedReplies } from '../../frontend/src/chat/marks'
+import { Quote, Reaction } from './MessageParts'
+import { Replies } from './Replies'
 import { splitReplies } from '../../frontend/src/chat/replies'
 import { ChatVideo } from './ChatVideo'
-import { ChevronDown, CircleCheck, CircleX, Layers2 } from 'lucide-react-native'
+import { ChevronDown, CircleAlert, CircleCheck, CircleX, Ellipsis } from 'lucide-react-native'
 import { groupDisplaySections, messageBlocksForDisplay, type Message as Item, type ToolBlock, type Transcript } from '../../frontend/src/chat/transcript'
 import { Controller } from './api'
 import { FileTile, Images, ImageTools, type Preview } from './MessageMedia'
 export type { Preview } from './MessageMedia'
-import { accent, edge, glass, Hint, ink, muted, s, userBubble } from './messageTheme'
+import { accent, edge, Hint, ink, muted, s, userBubble } from './messageTheme'
 import { chatCardSurface } from './chatAppearance'
 
 /** One bot answers in each chat, and the header shows it, so messages carry no picture or name. */
@@ -22,14 +26,31 @@ export function MessageLayout({ user, bubble, children }: { user?: boolean; bubb
 
 type MessageContentProps = { api: Controller; fileBase?: string; id: string; message: Item; results: Transcript['toolResults']; openImage: (image: Preview) => void; inlineAnchors?: ReadonlySet<string>; renderInline?: (after: string) => ReactNode; onOpenApp: (id: string) => void }
 
-export const MessageView = memo(function MessageView(props: MessageContentProps) {
+/** `place` is the saved ID of a message. One that is still arriving has none, and nothing can be put on it. */
+type MessageViewProps = MessageContentProps & {
+  place?: string; mark?: ChatMark; offer?: OfferedReplies; busy?: boolean; screenReader: boolean
+  react: (messageId: string, emoji: string) => void; act: (message: Item, messageId: string) => void; choose: (text: string, tapped: number) => void
+}
+
+export const MessageView = memo(function MessageView({ place, mark, offer, busy, screenReader, react, act, choose, ...props }: MessageViewProps) {
   const { t } = useLocale()
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
-  return <MessageLayout user={user}>
-    <MessageContent {...props} />
-  </MessageLayout>
+  const emoji = user ? mark?.kami : mark?.user
+  const open = place ? () => act(message, place) : undefined
+  // Not one element for a screen reader, which would hide the links and buttons inside.
+  return <Pressable accessible={false} onLongPress={open} style={{ gap: 6 }}>
+    <MessageLayout user={user}>
+      {message.replyTo && <Quote quote={message.replyTo} />}
+      <MessageContent {...props} />
+    </MessageLayout>
+    {offer && <Replies offer={offer} disabled={busy} choose={text => choose(text, performance.now())} />}
+    {(!!emoji || screenReader && open) && <View style={[styles.footer, user && { alignSelf: 'flex-end' }]}>
+      {!!emoji && <Reaction emoji={emoji} remove={!user && place ? () => react(place, emoji) : undefined} />}
+      {screenReader && open && <Pressable accessibilityRole="button" accessibilityLabel={t('Message actions')} onPress={open} style={styles.more}><Ellipsis size={18} color={muted} /></Pressable>}
+    </View>}
+  </Pressable>
 })
 
 export function MessageContent({ api, id, message, results, openImage, onOpenApp, inlineAnchors, renderInline, fileBase }: MessageContentProps) {
@@ -55,10 +76,12 @@ export function MessageContent({ api, id, message, results, openImage, onOpenApp
 function Tools({ tools, results }: { tools: ToolBlock[]; results: Transcript['toolResults'] }) {
   const { t } = useLocale()
   const [expanded, setExpanded] = useState(false)
+  const { text, running, issues } = activityLine(tools, results, t)
   return <View style={styles.tools}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.toolHeader} onPress={() => setExpanded(old => !old)}>
-      <Layers2 color="#7864b7" size={19} strokeWidth={1.8} />
-      <Text numberOfLines={1} style={[s.caption, { flex: 1 }]}>{tools.length > 1 ? t('{count} tool calls', { count: tools.length }) : tools[0].name}</Text>
+      {running && <ActivityIndicator size="small" color={muted} />}
+      <Text numberOfLines={1} style={[s.meta, { flexShrink: 1 }]}>{text}</Text>
+      {!running && issues > 0 && <CircleAlert accessibilityLabel={t('{count} interrupted', { count: issues })} color="#9d5e5b" size={15} />}
       <ChevronDown color={muted} size={16} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />
     </Pressable>
     {expanded && tools.map(tool => {
@@ -77,7 +100,9 @@ const styles = StyleSheet.create({
   content: { flexShrink: 1, minWidth: 0, gap: 8 },
   bubble: { maxWidth: '83%', borderRadius: 20, backgroundColor: userBubble, paddingHorizontal: 14, paddingVertical: 6 },
   assistantBubble: { ...chatCardSurface, alignSelf: 'flex-start', maxWidth: '90%', paddingHorizontal: 14, paddingVertical: 6 },
-  tools: { alignSelf: 'stretch', backgroundColor: glass, borderRadius: 14, borderColor: edge, borderWidth: 1, overflow: 'hidden' },
-  toolHeader: { minHeight: 46, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  tools: { alignSelf: 'stretch' },
+  toolHeader: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
   toolRow: { minHeight: 38, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderTopColor: edge, borderTopWidth: StyleSheet.hairlineWidth },
 })

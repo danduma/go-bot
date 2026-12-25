@@ -291,5 +291,9 @@ func visibleText(event sessionformat.Event) (string, string) {
 			blocks = append(blocks, block.Text)
 		}
 	}
-	return role, strings.Join(blocks, "\n")
+	text := strings.Join(blocks, "\n")
+	if role == "assistant" {
+		text = strings.TrimSpace(sessionformat.SplitReply(text).Text)
+	}
+	return role, text
 }

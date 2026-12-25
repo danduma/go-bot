@@ -35,6 +35,9 @@ import (
 type NativeWorkerHTTPRuntime interface {
 	SubmitMessage(context.Context, []byte) (string, error)
 	UpdateQueuedMessage(context.Context, string, bool) error
+	React(ctx context.Context, messageID, emoji string) error
+	ChatMarks() (sessionformat.ChatMarks, error)
+	QuoteMessage(messageID string) (sessionformat.MessageQuote, error)
 	DurableSessionEvents() ([]sessionformat.Event, error)
 	CompactNow(context.Context) (bool, error)
 	GetGoal() (goal.NativeView, bool, error)
@@ -91,6 +94,7 @@ func NewNativeWorkerHTTP(worker NativeWorkerHTTPRuntime, identity assembly.Nativ
 		defer admissionMu.Unlock()
 		nativeWorkerMessage(c, worker, options)
 	})
+	group.PUT("/messages/:messageId/reaction", func(c *gin.Context) { nativeWorkerReaction(c, worker) })
 	for _, operation := range []struct {
 		method, path string
 		steer        bool
@@ -328,6 +332,20 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 		}
 		messageID = chosen
 	}
+	// Like the ID, the quoted message goes with every kind of body.
+	var quote *sessionformat.MessageQuote
+	if quoted, present := c.GetQuery("replyTo"); present {
+		found, err := worker.QuoteMessage(quoted)
+		if errors.Is(err, sessionformat.ErrChatMessageNotFound) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "quoted_message_not_found"})
+			return
+		}
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "agent_message_failed"})
+			return
+		}
+		quote = &found
+	}
 	mediaType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	var content string
 	var files []attachments.FileRef
@@ -424,6 +442,9 @@ func nativeWorkerMessage(c *gin.Context, worker NativeWorkerHTTPRuntime, options
 	source := map[string]any{"kind": "user", "rpcId": messageID}
 	if clientTimeZone != "" {
 		source["clientTimeZone"] = clientTimeZone
+	}
+	if quote != nil {
+		source["replyTo"] = quote
 	}
 	message, err := json.Marshal(map[string]any{
 		"id": messageID, "role": "user", "source": source, "content": blocks,
@@ -541,12 +562,23 @@ func nativeWorkerStream(c *gin.Context, worker NativeWorkerHTTPRuntime) {
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
-	baseline = publicNativeAssistantBaseline(baseline, chat)
+	reply := liveReply{worker: worker}
+	if chat {
+		baseline = reply.baseline(baseline)
+	} else {
+		baseline = publicNativeAssistantBaseline(baseline, false)
+	}
 	encodedBaseline, err := json.Marshal(map[string]any{"baseline": baseline})
 	if err != nil {
 		return
 	}
 	if _, err := fmt.Fprintf(c.Writer, "event: assistant-stream-baseline\ndata: %s\n\n", encodedBaseline); err != nil {
+		return
+	}
+	sendMarks := func(marks map[string]chatMark) bool {
+		return len(marks) == 0 || writeChatSSE(c.Writer, "chat.marks", marksState(marks, after))
+	}
+	if marks, err := reply.place(); err != nil || !sendMarks(marks) {
 		return
 	}
 	flusher.Flush()
@@ -568,6 +600,7 @@ func nativeWorkerStream(c *gin.Context, worker NativeWorkerHTTPRuntime) {
 	var lastPermission permission.State
 	questionsDirty := chat
 	for {
+		pageStart := after
 		for _, event := range page {
 			seq := event.Seq
 			after = &seq
@@ -587,6 +620,12 @@ func nativeWorkerStream(c *gin.Context, worker NativeWorkerHTTPRuntime) {
 				return
 			}
 			if _, err := fmt.Fprintf(c.Writer, "id: %d\nevent: session\ndata: %s\n\n", event.Seq, encoded); err != nil {
+				return
+			}
+		}
+		if chat {
+			marks, err := followedMarks(worker, page, pageStart, after)
+			if err != nil || !sendMarks(marks) {
 				return
 			}
 		}
@@ -667,6 +706,10 @@ func nativeWorkerStream(c *gin.Context, worker NativeWorkerHTTPRuntime) {
 			if projected, ok := publicNativeAssistantFrame(frame); ok {
 				if chat {
 					projected.Chunk = chatAssistantChunk(projected.Chunk)
+					var marks map[string]chatMark
+					if projected, marks, err = reply.forward(projected); err != nil || !sendMarks(marks) {
+						return
+					}
 				}
 				encoded, err := json.Marshal(map[string]any{"frame": projected})
 				if err != nil {

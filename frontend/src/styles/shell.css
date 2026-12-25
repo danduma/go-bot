@@ -132,7 +132,6 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
   .workspace-header-start:has(> .workspace-label) { display: none; }
   .workspace-header-start:has(> .workspace-label) + .workspace-breadcrumb { display: flex; justify-content: flex-start; font-size: 15px; }
   .workspace-header-start { flex: 1; }
-  .app-sidebar-open .workspace-header .permission-trigger > span { display: none; }
 }
 /* Phones get a bottom tab bar, so pages use the full width of the screen. */
 @media (max-width: 760px) {

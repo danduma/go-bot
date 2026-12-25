@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { Check, Copy } from 'lucide-react'
 import { useLocale } from '../locale'
 
-async function copyMarkdown(text: string) {
+export async function copyMarkdown(text: string) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text)
   // Plain HTTP deployments still support a user-initiated copy.
   const previous = document.activeElement as HTMLElement | null

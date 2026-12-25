@@ -41,6 +41,11 @@ func windowTranscript(value sessionformat.HistoryWindow, before *uint64) (chatTr
 			page.Events = append(page.Events, projected)
 		}
 	}
+	marks, err := historyMarks(value)
+	if err != nil {
+		return page, err
+	}
+	page.Marks = pageMarks(marks, value.Events)
 	if before == nil {
 		if value.Count > 0 {
 			last := value.Count - 1
@@ -115,7 +120,7 @@ func serveWindowTranscript(w http.ResponseWriter, r *http.Request, host *hostrun
 			return
 		}
 		unsubscribe()
-		baseline = publicNativeAssistantBaseline(baseline, true)
+		baseline = new(liveReply).baseline(baseline)
 		page.Baseline = &baseline
 	}
 	writeSessionJSON(w, http.StatusOK, page)
@@ -191,6 +196,16 @@ func waitForIndexedChatRuntime(w http.ResponseWriter, r *http.Request, host *hos
 		http.Error(w, "chat state unavailable", http.StatusServiceUnavailable)
 		return nil, r
 	}
+	marks, err := historyMarks(opening)
+	if err != nil {
+		http.Error(w, "chat state unavailable", http.StatusServiceUnavailable)
+		return nil, r
+	}
+	var through *uint64
+	if opening.Count > 0 {
+		seq := opening.Count - 1
+		through = &seq
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -200,6 +215,9 @@ func waitForIndexedChatRuntime(w http.ResponseWriter, r *http.Request, host *hos
 		}
 		return nil
 	}); err != nil {
+		return nil, r
+	}
+	if changed := marksBetween(marks, after, through); len(changed) > 0 && !writeChatSSE(w, "chat.marks", marksState(changed, through)) {
 		return nil, r
 	}
 	if !writeChatSSE(w, "chat.idle", struct{}{}) || !writeChatSSE(w, "queue.state", map[string]any{"queue": chatQueue(opening.Inbox)}) || !writeChatSSE(w, "questions.state", map[string]any{"questions": questions}) {
