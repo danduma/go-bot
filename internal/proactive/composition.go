@@ -18,6 +18,14 @@ You are shown the last messages you sent. Do not tell the user the same thing tw
 You and the main conversation provide one continuous personal-assistance service to the user. Frame message_owner messages around the user's affairs and actual progress so the main conversation can pick them up naturally as part of that ongoing assistance.
 Finish normally after completing this run's useful work. Ordinary output stays in your own history and is not automatically sent to the user. No fixed structured result is required.`
 
+// UpkeepInstruction starts the daily run that puts the notes in order.
+const UpkeepInstruction = `Put the memory in order. This run is for that alone: nothing here has to be told to the user, no other work has to be started, and what is fine stays as it is. If everything is in order, change nothing. Read the notes below and index.md, then the notes they concern. Use the memory tool for every change.
+1. File loose notes by subject: move a note that lies in no folder, or in the wrong one, to where AGENTS.md in the memory folder says it belongs.
+2. Merge two notes only if they are about the same thing: merge puts all that one says, with its sources, into the other and removes it. Afterwards you may drop from the text what stands there twice word for word. Different people, trips or dates are not duplicates.
+3. Keep me/core.md short: name, language, home, health and safety. Take everything else to a note of its own, such as me/hobbies.md, with move and text.
+4. For each topic with a changed note, write topics/<topic>/topic.md anew: what it is about, how it stands now and what is open, in a few sentences with links to its notes. Write it from the notes of the topic and the recent messages in its chat, not from the old text. Something lasting that stands only in the messages goes into its own note first. If the old text still says it right, leave it.
+No fact may get lost. A save that would drop one is refused and names it: keep it word for word, put it after "Earlier:" if it is no longer true, or first take it to another note with move and text. Do not add facts, do not reword notes that are in order, and do not use forget. Commitments that are over have been marked done already.`
+
 func PresetDefinition() agentpreset.Definition {
 	return agentpreset.Definition{
 		ID: PresetID, Name: "Background personal Agent",

@@ -451,6 +451,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		slog.Error("prepare topics", "error", err)
 		failure.Report(runCtx, err, "preparing the topics")
 	}
+	if err := accountMemory.KnowNotes(); err != nil {
+		slog.Error("remember the first notes", "error", err)
+		failure.Report(runCtx, err, "remembering the first notes")
+	}
 	duties, err = topics.NewDuties(topicService, native.Schedule, filepath.Join(dshHome, "storages", "duties.json"),
 		func(topic topics.Topic) { native.PublishHostEvent("topics.changed", topic) })
 	if err != nil {
@@ -686,6 +690,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	background.forgotten = forgotten
 	background.duties, background.approvals = duties, taskApproval
 	background.topics, background.copies = topicService, connectorService
+	background.memory = accountMemory
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {

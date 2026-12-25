@@ -281,6 +281,11 @@ func (f *Folder) dropDeleted(ctx context.Context, root *os.Root, deleted []strin
 		err = errors.Join(err, editErr)
 	}
 	return errors.Join(err, f.changeState(func(s *state) {
+		for _, lost := range deleted { // The next upkeep would name the note, and the path can say it all.
+			delete(s.Upkept, lost)
+			delete(s.Summaries, lost)
+			delete(f.run, lost)
+		}
 		s.Raised = slices.DeleteFunc(s.Raised, func(each raised) bool {
 			return slices.Contains(deleted, each.A) || slices.Contains(deleted, each.B)
 		})

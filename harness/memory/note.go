@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -243,4 +244,39 @@ func same(a, b *yaml.Node) bool {
 	first, err := yaml.Marshal(a)
 	second, other := yaml.Marshal(b)
 	return err == nil && other == nil && bytes.Equal(first, second)
+}
+
+// inline is a value of the front matter in one line.
+func inline(value *yaml.Node) (string, error) {
+	if value.Kind == yaml.ScalarNode {
+		return value.Value, nil
+	}
+	flat := *value
+	flat.Style = yaml.FlowStyle
+	out, err := yaml.Marshal(&flat)
+	return strings.TrimSpace(string(out)), err
+}
+
+// takeSources adds where another note was heard, in whatever way that is written.
+func (n *Note) takeSources(from Note) (bool, error) {
+	rows := func(value *yaml.Node) []*yaml.Node {
+		switch {
+		case value == nil || value.Tag == "!!null":
+			return nil
+		case value.Kind == yaml.SequenceNode:
+			return value.Content
+		}
+		return []*yaml.Node{value}
+	}
+	mine := rows(n.value(keySources))
+	all := slices.Clone(mine)
+	for _, row := range rows(from.value(keySources)) {
+		if !slices.ContainsFunc(all, func(old *yaml.Node) bool { return same(old, row) }) {
+			all = append(all, row)
+		}
+	}
+	if len(all) == len(mine) {
+		return false, nil
+	}
+	return true, n.Set(keySources, &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: all})
 }

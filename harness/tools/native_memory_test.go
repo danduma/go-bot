@@ -193,3 +193,23 @@ func TestMemoryToolAsksBeforeItForgets(t *testing.T) {
 		t.Error("the note was changed without the owner", note, err)
 	}
 }
+
+func TestMemoryToolMergesNotesAndMovesAPart(t *testing.T) {
+	tool, call, changes := memoryTool(t)
+	call(`{"action":"save","place":"people","title":"Anna","body":"Born on 3 May."}`)
+	call(`{"action":"save","place":"people","title":"Anna Silva","body":"Likes tea.\n\nPlays chess."}`)
+	call(`{"action":"move","path":"people/anna-silva.md","to":"topics/chess/players.md","text":"Plays chess."}`)
+	call(`{"action":"merge","path":"people/anna-silva.md","to":"people/anna.md"}`)
+	if *changes != 4 {
+		t.Errorf("%d changes were told", *changes)
+	}
+	if out := call(`{"action":"read","path":"people/anna.md"}`); !strings.Contains(out, "Likes tea.") || !strings.Contains(out, "Born on 3 May.") || strings.Contains(out, "chess") {
+		t.Error(out)
+	}
+	if out := call(`{"action":"read","path":"topics/chess/players.md"}`); !strings.Contains(out, "Plays chess.") {
+		t.Error(out)
+	}
+	if err := tool.Validate(json.RawMessage(`{"action":"merge","path":"people/anna.md"}`)); err == nil {
+		t.Error("a merge needs the other note")
+	}
+}

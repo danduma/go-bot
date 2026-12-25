@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,6 +22,28 @@ type state struct {
 	// Zone is where the owner was last, for work that they do not start themselves.
 	Zone   string   `json:"zone,omitempty"`
 	Raised []raised `json:"raised,omitempty"`
+	// Upkept are the revisions of the notes as the last upkeep left them, by path.
+	Upkept map[string]string `json:"upkept,omitempty"`
+	// Summaries are what the upkeep wrote into the notes of topics, by path.
+	Summaries map[string]written `json:"summaries,omitempty"`
+}
+
+// written tells the sentences of the upkeep in a topic's note from those of others. It
+// has only hashes, so that nothing the owner has Kami forget stays here.
+type written struct {
+	Own []string `json:"own,omitempty"`
+	// Kept is what others wrote and the upkeep has made a part of its own sentences.
+	Kept []phrase `json:"kept,omitempty"`
+}
+
+type phrase struct {
+	Hash  string `json:"hash"`
+	Words int    `json:"words"`
+}
+
+func (s state) clone() state {
+	s.Raised, s.Upkept, s.Summaries = slices.Clone(s.Raised), maps.Clone(s.Upkept), maps.Clone(s.Summaries)
+	return s
 }
 
 // raised is a clash that Kami was told of, with the dates of both sides.
@@ -38,7 +61,7 @@ func (r raised) same(other raised) bool {
 // loadState reads the state. The lock is held.
 func (f *Folder) loadState() (state, error) {
 	if f.State == "" {
-		return state{f.state.Zone, slices.Clone(f.state.Raised)}, nil
+		return f.state.clone(), nil
 	}
 	data, err := os.ReadFile(f.State)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -61,7 +84,7 @@ func (f *Folder) changeState(change func(*state)) error {
 	if err != nil {
 		return fmt.Errorf("read the clashes: %w", err)
 	}
-	next := state{s.Zone, slices.Clone(s.Raised)}
+	next := s.clone()
 	change(&next)
 	if reflect.DeepEqual(s, next) {
 		return nil

@@ -19,6 +19,7 @@ import (
 	"kami/harness/assembly"
 	"kami/harness/attachments"
 	"kami/harness/clock"
+	"kami/harness/memory"
 	sessionformat "kami/harness/session"
 	"kami/internal/board"
 	"kami/internal/durablefs"
@@ -54,6 +55,8 @@ type backgroundService struct {
 	reports           connectorReportStore
 	learning          *proactive.LearningStore
 	topics            *topics.Service
+	memory            *memory.Folder
+	upkeep            []string // the notes to put in order
 	copies            connectionCopies
 	toldMu            sync.Mutex
 	told              map[string]uint64 // events shown before a message was sent, by the step
@@ -85,6 +88,10 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 ) (*backgroundService, error) {
 	b := &backgroundService{root: root, native: native, models: models, store: store, build: build,
 		learning: &proactive.LearningStore{Path: filepath.Join(root, ".dsh", "storages", "learning.json")}}
+	zone, err := time.LoadLocation(hostZone())
+	if err != nil {
+		return nil, err
+	}
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
 		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
 		PrepareMessage: b.prepareOwnerMessage,
@@ -95,6 +102,8 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 		},
 		AcceptNews: b.acceptTaskNews,
 		EventTaken: b.connectorEventTaken,
+		Upkeep:     b.upkeepDue,
+		Zone:       zone,
 		Disabled:   b.clearConnectorPending,
 	})
 	b.service = service
@@ -166,7 +175,9 @@ func (b *backgroundService) recoverCompletion(ctx context.Context, state proacti
 	if len(results) == 0 {
 		return nil, nil
 	}
-	return &results[len(results)-1], nil
+	result := results[len(results)-1]
+	result.Upkeep = upkeepTurn(artifact.Events)
+	return &result, nil
 }
 
 func (b *backgroundService) readLegacyResult(ctx context.Context, state proactive.State, turn uint64) (proactive.Completed, error) {
@@ -342,6 +353,11 @@ func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.St
 	if _, err := b.live.Agent.InjectMessage(ctx, now); err != nil {
 		return proactive.Completed{}, errors.New("background_admission_failed")
 	}
+	if reason == proactive.UpkeepWake && len(b.live.Session.Inbox().NextTurn) == 0 {
+		if _, err := b.live.Agent.AcceptMessage(ctx, b.upkeepMessage()); err != nil {
+			return proactive.Completed{}, errors.New("background_admission_failed")
+		}
+	}
 	if len(b.live.Session.Inbox().NextTurn) == 0 {
 		message, _ := json.Marshal(map[string]any{
 			"id": uuid.NewString(), "role": "user", "source": map[string]string{"kind": "proactive-wake", "form": "notice", "summary": string(reason)},
@@ -350,6 +366,9 @@ func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.St
 		if _, err := b.live.Agent.AcceptMessage(ctx, message); err != nil {
 			return proactive.Completed{}, errors.New("background_admission_failed")
 		}
+	}
+	if err := b.startUpkeep(b.live.Session.Inbox().NextTurn[0]); err != nil {
+		return proactive.Completed{}, errors.New("background_memory_unavailable")
 	}
 	ran, _, err := b.live.Agent.RunNext(ctx)
 	if err != nil {
@@ -369,6 +388,7 @@ func (b *backgroundService) runAgentTurn(ctx context.Context, state proactive.St
 		return proactive.Completed{}, errors.New("background_completion_missing")
 	}
 	result := completed[len(completed)-1]
+	result.Upkeep = b.finishUpkeep(ctx, b.live.Session.DurableEvents())
 	return result, nil
 }
 

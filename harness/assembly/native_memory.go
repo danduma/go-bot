@@ -35,13 +35,14 @@ func (f NativeFactory) memorySource(s *sessionformat.LiveSession) func(context.C
 		events, found := s.DurableEvents(), false
 		for i := len(events) - 1; i >= 0 && (!found || source.Zone == nil); i-- {
 			var message struct {
-				Source struct{ Kind, ClientTimeZone string }
+				Source struct{ Kind, ID, ClientTimeZone string }
 			}
 			if events[i].Type != "user/message" || json.Unmarshal(events[i].Data, &message) != nil || slices.Contains(fromTheHost, message.Source.Kind) {
 				continue
 			}
 			if !found {
 				source.Resource += fmt.Sprintf("#%d", events[i].Seq)
+				source.Upkeep = message.Source.Kind == "proactive-wake" && message.Source.ID == memory.UpkeepID
 				found = true
 			}
 			if name := message.Source.ClientTimeZone; name != "" && source.Zone == nil {

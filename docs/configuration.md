@@ -131,6 +131,12 @@ later changes remain pending. Turning the service off and back on requests an
 immediate run. Repeated synchronization does not trigger a turn; normal Host restart
 restores the existing Session and arrangements.
 
+Once a day, at 4:00 in the Host's time zone, the Host marks commitments that are over as done and
+looks whether notes in the memory folder have changed since the last upkeep. Only then does the
+background Agent get a run that files loose notes, merges duplicates, shortens `me/core.md` and
+rewrites the `topic.md` of changed topics. In that run the `memory` tool refuses a save that would drop
+a fact, and a merged note keeps the sources of both. A Host that was off at that hour catches up once.
+
 The Host stores private scheduling state in
 `/root/harness/.dsh/storages/proactive.json`; work lives in its ordinary v4 Session
 journal. Its internal preset excludes the journal from public chat lists and session

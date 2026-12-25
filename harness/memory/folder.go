@@ -58,7 +58,8 @@ type Folder struct {
 	root  string
 	mu    sync.Mutex
 	cache map[string]cached
-	state state // only without the file
+	state state             // only without the file
+	run   map[string]string // the notes as the running upkeep knows them, by path
 
 	beforeRename func() // for tests
 }
@@ -77,6 +78,9 @@ type Source struct {
 	Zone *time.Location
 	// Calendar is what this conversation may see of the owner's calendar.
 	Calendar Calendar
+	// Upkeep puts notes in order and has heard nothing new. So it loses nothing that is
+	// there, and is no source of it.
+	Upkeep bool
 }
 
 // ownerEdit is for what the owner writes in the settings.
@@ -161,7 +165,11 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 	defer f.mu.Unlock()
 	zone := f.zoneOf(source)
 	err = f.with(func(root *os.Root) error {
-		create := false
+		done, err := f.follow(root, source, "", "")
+		if err != nil {
+			return err
+		}
+		create, before := false, Note{}
 		if saved, create, err = f.place(root, &n); err != nil {
 			return err
 		}
@@ -182,7 +190,12 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 			if !exists && n.Title == "" {
 				n.Title = nameOf(saved)
 			}
-			return note.apply(n, source, !exists)
+			before = *note
+			changed, err := note.apply(n, source, !exists)
+			if err == nil && changed && exists && source.Upkeep {
+				err = f.keepFacts(before, *note)
+			}
+			return changed, err
 		})
 		if errors.Is(err, errRaced) {
 			return fmt.Errorf("%s was made by another program at this moment; save again", saved)
@@ -196,8 +209,15 @@ func (f *Folder) Save(ctx context.Context, n Note, source Source) (saved string,
 		if changed {
 			f.record(root, "Saved "+noteLink(note))
 			slog.Info("memory.saved", "path", saved)
+			if source.Upkeep {
+				if err := f.summarized(before, note); err != nil {
+					// The next upkeep keeps these sentences, which is safe.
+					slog.Warn("remember the summary of a topic", "path", saved, "error", err)
+				}
+			}
 		}
 		notes, err := f.scan(root)
+		done()
 		if err != nil {
 			slog.Warn("read the memory", "error", err)
 		}
@@ -374,7 +394,7 @@ func (n *Note) stamp(source Source, create bool) error {
 	if err := n.Set(keyGenerated, generated{source.By, now.UTC().Format(time.RFC3339)}); err != nil {
 		return err
 	}
-	if source.Resource == "" {
+	if source.Resource == "" || source.Upkeep && !create {
 		return nil
 	}
 	var sources []map[string]any
@@ -440,6 +460,12 @@ func (f *Folder) edit(ctx context.Context, root *os.Root, name string, change fu
 
 // Move gives a note another path and corrects the links to it and in it.
 func (f *Folder) Move(ctx context.Context, name, newPath string) error {
+	return f.MovePart(ctx, Source{}, name, newPath, "")
+}
+
+// MovePart is Move for a part of a note, which goes into the note at the other path.
+// Without a text the whole note is moved.
+func (f *Folder) MovePart(ctx context.Context, source Source, name, newPath, text string) error {
 	name, err := f.clean(name)
 	if err != nil {
 		return err
@@ -453,42 +479,66 @@ func (f *Folder) Move(ctx context.Context, name, newPath string) error {
 		if name == newPath {
 			return nil
 		}
-		if _, err := root.Lstat(name); err != nil {
+		done, err := f.follow(root, source, name, newPath)
+		if err != nil {
 			return err
 		}
-		if _, err := root.Lstat(newPath); err == nil {
-			return fmt.Errorf("there is a note at %s already; add to it, then forget the other one", newPath)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
+		if strings.TrimSpace(text) != "" {
+			err = f.moveText(ctx, root, source, name, newPath, text)
+		} else {
+			err = f.moveNote(ctx, root, name, newPath)
 		}
-		if err := makeFolder(root, path.Dir(newPath)); err != nil {
-			return err
-		}
-		if err := root.Rename(name, newPath); err != nil {
-			return err
-		}
-		if err := errors.Join(syncFolder(root, path.Dir(name)), syncFolder(root, path.Dir(newPath))); err != nil {
-			return err
-		}
-		notes, err := f.scan(root)
-		for _, each := range notes {
-			_, changeErr := f.edit(ctx, root, each.Path, func(note *Note, exists bool) (bool, error) {
-				was := each.Path
-				if was == newPath {
-					was = name
-				}
-				text := relink(note.Body, was, each.Path, name, newPath)
-				changed := exists && text != note.Body
-				note.Body = text
-				return changed, nil
-			})
-			err = errors.Join(err, changeErr)
-		}
-		err = errors.Join(err, f.changeLog(root, func(text string) string { return relink(text, logFile, logFile, name, newPath) }))
-		if note, readErr := readNote(root, newPath); readErr == nil {
-			f.record(root, "Moved "+noteLink(note))
-		}
-		err = errors.Join(err, f.changeState(func(s *state) {
+		_, scanErr := f.scan(root)
+		done()
+		return errors.Join(err, scanErr)
+	})
+}
+
+func (f *Folder) moveNote(ctx context.Context, root *os.Root, name, newPath string) error {
+	if _, err := root.Lstat(name); err != nil {
+		return err
+	}
+	if _, err := root.Lstat(newPath); err == nil {
+		return fmt.Errorf("there is a note at %s already; use merge if both are about the same thing", newPath)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := makeFolder(root, path.Dir(newPath)); err != nil {
+		return err
+	}
+	if err := root.Rename(name, newPath); err != nil {
+		return err
+	}
+	if err := errors.Join(syncFolder(root, path.Dir(name)), syncFolder(root, path.Dir(newPath))); err != nil {
+		return err
+	}
+	err := f.redirect(ctx, root, name, newPath, true)
+	if note, readErr := readNote(root, newPath); readErr == nil {
+		f.record(root, "Moved "+noteLink(note))
+	}
+	slog.Info("memory.moved", "from", name, "to", newPath)
+	return err
+}
+
+// redirect corrects what names a note that is now at another path, or part of the note
+// there. A note that was moved has links of its own to correct.
+func (f *Folder) redirect(ctx context.Context, root *os.Root, name, newPath string, moved bool) error {
+	notes, err := f.scan(root)
+	for _, each := range notes {
+		_, changeErr := f.edit(ctx, root, each.Path, func(note *Note, exists bool) (bool, error) {
+			was := each.Path
+			if moved && was == newPath {
+				was = name
+			}
+			text := relink(note.Body, was, each.Path, name, newPath)
+			changed := exists && text != note.Body
+			note.Body = text
+			return changed, nil
+		})
+		err = errors.Join(err, changeErr)
+	}
+	return errors.Join(err, f.changeLog(root, func(text string) string { return relink(text, logFile, logFile, name, newPath) }),
+		f.changeState(func(s *state) {
 			for i := range s.Raised {
 				for _, side := range []*string{&s.Raised[i].A, &s.Raised[i].B} {
 					if *side == name {
@@ -497,10 +547,6 @@ func (f *Folder) Move(ctx context.Context, name, newPath string) error {
 				}
 			}
 		}))
-		_, scanErr := f.scan(root)
-		slog.Info("memory.moved", "from", name, "to", newPath)
-		return errors.Join(err, scanErr)
-	})
 }
 
 func orNil(text string) any {

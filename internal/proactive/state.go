@@ -20,6 +20,7 @@ const (
 	PluginWake   WakeReason = "plugin-event"
 	RequestWake  WakeReason = "user-request"
 	TaskWake     WakeReason = "task-news"
+	UpkeepWake   WakeReason = "memory-upkeep"
 )
 
 // State persists wake arrangements and delivery receipts, not a second copy of conversations.
@@ -44,11 +45,27 @@ type State struct {
 	// remains in the background journal, not in a second change-content queue.
 	DeliveryMessageID string `json:"deliveryMessageId,omitempty"`
 	DeliveryTurn      uint64 `json:"deliveryTurn,omitempty"`
+	// UpkeepAt is when the notes were last looked through for upkeep, with or without a run.
+	UpkeepAt int64 `json:"upkeepAt,omitempty"`
 	// News of tasks that the Agent started waits here until its next run has it.
 	News []Message `json:"news,omitempty"`
 	// Messages are on their way to the owner. Sent names the last ones that were taken.
 	Messages []OwnerMessage `json:"messages,omitempty"`
 	Sent     []string       `json:"sent,omitempty"`
+}
+
+// upkeepHour is when the owner's day is over, so that what ended with it is past.
+const upkeepHour = 4
+
+// NextUpkeep is the first such hour after the last upkeep. A Host that was off then
+// makes up for it once.
+func (s State) NextUpkeep(zone *time.Location) time.Time {
+	last := time.UnixMilli(s.UpkeepAt).In(zone)
+	at := time.Date(last.Year(), last.Month(), last.Day(), upkeepHour, 0, 0, 0, zone)
+	if !at.After(last) {
+		at = time.Date(last.Year(), last.Month(), last.Day()+1, upkeepHour, 0, 0, 0, zone)
+	}
+	return at
 }
 
 func (s *State) Changed(now time.Time) {

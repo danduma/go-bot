@@ -55,6 +55,7 @@ func (f FileStorage) Save(state State) error {
 type Completed struct {
 	Turn         uint64
 	CompletedAt  int64
+	Upkeep       bool // the turn was the one that puts the notes in order
 	LegacyResult LegacyResult
 }
 
@@ -78,6 +79,11 @@ type Hooks struct {
 	Deliver func(context.Context, State, OwnerMessage) (OwnerMessage, Delivery, error)
 	// AcceptNews puts news of a task in the Agent's inbox, once per message ID.
 	AcceptNews func(context.Context, State, Message) error
+	// Upkeep tells once a day whether notes have changed, so that a run puts them in
+	// order. Without a change there is no run.
+	Upkeep func(context.Context) (bool, error)
+	// Zone is the owner's, for the hour of the upkeep. Without it the Host's holds.
+	Zone *time.Location
 }
 
 type Service struct {
@@ -124,6 +130,15 @@ func NewService(storage Storage, hooks Hooks) (*Service, error) {
 			state.NextCheck = nil
 		}
 		state.SchemaVersion = 1
+		if err := storage.Save(state); err != nil {
+			return nil, err
+		}
+	}
+	if hooks.Zone == nil {
+		hooks.Zone = time.Local
+	}
+	if hooks.Upkeep != nil && state.UpkeepAt == 0 {
+		state.UpkeepAt = clock.Now().UnixMilli()
 		if err := storage.Save(state); err != nil {
 			return nil, err
 		}
@@ -380,6 +395,9 @@ func (s *Service) apply(completed Completed) error {
 	// Retire only due arrangements from this run, preserving concurrent additions
 	// and arrangements the Agent changed while working.
 	for _, active := range next.ActiveProgress {
+		if completed.Upkeep {
+			break // It did none of them.
+		}
 		next.Progress = slices.DeleteFunc(next.Progress, func(p Progress) bool { return p == active })
 	}
 	next.ActiveProgress = nil
@@ -442,17 +460,24 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	}
 	s.running, s.cancel = true, cancel
 	s.enablePending, s.requested = false, false
-	s.state.LastRunStartedAt, s.state.LastError = s.now().UnixMilli(), ""
+	s.state.LastError = ""
 	s.state.RunPending = true
 	s.state.ActiveProgress = nil
-	for _, item := range s.state.Progress {
-		if item.UnixMilli() <= s.state.LastRunStartedAt {
-			s.state.ActiveProgress = append(s.state.ActiveProgress, item)
+	lastUpkeep := s.state.UpkeepAt
+	if reason == UpkeepWake {
+		// Other work is not due in this run, and waits no longer because of it.
+		s.state.UpkeepAt = s.now().UnixMilli() // Also if it fails, or it would be tried without a pause.
+	} else {
+		s.state.LastRunStartedAt = s.now().UnixMilli()
+		for _, item := range s.state.Progress {
+			if item.UnixMilli() <= s.state.LastRunStartedAt {
+				s.state.ActiveProgress = append(s.state.ActiveProgress, item)
+			}
 		}
 	}
 	state := s.snapshotLocked()
 	var event *PluginEvent
-	if len(s.pendingEvents) > 0 {
+	if len(s.pendingEvents) > 0 && reason != UpkeepWake { // One turn takes one message.
 		copy := s.pendingEvents[0]
 		event = &copy
 	}
@@ -477,7 +502,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 		return err
 	}
 	s.mu.Lock()
-	if version == s.changeVersion {
+	if version == s.changeVersion && reason != UpkeepWake {
 		s.state.PendingChange = false
 	}
 	err = s.save(s.state)
@@ -501,7 +526,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 		s.mu.Unlock()
 	}
 	// One turn takes one message, so each run brings one.
-	if event == nil && len(state.News) > 0 {
+	if event == nil && len(state.News) > 0 && reason != UpkeepWake {
 		news := state.News[0]
 		if err := s.hooks.AcceptNews(ctx, state, news); err != nil {
 			return err
@@ -525,6 +550,23 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	if err := s.apply(completed); err != nil {
 		return err
 	}
+	if completed.Upkeep {
+		slog.Info("upkeep.completed")
+		if state.PendingChange { // A run for the change took the message of an earlier upkeep.
+			s.mu.Lock()
+			s.state.PendingChange = true
+			err := s.save(s.state)
+			s.mu.Unlock()
+			if err != nil {
+				return err
+			}
+		}
+	} else if reason == UpkeepWake {
+		// The turn took a message that was waiting since an earlier run.
+		s.mu.Lock()
+		s.state.UpkeepAt = lastUpkeep
+		s.mu.Unlock()
+	}
 	// The run is over, even if its turn was already recorded and apply skipped it.
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -533,6 +575,22 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	}
 	s.state.RunPending = false
 	return s.save(s.state)
+}
+
+// upkeepDue asks whether there is anything to put in order. If not, it is done for today.
+func (s *Service) upkeepDue(ctx context.Context) (bool, error) {
+	due, err := s.hooks.Upkeep(ctx)
+	if err != nil && ctx.Err() == nil {
+		slog.Error("upkeep.failed", "error", err)
+		failure.Report(ctx, err, "looking for notes to put in order")
+	}
+	if due || ctx.Err() != nil {
+		return due, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.UpkeepAt = s.now().UnixMilli()
+	return false, s.save(s.state)
 }
 
 // Run is the single external owner of this background Agent. Multiple trigger
@@ -665,6 +723,10 @@ func (s *Service) drive(ctx context.Context) error {
 				at, reason = s.now(), InitialWake
 			}
 		}
+		// What has come up goes first, and an arrangement that was due earlier.
+		if next := state.NextUpkeep(s.hooks.Zone); s.hooks.Upkeep != nil && (at.IsZero() || at.After(s.now()) && next.Before(at)) {
+			at, reason = next, UpkeepWake
+		}
 		if at.IsZero() {
 			s.pause(ctx, time.Time{})
 			continue
@@ -672,9 +734,19 @@ func (s *Service) drive(ctx context.Context) error {
 		if !s.pause(ctx, at) {
 			continue
 		}
+		if reason == UpkeepWake {
+			if due, err := s.upkeepDue(ctx); err != nil {
+				return err
+			} else if !due {
+				continue
+			}
+		}
 		if err := s.runOnce(ctx, reason); err != nil {
 			if ctx.Err() != nil {
 				return nil
+			}
+			if reason == UpkeepWake {
+				slog.Error("upkeep.failed", "error", err)
 			}
 			s.mu.Lock()
 			enabled := s.enabled

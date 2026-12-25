@@ -26,6 +26,9 @@ work belongs to travel.
 | `topics/<topic>/duties/<subject>.md` | What Kami does there without being asked each time |
 | `topics/<topic>/<subject>.md` | Everything else about it |
 
+Once a day, if notes have changed, Kami puts them in order: it files loose notes, merges duplicates, marks past
+commitments as done, keeps `me/core.md` short and writes the `topic.md` of changed topics anew. It drops no fact.
+
 ## What a note looks like
 
 ```markdown
