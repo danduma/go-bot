@@ -114,6 +114,7 @@ type Options struct {
 	Every time.Duration
 	// Items bounds each source. The newest are kept.
 	Items int
+	Chat  *ChatOptions
 }
 
 type Service struct {
@@ -124,10 +125,13 @@ type Service struct {
 	wait    sync.WaitGroup
 
 	// settings serializes changes made by the user.
-	settings sync.Mutex
-	mu       sync.Mutex
-	live     map[string]*live
-	slots    chan struct{}
+	settings        sync.Mutex
+	mu              sync.Mutex
+	live            map[string]*live
+	slots           chan struct{}
+	chatMu          sync.Mutex
+	chatWake        chan struct{}
+	chatUnsubscribe func()
 }
 
 // live is what runs for one connection.
@@ -161,8 +165,16 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{options: options, store: store, live: map[string]*live{}, slots: make(chan struct{}, 2)}
+	if _, err := store.db.Exec(chatSchema); err != nil {
+		store.db.Close()
+		return nil, err
+	}
+	s := &Service{options: options, store: store, live: map[string]*live{}, slots: make(chan struct{}, 2), chatWake: make(chan struct{}, 1)}
+	s.options.Changed = func() { options.Changed(); s.wakeChats() }
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	if options.Chat != nil && options.Authorization != nil {
+		s.chatUnsubscribe = options.Authorization.Subscribe(func(string, string) { s.wakeChats() })
+	}
 	if options.Approvals != nil {
 		options.Approvals.Register(requestKind, s.sendHeld)
 		options.Approvals.RegisterEdit(requestKind, editHeld)
@@ -181,11 +193,18 @@ func (s *Service) Start() error {
 			return err
 		}
 	}
+	if s.options.Chat != nil {
+		s.wait.Add(1)
+		go s.watchChats()
+	}
 	return nil
 }
 
 func (s *Service) Close() error {
 	s.cancel()
+	if s.chatUnsubscribe != nil {
+		s.chatUnsubscribe()
+	}
 	s.wait.Wait()
 	s.mu.Lock()
 	for _, l := range s.live {

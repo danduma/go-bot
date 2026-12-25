@@ -398,7 +398,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const openApp = useStable(onOpenApp)
   const sendReply = useStable((text: string, tapped: number) => say(text, tapped, true))
   const showConnections = useStable(openConnections)
-  const cardCalls = useMemo(() => mobileCardCalls(api, cache), [api, cache])
+  const cardCalls = useMemo(() => mobileCardCalls(api, cache, id), [api, cache, id])
   const answered = useMemo(() => cardReplies(unseen ? [...state.messages, textMessage(unseen.id, unseen.text)] : state.messages, state.queue, state.toolResults, t, language),
     [state.messages, state.queue, state.toolResults, unseen, t, language])
   const cardsActive = active && foreground

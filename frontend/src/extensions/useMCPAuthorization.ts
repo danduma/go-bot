@@ -5,7 +5,7 @@ import { connectionFailure, mcpAuthorizationRunning, pluginOAuthConnections } fr
 
 // A view adapter only: OAuth discovery, callback state, PKCE, token exchange
 // and persistence remain in the existing Go MCP/authorization services.
-export function useMCPAuthorization(api: MCPAuthorizationAPI, cache: TranscriptCache, instanceIds: string[]) {
+export function useMCPAuthorization(api: MCPAuthorizationAPI, cache: TranscriptCache, instanceIds: string[], connectionId?: string) {
  const [all, setAll] = useState<MCPServer[]>([]), [version, setVersion] = useState(0)
  const [opened, setOpened] = useState<string>()
  const [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -21,7 +21,7 @@ export function useMCPAuthorization(api: MCPAuthorizationAPI, cache: TranscriptC
   }, () => { if (!call.signal.aborted) setError('Could not load service connections. Refresh to try again.') })
   return () => call.abort()
  }, [api, version])
- const servers = pluginOAuthConnections(all, instanceIds)
+ const servers = connectionId ? all.filter(server => server.name === connectionId) : pluginOAuthConnections(all, instanceIds)
  const selected = opened ? servers.find(server => server.name === opened) : undefined
  const attempt = selected?.authorization
  async function run(work: () => Promise<void>) {

@@ -77,7 +77,7 @@ function MCPAccount({ server, busy, onStart, onView }: { server: MCPServer; busy
  const { t } = useLocale(), active = mcpAuthorizationRunning(server.authorization)
  return <Panel style={a.panel}><View style={a.status}><KeyRound size={19} color={muted} strokeWidth={1.6} /><View style={x.identity}><Text style={x.heading}>{connectionTitle(server)}</Text><Text style={s.meta}>{t(connectionLabel(server))}</Text></View></View><TextAction label={active ? 'Continue authorization' : 'Connect in browser'} disabled={busy} onPress={onStart} />{!active && server.authorization?.id && <TextAction label="View last result" disabled={busy} onPress={onView} />}</Panel>
 }
-function MCPDetails({ state }: { state: ReturnType<typeof useMCPAuthorization> }) {
+export function MCPDetails({ state }: { state: ReturnType<typeof useMCPAuthorization> }) {
  const { t } = useLocale(), attempt = state.attempt!, server = state.selected!, active = mcpAuthorizationRunning(attempt), url = authorizationURL(attempt.url)
  return <><View style={a.status}><KeyRound size={19} color={muted} /><Text style={s.meta}>{t(mcpAuthorizationLabel(attempt))}</Text></View>
   {active && url && <Panel style={a.panel}><Text style={a.message}>{t('Authorize access on the service website, then return here.')}</Text><Pressable accessibilityRole="link" style={a.link} onPress={() => { void Linking.openURL(url).catch(() => {}) }}><Text style={a.linkText}>{t('Continue in browser')}</Text><ExternalLink size={15} color={accent} /></Pressable></Panel>}

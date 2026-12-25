@@ -107,7 +107,7 @@ function MCPConnection({ server, busy, onOpen, onView }: { server: MCPServer; bu
  const { t } = useLocale(), active = mcpAuthorizationRunning(server.authorization)
  return <div className="extension-account-row"><KeyRound size={18} strokeWidth={1.6} /><div className="extension-identity"><strong>{connectionTitle(server)}</strong><small>{t(connectionLabel(server))}</small></div><button type="button" className="model-secondary" disabled={busy} onClick={onOpen}>{t(active ? 'Continue authorization' : 'Connect in browser')}</button>{!active && server.authorization?.id && <button type="button" className="extension-text" disabled={busy} onClick={onView}>{t('View last result')}</button>}</div>
 }
-function MCPAuthorizationDialog({ state }: { state: ReturnType<typeof useMCPAuthorization> }) {
+export function MCPAuthorizationDialog({ state }: { state: ReturnType<typeof useMCPAuthorization> }) {
  const { t } = useLocale(), dialog = useRef<HTMLDialogElement>(null), server = state.selected!, attempt = state.attempt!, active = mcpAuthorizationRunning(attempt)
  useReturnFocus()
  useEffect(() => { dialog.current?.showModal() }, [])

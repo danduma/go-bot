@@ -37,8 +37,12 @@ async function main() {
   let drafts = [{ id: 'request-1', hash: 'h1', account: 'me@example.com', to: 'ana@example.com', subject: 'Friday', body: 'See you at 9.', attachments: ['map.pdf'] }]
   const google = { id: 'google', name: 'Google', category: 'Mail', about: 'Mail, calendar and files', methods: ['app'] }
   let connections = []
+  let connectFlow = { service: 'google', status: 'setup' }
+  let checkFails = false, expectedStepErrors = 0
   function answer(method, url, body) {
     const at = url.pathname
+    if (at === '/v1/host/extensions/authorization') return [200, []]
+    if (at === '/v1/host/mcp') return { status: { servers: [] } }
     if (at === `/v1/sessions/${chat}/transcript`) return { events, before: null, throughSeq: seq, queue: [], questions: [], drafts }
     if (at === `/v1/sessions/${chat}/messages`) { add('user/message', { id: url.searchParams.get('id'), blocks: [{ id: 't' + seq, type: 'text', text: body.content }] }); return { messageId: url.searchParams.get('id') } }
     if (at === `/v1/host/schedules/${task}/run`) return schedule
@@ -55,6 +59,21 @@ async function main() {
       if (body.hash !== approvals[0]?.hash) return [409, { error: 'request_changed' }]
       const answered = { ...approvals[0], state: body.allow ? 'allowed' : 'refused' }
       approvals = []; tell('approval.changed', answered); return answered
+    }
+    if (at === `/v1/connectors/chat/${chat}/c4`) {
+      if (method === 'POST' && !connectFlow.step) connectFlow = { ...connectFlow, step: 'project' }
+      return connectFlow
+    }
+    if (at === `/v1/connectors/chat/${chat}/c4/check`) {
+      if (checkFails) return [400, { error: 'invalid_connection_request' }]
+      assert.equal(body.step, connectFlow.step)
+      if (body.step === 'project') connectFlow = { ...connectFlow, step: 'personal' }
+      else if (body.step === 'personal') connectFlow = { ...connectFlow, step: 'credentials', redirect: 'http://127.0.0.1:9999/callback', fields: [{ id: 'clientId', label: 'Client ID' }, { id: 'clientSecret', label: 'Client secret', secret: true }] }
+      else {
+        assert.deepEqual(body.values, { clientId: 'synthetic-client', clientSecret: 'synthetic-secret' })
+        connectFlow = { service: 'google', status: 'signin', url: 'https://accounts.example/authorize' }
+      }
+      return connectFlow
     }
     if (at === '/v1/connectors') return { services: [google], redirect: '', connections }
     if (at === '/v1/approvals/request-1') {
@@ -100,7 +119,11 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 1000 } })
     page.setDefaultTimeout(8000)
     page.on('pageerror', error => problems.push(String(error)))
-    page.on('console', message => { if (message.type() === 'error' && !/409/.test(message.text())) problems.push(message.text()) })
+    page.on('console', message => {
+      if (message.type() !== 'error') return
+      if (expectedStepErrors && /400 \(Bad Request\)/.test(message.text())) { expectedStepErrors--; return }
+      if (!/409/.test(message.text())) problems.push(message.text())
+    })
     const open = () => page.goto(`http://127.0.0.1:${server.address().port}/`)
     const card = name => page.getByRole('region', { name, exact: true })
     const button = (where, name) => where.getByRole('button', { name })
@@ -143,11 +166,48 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     await button(plan, 'Cancel').click(); await button(plan, 'Edit task').click(); await plan.getByLabel('Task name').fill('Evening plan'); await button(plan, 'Save changes').click()
     await button(card('Evening plan'), 'Edit task').waitFor()
 
-    // Connecting happens in Settings; the card knows when the owner comes back.
-    await button(card('Google'), 'Connect').click()
-    connections = [{ id: 'g1', service: 'google', name: 'Google', account: 'me@example.com', status: 'connected' }]
-    await page.getByRole('button', { name: 'Back to chat' }).click()
-    await card('Google').getByText('Connected · me@example.com').waitFor()
+    // In-chat setup checks each step on the Host, with no Settings detour.
+    const connect = card('Connect Google')
+    await connect.getByText('New connections can only read. You can allow changes in Settings.').waitFor()
+    await button(connect, 'Connect').click()
+    await connect.getByText('Google project', { exact: true }).waitFor()
+    assert.equal(await connect.getByRole('link', { name: 'Open the setup page' }).getAttribute('href'), 'https://console.cloud.google.com/apis/library')
+    checkFails = true; expectedStepErrors++
+    await button(connect, 'Check this step').click()
+    await connect.getByRole('alert').waitFor()
+    await button(connect, 'Refresh').click()
+    await connect.getByRole('alert').waitFor()
+    await connect.getByText('Google project', { exact: true }).waitFor()
+    checkFails = false
+    await button(connect, 'Check this step').click()
+    await connect.getByText('Personal mode', { exact: true }).waitFor()
+    // A fresh client restores the checked Host step; it does not restart setup.
+    await open()
+    await connect.getByText('Personal mode', { exact: true }).waitFor()
+    await button(connect, 'Check this step').click()
+    await page.setViewportSize({ width: 390, height: 1000 })
+    await connect.getByText('http://127.0.0.1:9999/callback', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => { const list = document.querySelector('.transcript-scroll'); return list.scrollWidth > list.clientWidth }), false)
+    assert.ok(await button(connect, 'Check this step').isDisabled())
+    await connect.getByLabel('Client ID', { exact: true }).fill('synthetic-client')
+    await connect.getByLabel('Client secret', { exact: true }).fill('synthetic-secret')
+    assert.equal(await connect.getByLabel('Client secret').getAttribute('type'), 'password')
+    await button(connect, 'Check this step').click()
+    assert.equal(await connect.getByRole('link', { name: 'Continue in browser' }).getAttribute('href'), 'https://accounts.example/authorize')
+    assert.equal(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes('synthetic-secret')), false)
+    // No external sign-in: the fixture delivers callback/continuation state while closed.
+    await page.goto('about:blank')
+    connectFlow = { service: 'google', status: 'resuming' }
+    await open()
+    await connect.getByText('Continuing your task…').waitFor()
+    connectFlow = { service: 'google', status: 'completed', account: 'synthetic@example.invalid' }
+    streams.forEach(stream => stream.write('event: host\ndata: ' + JSON.stringify({ type: 'extensions.changed', data: {} }) + '\n\n'))
+    await connect.getByText('Your task has continued. · synthetic@example.invalid').waitFor()
+    assert.equal(await button(connect, 'Connect').count(), 0)
+    await open()
+    await connect.getByText('Your task has continued. · synthetic@example.invalid').waitFor()
+    assert.deepEqual(sent(), [['Window', 'card'], ['Hat, scarf\nBook', 'card'], ['Accept “Dentist” on Monday, December 28, 9:00 AM – 9:30 AM.', 'card']])
+    assert.equal(calls.filter(call => call.path === `/v1/connectors/chat/${chat}/c4`).length, 1)
 
     // An unknown card and one that imitates an approval are words without buttons. A choice that does it sends a message.
     await page.getByText('Three songs: A, B and C.').waitFor()
@@ -213,6 +273,7 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     approvals = []; tell('approval.changed', { ...held, state: 'done' })
     await approval.waitFor({ state: 'detached' })
     assert.equal(calls.length, count, 'answering elsewhere sends no second decision')
+    assert.equal(expectedStepErrors, 0)
     assert.deepEqual(problems, [])
     console.log('cards journey passed')
   } finally {

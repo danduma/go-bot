@@ -215,6 +215,34 @@ tokens or other secrets.
 | DELETE /v1/connectors/{id} | Remove the sign-in and the searchable copy |
 | POST /v1/connectors/{id}/sync | Start reading the account now |
 
+Connect cards use `GET /v1/connectors/chat/{sessionId}/{callId}` to read the
+owner's saved flow and `POST` with `{}` to start it. `POST` to the same path plus
+`/check` takes `{step, values}`. No client prompt or access setting is accepted.
+Google setup checks run in order and survive Host restart:
+
+- `project`: `projectId` and a temporary `cloudAccessToken` from Google Cloud Shell
+  (`gcloud auth print-access-token`). The Host checks an active project using
+  [Resource Manager](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get)
+  and six enabled APIs using
+  [Service Usage](https://docs.cloud.google.com/service-usage/docs/reference/rest/v1/services/get).
+- `personal`: `confirmation: "true"` records the owner's explicit confirmation
+  after the [Personal-mode Console setup](https://support.google.com/cloud/answer/15544987).
+  This is owner-confirmed, not API-verified.
+- `credentials`: catalog `clientId`/`clientSecret` and `desktopJSON` (downloaded
+  Desktop app client JSON). The Host validates the `installed` configuration,
+  checked project and matching ID/secret. This validates supplied configuration;
+  [Google OAuth sign-in](https://developers.google.com/identity/protocols/oauth2/native-app)
+  remains the authority on whether the credentials work.
+
+The Cloud token and JSON document are discarded. Only the project and next step
+are saved, plus the ordinary connector credentials when setup succeeds. A failed
+check returns 400 with a readable message and keeps the current step. Both clients
+clear submitted values after success. New connections remain read-only with shell
+sharing off. Authorization resumes the saved original work through the Host's
+existing durable delivery; `completed` means delivered, not merely signed in.
+State changes publish `extensions.changed`; clients reread after reconnect or
+Refresh. No approval is granted by setup or sign-in.
+
 A connection with `method: "app"` signs in through
 `/v1/host/extensions/authorization` with the key `connector/{id}`. One with
 `method: "signin"` signs in through `/v1/host/mcp/servers/{id}/authorize`. A

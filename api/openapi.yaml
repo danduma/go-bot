@@ -1193,6 +1193,95 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Connector'}
         '400': {description: Invalid request, with a readable message}
+  /v1/connectors/chat/{sessionId}/{callId}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: sessionId, in: path, required: true, schema: {type: string}}
+    - {name: callId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Read the owner's saved Connect card flow
+      operationId: readChatConnector
+      description: |
+        Resolves the service from the owner's stored card. Does not create a flow,
+        start authorization or deliver a continuation. An unstarted card returns
+        setup without a step, so the client can offer Connect first.
+      responses:
+        '200':
+          description: Current durable flow, or an unstarted card
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatConnectorFlow'}
+        '404': {description: Session or saved Connect card not found for this owner}
+    post:
+      summary: Start or continue a saved Connect card
+      operationId: startChatConnector
+      description: |
+        Saves the original work and a stable delivery ID before authorization.
+        Repeated calls reuse the flow. Selects an existing connection, preserving
+        its access and shell settings, or creates a read-only MCP connection when
+        the service offers browser sign-in without setup. Other services remain
+        in setup. This endpoint never approves an action.
+        For signin with method app, clients start or reopen connector/{connectionId}
+        through the existing Host authorization endpoints and use their loopback
+        receiver or callback-address prompt. For method signin, clients use the
+        existing MCP authorization endpoints for connectionId. Closing a panel
+        keeps the Host attempt running. Completed means continuation delivered
+        through the Host's durable inbox, not merely a saved credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, maxProperties: 0}
+      responses:
+        '200':
+          description: Current flow; changes publish ordinary extensions.changed events
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatConnectorFlow'}
+        '400': {description: Invalid request}
+        '404': {description: Session or saved Connect card not found for this owner}
+  /v1/connectors/chat/{sessionId}/{callId}/check:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: sessionId, in: path, required: true, schema: {type: string}}
+    - {name: callId, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Check the current saved Connect card setup step
+      operationId: checkChatConnector
+      description: |
+        Requires an already started, owner-scoped saved card. Google project takes
+        values.projectId and values.cloudAccessToken (temporary Google Cloud Shell
+        access token). Resource Manager checks the active project; Service Usage
+        checks Gmail, Calendar, Drive, Docs, Sheets and Slides are enabled.
+        Personal takes values.confirmation equal to "true": explicit owner
+        confirmation of Console-only Personal mode, not API verification.
+        Credentials takes catalog clientId/clientSecret plus desktopJSON, the
+        downloaded installed-client JSON. Checks its project/type and matching
+        credentials; actual credential authentication happens in existing OAuth
+        sign-in, not by a fabricated token probe. Other services use catalog fields.
+        Temporary Cloud tokens and JSON documents are never persisted or returned.
+        Failed checks keep the same step and return 400 with a readable message.
+        Successful checks persist progress and publish extensions.changed. Repeated
+        credential submissions reuse the connection and preserve owner access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [step, values]
+              properties:
+                step: {type: string, enum: [project, personal, credentials]}
+                values: {type: object, writeOnly: true, additionalProperties: {type: string}}
+      responses:
+        '200':
+          description: Current durable flow
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatConnectorFlow'}
+        '400': {description: Check failed; current step unchanged}
+        '404': {description: Saved card or started flow not found for this owner}
   /v1/connectors/{id}:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3566,6 +3655,19 @@ components:
         status: {type: string, enum: [active, muted]}
         reply: {type: string, enum: [mentions, all, owner]}
         grants: {$ref: '#/components/schemas/ChannelGrants'}
+    ChatConnectorFlow:
+      type: object
+      required: [service, status]
+      properties:
+        service: {type: string}
+        status: {type: string, enum: [setup, signin, connecting, resuming, completed, failed]}
+        connectionId: {type: string}
+        method: {type: string, enum: [app, signin, token]}
+        account: {type: string}
+        step: {type: string, enum: [project, personal, credentials]}
+        redirect: {type: string, description: Exact existing Host OAuth redirect}
+        fields: {type: array, items: {type: object, additionalProperties: true}}
+        error: {type: string}
     Connector:
       type: object
       description: One connected account. Secrets are never returned.

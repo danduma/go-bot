@@ -152,9 +152,9 @@ var Catalog = []Service{
 	{ID: "google", Name: "Google", Category: "Mail, calendar and files", About: "Gmail, Calendar, Drive, Docs, Sheets and Slides", Fields: appFields,
 		Help: "https://console.cloud.google.com/auth/clients",
 		Steps: []string{
-			"Create a project in the Google Cloud console, then enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.",
-			"Under Google Auth Platform, add yourself as a user. Set the app to In production, because Google ends a test app's sign-in after 7 days.",
-			"Create a client of the type Desktop app and enter its ID and secret here.",
+			"Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.",
+			"In Google Auth Platform, choose Personal mode. Use the Google account that created this app.",
+			"Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.",
 		},
 		OAuth: &OAuth{Authorize: "https://accounts.google.com/o/oauth2/v2/auth", Token: "https://oauth2.googleapis.com/token",
 			Read:  []string{"openid", "email", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/drive.readonly"},

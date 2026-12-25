@@ -355,7 +355,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     choose: (text, tapped) => { void sendReply(text, tapped) },
   }), [cache, id, userId, sendReply])
   const openConnections = useStable(onConnections)
-  const cardCalls = useMemo(() => webCardCalls(userId, cache), [userId, cache])
+  const cardCalls = useMemo(() => webCardCalls(userId, cache, id ?? ''), [userId, cache, id])
   const answered = useMemo(() => cardReplies([...transcript.messages, ...pending], transcript.queue, transcript.toolResults, t, language),
     [transcript.messages, transcript.queue, transcript.toolResults, pending, t, language])
   const cardsActive = !hidden && pageVisible

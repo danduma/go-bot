@@ -1,14 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { Connections } from '../../api/connectionCalls.ts'
+import type { ConnectChatCalls } from '../../connections/connectChat'
+import type { AuthorizationAPI, MCPAuthorizationAPI } from '../../api/extensions'
+import type { TranscriptCache } from '../transcriptCache'
 import { scheduleProblem, type Schedule, type SchedulePatch } from '../../tasks/schedules.ts'
 
 /** What the cards need from the Host. Each client sends the requests in its own way. */
 export type CardCalls = {
+  connectionAuthorization: { api: AuthorizationAPI; mcp: MCPAuthorizationAPI; cache: TranscriptCache }
+  connectChat: (callId: string) => ConnectChatCalls
+  onConnectionChange: (listener: () => void) => () => void
   schedule: (id: string, signal: AbortSignal) => Promise<Schedule>
   editSchedule: (seen: Schedule, patch: SchedulePatch) => Promise<unknown>
   runSchedule: (id: string) => Promise<unknown>
   onScheduleChange: (listener: () => void) => () => void
-  connections: (signal: AbortSignal) => Promise<Connections>
   /** The error code the Host answered with. */
   code: (error: unknown) => string | undefined
 }
@@ -83,12 +87,4 @@ export function useScheduleCard(id: string) {
     pause: () => task && change(() => calls.editSchedule(task, { active: task.status !== 'active' })),
     run: () => change(() => calls.runSchedule(id), 'Instructions were delivered to the chat.'),
   }
-}
-
-export function useConnectCard(id: string) {
-  const { calls } = useCards()
-  const { data, error, load } = useLive(useCallback((signal: AbortSignal) => calls.connections(signal), [calls]))
-  const accounts = data?.connections.filter(connection => connection.service === id) ?? []
-  const account = accounts.find(connection => connection.status === 'connected') ?? accounts[0]
-  return { loaded: data !== undefined, failed: error !== undefined, service: data?.services.find(service => service.id === id), account, load }
 }

@@ -1482,5 +1482,8 @@
   "Working on it…": "작업 중…",
   "Worked on it": "작업 완료",
   "Don’t allow": "허용하지 않기",
-  "Could not load approvals.": "승인 요청을 불러오지 못했습니다."
+  "Could not load approvals.": "승인 요청을 불러오지 못했습니다.",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Google Cloud 프로젝트를 만드세요. Gmail, Calendar, Drive, Docs, Sheets, Slides API를 사용 설정하세요.",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Google Auth Platform에서 개인 모드를 선택하세요. 이 앱을 만든 Google 계정을 사용하세요.",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "데스크톱 앱 OAuth 클라이언트를 만드세요. 클라이언트 ID와 보안 비밀을 입력하세요. 로그인 후 아래 주소로 돌아옵니다."
 }

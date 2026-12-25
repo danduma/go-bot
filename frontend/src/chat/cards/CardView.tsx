@@ -1,11 +1,12 @@
+import { ConnectCard as Connect } from '../../connections/ConnectCard'
 import { useState, type ReactNode } from 'react'
-import { CalendarClock, CalendarDays, Check, ExternalLink, ListChecks, MapPin, Pause, Pencil, Play, Plug, Send } from 'lucide-react'
+import { CalendarClock, CalendarDays, Check, ExternalLink, ListChecks, MapPin, Pause, Pencil, Play, Send } from 'lucide-react'
 import { useLocale } from '../../locale'
 import { ScheduleEditor } from '../../tasks/ScheduleEditor'
 import { scheduleRule, scheduleTime, type Schedule } from '../../tasks/schedules'
-import type { CardDay, CardEvent, ChatCard, ChoiceCard, ConnectCard, DaysCard, ScheduleCard } from './card'
+import type { CardDay, CardEvent, ChatCard, ChoiceCard, DaysCard, ScheduleCard } from './card'
 import { chosenLabels, choiceText, dayLabel, eventReply, eventTime } from './replies'
-import { useCardReply, useCards, useConnectCard, useScheduleCard } from './useCards'
+import { useCardReply, useScheduleCard } from './useCards'
 import './cards.css'
 
 export function CardView({ callId, card, userId }: { callId: string; card: ChatCard; userId: string }) {
@@ -13,7 +14,7 @@ export function CardView({ callId, card, userId }: { callId: string; card: ChatC
     case 'Choice': return <Choice callId={callId} card={card} />
     case 'Days': return <Days callId={callId} card={card} />
     case 'Schedule': return <ScheduledTask card={card} userId={userId} />
-    case 'Connect': return <Connect card={card} />
+    case 'Connect': return <Connect callId={callId} card={card} />
     case 'Text': return <div className="chat-card-text">{card.text}</div>
   }
 }
@@ -105,20 +106,5 @@ function ScheduledTask({ card, userId }: { card: ScheduleCard; userId: string })
         </>}
       </div>
     </>}
-  </CardFrame>
-}
-
-function Connect({ card }: { card: ConnectCard }) {
-  const { t } = useLocale()
-  const { openConnections } = useCards()
-  const { loaded, failed, service, account, load } = useConnectCard(card.service)
-  const connected = account?.status === 'connected'
-  if (loaded && !service) return <div className="chat-card-text">{card.text}</div>
-  const status = connected ? [t('Connected'), account.account].filter(Boolean).join(' · ') : account?.status === 'signin' ? t('Sign-in needed')
-    : account?.status === 'failed' ? t('Needs attention') : account ? t('Connecting…') : service ? t(service.about) : failed ? t('Could not load connections.') : t('Loading…')
-  return <CardFrame icon={connected ? <Check size={17} /> : <Plug size={17} />} title={service?.name ?? card.text} note={status}>
-    {card.reason && !connected && <div className="chat-card-reason">{card.reason}</div>}
-    {service && !connected && <div className="chat-card-actions"><button type="button" className="primary-button" onClick={openConnections}>{t(account?.status === 'signin' ? 'Sign in' : account ? 'Open connections' : 'Connect')}</button></div>}
-    {failed && !service && <div className="chat-card-actions"><button type="button" className="model-secondary" onClick={() => void load()}>{t('Retry')}</button></div>}
   </CardFrame>
 }

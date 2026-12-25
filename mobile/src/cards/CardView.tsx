@@ -1,9 +1,10 @@
+import { ConnectCard as Connect } from '../connections/ConnectCard'
 import { useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import { CalendarClock, CalendarDays, Check, ListChecks, Plug } from 'lucide-react-native'
-import type { CardDay, CardEvent, ChatCard, ChoiceCard, ConnectCard, DaysCard, ScheduleCard } from '../../../frontend/src/chat/cards/card'
+import { CalendarClock, CalendarDays, Check, ListChecks } from 'lucide-react-native'
+import type { CardDay, CardEvent, ChatCard, ChoiceCard, DaysCard, ScheduleCard } from '../../../frontend/src/chat/cards/card'
 import { chosenLabels, choiceText, dayLabel, eventReply, eventTime } from '../../../frontend/src/chat/cards/replies'
-import { useCardReply, useCards, useConnectCard, useScheduleCard } from '../../../frontend/src/chat/cards/useCards'
+import { useCardReply, useScheduleCard } from '../../../frontend/src/chat/cards/useCards'
 import { scheduleRule, scheduleTime, type Schedule } from '../../../frontend/src/tasks/schedules'
 import type { Controller } from '../api'
 import { chatCardSurface } from '../chatAppearance'
@@ -16,7 +17,7 @@ export function CardView({ callId, card, api }: { callId: string; card: ChatCard
     case 'Choice': return <Choice callId={callId} card={card} />
     case 'Days': return <Days callId={callId} card={card} />
     case 'Schedule': return <ScheduledTask card={card} api={api} />
-    case 'Connect': return <Connect card={card} />
+    case 'Connect': return <Connect callId={callId} card={card} />
     case 'Text': return <Text selectable style={s.body}>{card.text}</Text>
   }
 }
@@ -115,21 +116,6 @@ function ScheduledTask({ card, api }: { card: ScheduleCard; api: Controller }) {
     </View>
     {editing && <Sheet title={t('Edit task')} onClose={() => { setEditing(undefined); void load() }}>{afterClose =>
       <ScheduleEditor api={api} task={editing} onSaved={() => afterClose(() => {})} onCancel={() => afterClose(() => {})} />}</Sheet>}
-  </CardFrame>
-}
-
-function Connect({ card }: { card: ConnectCard }) {
-  const { t } = useLocale()
-  const { openConnections } = useCards()
-  const { loaded, failed, service, account, load } = useConnectCard(card.service)
-  const connected = account?.status === 'connected'
-  if (loaded && !service) return <Text selectable style={s.body}>{card.text}</Text>
-  const status = connected ? [t('Connected'), account.account].filter(Boolean).join(' · ') : account?.status === 'signin' ? t('Sign-in needed')
-    : account?.status === 'failed' ? t('Needs attention') : account ? t('Connecting…') : service ? t(service.about) : failed ? t('Could not load connections.') : t('Loading…')
-  return <CardFrame icon={connected ? Check : Plug} title={service?.name ?? card.text} note={status}>
-    {!!card.reason && !connected && <Text style={s.body}>{card.reason}</Text>}
-    {service && !connected && <Button primary label={t(account?.status === 'signin' ? 'Sign in' : account ? 'Open connections' : 'Connect')} onPress={openConnections} />}
-    {failed && !service && <Button label={t('Retry')} onPress={() => void load()} />}
   </CardFrame>
 }
 

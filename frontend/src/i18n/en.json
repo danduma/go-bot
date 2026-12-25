@@ -1482,5 +1482,8 @@
   "Working on it…": "Working on it…",
   "Worked on it": "Worked on it",
   "Don’t allow": "Don’t allow",
-  "Could not load approvals.": "Could not load approvals."
+  "Could not load approvals.": "Could not load approvals.",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below."
 }

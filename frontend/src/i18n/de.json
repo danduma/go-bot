@@ -1482,5 +1482,8 @@
   "Working on it…": "Arbeitet daran…",
   "Worked on it": "Hat daran gearbeitet",
   "Don’t allow": "Nicht erlauben",
-  "Could not load approvals.": "Genehmigungsanfragen konnten nicht geladen werden."
+  "Could not load approvals.": "Genehmigungsanfragen konnten nicht geladen werden.",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Erstelle ein Google Cloud-Projekt. Aktiviere die APIs für Gmail, Calendar, Drive, Docs, Sheets und Slides.",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Wähle in Google Auth Platform den persönlichen Modus. Verwende das Google-Konto, mit dem diese App erstellt wurde.",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Erstelle einen OAuth-Client für eine Desktop-App. Gib Client-ID und Clientschlüssel ein. Die Anmeldung führt zur Adresse unten zurück."
 }

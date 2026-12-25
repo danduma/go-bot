@@ -1482,5 +1482,8 @@
   "Working on it…": "正在處理…",
   "Worked on it": "已處理",
   "Don’t allow": "不允許",
-  "Could not load approvals.": "無法讀取待批准的請求。"
+  "Could not load approvals.": "無法讀取待批准的請求。",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "建立 Google Cloud 專案。啟用 Gmail、Calendar、Drive、Docs、Sheets 和 Slides API。",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "在 Google Auth Platform 中選擇個人模式。使用建立此應用程式的 Google 帳戶。",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "建立桌面應用程式 OAuth 用戶端。輸入用戶端 ID 和密鑰。登入後會返回下方網址。"
 }

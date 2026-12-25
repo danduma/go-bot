@@ -1482,5 +1482,8 @@
   "Working on it…": "En cours…",
   "Worked on it": "Travail effectué",
   "Don’t allow": "Ne pas autoriser",
-  "Could not load approvals.": "Impossible de charger les demandes d’autorisation."
+  "Could not load approvals.": "Impossible de charger les demandes d’autorisation.",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Créez un projet Google Cloud. Activez les API Gmail, Calendar, Drive, Docs, Sheets et Slides.",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Dans Google Auth Platform, choisissez le mode Personnel. Utilisez le compte Google qui a créé cette application.",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Créez un client OAuth pour application de bureau. Saisissez son identifiant et son secret. La connexion revient à l’adresse ci-dessous."
 }

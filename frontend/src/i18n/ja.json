@@ -1482,5 +1482,8 @@
   "Working on it…": "作業中…",
   "Worked on it": "作業しました",
   "Don’t allow": "許可しない",
-  "Could not load approvals.": "承認待ちのリクエストを読み込めませんでした。"
+  "Could not load approvals.": "承認待ちのリクエストを読み込めませんでした。",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Google Cloud プロジェクトを作成し、Gmail、Calendar、Drive、Docs、Sheets、Slides API を有効にしてください。",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "Google Auth Platform で個人モードを選択し、このアプリを作成した Google アカウントを使用してください。",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "デスクトップアプリ用 OAuth クライアントを作成し、クライアント ID とシークレットを入力してください。ログイン後は下のアドレスに戻ります。"
 }

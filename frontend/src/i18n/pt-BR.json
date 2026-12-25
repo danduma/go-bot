@@ -1482,5 +1482,8 @@
   "Working on it…": "Trabalhando nisso…",
   "Worked on it": "Trabalhou nisso",
   "Don’t allow": "Não permitir",
-  "Could not load approvals.": "Não foi possível carregar os pedidos de aprovação."
+  "Could not load approvals.": "Não foi possível carregar os pedidos de aprovação.",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "Crie um projeto no Google Cloud. Ative as APIs Gmail, Calendar, Drive, Docs, Sheets e Slides.",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "No Google Auth Platform, escolha o modo Pessoal. Use a conta Google que criou este aplicativo.",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "Crie um cliente OAuth de aplicativo para computador. Insira seu ID e segredo. O login retorna ao endereço abaixo."
 }

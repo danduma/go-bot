@@ -33,6 +33,24 @@ func services() []serviceView {
 
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+Path+"/chat/{session}/{call}", func(w http.ResponseWriter, r *http.Request) {
+		flow, err := s.ReadChat(r.Context(), r.PathValue("session"), r.PathValue("call"))
+		respond(w, 200, flow, err)
+	})
+	mux.HandleFunc("POST "+Path+"/chat/{session}/{call}/check", func(w http.ResponseWriter, r *http.Request) {
+		var in ChatCheck
+		if decode(w, r, &in) {
+			flow, err := s.CheckChat(r.Context(), r.PathValue("session"), r.PathValue("call"), in)
+			respond(w, 200, flow, err)
+		}
+	})
+	mux.HandleFunc("POST "+Path+"/chat/{session}/{call}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{}
+		if decode(w, r, &in) {
+			flow, err := s.StartChat(r.Context(), r.PathValue("session"), r.PathValue("call"))
+			respond(w, 200, flow, err)
+		}
+	})
 	mux.HandleFunc("GET "+Path, func(w http.ResponseWriter, _ *http.Request) {
 		list, err := s.List()
 		respond(w, 200, map[string]any{"services": services(), "redirect": accounts.Redirect, "connections": list}, err)

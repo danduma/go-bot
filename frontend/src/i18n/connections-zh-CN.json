@@ -116,5 +116,8 @@
   "Open tasks": "未完成的任务",
   "Records": "记录",
   "Sign in again to let Kami make changes.": "请重新登录以允许 Kami 进行更改。",
-  "Closing this panel keeps authorization running. Choose Sign in to return to it.": "关闭此面板后授权会继续进行。选择“登录”即可返回。"
+  "Closing this panel keeps authorization running. Choose Sign in to return to it.": "关闭此面板后授权会继续进行。选择“登录”即可返回。",
+  "Create a Google Cloud project. Enable the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs.": "创建 Google Cloud 项目。启用 Gmail、Calendar、Drive、Docs、Sheets 和 Slides API。",
+  "In Google Auth Platform, choose Personal mode. Use the Google account that created this app.": "在 Google Auth Platform 中选择个人模式。使用创建此应用的 Google 账号。",
+  "Create a Desktop app OAuth client. Enter its client ID and secret. Sign-in returns to the address below.": "创建桌面应用 OAuth 客户端。输入客户端 ID 和密钥。登录后会返回下方地址。"
 }

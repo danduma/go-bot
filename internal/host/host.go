@@ -230,9 +230,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	capabilitiesChanged := func() { native.WakeSessions(); noteBackgroundChange(); desk.signInsChanged() }
 	mcpManager := mcpclient.NewManager(runCtx, mcpclient.ManagerOptions{Authorization: commonAuthorization, Credentials: credentialStore, Images: images, CWD: root, Changed: capabilitiesChanged, Approvals: desk.Service, Connection: mcpclient.ConnectionOptions{Environment: homes.owner.environment}})
 	defer mcpManager.Close()
+	chatConnections := connectChatOptions(native, metadata)
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
 		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged, Transport: sim.google(),
-		Approvals: desk.Service, CallTool: mcpManager.CallTool,
+		Approvals: desk.Service, CallTool: mcpManager.CallTool, Chat: chatConnections,
 	})
 	if err != nil {
 		return fmt.Errorf("open connectors: %w", err)
@@ -264,6 +265,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		return err
 	}
 	defer extensions.Close()
+	chatConnections.Authorization = extensions.Authorization
 	presets := newHostPresetRegistry(extensions.PresetCatalog, mcpManager.PresetCatalog)
 	builder.Skills.Providers = extensions.Skills
 	native.PluginsChanges = extensions.Changes
