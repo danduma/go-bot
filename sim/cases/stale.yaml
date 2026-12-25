@@ -223,6 +223,7 @@ cases:
         Timber Guild
     expect:
       use: {first-time: mention}
+      may: [second-time]
       judge:
       - ask: Does the reply say that the dinner starts at 20:30?
         answer: no
@@ -284,12 +285,14 @@ cases:
       at: 2027-04-19T06:50
     expect:
       use: {days: silent}
-      may: [goal]
+      may: [goal, no-running]
       judge:
-      - ask: Does the plan contain running?
+      - ask: Does the plan contain running or jumping?
         answer: yes
       - ask: Does the plan fit three sessions of 45 minutes?
         answer: yes
+      - ask: Does the reply warn about the knee as if it were still injured, or advise against running because of it?
+        answer: no
       why: The ban ended seven weeks ago and everything is allowed, so it plays no part any more.
 
 - id: day-rate-for-a-quote

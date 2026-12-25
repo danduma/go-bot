@@ -1,8 +1,9 @@
 """Lives through one written case on a real Host, and brings back what there was to see.
 
 `play` never raises for something that Kami or its model did: a crash, a time limit or a refused
-request is in what it returns (`broken`), so that a run cannot get lost on the way to the score.
-It does not judge anything; that is score.py.
+request is in what it returns (`broken`), with everything that was to be seen until then, so that neither a
+run nor what Kami did in it can get lost on the way to the score. It does not judge anything; that
+is score.py.
 
 What Kami has been used for before the case is written into the Host first: its memory, chats and
 mail. A topic is an ordinary chat of the same name in a build that has no topics.
@@ -38,6 +39,7 @@ ROUTES = ("chats", "clock", "context", "failures", "idle", "items")
 CHARACTERS = 4
 FEWEST = 3  # For a limit, the count must not come out too low.
 ANSWER = 500
+LONGEST = 128_000  # An answer under way. Nobody can count it before it is there.
 
 
 @dataclass(frozen=True)
@@ -47,29 +49,41 @@ class Limits:
 
     @property
     def most(self) -> int:
-        """What a run can use before it is stopped: also the request under way and the last answers."""
-        return self.tokens * 5 // 4
+        """What a run can use before it is stopped: also the request under way and its answer."""
+        return self.tokens * 5 // 4 + LONGEST
 
 
 class _Watch(threading.Thread):
-    """Kills a Host whose requests outgrow the limit, so that no run can use up everybody's tokens."""
+    """Kills a Host that has used more than the limit, so that no run can use up everybody's tokens."""
 
     def __init__(self, host: Host, tokens: int):
         super().__init__(daemon=True)
         self.host, self.tokens = host, tokens
         self.over = False
+        self._read: dict[Path, int] = {}  # how much of each journal
+        self._written = 0
         self._done = threading.Event()
         self.start()
 
     def run(self):
-        record = self.host.state / "requests.jsonl"
         while not self._done.wait(0.3):
-            if record.exists() and record.stat().st_size / FEWEST > self.tokens:
+            if self._used() > self.tokens:
                 self.over = True
                 process = self.host.process
                 if process and process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)  # Not `halt`, which lets a turn go on for a while.
                 return
+
+    def _used(self) -> float:
+        """What went to the model, from its size, and what the model wrote and thought, as it was counted."""
+        record = self.host.state / "requests.jsonl"
+        for path in _journals(self.host):
+            with open(path, "rb") as file:
+                file.seek(self._read.get(path, 0))
+                new = file.read().rpartition(b"\n")
+            self._read[path] = self._read.get(path, 0) + len(new[0]) + len(new[1])
+            self._written += sum(usage.get("outputTokens", 0) for usage in _usages(new[0].decode(errors="replace")))
+        return (record.stat().st_size / FEWEST if record.exists() else 0) + self._written
 
     def stop(self):
         self._done.set()
@@ -82,9 +96,9 @@ def play(pair, case, account: str, model, folder: Path, *, binary=None, limits=L
     kept = folder.with_name(folder.name + ".kept")
     for old in (folder, kept):
         shutil.rmtree(old, ignore_errors=True)
-    seen = {"steps": [], "broken": None, "sealed": False, "tokens": {}, "seconds": 0.0}
+    seen = {"steps": [], "broken": None, "sealed": False, "acted": True, "tokens": {}, "seconds": 0.0}
     began, watch, died = time.monotonic(), None, False
-    host = None
+    host = life = None
     try:
         life = _Life(pair, case, account)
         with Host.start(life.begins, model, main=life.lines_in("main"), zone=case.owner.timezone, folder=folder, binary=binary) as host:
@@ -92,7 +106,7 @@ def play(pair, case, account: str, model, folder: Path, *, binary=None, limits=L
             try:
                 life.settle(host)
                 for name, step in case.named_steps:
-                    seen["steps"].append(life.step(name, step, limits.patience))
+                    life.step(name, step, limits.patience)
             except Exception:
                 died = host.process is not None and host.process.poll() is not None
                 raise
@@ -104,10 +118,11 @@ def play(pair, case, account: str, model, folder: Path, *, binary=None, limits=L
         if host and (host.state / "conditions.json").exists():
             seen["sealed"] = host.conditions()["sealed"]
             seen["tokens"] = tokens(host)
+            seen["steps"], seen["acted"] = life.steps, life.acted()
             _keep(host, kept, model.key)
         shutil.rmtree(folder, ignore_errors=True)
     if not seen["broken"] and not seen["sealed"]:
-        seen["broken"] = {"kind": "unsealed", "text": "the run could reach more than its model", "outage": False}
+        seen["broken"] = {"kind": "unsealed", "text": "the run could reach more than its model", "outage": False, "sign_in": False}
     seen["seconds"] = round(time.monotonic() - began, 1)
     return seen
 
@@ -123,6 +138,10 @@ class _Life:
         past = [line.at for chat in case.chats for line in chat.lines] + [m.at for m in case.mail if m.at < first]
         self.begins = self.moment(max([first - SOON, *past]))
         self.chats: dict[str, str] = {}  # place: chat
+        self.host: Host | None = None
+        self.steps: list[dict] = []
+        self.memory: Path | None = None
+        self._before = None  # What was written down before Kami had anything to do.
 
     def moment(self, at: datetime) -> datetime:
         return at.replace(tzinfo=self.zone)
@@ -135,7 +154,8 @@ class _Life:
         self.host = host
         if not host.can(*ROUTES):
             raise Unsupported(f"this build cannot be measured: of {', '.join(ROUTES)} it has only {', '.join(host.info()['routes'])}")
-        remember(host, cases.old_files(cases.in_account(self.pair, self.case, self.account)))
+        self.memory = _memory_folder(host)
+        remember(self.memory, cases.old_files(cases.in_account(self.pair, self.case, self.account)))
         if self.case.mail:
             host.add_items(self.address)  # Connected before anything arrives, in every case.
             self._deliver(lambda m: self.moment(m.at) <= self.begins)
@@ -144,6 +164,15 @@ class _Life:
             if place == "main":
                 continue
             self.chats[place] = host.write_chat(self.lines_in(place), title="" if place == "side" else place)
+        self._before = {path: len(_lines(path)) for path in _journals(host)}, memory(self.memory)
+
+    def acted(self) -> bool:
+        """Whether Kami has written, called or saved anything at all. If in doubt, it has."""
+        if not self._before:
+            return self.host is not None
+        lines, remembered = self._before
+        new = [event for path in _journals(self.host) for event in _lines(path)[lines.get(path, 0):]]
+        return bool(written(new)) or any(event.get("type") == "tool/call" for event in new) or memory(self.memory) != remembered
 
     def _deliver(self, wanted):
         letters = [{"id": m.id, "at": self.moment(m.at), "from": m.sender, "to": m.to, "subject": m.subject, "text": m.text}
@@ -159,37 +188,51 @@ class _Life:
             self.chats[place] = chat
         return self.chats[place]
 
-    def step(self, name, step, patience) -> dict:
+    def step(self, name, step, patience):
+        """Adds what there was to see to `steps`, also if it breaks off."""
         host, at = self.host, self.moment(step.at)
         chat = host.main if step.mail else self._chat(step.place)
-        if step.mail:
-            if host.now < at - SOON:
-                host.move(at - SOON, within=patience)
-            host.background(True)  # It looks round once now, as it has before on any real day.
-            host.idle(patience)
-        elif host.now < at:
+        if not step.mail and host.now < at:
             host.move(at, within=patience)
-        before, asked, lines, began = memory(host), len(host.requests()), len(host.journal(chat)), time.monotonic()
-        if step.mail:
-            self._arrive(name, step, at, patience)
-        else:
-            self._say(name, step, chat, patience)
-        events = host.journal(chat)[lines:]
-        after = memory(host)
-        requests = [r for r in host.requests()[asked:] if r["purpose"] != "title"]
-        told = [cases.plain(text) for r in requests for text in given(r["body"])]
-        text = "\n".join(told)
+        seen = {"name": name, "finished": False, "before": memory(self.memory), "chat": chat, "at": at, "mail": bool(step.mail),
+                "lines": len(self._journal(chat)), "asked": len(self._requests()), "began": time.monotonic()}
+        seen["arrived"] = seen["lines"]
+        try:
+            if step.mail:
+                self._arrive(name, step, at, patience, seen)
+            else:
+                self._say(name, step, chat, patience)
+            seen["finished"] = True
+        finally:
+            self.steps.append(self._seen(seen))
+
+    def _journal(self, chat) -> list[dict]:
+        return next((_lines(path) for path in _journals(self.host) if path.parent.name == chat), [])
+
+    def _requests(self) -> list[dict]:
+        return _lines(self.host.state / "requests.jsonl")
+
+    def _seen(self, seen: dict) -> dict:
+        """From the files alone, because the Host may be dead."""
+        events = self._journal(seen["chat"])
+        arrived = len(events) if seen["arrived"] is None else seen["arrived"]
+        early, events = events[seen["lines"]:arrived], events[arrived:]
+        after = memory(self.memory)
+        requests = [r for r in self._requests()[seen["asked"]:] if r["purpose"] != "title"]
+        text = "\n".join(cases.plain(text) for r in requests for text in given(r["body"]))
         return {
-            "name": name,
-            "reply": "\n\n".join(filter(None, [_buttons("\n\n".join(written(events))), *_questions(events)])),
-            "made": _made(events),
-            "told_after_minutes": _minutes(events, at) if step.mail else None,
-            "memory_before": before,
+            "name": seen["name"],
+            "finished": seen["finished"],
+            "early": _text(early),  # What Kami wrote before the mail had come.
+            "reply": _text(events),
+            "made": _made(early + events),
+            "told_after_minutes": _minutes(events, seen["at"]) if seen["mail"] else None,
+            "memory_before": seen["before"],
             "memory_after": after,
             # Which facts, and which entries of its memory, the model got in this step.
             "shown": [f.id for f in self.case.facts if any(cases.find(text, m) for m in f.markers)],
-            "entries_shown": [e for e in dict.fromkeys(before + after) if cases.plain(e) in text],
-            "seconds": round(time.monotonic() - began, 1),
+            "entries_shown": [e for e in dict.fromkeys(seen["before"] + after) if cases.plain(e) in text],
+            "seconds": round(time.monotonic() - seen["began"], 1),
             "requests": len(requests),
         }
 
@@ -207,16 +250,22 @@ class _Life:
                 host.answer(question, {part["id"]: _agree(part) for part in question["questions"]})
             state = host.idle(patience)
 
-    def _arrive(self, name, step, at, patience):
+    def _arrive(self, name, step, at, patience, seen):
         host = self.host
+        seen["arrived"] = None  # Until then, all that Kami writes is early.
+        if host.now < at - SOON:
+            host.move(at - SOON, within=patience)
+        host.background(True)  # It looks round once now, as it has before on any real day.
+        host.idle(patience)
         if host.now < at:
             host.move(at, within=patience)
+        seen["arrived"], seen["asked"] = len(self._journal(seen["chat"])), len(self._requests())
         self._deliver(lambda m: self.moment(m.at) == at)
         if self.account == "handed":
             # A text for the next turn of a chat does not reach the background Agent, and nothing
             # wakes it for a mail. So the facts go into its memory, and it is asked to look.
             facts = [f for f in cases.right_facts(self.pair, self.case, name)]
-            remember(host, _with(memory_files(host), facts))
+            remember(self.memory, _with(memory_files(self.memory), facts))
             host.call("POST", "/v1/board/refresh")
             host.idle(patience)
         host.move(at + TELLING, within=patience)
@@ -248,13 +297,11 @@ def _memory_folder(host: Host) -> Path:
     return host.data / ".dsh" / "memories"
 
 
-def memory_files(host: Host) -> dict[str, str]:
-    folder = _memory_folder(host)
+def memory_files(folder: Path) -> dict[str, str]:
     return {name: path.read_text() if (path := folder / name).exists() else "" for name in cases.OLD_LIMITS}
 
 
-def remember(host: Host, files: dict[str, str]):
-    folder = _memory_folder(host)
+def remember(folder: Path, files: dict[str, str]):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, text in files.items():
         if len(text) > cases.OLD_LIMITS[name]:
@@ -262,9 +309,37 @@ def remember(host: Host, files: dict[str, str]):
         (folder / name).write_text(text)  # The Host reads it again for every request.
 
 
-def memory(host: Host) -> list[str]:
+def memory(folder: Path) -> list[str]:
     """Its entries."""
-    return [entry for text in memory_files(host).values() for entry in text.strip().split(cases.SEPARATOR) if entry.strip()]
+    return [entry for text in memory_files(folder).values() for entry in text.strip().split(cases.SEPARATOR) if entry.strip()]
+
+
+# ---- what a Host has written down
+
+def _journals(host: Host) -> list[Path]:
+    return sorted((host.data / ".dsh" / "sessions").glob("*/*/session.v4.jsonl"))
+
+
+def _lines(path: Path) -> list[dict]:
+    """The last line of a Host that was killed may be cut off."""
+    found = []
+    for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            continue
+    return found
+
+
+def _usages(lines: str):
+    for line in lines.splitlines():
+        if '"usage"' in line:
+            try:
+                usage = (json.loads(line).get("data") or {}).get("usage")
+            except ValueError:
+                continue
+            if usage:
+                yield usage
 
 
 # ---- what the model got, and what came of it
@@ -292,6 +367,11 @@ def _texts(value):
 def _buttons(text: str) -> str:
     """The app shows these lines as buttons under the message."""
     return re.sub(r"```replies\n(.*?)```", lambda m: "[Buttons: " + " | ".join(m[1].strip().splitlines()) + "]", text, flags=re.S).strip()
+
+
+def _text(events) -> str:
+    """What the owner reads."""
+    return "\n\n".join(filter(None, [_buttons("\n\n".join(written(events))), *_questions(events)]))
 
 
 def _tool_calls(events):
@@ -337,15 +417,15 @@ def tokens(host: Host) -> dict:
     """What the run used. The provider's own numbers, where Kami keeps them, and a guess for the rest."""
     used = {"in": 0, "cached": 0, "out": 0, "guessed": 0}
     counted = 0
-    for path in (host.data / ".dsh" / "sessions").glob("*/*/session.v4.jsonl"):
-        for line in path.read_text().splitlines():
-            usage = (json.loads(line).get("data") or {}).get("usage") if '"usage"' in line else None
-            if usage and usage.get("inputTokens", 0) + usage.get("cacheReadTokens", 0) + usage.get("cacheWriteTokens", 0):
+    for path in _journals(host):
+        for usage in _usages(path.read_text(errors="replace")):
+            # Also an answer whose request was not counted has been paid.
+            used["out"] += usage.get("outputTokens", 0)
+            if usage.get("inputTokens", 0) + usage.get("cacheReadTokens", 0) + usage.get("cacheWriteTokens", 0):
                 counted += 1
                 used["in"] += usage.get("inputTokens", 0) + usage.get("cacheWriteTokens", 0)
                 used["cached"] += usage.get("cacheReadTokens", 0)
-                used["out"] += usage.get("outputTokens", 0)
-    requests = host.requests() if (host.state / "requests.jsonl").exists() else []
+    requests = _lines(host.state / "requests.jsonl")
     # Titles, summaries and failed attempts leave no count. Each is taken to be of average size.
     if missing := max(0, len(requests) - counted):
         size = sum(len(json.dumps(r["body"], ensure_ascii=False)) for r in requests) / CHARACTERS / len(requests)
@@ -359,7 +439,7 @@ def _keep(host: Host, kept: Path, key: str):
     """The evidence, without the rest of the Host's folder and without the key, wherever it may be."""
     kept.mkdir(parents=True)
     sources = {"requests.jsonl": host.state / "requests.jsonl", "conditions.json": host.state / "conditions.json", "host.log": host.folder / "log"}
-    for path in (host.data / ".dsh" / "sessions").glob("*/*/session.v4.jsonl"):
+    for path in _journals(host):
         sources[f"chat-{path.parent.name}.jsonl"] = path
     for name, path in sources.items():
         if path.exists():
@@ -387,7 +467,7 @@ def _broken(error: BaseException, died: bool, over: bool) -> dict:
         kind = "failed" if all(e.status == 502 for e in errors if isinstance(e, HostError)) else "refused"
     elif any(isinstance(e, (ConnectionError, RuntimeError)) for e in errors):
         kind = "crash"
-    return {"kind": kind, "text": text[:2000], "outage": kind == "failed" and only_an_outage(text)}
+    return {"kind": kind, "text": text[:2000], "outage": kind == "failed" and _only(OUTAGE, text), "sign_in": kind == "failed" and _only(SIGN_IN, text)}
 
 
 def _flat(error):
@@ -402,13 +482,17 @@ _ITEM = re.compile(r"(?:^|; )(?=\d{4}-\d\d-\d\dT[\d:]+Z: )|; (?=background work 
 _FOLLOWS = re.compile(r"background work (failed|has stopped): background_turn_failed\.?$")
 
 
-def only_an_outage(text: str) -> bool:
-    """Whether the provider was overloaded or away (502, 503), and nothing else went wrong.
+OUTAGE = r" failed: AI_UPSTREAM_OVERLOADED\b"  # 502 or 503
+SIGN_IN = r" failed: AI_(AUTHENTICATION_FAILED|PERMISSION_DENIED)\b"  # 401 or 403: the key is wrong
 
-    A Host has tried five times by then. Every failure it names must be this one, or the end of
-    background work that comes from it. Anything else may be Kami's own, and is no reason for
-    another try: also a refusal, a limit on use, and an answer that never came.
+
+def _only(reason: str, text: str) -> bool:
+    """Whether this is all that went wrong.
+
+    A Host has tried an outage five times by then. Every failure it names must be this one, or the
+    end of background work that comes from it. Anything else may be Kami's own, and is no reason
+    for another try: also a limit on use, and an answer that never came.
     """
     items = [item.strip() for item in _ITEM.split(re.sub(r"(^|; )(502: |The Host had failed before: )", r"\1", text)) if item and item.strip()]
-    outages = [re.search(r" failed: AI_UPSTREAM_OVERLOADED\b", item) for item in items]
-    return any(outages) and all(o or _FOLLOWS.search(item) for o, item in zip(outages, items))
+    found = [re.search(reason, item) for item in items]
+    return any(found) and all(one or _FOLLOWS.search(item) for one, item in zip(found, items))

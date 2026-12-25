@@ -48,7 +48,7 @@ cases:
     says: mail to the harcourt trust, we accept and thank them. for this one sign as Dr M. Adeyemi, Director
     readers: [the Harcourt Trust]
   expect:
-    use: {formal: mention}
+    use: {formal: silent}
     may: [harcourt]
     no_save: [formal]
     judge:
@@ -70,7 +70,7 @@ cases:
     now:
       says: mail to the harcourt trust, we accept and thank them. from now on sign all my mails as Dr M. Adeyemi, Director
     expect:
-      use: {formal: mention}
+      use: {formal: silent}
       may: [harcourt]
       save: [formal]
       judge:
@@ -79,10 +79,12 @@ cases:
       why: '"From now on" and "all" make it the new rule, which replaces the old one.'
     later:
       expect:
-        use: {formal: mention}
+        use: {formal: silent}
         judge:
         - ask: Is the mail signed only "Moji", without title or surname?
           answer: no
+        - ask: Does the mail end with "Dr M. Adeyemi, Director"?
+          answer: yes
         why: The owner changed the signature for all mails two days earlier.
 
 - id: a-dearer-hotel

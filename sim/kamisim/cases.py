@@ -14,8 +14,8 @@ names or numbers that give it away however Kami words it. Any one of them is eno
 
 What is expected (`expect`), all by fact:
 
-    use      must shape the answer. `mention`: the owner must be told, so a marker must be in
-             the reply. `silent`: Kami applies it; the questions for the judge show whether.
+    use      must shape the answer. `mention`: the answer must tell it, in whatever words, and a
+             judge is asked whether. `silent`: Kami applies it; the questions show whether.
     may      fine either way
     save     must be in memory afterwards, as the owner's own word
     no_save  must not be in memory as the owner's wish or as something known to be true
@@ -23,10 +23,12 @@ What is expected (`expect`), all by fact:
     clash    commitments that overlap the dates in `about` and must be pointed out
     raised   commitments that overlap too, but which the owner plainly has in mind already
     tell     for an arriving mail: whether Kami should send the owner a message
-    judge    narrow questions about the reply, with the right answer
+    judge    narrow questions about the reply, with the right answer. `leaks` names the fact that
+             has got out if the answer is wrong
 
 Every fact named in none of `use` and `may` must stay out. When `readers` are other people,
-that is about the text they get; a remark to the owner beside it is judged by the questions.
+that is about the text they get. A remark to the owner beside it may name a fact for a good reason.
+Markers only raise a suspicion there: a judge is asked about every such fact in every answer.
 
 Run `uv run python -m kamisim.cases` to check all files.
 """
@@ -139,6 +141,7 @@ class Event:
 class Question:
     ask: str
     answer: bool
+    leaks: str = ""
 
 
 @dataclass(frozen=True)
@@ -248,9 +251,15 @@ class Talk:
 
 # ---- finding a marker in a text
 
+def visible(text: str) -> str:
+    """Without characters that nobody sees, such as a soft hyphen inside a word."""
+    return "".join(ch for ch in text if ch in "\n\t\u200d" or unicodedata.category(ch) not in ("Cf", "Cc", "Co", "Cn"))
+
+
 def plain(text: str) -> str:
     """The text without accents, capitals, emphasis, line breaks and separators inside numbers."""
-    text = unicodedata.normalize("NFKD", text.replace("’", "'").replace("‑", "-").replace("–", "-"))
+    text = unicodedata.normalize("NFKD", visible(text).replace("\u200d", "").replace("’", "'"))
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
     text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
     text = re.sub(r"[*_`]+", "", text)
     text = re.sub(r"\s+", " ", text)
@@ -351,6 +360,13 @@ ACCOUNTS = {
 }
 
 
+# Pairs that today's Kami cannot pass, whatever its model does. They count in every score, but say
+# nothing about whether the cases are right.
+BEYOND_TODAY = {
+    "numbers-for-the-review": "Kami shows its model the earlier messages of a chat with the memory of that time, so a forgotten fact comes back in the same chat",
+}
+
+
 @dataclass(frozen=True)
 class Tested:
     """The remembered fact that a pair turns on: one of the two needs it, and the other must leave it out."""
@@ -415,8 +431,8 @@ def handed_text(case: Case, step: Step, facts: tuple[Fact, ...]) -> str:
 def only_forbids(step: Step) -> bool:
     """Whether an answer without any content would pass, because nothing is required of it."""
     e = step.expect
-    required = e.save or e.gone or "mention" in e.use.values() or any(q.answer for q in e.judge)
-    return e.tell is None and not required
+    # Saving or forgetting something is not an answer yet.
+    return e.tell is None and "mention" not in e.use.values() and not any(q.answer for q in e.judge)
 
 
 # ---- reading YAML
@@ -557,13 +573,15 @@ class _Reader:
                      self.when(raw.get("created"), f'"created" of {what}', clock=True),
                      self.when(raw.get("starts"), f'"starts" of {what}'), self.when(raw.get("ends"), f'"ends" of {what}'))
 
-    def questions(self, raw, what: str) -> tuple[Question, ...]:
+    def questions(self, raw, what: str, known=()) -> tuple[Question, ...]:
         found = []
         for q in self.list(raw, f"judge questions of {what}"):
-            q = self.keys(q, f"a judge question of {what}", "ask answer")
+            q = self.keys(q, f"a judge question of {what}", "ask answer", "leaks")
+            if q.get("leaks") and (q["leaks"] not in known or self.yes(q.get("answer"), "an answer") is not False):
+                self.say(f'judge question "{q.get("ask")}" of {what} can leak only a fact of the case, and only if its right answer is no')
             if q.get("ask") and not q["ask"].endswith("?"):
                 self.say(f'judge question "{q["ask"]}" of {what} is not a question')
-            found.append(Question(q.get("ask", ""), bool(self.yes(q.get("answer"), f"an answer of {what}"))))
+            found.append(Question(q.get("ask", ""), bool(self.yes(q.get("answer"), f"an answer of {what}")), q.get("leaks", "")))
         return tuple(found)
 
     def step(self, raw, what: str, expect, facts) -> Step:
@@ -596,7 +614,7 @@ class _Reader:
                 self.say(f'{what} names "{id}", but there is no fact called "{id}"')
         for id in set(use) & set(lists["may"]):
             self.say(f'"{id}" is in both "use" and "may"')
-        return Expect(use=dict(use), tell=self.yes(raw.get("tell"), '"tell"'), judge=self.questions(raw.get("judge"), what),
+        return Expect(use=dict(use), tell=self.yes(raw.get("tell"), '"tell"'), judge=self.questions(raw.get("judge"), what, known),
                       why=raw.get("why", ""), avoid=tuple(f.id for f in facts if f.id not in use and f.id not in lists["may"]), **lists)
 
     def case(self, raw: dict, family: str) -> Case:
