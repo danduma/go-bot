@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"kami/harness/memory"
 	"kami/harness/permission"
 	"kami/harness/plan"
+	"kami/harness/recall"
 	"kami/harness/schedule"
 	"kami/harness/session"
 	"kami/harness/sessionsearch"
@@ -88,19 +90,22 @@ type NativeFactory struct {
 	// BeforePublish composes the real, unpublished Go Agent. It runs before
 	// extension binding and before any driver starts; a failure closes the
 	// prepared resources while retaining already committed Session facts.
-	SessionReady    func(*sessionformat.LiveSession)
-	BeforePublish   func(context.Context, *NativeLive) error
-	Provider        string
-	ModelID         string
-	ReasoningEffort string
-	SystemPrompt    string
-	Limits          agent.Limits
-	Children        tools.ChildCoordinator
-	SubagentPresets tools.SubagentPresetSelection
-	Schedule        *schedule.Service
-	FileAttachments attachments.FileStore
-	Memory          *memory.Folder
-	MemoryChanged   func(context.Context)
+	SessionReady       func(*sessionformat.LiveSession)
+	BeforePublish      func(context.Context, *NativeLive) error
+	Provider           string
+	ModelID            string
+	ReasoningEffort    string
+	SystemPrompt       string
+	Limits             agent.Limits
+	Children           tools.ChildCoordinator
+	SubagentPresets    tools.SubagentPresetSelection
+	Schedule           *schedule.Service
+	FileAttachments    attachments.FileStore
+	Memory             *memory.Folder
+	RecallPolicy       string
+	RecallPolicySource func() string
+	RecallTurn         func(context.Context, string, recall.Turn) recall.Turn
+	MemoryChanged      func(context.Context)
 	// MemoryCalendar is what this conversation may see of the owner's calendar.
 	MemoryCalendar memory.Calendar
 	// MemoryPlace names a conversation as the source of a note, such as "Main chat".
@@ -554,7 +559,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 		toolset = append(toolset, tools.NativeMemory{Folder: f.Memory, Changed: f.MemoryChanged, Source: f.memorySource(s)})
 	}
 	if f.SessionSearch != nil {
-		toolset = append(toolset, tools.NativeSessionSearch{Index: f.SessionSearch, SessionID: identity.SessionID})
+		toolset = append(toolset, tools.NativeSessionSearch{Index: f.SessionSearch, SessionID: identity.SessionID, TopicOf: func(id string) string { return f.recallTurn(context.Background(), id, recall.Turn{}).Topic }})
 	}
 	var presetLocal, activationLocal []agent.Tool
 	if f.Preset != nil {
@@ -621,6 +626,7 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 	loop.SetModelSelectionResolver(f.ResolveSelectedModel)
 	loop.SetToolInvocationSource(f.ToolInvocationSource)
 	loop.SetToolQuestions(questions)
+	f.bindRecall(loop, identity.SessionID, cwd)
 	loop.SetRuntimeContextSource(func(ctx context.Context, id string) ([]agent.RuntimeContextSection, error) {
 		if f.Preset != nil {
 			persona := f.Preset.Definition().Persona
@@ -636,16 +642,15 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 			}
 			rows = append(rows, extra...)
 		}
-		if f.Memory != nil && (presetSectionAllowed(f.Preset, "memory:user", "builtin:memory", true) || presetSectionAllowed(f.Preset, "memory:notes", "builtin:memory", true)) {
-			sections, err := f.Memory.PromptSections()
+		if f.Memory != nil {
+			sections, err := f.memoryRecallContext(ctx, loop, id)
 			if err != nil {
 				slog.Warn("read account memory", "error", err)
 				failure.Report(ctx, err, "reading the memory for chat %s", id)
 			}
-			for _, section := range sections {
-				rows = append(rows, agent.RuntimeContextSection{Name: section.Name, Text: section.Text, Source: "builtin:memory"})
-			}
+			rows = append(rows, sections...)
 		}
+
 		return filterPresetContexts(f.Preset, rows, true), nil
 	})
 	loop.SetPromptAssembler(func(ctx context.Context, input agent.PromptAssemblyInput) (agent.PromptAssembly, error) {
@@ -664,6 +669,9 @@ func (f NativeFactory) publish(ctx context.Context, identity NativeRuntimeIdenti
 			if suffix != "" {
 				out.SystemPrompt += "\n\n" + suffix
 			}
+		}
+		if f.recallPolicy() == "none" {
+			out.Tools = slices.DeleteFunc(slices.Clone(out.Tools), func(tool agent.ToolSpec) bool { return tool.Name == "memory" || tool.Name == "session_search" })
 		}
 		out.Contexts = filterPresetContexts(f.Preset, out.Contexts, true)
 		return out, e

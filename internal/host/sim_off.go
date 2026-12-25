@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"kami/harness/agent"
+	"kami/harness/recall"
 	sessionformat "kami/harness/session"
 	"kami/harness/skills"
 	"kami/harness/tools"
@@ -55,3 +56,7 @@ func (*simulation) serve(handler http.Handler, _ driven) http.Handler { return h
 func summarizing(ctx context.Context, _ *backgroundService, _ sessionformat.Header) context.Context {
 	return ctx
 }
+
+func (*simulation) recallPolicy() string { return "folder" }
+
+func (*simulation) recallTurn(_ string, turn recall.Turn) recall.Turn { return turn }

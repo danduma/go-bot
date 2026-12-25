@@ -432,7 +432,7 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		}
 		coldChatRead := suffix == "questions" || suffix == "permissions" ||
 			(suffix == "stream" && r.URL.Query().Get("view") == "chat")
-		if r.Method == http.MethodGet && (suffix == "transcript" || !ok && coldChatRead) {
+		if r.Method == http.MethodGet && (suffix == "recall" || suffix == "transcript" || !ok && coldChatRead) {
 			var events []sessionformat.Event
 			var err error
 			if ok {
@@ -453,6 +453,9 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 				return
 			}
 			switch suffix {
+			case "recall":
+				writeSessionJSON(w, http.StatusOK, sessionRecallRecords(events, r.URL.Query().Get("turn")))
+				return
 			case "transcript":
 				serveChatTranscript(w, r, host, id, events, runtime)
 				return

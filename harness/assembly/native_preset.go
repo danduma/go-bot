@@ -168,7 +168,7 @@ func (f NativeFactory) renderPresetPrompt(identity NativeRuntimeIdentity, toolse
 	}
 	add("persona:prefix", "builtin:persona", core)
 	add("tools:guidance", "builtin:tools", composePrompt("", toolset, cwd))
-	if f.Memory != nil {
+	if f.Memory != nil && f.recallPolicy() != "none" {
 		add("memory:instruction", "builtin:memory", f.Memory.Instruction())
 	}
 	if f.SessionSearch != nil && hasPresetTool(toolset, "session_search") {

@@ -248,3 +248,38 @@ func TestMarkersAreNotSearchable(t *testing.T) {
 		t.Fatalf("question = %q", body)
 	}
 }
+
+func TestFullRecallReadsBeyondToolBrowseWindows(t *testing.T) {
+	histories := map[string][]sessionformat.Event{}
+	var headers []sessionformat.Header
+	for i := 1; i <= 12; i++ {
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		headers = append(headers, sessionformat.Header{ID: id, CreatedAt: int64(i)})
+		histories[id] = []sessionformat.Event{historyEvent(0, "user/message", "user", fmt.Sprintf("fact-%02d", i))}
+	}
+	index, err := Open(t.Context(), filepath.Join(t.TempDir(), "full.sqlite"), "synthetic", Source{List: func(context.Context, string, int) (sessionformat.SessionListPage, error) {
+		return sessionformat.SessionListPage{Sessions: headers}, nil
+	}, Snapshot: func(_ context.Context, id string, cursor Cursor) (Snapshot, error) {
+		return Snapshot{Cursor: Cursor{Next: 1, Size: 1}, Events: histories[id][cursor.Next:]}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer index.Close()
+	all, err := index.Recall(t.Context(), "current", 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 12; i++ {
+		if !strings.Contains(all, fmt.Sprintf("fact-%02d", i)) {
+			t.Fatalf("full missed chat %d: %s", i, all)
+		}
+	}
+	small, err := index.Recall(t.Context(), "current", 180)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(small) > 180 {
+		t.Fatalf("recall exceeded budget: %d", len(small))
+	}
+}

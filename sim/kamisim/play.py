@@ -220,7 +220,8 @@ class _Life:
         early, events = events[seen["lines"]:arrived], events[arrived:]
         after = self.memory.entries()
         requests = [r for r in self._requests()[seen["asked"]:] if r["purpose"] != "title"]
-        text = "\n".join(cases.plain(text) for r in requests for text in given(r["body"]))
+        # Choosing notes reads the whole index; only what is chosen enters the conversation.
+        text = "\n".join(cases.plain(text) for r in requests if r["purpose"] != "recall" for text in given(r["body"]))
         return {
             "name": seen["name"],
             "finished": seen["finished"],

@@ -2,6 +2,7 @@ package assembly
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"kami/harness/agent"
 	"kami/harness/agentpreset"
 	"kami/harness/memory"
+	"kami/harness/recall"
 )
 
 func TestMemoryRuntimeContextFollowsPresetIndependentlyOfToolAndSystem(t *testing.T) {
@@ -35,8 +37,9 @@ func TestMemoryRuntimeContextFollowsPresetIndependentlyOfToolAndSystem(t *testin
 			d.ID = "memory-policy"
 			f, id, m := presetFixture(t, d)
 			f.Memory = memory.NewFolder(t.TempDir())
+			f.RecallTurn = func(_ context.Context, _ string, turn recall.Turn) recall.Turn { turn.Topic = "work"; return turn }
 			saveNote(t, f.Memory, memory.Note{Path: memory.CorePath, Body: "USER_SAVED_FACT"})
-			saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "AGENT_SAVED_NOTE"})
+			saveNote(t, f.Memory, memory.Note{Path: "topics/work/topic.md", Type: "Topic", Title: "Work", Body: "AGENT_SAVED_NOTE"})
 			live, err := f.Activate(t.Context(), id)
 			if err != nil {
 				t.Fatal(err)
@@ -86,7 +89,8 @@ func TestInvalidMemoryContextKeepsValidNotesAndDoesNotRewriteFiles(t *testing.T)
 	f, id, m := presetFixture(t, agentpreset.Definition{ID: "partial-memory"})
 	dir := t.TempDir()
 	f.Memory = memory.NewFolder(dir)
-	saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "VALID_NOTE"})
+	f.RecallTurn = func(_ context.Context, _ string, turn recall.Turn) recall.Turn { turn.Topic = "work"; return turn }
+	saveNote(t, f.Memory, memory.Note{Path: "topics/work/topic.md", Type: "Topic", Title: "Work", Body: "VALID_NOTE"})
 	path := filepath.Join(dir, "me", "core.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)

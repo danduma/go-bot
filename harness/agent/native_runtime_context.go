@@ -31,7 +31,7 @@ func (a *NativeLoop) SetRuntimeContextSource(source func(context.Context, string
 }
 
 func (a *NativeLoop) ensureRuntimeContext(ctx context.Context) error {
-	if a.runtimeContext == nil && a.runtimeContextSource == nil && a.promptAssembler == nil {
+	if a.runtimeContext == nil && a.runtimeContextSource == nil && a.promptAssembler == nil && a.recallSource == nil {
 		return nil
 	}
 	var sections []RuntimeContextSection

@@ -28,6 +28,9 @@ func ProjectHistoryContext(events []sessionformat.Event, resolveFile NativeFileP
 			}
 		}
 	}
+	// This text is for a summary, which must not absorb recalled notes. The surface
+	// goes back filtered too, because callers match its messages by position.
+	surface = filterRecallSurface(surface, true)
 	messages, err := nativeSurfaceModelMessages(surface, func(id string) string { return names[id] }, resolveFile, nil)
 	return surface, messages, err
 }

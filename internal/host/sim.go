@@ -64,6 +64,8 @@ type simulation struct {
 	arrived atomic.Uint64 // requests that can change something
 	served  atomic.Uint64
 
+	policy     string
+	oracle     map[string][]string
 	mu         sync.Mutex
 	handed     map[string]*handedContext // by chat
 	handedFile string
@@ -96,6 +98,9 @@ func openSimulation() (*simulation, error) {
 		where:     place{data: data, agentsHome: filepath.Join(data, ".agents"), searchIndex: filepath.Join(state, "session-search.sqlite"), listen: net.JoinHostPort("127.0.0.1", strconv.FormatUint(port, 10))},
 		clockFile: filepath.Join(state, "clock"),
 		moving:    make(chan struct{}, 1),
+	}
+	if err := s.loadRecallPolicy(); err != nil {
+		return nil, err
 	}
 	now, err := s.beginning()
 	if err != nil {

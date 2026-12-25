@@ -159,7 +159,7 @@ func TestNativeMemoryUpdatesWithinTurnAndSurvivesCompaction(t *testing.T) {
 	if systemEvents != 1 {
 		t.Fatalf("memory updates rewrote system: events=%d, want only the initial system", systemEvents)
 	}
-	saveNote(t, factory.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "Use the new archive directory."})
+	saveNote(t, factory.Memory, memory.Note{Path: memory.CorePath, Body: "Use the new archive directory."})
 	fork, err := factory.ForkChild(ctx, identity, resumed, "native-memory-fork", "Check saved notes")
 	if err != nil {
 		t.Fatal(err)

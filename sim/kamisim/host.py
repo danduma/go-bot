@@ -116,12 +116,14 @@ class Asked:
 
     @property
     def kind(self) -> str:
-        """title, summary, compaction, background or chat. The Host's own record knows it better."""
+        """title, summary, recall, compaction, background or chat. The Host's own record knows it better."""
         text = json.dumps(self.body, ensure_ascii=False)
         if "Create a concise title for an AI coding-assistant session" in text:
             return "title"
         if "Summarize the conversation ABOVE as historical evidence" in text:
             return "summary"
+        if any(t.startswith("Choose memory for this message.") for t in self._texts("system")):
+            return "recall"
         if not self.body.get("stream"):
             return "compaction"
         return "background" if "background_progress" in self.tools else "chat"
@@ -164,6 +166,7 @@ def plain_answer(asked: Asked):
     return {
         "title": "A short title",
         "summary": "The owner and Kami talked.",
+        "recall": '{"notes": [], "dates": []}',
         "compaction": "Earlier, the owner and Kami talked.",
         "background": "Nothing to do.",
     }.get(asked.kind) or f"You wrote: {asked.said}"
@@ -801,6 +804,12 @@ class Host:
     def background(self, on: bool):
         """Kami's own work between the owner's messages."""
         self.call("PUT", "/v1/settings/proactive", {"enabled": on})
+
+    def policy(self, name: str = "", oracle: dict[str, list[str]] | None = None) -> str:
+        """How memory is chosen from now on, or without a name how it is. `oracle` has the right notes by chat."""
+        if name:
+            self._sim("POST", "policy", {"policy": name, "oracle": oracle or {}})
+        return self._sim("GET", "policy")["policy"]
 
     # -- time
 

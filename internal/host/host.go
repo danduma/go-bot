@@ -24,6 +24,7 @@ import (
 	"kami/harness/failure"
 	"kami/harness/interaction"
 	"kami/harness/memory"
+	"kami/harness/recall"
 	"kami/harness/schedule"
 	"kami/harness/session"
 	"kami/harness/sessionsearch"
@@ -444,7 +445,15 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		runtime = &hostruntime.NativeRuntime{
 			Factory: assembly.NativeFactory{
-				Presets: presets,
+				Presets:            presets,
+				RecallPolicySource: sim.recallPolicy,
+				RecallTurn: func(ctx context.Context, id string, turn recall.Turn) recall.Turn {
+					if !personal {
+						turn.Audience = "channel"
+						return turn
+					}
+					return recallPlace(accountMemory, id, native.IsMainSession(id), pages, sim.recallTurn(id, turn))
+				},
 				Storage: executor.NativeFileStorage{Store: atWorkspace(workspace), SessionID: sid},
 				Builder: builder, Model: model, ResolveTurnModel: func(context.Context) (agent.TurnModel, error) {
 					if native.IsMainSession(sid) {
@@ -467,7 +476,11 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					}
 					var sections []agent.RuntimeContextSection
 					if personal {
-						sections = pages.Sections()
+						for _, section := range pages.Sections() {
+							if section.Name != "goals" {
+								sections = append(sections, section)
+							}
+						}
 					}
 					if text != "" {
 						sections = append(sections, agent.RuntimeContextSection{Name: "session-context", Text: text, Source: "builtin:session-context"})

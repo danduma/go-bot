@@ -26,6 +26,7 @@ const (
 	forChat       = "chat"
 	forTitle      = "title"
 	forCompaction = "compaction"
+	forRecall     = "recall"
 	forBackground = "background"
 )
 
@@ -135,6 +136,8 @@ func describeRequest(ctx context.Context) (recordedRequest, error) {
 		request.Purpose = forTitle
 	case "compaction":
 		request.Purpose = forCompaction
+	case "recall":
+		request.Purpose = forRecall
 	default:
 		return request, fmt.Errorf("record a model request: %q is a new purpose", purpose)
 	}

@@ -195,7 +195,7 @@ func TestPresetBindingKeepsDefinitionButRefreshesMemoryAndPluginTools(t *testing
 		t.Fatal(err)
 	}
 	pluginName = "plugin-two"
-	saveNote(t, f.Memory, memory.Note{Place: "topics/work", Title: "Archive", Body: "The archive is in the new directory."})
+	saveNote(t, f.Memory, memory.Note{Path: memory.CorePath, Body: "The archive is in the new directory."})
 	if _, err := live.Agent.RunTextTurn(t.Context(), "Second request"); err != nil {
 		t.Fatal(err)
 	}

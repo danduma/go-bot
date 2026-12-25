@@ -40,6 +40,7 @@ var simFormats = map[string]string{
 func (s *simulation) routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"clock":    s.clockHTTP,
+		"policy":   s.policyHTTP,
 		"items":    s.itemsHTTP,
 		"idle":     s.idleHTTP,
 		"context":  s.contextHTTP,

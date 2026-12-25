@@ -98,7 +98,7 @@ def test_the_memory_is_a_folder_that_kami_and_the_owner_share(model):
         assert all("violin" in r for r in model.got), model.got
         assert "violin" in (folder / "index.md").read_text()
         request = json.dumps(host.requests(chat=host.main, purpose="chat")[0]["body"])
-        assert "[people/anna.md]" in request and "Plays the violin." in request and "cello" not in request
+        assert "[people/anna.md]" not in request and "Plays the" not in request  # Kami looks up what it needs.
         assert checks.found(host) == []
 
 

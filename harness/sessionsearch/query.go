@@ -14,6 +14,7 @@ import (
 )
 
 type Query struct {
+	preferred []string
 	Text      string  `json:"query"`
 	SessionID string  `json:"session_id"`
 	Anchor    *uint64 `json:"around_message_id"`
@@ -25,6 +26,7 @@ type Query struct {
 }
 
 type Result struct {
+	Topic     string    `json:"topic,omitempty"`
 	Mode      string    `json:"mode"`
 	Sessions  []Session `json:"sessions,omitempty"`
 	SessionID string    `json:"session_id,omitempty"`
@@ -33,6 +35,7 @@ type Result struct {
 }
 
 type Session struct {
+	Topic     string   `json:"topic,omitempty"`
 	ID        string   `json:"session_id"`
 	Title     string   `json:"title,omitempty"`
 	CreatedAt int64    `json:"created_at"`
@@ -85,6 +88,12 @@ func parseDate(value string) (int64, error) {
 }
 
 func (i *Index) Query(ctx context.Context, current string, q Query) (Result, error) {
+	return i.QueryWithTopics(ctx, current, q, nil)
+}
+
+// QueryWithTopics ranks the current topic before limiting discovery and browse
+// results. Labels come from the same live topic source as the search tool.
+func (i *Index) QueryWithTopics(ctx context.Context, current string, q Query, topicOf func(string) string) (Result, error) {
 	if err := q.Validate(); err != nil {
 		return Result{}, err
 	}
@@ -93,13 +102,37 @@ func (i *Index) Query(ctx context.Context, current string, q Query) (Result, err
 	if err := i.sync(ctx); err != nil {
 		return Result{}, err
 	}
+	if topicOf != nil && q.SessionID == "" {
+		topic := topicOf(current)
+		if topic != "" {
+			rows, err := i.db.QueryContext(ctx, "SELECT id FROM sessions ORDER BY id")
+			if err != nil {
+				return Result{}, err
+			}
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					_ = rows.Close()
+					return Result{}, err
+				}
+				if topicOf(id) == topic {
+					q.preferred = append(q.preferred, id)
+				}
+			}
+			err = rows.Err()
+			_ = rows.Close()
+			if err != nil {
+				return Result{}, err
+			}
+		}
+	}
 	switch {
 	case q.SessionID != "":
 		return i.read(ctx, current, q)
 	case strings.TrimSpace(q.Text) != "":
 		return i.discover(ctx, current, q)
 	default:
-		return i.browse(ctx, current, q.Limit)
+		return i.browse(ctx, current, q)
 	}
 }
 
@@ -125,6 +158,8 @@ func (i *Index) discover(ctx context.Context, current string, q Query) (Result, 
 		conditions = append(conditions, "s.created < ?")
 		args = append(args, before)
 	}
+	order, preferredArgs := topicOrder(q.preferred)
+	args = append(args, preferredArgs...)
 	args = append(args, limit)
 	rows, err := i.db.QueryContext(ctx, `
 WITH hits AS MATERIALIZED (
@@ -137,7 +172,7 @@ WITH hits AS MATERIALIZED (
 	SELECT *, row_number() OVER (PARTITION BY id ORDER BY score, time DESC, seq DESC) AS rank FROM hits
 )
 SELECT id, created, seq, role, body, time, excerpt FROM ranked WHERE rank = 1
-ORDER BY score, time DESC, id LIMIT ?`, args...)
+ORDER BY `+order+`score, time DESC, id LIMIT ?`, args...)
 	if err != nil {
 		return Result{}, fmt.Errorf("FTS5 query failed: %w", err)
 	}
@@ -159,12 +194,16 @@ ORDER BY score, time DESC, id LIMIT ?`, args...)
 	return result, rows.Err()
 }
 
-func (i *Index) browse(ctx context.Context, current string, limit int) (Result, error) {
+func (i *Index) browse(ctx context.Context, current string, q Query) (Result, error) {
+	limit := q.Limit
 	if limit == 0 {
 		limit = 10
 	}
+	order, args := topicOrder(q.preferred)
+	args = append([]any{current}, args...)
+	args = append(args, limit)
 	rows, err := i.db.QueryContext(ctx, `SELECT s.id, s.created FROM sessions s
-WHERE s.id <> ? ORDER BY coalesce((SELECT max(m.time) FROM messages m WHERE m.session_id = s.id), s.created) DESC, s.id LIMIT ?`, current, limit)
+WHERE s.id <> ? ORDER BY `+order+`coalesce((SELECT max(m.time) FROM messages m WHERE m.session_id = s.id), s.created) DESC, s.id LIMIT ?`, args...)
 	if err != nil {
 		return Result{}, err
 	}
@@ -179,6 +218,19 @@ WHERE s.id <> ? ORDER BY coalesce((SELECT max(m.time) FROM messages m WHERE m.se
 		result.Sessions = append(result.Sessions, item)
 	}
 	return result, rows.Err()
+}
+
+func topicOrder(preferred []string) (string, []any) {
+	if len(preferred) == 0 {
+		return "", nil
+	}
+	placeholders := make([]string, len(preferred))
+	args := make([]any, len(preferred))
+	for j, id := range preferred {
+		placeholders[j] = "?"
+		args[j] = id
+	}
+	return "CASE WHEN id IN (" + strings.Join(placeholders, ",") + ") THEN 0 ELSE 1 END, ", args
 }
 
 func (i *Index) setTitle(item *Session) {

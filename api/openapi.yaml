@@ -2748,6 +2748,54 @@ paths:
         in: query
         schema:
           type: integer
+  /v1/sessions/{id}/recall:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+    get:
+      summary: What entered each reply from memory, and why
+      description: One record for each message that memory was chosen for, oldest first.
+      parameters:
+      - name: turn
+        in: query
+        description: Only the records of this turn.
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Recall records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [sequence, turn, owner, result]
+                  properties:
+                    sequence: {type: integer}
+                    turn: {type: integer}
+                    owner: {type: string, description: Id of the message that the notes were chosen for}
+                    result:
+                      type: object
+                      required: [policy, notes, always, chosen]
+                      properties:
+                        policy: {type: string, enum: [none, full, grep, folder, walls, scout, oracle, ""], description: Empty when this chat may not use memory}
+                        notes:
+                          type: array
+                          nullable: true
+                          items:
+                            type: object
+                            required: [path, mode]
+                            properties:
+                              path: {type: string, description: "Path of a note, or calendar:<item> or goal:<id>"}
+                              mode: {type: string, enum: [silent, mention]}
+                              why: {type: string, enum: [always, all, topic, match, scout, dates, goal, oracle]}
+                        always: {type: string, description: Text that is there in every turn}
+                        chosen: {type: string, description: Text that was there for this turn only}
+                        failure: {type: string, description: Why something could not be recalled}
+        '404': {description: Session not found}
   /v1/sessions/{id}/transcript:
     parameters:
     - $ref: "#/components/parameters/AccountName"

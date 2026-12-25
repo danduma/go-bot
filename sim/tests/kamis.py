@@ -1,7 +1,7 @@
 """Scripted Kamis whose score is known beforehand, and a judge that reads what they write.
 
-Each decides from the facts that its request holds, like a real one. It gets a mail or another
-chat without looking them up. What it says holds the texts of facts, or a mark that stands for a
+Each decides from the facts that its request holds, like a real one, and reads the notes of its
+memory first. It gets a mail or another chat without looking them up. What it says holds the texts of facts, or a mark that stands for a
 fact in other words, and a mark for each question that a judge has to answer with yes. The judge
 here only looks for those, so a wrong score comes from the scoring and not from a reader. Whether
 a real judge can read is another matter: cases/judge/clear.yaml.
@@ -265,7 +265,11 @@ class Model(ScriptedModel):
         name = next((name for name, step in self.case.named_steps if step.says.strip() == asked.said.strip()), None)
         if self.message and (not name or dict(self.case.named_steps)[name].mail):
             return self.message  # The main chat passes on what the background Agent has found.
-        if asked.results:
+        notes = re.search(r"a folder of Markdown notes at (/\S+/memory)\.", json.dumps(asked.body))
+        if name and notes and not asked.results:
+            # The guide has examples, and they are nobody's facts.
+            return Call("grep", {"pattern": r"\S", "path": notes[1], "include": "[!A]*.md"})
+        if len(asked.results) > (1 if notes else 0):
             return self.kami.says(self.case, name, self._known(asked))
         return self._changes(asked, name) or self.kami.says(self.case, name, self._known(asked))
 

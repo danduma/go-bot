@@ -147,7 +147,7 @@ func TestChannelSessionsKeepTheOwnersAccountOutOfGroups(t *testing.T) {
 	presets := newHostPresetRegistry()
 	metadata := &sessionmeta.Store{Root: sessionmeta.Directory(root)}
 	accountMemory := memory.NewFolder(filepath.Join(root, "memory"))
-	for _, note := range []memory.Note{{Path: memory.CorePath, Body: "PRIVATE CORE FACT"}, {Place: "topics/health", Title: "Knee", Body: "PRIVATE TOPIC NOTE"}} {
+	for _, note := range []memory.Note{{Path: memory.CorePath, Body: "PRIVATE CORE FACT"}, {Path: "topics/health/topic.md", Type: "Topic", Title: "Health", Description: "PRIVATE TOPIC NOTE"}} {
 		if _, _, err := accountMemory.Save(t.Context(), note, memory.Source{By: "test"}); err != nil {
 			t.Fatal(err)
 		}

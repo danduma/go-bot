@@ -20,6 +20,7 @@ import (
 	"kami/harness/clock"
 	agentcontent "kami/harness/content"
 	"kami/harness/failure"
+	"kami/harness/recall"
 	"kami/harness/session"
 	"kami/internal/modeldata"
 )
@@ -72,6 +73,9 @@ type NativeLoop struct {
 	retryPolicy               nativeRetryPolicy
 	filePath                  NativeFilePathResolver
 	goalClaim                 func(json.RawMessage, sessionformat.InboxState) (bool, error)
+	recallSource              func(context.Context, recall.Turn) (recall.Result, error)
+	memoryRoot                string
+	memoryCWD                 string
 	runtimeContext            func() []RuntimeContextSection
 	runtimeContextSource      func(context.Context, string) ([]RuntimeContextSection, error)
 	systemContextSource       func(context.Context, string) ([]RuntimeContextSection, error)
@@ -718,6 +722,9 @@ func (a *NativeLoop) runClaimed(ctx context.Context, releaseAdmission func()) (a
 				return "", err
 			}
 			claimedDirectUser = claimedDirectUser || incoming.Source.Kind == "user"
+			if err = a.prepareRecall(ctx, message); err != nil {
+				return "", err
+			}
 			if _, err = a.append("user/message", message, json.RawMessage(`"append"`), nil); err != nil {
 				return "", err
 			}
@@ -1299,6 +1306,9 @@ func (a *NativeLoop) logToolResult(turn uint64, step int, callSeq uint64, result
 		}
 	}
 	message["content"] = content
+	if source := a.memoryReadSource(result.Name, result.ID); source != nil {
+		message["source"] = source
+	}
 	message["toolCallId"] = result.ID
 	message["isError"] = result.IsError
 	data := map[string]any{"turn": turn, "step": step, "message": message}
@@ -1367,7 +1377,7 @@ func nativeModelMessagesCached(s *sessionformat.LiveSession, resolveFile NativeF
 	if err != nil {
 		return nil, err
 	}
-	return nativeSurfaceModelMessages(surface, s.ToolCallName, resolveFile, cache)
+	return nativeSurfaceModelMessages(recallModelSurface(surface, s.Events()), s.ToolCallName, resolveFile, cache)
 }
 
 func nativeSurfaceModelMessages(surface sessionformat.Surface, toolName func(string) string, resolveFile NativeFilePathResolver, cache map[uint64]nativeModelCacheEntry) ([]Message, error) {

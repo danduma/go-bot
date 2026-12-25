@@ -450,12 +450,10 @@ func nativeCompactSpanStable(nodes []uint64, selected *nativeCompactRange) bool 
 }
 
 func (a *NativeLoop) nativeSummaryMessages(surface sessionformat.Surface, selected *nativeCompactRange) ([]Message, error) {
-	all, err := a.modelMessages()
+	filtered := filterRecallSurface(surface, true)
+	all, err := nativeSurfaceModelMessages(filtered, a.session.ToolCallName, a.filePath, nil)
 	if err != nil {
 		return nil, err
-	}
-	if len(all) != len(surface.MessageSeqs) {
-		return nil, errors.New("native summary model projection lost source positions")
 	}
 	selectedSeqs := make(map[uint64]bool, len(selected.seqs)+1)
 	for _, seq := range selected.seqs {
@@ -467,7 +465,7 @@ func (a *NativeLoop) nativeSummaryMessages(surface sessionformat.Surface, select
 		}
 	}
 	input := make([]Message, 0, len(selectedSeqs))
-	for index, seq := range surface.MessageSeqs {
+	for index, seq := range filtered.MessageSeqs {
 		if selectedSeqs[seq] {
 			input = append(input, all[index])
 		}

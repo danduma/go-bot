@@ -11,6 +11,7 @@ import (
 type NativeSessionSearch struct {
 	Index     *sessionsearch.Index
 	SessionID string
+	TopicOf   func(string) string
 }
 
 func (t NativeSessionSearch) Spec() agent.ToolSpec {
@@ -47,9 +48,15 @@ func (t NativeSessionSearch) Execute(ctx context.Context, raw json.RawMessage) (
 	if err != nil {
 		return "", err
 	}
-	result, err := t.Index.Query(ctx, t.SessionID, q)
+	result, err := t.Index.QueryWithTopics(ctx, t.SessionID, q, t.TopicOf)
 	if err != nil {
 		return "", err
+	}
+	if t.TopicOf != nil {
+		result.Topic = t.TopicOf(result.SessionID)
+		for i := range result.Sessions {
+			result.Sessions[i].Topic = t.TopicOf(result.Sessions[i].ID)
+		}
 	}
 	out, err := json.Marshal(result)
 	return string(out), err
