@@ -110,7 +110,10 @@ type Options struct {
 	CallTool func(ctx context.Context, server, tool string, args json.RawMessage) (string, error)
 	// Changed runs when agents should look at their tools again.
 	Changed func()
-	// Every is the time between two syncs of one connection.
+	// Notify is the Host bridge to trusted connector events. Inbox acceptance
+	// later calls ReportTaken with the returned MessageID.
+	Notify func(ChangeReport) (ReportReceipt, error)
+	// Every is the interval for sources other than mail and calendar.
 	Every time.Duration
 	// Items bounds each source. The newest are kept.
 	Items int
@@ -124,6 +127,8 @@ type Service struct {
 	cancel  context.CancelFunc
 	wait    sync.WaitGroup
 
+	// reportMu serializes offers with acknowledgements and disabling proactive work.
+	reportMu sync.Mutex
 	// settings serializes changes made by the user.
 	settings        sync.Mutex
 	mu              sync.Mutex

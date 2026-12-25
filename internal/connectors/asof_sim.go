@@ -98,3 +98,6 @@ func (s *Service) OpenInbox(ctx context.Context, in *SavedSignIn) error {
 	}
 	return gate.Checked()
 }
+
+// Saved inboxes sync at each recorded arrival, even between regular intervals.
+func (s *Service) syncAtArrival() bool { return s.inbox() != nil }

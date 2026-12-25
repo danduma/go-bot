@@ -437,3 +437,18 @@ test('an owner refusal syncs without a records position change', async () => {
   assert.equal((await cache.records('one').status()).error, 'app_record_approval_refused')
   assert.equal((await store.records!.read('one'))!.queue.length, 1)
 })
+
+test('live calls use the Host transport while records remain local and app-bound', async () => {
+  const calls: string[] = []
+  const cache = new AppCache(async <T>(path: string) => { calls.push(path); return { value: 'Host answer' } as T }, memory())
+  const page = cache.pageRequest('one')
+  const post = { method: 'POST', body: '{}' }
+  assert.deepEqual(await page('/v1/apps/one/ask', post), { value: 'Host answer' })
+  await page('/v1/apps/one/fetch', post)
+  assert.deepEqual(calls, ['/v1/apps/one/ask', '/v1/apps/one/fetch'])
+  await assert.rejects(page('/v1/apps/two/ask', post))
+  await assert.rejects(page('/v1/apps/one/fetch-permissions', post))
+  await assert.rejects(cache.pageRequest('one', true)('/v1/apps/one/fetch', post))
+  assert.deepEqual(await page('/v1/apps/one/records/collections'), { collections: [] })
+  assert.equal(calls.length, 2)
+})

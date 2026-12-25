@@ -44,6 +44,8 @@ type NativeRuntime struct {
 	// WorkspaceRoot is the worker-visible mounted directory used by the
 	// readiness round trip. Empty defaults to Identity.Workspace.
 	WorkspaceRoot string
+	// PrepareUserMessage attaches Host-owned metadata before durable admission.
+	PrepareUserMessage func(context.Context, []byte) ([]byte, error)
 	// These Host observers receive committed dialogue/admission, not Agent
 	// execution middleware. They cannot change turn/step or tool decisions.
 	UserMessageAccepted func()
@@ -422,6 +424,9 @@ func (r *NativeRuntime) admit() (release func(), live *assembly.NativeLive, err 
 }
 
 func (r *NativeRuntime) SubmitText(ctx context.Context, content string) (string, error) {
+	if r.PrepareUserMessage != nil {
+		return r.submitPreparedText(ctx, content)
+	}
 	release, live, err := r.admit()
 	if err != nil {
 		return "", err
@@ -439,6 +444,13 @@ func (r *NativeRuntime) SubmitText(ctx context.Context, content string) (string,
 }
 
 func (r *NativeRuntime) SubmitMessage(ctx context.Context, message []byte) (string, error) {
+	if r.PrepareUserMessage != nil {
+		var err error
+		message, err = r.PrepareUserMessage(ctx, message)
+		if err != nil {
+			return "", err
+		}
+	}
 	release, live, err := r.admit()
 	if err != nil {
 		return "", err
@@ -459,6 +471,13 @@ func (r *NativeRuntime) SubmitMessage(ctx context.Context, message []byte) (stri
 // DeliverMessage admits an external producer input at the next step boundary
 // and wakes an idle driver. Context persistence remains owned by NativeLoop.
 func (r *NativeRuntime) DeliverMessage(ctx context.Context, message []byte) (string, error) {
+	if r.PrepareUserMessage != nil {
+		var err error
+		message, err = r.PrepareUserMessage(ctx, message)
+		if err != nil {
+			return "", err
+		}
+	}
 	release, live, err := r.admit()
 	if err != nil {
 		return "", err
@@ -764,6 +783,12 @@ func (r *NativeRuntime) AnswerQuestion(ctx context.Context, callID string, answe
 	})
 	if err != nil {
 		return err
+	}
+	if r.PrepareUserMessage != nil {
+		message, err = r.PrepareUserMessage(ctx, message)
+		if err != nil {
+			return err
+		}
 	}
 	if _, err := r.live.Agent.SteerMessage(ctx, message); err != nil {
 		return err

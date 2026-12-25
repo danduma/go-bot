@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -39,6 +40,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 	publicHandlers := make(map[string]cached)
 	chatTimingLimit := newChatTimingLimit()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/topics" || strings.HasPrefix(r.URL.Path, "/v1/topics/") {
+			serveTopics(w, r, host, options)
+			return
+		}
 		if r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") {
 			inputAttachmentsHTTP(w, r, options)
 			return
@@ -101,6 +106,15 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			}
 			for i := range listed.Sessions {
 				listed.Sessions[i].IsMain = host.IsMainSession(listed.Sessions[i].SessionID)
+				if options.Topics != nil {
+					slug, e := options.Topics.ChatTopic(listed.Sessions[i].SessionID)
+					if e != nil {
+						topicError(w, e)
+						return
+					}
+					listed.Sessions[i].Topic = slug
+					_, listed.Sessions[i].TopicChat = primarySessionTopic(options.Topics, listed.Sessions[i].SessionID)
+				}
 			}
 			_ = json.NewEncoder(w).Encode(listed)
 			return
@@ -163,9 +177,13 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			var request struct {
 				SessionID          string `json:"sessionId"`
 				WorkspaceSessionID string `json:"workspaceSessionId,omitempty"`
+				Topic              string `json:"topic"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || uuid.Validate(request.SessionID) != nil {
 				http.Error(w, "invalid Session ID", http.StatusBadRequest)
+				return
+			}
+			if !topicDestination(w, options, request.Topic) {
 				return
 			}
 			if _, ok := host.Session(request.SessionID); !ok {
@@ -195,9 +213,15 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 					return
 				}
 			}
+			if request.Topic != "" {
+				if err := options.Topics.MoveChat(r.Context(), request.SessionID, request.Topic); err != nil {
+					topicError(w, err)
+					return
+				}
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]string{"sessionId": request.SessionID})
+			_ = json.NewEncoder(w).Encode(map[string]string{"sessionId": request.SessionID, "topic": request.Topic})
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/internal/host/sessions/") {
@@ -260,14 +284,33 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			return
 		}
 		if r.Method == http.MethodPost && r.URL.Path == "/v1/sessions" {
+			var input struct {
+				Topic string `json:"topic"`
+			}
+			if r.Body != nil {
+				err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input)
+				if err != nil && !errors.Is(err, io.EOF) {
+					writeSessionJSON(w, 400, map[string]string{"error": "invalid_session_request"})
+					return
+				}
+			}
+			if !topicDestination(w, options, input.Topic) {
+				return
+			}
 			id := uuid.NewString()
 			if _, err := host.Activate(r.Context(), id, false); err != nil {
 				http.Error(w, "Session creation failed", http.StatusServiceUnavailable)
 				return
 			}
+			if input.Topic != "" {
+				if err := options.Topics.MoveChat(r.Context(), id, input.Topic); err != nil {
+					topicError(w, err)
+					return
+				}
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]string{"sessionId": id})
+			_ = json.NewEncoder(w).Encode(map[string]string{"sessionId": id, "topic": input.Topic})
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, publicPrefix) {
@@ -276,6 +319,15 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		}
 		rest := strings.TrimPrefix(r.URL.Path, publicPrefix)
 		id, suffix, _ := strings.Cut(rest, "/")
+		if r.Method == http.MethodPatch && suffix == "" && rest == id && uuid.Validate(id) == nil {
+			unlock, ok := mutationLocks.lock(r.Context(), id)
+			if !ok {
+				return
+			}
+			defer unlock()
+			moveSessionTopic(w, r, host, options, id)
+			return
+		}
 		if !visible(id) {
 			http.NotFound(w, r)
 			return
@@ -474,6 +526,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			}
 		}
 		if r.Method == http.MethodPut && suffix == "title" && uuid.Validate(id) == nil {
+			if _, fixed := primarySessionTopic(options.Topics, id); fixed {
+				writeSessionJSON(w, 409, map[string]string{"error": "topic_chat_title_fixed"})
+				return
+			}
 			if host.IsMainSession(id) {
 				writeSessionJSON(w, 409, map[string]string{"error": "main_session_title_fixed"})
 				return

@@ -19,6 +19,11 @@ import (
 type Item struct {
 	ID, Version, Title, URL, Author, Text string
 	At                                    time.Time
+	// Edited is when the provider last changed the item, independently of At.
+	Edited time.Time
+	// Series identifies a recurring calendar series in the same namespace as ID.
+	// Separate occurrences keep their own IDs and times.
+	Series string
 	// Ends is the end of a calendar entry, whose start is At. Of a WholeDay entry only
 	// the dates count, and Ends is the day after the last.
 	Ends     time.Time

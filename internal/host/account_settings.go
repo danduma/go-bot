@@ -18,6 +18,7 @@ import (
 	"kami/internal/hostruntime"
 	"kami/internal/modelauth"
 	"kami/internal/modelsettings"
+	"kami/internal/topics"
 	"kami/plugin"
 )
 
@@ -55,6 +56,7 @@ func openAccountSettings(ctx context.Context, home, userID string, secrets *cred
 }
 
 type hostAccountHTTP struct {
+	topics        *topics.Service
 	oauth         *modelauth.Manager
 	modelSurface  *authorization.Surface
 	store         *accountsettings.Store
@@ -118,6 +120,7 @@ func (h *hostAccountHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/v1/sessions" && r.Method == http.MethodPost:
 		var input struct {
 			WorkspaceSessionID string `json:"workspaceSessionId"`
+			Topic              string `json:"topic"`
 		}
 		if r.Body != nil {
 			d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
@@ -141,7 +144,7 @@ func (h *hostAccountHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			settingsError(w, 409, "model_default_required")
 			return
 		}
-		body, _ := json.Marshal(map[string]string{"sessionId": id, "workspaceSessionId": input.WorkspaceSessionID})
+		body, _ := json.Marshal(map[string]string{"sessionId": id, "workspaceSessionId": input.WorkspaceSessionID, "topic": input.Topic})
 		r = r.Clone(r.Context())
 		urlCopy := *r.URL
 		r.URL = &urlCopy
@@ -177,7 +180,8 @@ func (h *hostAccountHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			state := h.store.ModelSnapshot()
 			choice, exists := state.Sessions[id]
-			if !exists && id == h.store.Snapshot().MainSessionID {
+			_, isTopicChat := primaryTopic(h.topics, id)
+			if !exists && (id == h.store.Snapshot().MainSessionID || isTopicChat) {
 				if err := h.models.reserve(id); err != nil {
 					settingsError(w, 409, err.Error())
 					return

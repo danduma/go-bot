@@ -1,3 +1,4 @@
+import { FetchPermissions } from './StoredKeyPermissions'
 import { useApps, useCachedApp, useAppCache, useOpenApp } from './cacheContext'
 import { DeleteAppDialog } from './DeleteAppDialog'
 import { AppMarket } from './AppMarket'
@@ -102,6 +103,7 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
           <details className="app-actions" ref={actions} onKeyDown={event => { if (event.key === 'Escape' && actions.current) { actions.current.open = false; actions.current.querySelector('summary')?.focus() } }}>
             <summary role="button" className="icon-button" aria-label={t('App actions')} title={t('App actions')}><Ellipsis size={20} /></summary>
             <div className="app-actions-menu">
+              <FetchPermissions key={chosen.id} id={chosen.id} language={language} request={cache.request} />
               <button type="button" disabled={busy} onClick={() => void update(chosen, { pinned: !chosen.pinned })}><Pin size={16} />{t(chosen.pinned ? 'Unpin' : 'Pin')}</button>
               <button type="button" className="app-delete-action" disabled={busy} onClick={() => confirmDelete(chosen)}><Trash2 size={16} />{t('Delete app')}</button>
             </div>
@@ -116,6 +118,7 @@ export function Apps({ userId, language, request, onCreate, headerActions, t, se
       </>}
     </section>
     {rowMenu && <div ref={rowMenuRef} className="app-actions-menu app-row-menu" style={{ left: rowMenu.left, top: rowMenu.top }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.app-entry-more[aria-expanded="true"]')?.focus() } }}>
+      <FetchPermissions key={rowMenu.row.id} id={rowMenu.row.id} language={language} request={cache.request} />
       <button type="button" autoFocus disabled={busy} onClick={() => { void update(rowMenu.row, { pinned: !rowMenu.row.pinned }); setRowMenu(undefined) }}><Pin size={16} />{t(rowMenu.row.pinned ? 'Unpin' : 'Pin')}</button>
       <button type="button" className="app-delete-action" disabled={busy} onClick={() => confirmDelete(rowMenu.row)}><Trash2 size={16} />{t('Delete app')}</button>
     </div>}

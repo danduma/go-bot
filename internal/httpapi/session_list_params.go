@@ -30,6 +30,8 @@ type UserSessionPage struct {
 	NextCursor string              `json:"nextCursor,omitempty"`
 }
 type ListedUserSession struct {
+	Topic     string    `json:"topic,omitempty"`
+	TopicChat bool      `json:"topicChat,omitempty"`
 	IsMain    bool      `json:"isMain,omitempty"`
 	SessionID string    `json:"sessionId"`
 	CreatedAt time.Time `json:"createdAt"`

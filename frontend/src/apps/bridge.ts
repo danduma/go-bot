@@ -52,6 +52,12 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
         }
         break
       }
+      case 'fetch':
+        reply.value = await request(base + '/fetch', write('POST', { url: a.url, method: a.method, headers: a.headers, body: a.body, key: a.key }))
+        break
+      case 'ask':
+        reply.value = await request(base + '/ask', write('POST', { prompt: a.prompt, schema: a.schema }))
+        break
       case 'records.collections':
         reply.value = (await request<{ collections: string[] }>(base + '/records/collections')).collections
         break
@@ -86,7 +92,9 @@ export async function handleAppMessage(raw: unknown, id: string, request: AppReq
       reply.error = media?.transport.translate?.(mediaError(error)) ?? mediaError(error)
       return reply
     }
-    reply.code = readOnly ? 'read_only' : recordErrorCode(error)
+    const liveCall = m.method === 'fetch' || m.method === 'ask'
+    const code = (error as { code?: unknown })?.code
+    reply.code = readOnly ? 'read_only' : liveCall ? (typeof code === 'string' ? code : 'request_failed') : recordErrorCode(error)
     reply.error = readOnly ? 'Preview is read-only. Publish before saving.' : reply.code
   }
   return reply

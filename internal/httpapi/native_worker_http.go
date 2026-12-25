@@ -25,6 +25,7 @@ import (
 	"kami/harness/schedule"
 	"kami/harness/session"
 	"kami/internal/hostruntime"
+	"kami/internal/topics"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -63,6 +64,8 @@ type permissionRuntime interface {
 }
 
 type NativeWorkerHTTPOptions struct {
+	Topics            *topics.Service
+	CanMoveTopicChat  func(context.Context, string) error
 	ExtraActivity     func() (sessionformat.ActivitySnapshot, error)
 	HostFilesRoot     string
 	ReadSchedules     func(context.Context) (schedule.Document, error)

@@ -52,6 +52,7 @@ import (
 	"kami/internal/proactive"
 	"kami/internal/sessionmeta"
 	"kami/internal/speech"
+	"kami/internal/topics"
 	mcpconfig "kami/mcp"
 	"kami/plugin"
 	imageproviders "kami/providers/image"
@@ -234,7 +235,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	chatConnections := connectChatOptions(native, metadata)
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
 		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged, Transport: sim.google(),
-		Approvals: desk.Service, CallTool: mcpManager.CallTool, Chat: chatConnections,
+		Approvals: desk.Service, CallTool: mcpManager.CallTool, Chat: chatConnections, Notify: connectorNotify(backgroundRef.Load),
 	})
 	if err != nil {
 		return fmt.Errorf("open connectors: %w", err)
@@ -320,9 +321,20 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	var cliAgents atomic.Pointer[hostCLIAgents]
 	var titles titleCache
+	var topicService *topics.Service
+	topicVisible := func(id string) bool {
+		if topicService == nil {
+			return true
+		}
+		visible, err := topicService.ChatVisible(id)
+		return err == nil && visible
+	}
 	native.ReadTitle = func(sid string) string {
 		if native.IsMainSession(sid) {
 			return pages.CalledName()
+		}
+		if topic, ok := primaryTopic(topicService, sid); ok {
+			return topic.Title
 		}
 		load := func() (string, error) {
 			window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})
@@ -389,10 +401,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 
 	native.List = func(ctx context.Context, cursor string, limit int) (sessionformat.SessionListPage, error) {
-		return listHostSessions(ctx, root, cursor, limit)
+		return listHostSessions(ctx, root, cursor, limit, topicVisible)
 	}
 	native.LatestSession = func(ctx context.Context) (sessionformat.SessionListPage, error) {
-		return latestHostSession(ctx, root)
+		return latestHostSession(ctx, root, topicVisible)
 	}
 	accountMemory := memory.NewFolder(filepath.Join(root, "memory"))
 	accountMemory.State = filepath.Join(dshHome, "storages", "clashes.json")
@@ -400,6 +412,19 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		slog.Error("prepare the memory folder", "error", err)
 		failure.Report(runCtx, err, "preparing the memory folder")
 	}
+	topicService = topics.New(accountMemory, filepath.Join(dshHome, "storages", "topics.json"), topicChats{
+		native: native, root: root, claim: claims.Acquire, preset: func(ctx context.Context) (string, error) {
+			binding, err := presets.Resolve(ctx, "")
+			if err != nil {
+				return "", err
+			}
+			return binding.ID(), nil
+		},
+	})
+	if err := topicService.Prepare(ctx); err != nil {
+		return fmt.Errorf("prepare topics: %w", err)
+	}
+
 	history, err := sessionsearch.Open(ctx, where.searchIndex, c.Host.AccountID, sessionsearch.Source{
 		List: native.List, Snapshot: historySnapshot(native), Title: native.ReadTitle,
 	})
@@ -453,7 +478,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 						turn.Audience = "channel"
 						return turn
 					}
-					return recallPlace(accountMemory, id, native.IsMainSession(id), pages, sim.recallTurn(id, turn))
+					return recallPlace(accountMemory, id, native.IsMainSession(id), pages, sim.recallTurn(id, turn), topicService)
 				},
 				Storage: executor.NativeFileStorage{Store: atWorkspace(workspace), SessionID: sid},
 				Builder: builder, Model: model, ResolveTurnModel: func(context.Context) (agent.TurnModel, error) {
@@ -508,11 +533,16 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			HostOwnsSchedule:    true,
 			UserMessageAccepted: messageAccepted,
 			TitleGenerator: func(ctx context.Context, route agent.ModelRoute, text string) (string, error) {
+				if topic, ok := primaryTopic(topicService, sid); ok {
+					return topic.Title, nil
+				}
 				return models.generateTitle(ctx, route, text)
 			},
 			TurnCommitted: func(events []sessionformat.Event) {
 				if background := backgroundRef.Load(); personal && background != nil {
 					background.observeTurn(events)
+					topic, _ := topicService.ChatTopic(sid)
+					background.observeLearningTurn(sid, topic, events)
 				}
 				if personal {
 					desk.withdrawStopped(sid, events)
@@ -524,7 +554,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				}
 			},
 		}
-		if native.IsMainSession(sid) || !personal {
+		_, isTopicChat := primaryTopic(topicService, sid)
+		if native.IsMainSession(sid) || !personal || isTopicChat {
 			runtime.TitleGenerator = nil
 		}
 		if personal && !unattended {
@@ -536,6 +567,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			announceQuestions(runtime, pages)
 		}
 		if personal {
+			runtime.PrepareUserMessage = prepareTopicMessage(topicService)
 			runtime.Factory.LocalToolSource = func(ctx context.Context, _ string) ([]agent.Tool, error) {
 				available := append(pages.Tools(), heldTools(channelRef.Load(), connectorService, scope())...)
 				binding, err := presets.Resolve(ctx, runtime.Identity.AgentPreset)
@@ -545,6 +577,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if sim == nil && binding.Definition().Tools.Allows("send_message", "builtin:send_message") {
 					available = append(available, cliQuestionMessage{fallback: tools.SendMessage{Coordinator: runtime, SenderID: sid}, host: cliAgents.Load, parent: sid})
 				}
+				available = append(available, topicTools(topicService, binding.Definition().Tools, native.PublishHostEvent)...)
 				return available, nil
 			}
 		}
@@ -559,6 +592,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err != nil {
 		return fmt.Errorf("prepare proactive service: %w", err)
 	}
+	background.reports = connectorService
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {
@@ -590,10 +624,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		d := account.Snapshot()
 		background.settings.Store(&backgroundSettings{Enabled: d.Proactive.Enabled, MainSessionID: d.MainSessionID})
-		if native.IsMainSession(d.MainSessionID) {
-			if err := background.mainReady(runCtx, d.MainSessionID); err != nil {
-				slog.Warn("apply proactive settings", "error", err)
-			}
+		if err := background.mainReady(runCtx, d.MainSessionID); err != nil {
+			slog.Warn("apply proactive settings", "error", err)
 		}
 		if modelChanged {
 			native.WakeSessions()
@@ -715,11 +747,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}()
 	}
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
-		ExtraActivity: cliAgents.Load().Activity(channelAgents.Activity),
-		HostFilesRoot: root,
+		ExtraActivity:    cliAgents.Load().Activity(channelAgents.Activity),
+		HostFilesRoot:    root,
+		Topics:           topicService,
+		CanMoveTopicChat: func(ctx context.Context, id string) error { return movableTopicChat(ctx, root, native, id) },
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)
-			return err == nil && meta.OwnerScope == "personal"
+			return err == nil && meta.OwnerScope == "personal" && topicVisible(id)
 		},
 		ReadSchedules: scheduleStore.Load,
 		Images:        images, Files: files, ImageInputEnabled: true,
@@ -727,7 +761,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	})
 	var draining atomic.Bool
 	ready := Ready{RunID: c.Host.RunID, APIVersion: "v1"}
-	accountHTTP := &hostAccountHTTP{oauth: modelOAuth, modelSurface: modelSurface, store: account, native: native, models: models, background: background, base: base}
+	accountHTTP := &hostAccountHTTP{topics: topicService, oauth: modelOAuth, modelSurface: modelSurface, store: account, native: native, models: models, background: background, base: base}
 	accountHTTP.applyProvider = func(image bool) error {
 		if image {
 			return imageGeneration.configure(account.ProviderSettings(true).Current(imageproviders.Default))

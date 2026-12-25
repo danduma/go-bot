@@ -70,7 +70,7 @@ func findHostSession(ctx context.Context, root, id string) (sessionformat.Header
 
 // listHostSessions discovers conversations from durable journals. Several
 // top-level Session IDs can share one project and its files.
-func listHostSessions(ctx context.Context, root, cursor string, limit int) (sessionformat.SessionListPage, error) {
+func listHostSessions(ctx context.Context, root, cursor string, limit int, visible ...func(string) bool) (sessionformat.SessionListPage, error) {
 	if (cursor != "" && uuid.Validate(cursor) != nil) || limit < 1 || limit > 100 {
 		return sessionformat.SessionListPage{}, errors.New("invalid Host Session page request")
 	}
@@ -86,7 +86,7 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int) (sess
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
 		}
-		if !ok {
+		if !ok || len(visible) > 0 && !visible[0](header.ID) {
 			continue
 		}
 		if len(page.Sessions) == limit {
@@ -98,7 +98,7 @@ func listHostSessions(ctx context.Context, root, cursor string, limit int) (sess
 	return page, nil
 }
 
-func latestHostSession(ctx context.Context, root string) (sessionformat.SessionListPage, error) {
+func latestHostSession(ctx context.Context, root string, visible ...func(string) bool) (sessionformat.SessionListPage, error) {
 	logs := sessionLogRoot(root)
 	candidates, err := hostSessionCandidates(ctx, logs, "")
 	if err != nil {
@@ -110,7 +110,7 @@ func latestHostSession(ctx context.Context, root string) (sessionformat.SessionL
 		if err != nil {
 			return sessionformat.SessionListPage{}, err
 		}
-		if ok && (latest.ID == "" || header.CreatedAt > latest.CreatedAt || header.CreatedAt == latest.CreatedAt && header.ID < latest.ID) {
+		if ok && (len(visible) == 0 || visible[0](header.ID)) && (latest.ID == "" || header.CreatedAt > latest.CreatedAt || header.CreatedAt == latest.CreatedAt && header.ID < latest.ID) {
 			latest = header
 		}
 	}

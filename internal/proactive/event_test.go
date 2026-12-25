@@ -29,6 +29,10 @@ func TestPluginEventRejectsInvalidOrOversizedFacts(t *testing.T) {
 }
 
 func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T) {
+	testEventsBypassConversationWindows(t, examplePluginEvent())
+}
+
+func testEventsBypassConversationWindows(t *testing.T, event PluginEvent) {
 	synctest.Test(t, func(t *testing.T) {
 		hooks := testHooks()
 		admitted := make(chan PluginEvent, 3)
@@ -49,7 +53,7 @@ func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if receipt, err := service.Notify(examplePluginEvent()); err != nil || receipt.Accepted || receipt.Reason != "disabled" {
+		if receipt, err := service.Notify(event); err != nil || receipt.Accepted || receipt.Reason != "disabled" {
 			t.Fatalf("disabled admission: %+v %v", receipt, err)
 		}
 		if err := service.Configure(true, mainID); err != nil {
@@ -61,7 +65,7 @@ func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T)
 		if err := service.Changed(); err != nil {
 			t.Fatal(err)
 		}
-		if receipt, err := service.Notify(examplePluginEvent()); err != nil || !receipt.Accepted {
+		if receipt, err := service.Notify(event); err != nil || !receipt.Accepted {
 			t.Fatalf("admission: %+v %v", receipt, err)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -79,10 +83,11 @@ func TestPluginEventsBypassConversationWindowsAndWaitForCurrentRun(t *testing.T)
 			Source  PluginSource
 			Content []struct{ Text string }
 		}
-		if json.Unmarshal(first.Message(), &message) != nil || message.Role != "user" || message.Source.Kind != "plugin" || !strings.Contains(message.Content[0].Text, `"pluginId":"github"`) {
+		source, _ := json.Marshal(event.Source)
+		if json.Unmarshal(first.Message(), &message) != nil || message.Role != "user" || message.Source != event.Source || !strings.Contains(message.Content[0].Text, string(source)) {
 			t.Fatal("event lost its model-visible provenance")
 		}
-		if receipt, err := service.Notify(examplePluginEvent()); err != nil || !receipt.Accepted {
+		if receipt, err := service.Notify(event); err != nil || !receipt.Accepted {
 			t.Fatalf("busy admission: %+v %v", receipt, err)
 		}
 		synctest.Wait()

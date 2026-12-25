@@ -2419,6 +2419,111 @@ paths:
           description: Unsupported provider
         '404':
           description: Account not found
+  /v1/topics:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List topics and their lasting chats
+      operationId: listTopics
+      parameters:
+      - {name: archived, in: query, schema: {type: boolean, default: false}, description: Include archived topics.}
+      responses:
+        '200':
+          description: Topics in stable slug order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [topics]
+                properties:
+                  topics:
+                    type: array
+                    items: {$ref: '#/components/schemas/Topic'}
+        '503': {description: Topic storage unavailable}
+    post:
+      summary: Create a topic with an ordinary personal chat
+      operationId: createTopic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1}
+      responses:
+        '201':
+          description: Topic and its chat created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Topic'}
+        '400': {description: A nonempty name is required}
+        '503': {description: Topic storage unavailable}
+  /v1/topics/from-chat:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    post:
+      summary: Turn an existing personal chat into a topic
+      operationId: promoteChatToTopic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, sessionId]
+              properties:
+                name: {type: string, minLength: 1}
+                sessionId: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Topic created, retaining the original chat and messages
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Topic'}
+        '400': {description: Invalid name or chat ID}
+        '404': {description: Personal chat not found}
+        '409': {description: Main and primary topic chats cannot be promoted}
+        '503': {description: Topic storage unavailable}
+  /v1/topics/{slug}:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: slug, in: path, required: true, schema: {type: string}, description: Immutable topic slug.}
+    get:
+      summary: Read a topic, including an archived one
+      operationId: getTopic
+      responses:
+        '200':
+          description: Topic
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Topic'}
+        '404': {description: Topic not found}
+        '503': {description: Topic storage unavailable}
+    patch:
+      summary: Rename, archive or restore a topic
+      description: Renaming preserves the slug and chat ID. Archiving hides all its chats; restoring brings them back without changing messages.
+      operationId: updateTopic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: {type: string, minLength: 1}
+                archived: {type: boolean}
+      responses:
+        '200':
+          description: Updated topic
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Topic'}
+        '400': {description: Invalid update}
+        '404': {description: Topic not found}
+        '503': {description: Topic storage unavailable}
   /v1/sessions:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -2431,6 +2536,9 @@ paths:
             schema:
               type: object
               properties:
+                topic:
+                  type: string
+                  description: Topic slug for the new chat. Omit or use an empty string for a side chat.
                 workspaceSessionId:
                   type: string
                   format: uuid
@@ -2457,7 +2565,7 @@ paths:
         '503':
           description: Service unavailable
     get:
-      summary: List persisted and unarchived top-level sessions
+      summary: List personal chats outside archived topics, with no age expiry
       operationId: get__v1_sessions
       parameters:
       - name: latest
@@ -2500,6 +2608,12 @@ paths:
                           type: string
                         cwd:
                           type: string
+                        topic:
+                          type: string
+                          description: Immutable topic slug; absent for side chats and the main chat.
+                        topicChat:
+                          type: boolean
+                          description: True for the topic's lasting primary chat, whose title is the topic name.
                         isMain:
                           type: boolean
                           description: True for the account main chat
@@ -2516,6 +2630,35 @@ paths:
   /v1/sessions/{id}:
     parameters:
     - $ref: "#/components/parameters/AccountName"
+    patch:
+      summary: Move a personal chat into a topic or back to side chats
+      operationId: moveChatToTopic
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic]
+              properties:
+                topic: {type: string, description: Topic slug, or an empty string to make this a side chat.}
+      responses:
+        '200':
+          description: Membership updated; messages and ownership are retained
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionId, topic]
+                properties:
+                  sessionId: {type: string, format: uuid}
+                  topic: {type: string}
+        '400': {description: Topic field is required}
+        '404': {description: Personal chat or topic not found}
+        '409': {description: Main and primary topic chats cannot move}
+        '503': {description: Topic storage unavailable}
     delete:
       summary: Archive a top-level session and retain its data on disk
       operationId: archiveSession
@@ -3629,6 +3772,15 @@ components:
       description: Path within the build, including nested directories
       schema: {type: string}
   schemas:
+    Topic:
+      type: object
+      required: [slug, title, sessionId, path, archived]
+      properties:
+        slug: {type: string, description: Immutable ID stored in chat membership and topic tags.}
+        title: {type: string}
+        sessionId: {type: string, format: uuid}
+        path: {type: string, description: Topic note path relative to the memory folder.}
+        archived: {type: boolean}
     BoardSettings:
       type: object
       properties:

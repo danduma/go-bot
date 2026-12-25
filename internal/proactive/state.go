@@ -32,6 +32,7 @@ type State struct {
 	NextCheck        *LegacyCheck `json:"nextCheck,omitempty"`
 	LastRunStartedAt int64        `json:"lastRunStartedAt,omitempty"`
 	LastCompletedAt  int64        `json:"lastCompletedAt,omitempty"`
+	RunPending       bool         `json:"runPending,omitempty"` // timestamps can be equal across immediate turns
 	PendingChange    bool         `json:"pendingChange"`
 	LastChangeAt     int64        `json:"lastChangeAt,omitempty"`
 	LastError        string       `json:"lastError,omitempty"`

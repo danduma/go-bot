@@ -369,6 +369,7 @@ export class AppCache {
           }
         }
       }
+      if (!readOnly && method === 'POST' && [base + '/fetch', base + '/ask'].includes(url.pathname)) return this.request<T>(path, options)
       throw Error('Unsupported operation')
     }
   }

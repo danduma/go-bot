@@ -26,8 +26,11 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 		return nil
 	}
 	var incoming struct {
-		ID      string
-		Source  struct{ Kind, ClientTimeZone string }
+		ID     string
+		Source struct {
+			Kind, ClientTimeZone string
+			Topics               []string
+		}
 		Content []struct{ Type, Text string }
 	}
 	if err := json.Unmarshal(raw, &incoming); err != nil {
@@ -41,14 +44,17 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 	if _, started := recallOwner(events); background && started {
 		return nil // News that arrives during a turn leaves the notes of its message in place.
 	}
-	turn := recall.Turn{Message: recallText(incoming.Content), Background: background}
+	turn := recall.Turn{Message: recallText(incoming.Content), MessageTopics: incoming.Source.Topics, Background: background}
 	zone := incoming.Source.ClientTimeZone
 	var starts []int // where each of the owner's messages is in Recent
 	for _, event := range events {
 		switch event.Type {
 		case "user/message":
 			var m struct {
-				Source  struct{ Kind, ClientTimeZone string }
+				Source struct {
+					Kind, ClientTimeZone string
+					Topics               []string
+				}
 				Content []struct{ Type, Text string }
 			}
 			if json.Unmarshal(event.Data, &m) != nil || !recallOwnerMessage(m.Source.Kind) {
@@ -59,6 +65,7 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 			}
 			text := recallText(m.Content)
 			turn.History = append(turn.History, text)
+			turn.HistoryTopics = append(turn.HistoryTopics, m.Source.Topics)
 			starts = append(starts, len(turn.Recent))
 			turn.Recent = append(turn.Recent, "Owner: "+text)
 		case "assistant/message":
@@ -72,6 +79,7 @@ func (a *NativeLoop) prepareRecall(ctx context.Context, raw json.RawMessage) err
 	}
 	if len(turn.History) > 5 {
 		turn.Recent = turn.Recent[starts[len(starts)-5]:]
+		turn.HistoryTopics = turn.HistoryTopics[len(turn.History)-5:]
 		turn.History = turn.History[len(turn.History)-5:]
 	}
 	turn.Now = clock.Now().UTC()
@@ -260,25 +268,33 @@ func (a *NativeLoop) memoryReadSource(resultName, callID string) map[string]any 
 	return nil
 }
 
-func (a *NativeLoop) RecallHistory() []string {
-	var history []string
+func (a *NativeLoop) RecallHistory() []string { return a.RecallHistoryTurn().History }
+
+// RecallHistoryTurn keeps each message's saved topic bindings beside its text.
+func (a *NativeLoop) RecallHistoryTurn() recall.Turn {
+	var turn recall.Turn
 	for _, event := range a.session.Events() {
 		if event.Type != "user/message" {
 			continue
 		}
-		var m struct {
-			Source  struct{ Kind string }
+		var message struct {
+			Source struct {
+				Kind   string
+				Topics []string
+			}
 			Content []struct{ Type, Text string }
 		}
-		if json.Unmarshal(event.Data, &m) != nil || !recallOwnerMessage(m.Source.Kind) {
+		if json.Unmarshal(event.Data, &message) != nil || !recallOwnerMessage(message.Source.Kind) {
 			continue
 		}
-		history = append(history, recallText(m.Content))
+		turn.History = append(turn.History, recallText(message.Content))
+		turn.HistoryTopics = append(turn.HistoryTopics, message.Source.Topics)
 	}
-	if len(history) > 6 {
-		history = history[len(history)-6:]
+	if len(turn.History) > 6 {
+		turn.HistoryTopics = turn.HistoryTopics[len(turn.History)-6:]
+		turn.History = turn.History[len(turn.History)-6:]
 	}
-	return history
+	return turn
 }
 
 func (a *NativeLoop) ScoutRecall(ctx context.Context, input recall.ScoutInput) (recall.Selection, error) {

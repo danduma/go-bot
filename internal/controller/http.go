@@ -93,7 +93,7 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 		isHost := r.URL.Path == "/v1/host" || strings.HasPrefix(r.URL.Path, "/v1/host/") || strings.HasPrefix(r.URL.Path, "/v1/hosts/")
 		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/apps" || strings.HasPrefix(r.URL.Path, "/v1/apps/") || r.URL.Path == "/v1/board" || strings.HasPrefix(r.URL.Path, "/v1/board/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
 		isSession = isSession || r.URL.Path == "/v1/waiting"
-		for _, path := range []string{"/v1/channels", "/v1/connectors", "/v1/speech", "/v1/approvals"} {
+		for _, path := range []string{"/v1/topics", "/v1/channels", "/v1/connectors", "/v1/speech", "/v1/approvals"} {
 			isSession = isSession || r.URL.Path == path || strings.HasPrefix(r.URL.Path, path+"/")
 		}
 		isPlugins := r.URL.Path == plugin.SettingsPath || strings.HasPrefix(r.URL.Path, plugin.SettingsPath+"/")

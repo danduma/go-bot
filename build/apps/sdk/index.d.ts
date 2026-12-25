@@ -21,7 +21,11 @@ export interface Records {
  status():Promise<RecordStatus>
  watchStatus(listener:(status:RecordStatus)=>void,onError?:(error:Error)=>void):()=>void
 }
+export type FetchOptions = RequestInit & {key?:string}
+export type FetchPending = {pending:true;approval:unknown}
 export interface AppSDK {
+ fetch(input:string|URL|Request,options?:FetchOptions):Promise<Response|FetchPending>
+ ask<T=unknown>(prompt:string,schema:Record<string,unknown>):Promise<T>
  records: Records
  db: Records
  newId():string

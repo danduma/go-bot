@@ -23,13 +23,20 @@ import (
 const schema = `
 CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS syncs (
-	connection TEXT NOT NULL, source TEXT NOT NULL, finished INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+	connection TEXT NOT NULL, source TEXT NOT NULL, finished INTEGER NOT NULL DEFAULT 0, run INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (connection, source));
 CREATE TABLE IF NOT EXISTS docs (
 	id INTEGER PRIMARY KEY, connection TEXT NOT NULL, source TEXT NOT NULL, item TEXT NOT NULL, version TEXT NOT NULL,
 	title TEXT NOT NULL, author TEXT NOT NULL, url TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, seen INTEGER NOT NULL,
+	news_at INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, series TEXT NOT NULL DEFAULT '',
 	ends INTEGER NOT NULL DEFAULT 0, whole_day INTEGER NOT NULL DEFAULT 0, free INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (connection, source, item));
+CREATE TABLE IF NOT EXISTS observed (
+ connection TEXT NOT NULL, source TEXT NOT NULL, item TEXT NOT NULL, version TEXT NOT NULL,
+ title TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, edited INTEGER NOT NULL, series TEXT NOT NULL,
+ PRIMARY KEY(connection,source,item));
+CREATE TABLE IF NOT EXISTS pending (
+ id INTEGER PRIMARY KEY, connection TEXT NOT NULL, data TEXT NOT NULL, report TEXT NOT NULL DEFAULT '');
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(title, author, body, content='docs', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER IF NOT EXISTS docs_added AFTER INSERT ON docs BEGIN
 	INSERT INTO docs_fts(rowid, title, author, body) VALUES (new.id, new.title, new.author, new.body); END;
@@ -63,6 +70,11 @@ func openStore(path string) (*store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	// Notify is memory-only. A report not yet taken by the durable inbox retries.
+	if _, err := db.Exec("UPDATE pending SET report=''"); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -152,7 +164,9 @@ func (s *store) forget(id string, keep []string) error {
 		marks, args = marks+",?", append(args, source)
 	}
 	return errors.Join(s.exec("DELETE FROM docs WHERE connection=? AND source NOT IN ("+marks+")", args...),
-		s.exec("DELETE FROM syncs WHERE connection=? AND source NOT IN ("+marks+")", args...))
+		s.exec("DELETE FROM syncs WHERE connection=? AND source NOT IN ("+marks+")", args...),
+		s.exec("DELETE FROM observed WHERE connection=? AND source NOT IN ("+marks+")", args...),
+		s.exec("DELETE FROM pending WHERE connection=? AND json_extract(data,'$.source') NOT IN ("+marks+")", args...))
 }
 
 // unchanged marks an item as still present and reports whether its text is
@@ -169,6 +183,13 @@ func (s *store) unchanged(connection, source string, item accounts.Item, run int
 	return n > 0, err
 }
 
+func nanos(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
+}
+
 func (s *store) put(connection, source string, item accounts.Item, run int64) error {
 	unix := func(at time.Time) int64 {
 		if at.IsZero() {
@@ -176,9 +197,9 @@ func (s *store) put(connection, source string, item accounts.Item, run int64) er
 		}
 		return at.Unix()
 	}
-	_, err := s.db.Exec(`INSERT INTO docs(connection,source,item,version,title,author,url,at,body,seen,ends,whole_day,free) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(connection,source,item) DO UPDATE SET version=excluded.version,title=excluded.title,author=excluded.author,url=excluded.url,at=excluded.at,body=excluded.body,seen=excluded.seen,ends=excluded.ends,whole_day=excluded.whole_day,free=excluded.free`,
-		connection, source, item.ID, item.Version, clip(clean(item.Title), 500), clip(clean(item.Author), 300), item.URL, unix(item.At), clip(clean(item.Text), maxBody), run, unix(item.Ends), item.WholeDay, item.Free)
+	_, err := s.db.Exec(`INSERT INTO docs(connection,source,item,version,title,author,url,at,body,seen,ends,whole_day,free,news_at,edited,series) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(connection,source,item) DO UPDATE SET version=excluded.version,title=excluded.title,author=excluded.author,url=excluded.url,at=excluded.at,body=excluded.body,seen=excluded.seen,ends=excluded.ends,whole_day=excluded.whole_day,free=excluded.free,news_at=excluded.news_at,edited=excluded.edited,series=excluded.series`,
+		connection, source, item.ID, item.Version, clip(clean(item.Title), 500), clip(clean(item.Author), 300), item.URL, unix(item.At), clip(clean(item.Text), maxBody), run, unix(item.Ends), item.WholeDay, item.Free, nanos(item.At), nanos(item.Edited), item.Series)
 	return err
 }
 

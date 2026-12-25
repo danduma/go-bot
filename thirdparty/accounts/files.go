@@ -78,7 +78,7 @@ func listOutlook(ctx context.Context, c *Client, emit func(Item) error) error {
 
 func listOutlookCalendar(ctx context.Context, c *Client, emit func(Item) error) error {
 	now := clock.Now().UTC()
-	address := graph + "/me/calendarView?" + url.Values{"startDateTime": {now.AddDate(0, -6, 0).Format(time.RFC3339)}, "endDateTime": {now.AddDate(1, 0, 0).Format(time.RFC3339)}, "$top": {"500"}, "$select": {"id,changeKey,subject,bodyPreview,start,end,isAllDay,isCancelled,showAs,responseStatus,location,organizer,attendees,webLink"}}.Encode()
+	address := graph + "/me/calendarView?" + url.Values{"startDateTime": {now.AddDate(0, -6, 0).Format(time.RFC3339)}, "endDateTime": {now.AddDate(1, 0, 0).Format(time.RFC3339)}, "$top": {"500"}, "$select": {"id,changeKey,subject,bodyPreview,start,end,isAllDay,isCancelled,showAs,responseStatus,location,organizer,attendees,webLink,lastModifiedDateTime,seriesMasterId"}}.Encode()
 	for address != "" {
 		var page struct {
 			Value []struct {
@@ -90,7 +90,9 @@ func listOutlookCalendar(ctx context.Context, c *Client, emit func(Item) error) 
 				IsAllDay, IsCancelled               bool
 				ShowAs                              string
 				ResponseStatus                      struct{ Response string }
-				Link                                string `json:"webLink"`
+				Link                                string    `json:"webLink"`
+				Edited                              time.Time `json:"lastModifiedDateTime"`
+				Series                              string    `json:"seriesMasterId"`
 			}
 			Next string `json:"@odata.nextLink"`
 		}
@@ -103,7 +105,7 @@ func listOutlookCalendar(ctx context.Context, c *Client, emit func(Item) error) 
 				people = append(people, p.text())
 			}
 			text := "When: " + e.Start.DateTime + " to " + e.End.DateTime + " " + e.Start.TimeZone + "\nWhere: " + e.Location.DisplayName + "\nWith: " + strings.Join(people, ", ") + "\n\n" + e.BodyPreview
-			if err := emit(Item{ID: e.ID, Version: e.ChangeKey, Title: e.Subject, URL: e.Link, Author: e.Organizer.text(), At: parseTime(e.Start.DateTime), Ends: parseTime(e.End.DateTime),
+			if err := emit(Item{ID: e.ID, Version: e.ChangeKey, Title: e.Subject, URL: e.Link, Author: e.Organizer.text(), At: parseTime(e.Start.DateTime), Edited: e.Edited, Series: e.Series, Ends: parseTime(e.End.DateTime),
 				WholeDay: e.IsAllDay, Free: e.IsCancelled || e.ShowAs == "free" || e.ResponseStatus.Response == "declined", Text: text}); err != nil {
 				return err
 			}

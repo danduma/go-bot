@@ -25,6 +25,10 @@ var ScoutPrompt string
 
 type Turn struct {
 	Message string `json:"message"`
+	// Non-nil topics were resolved by the Host when the message was accepted.
+	// Keep those bindings across renames without rewriting the owner's words.
+	MessageTopics []string   `json:"-"`
+	HistoryTopics [][]string `json:"-"`
 	// History is what the owner wrote in the last turns, for the topics they tagged.
 	History []string `json:"-"`
 	// Recent is the conversation of the last turns, with what Kami answered.
@@ -107,20 +111,37 @@ func (e Engine) Recall(ctx context.Context, policy string, turn Turn) (Result, e
 		notes = slices.DeleteFunc(notes, func(n memory.Note) bool { return !e.AllowNote(n.Path) })
 	}
 	topics := map[string]bool{strings.ToLower(turn.Topic): true}
-	recent := slices.Clone(turn.History)
+	type taggedMessage struct {
+		text   string
+		topics []string
+	}
+	recent := make([]taggedMessage, 0, len(turn.History)+1)
+	for i, text := range turn.History {
+		var tags []string
+		if i < len(turn.HistoryTopics) {
+			tags = turn.HistoryTopics[i]
+		}
+		recent = append(recent, taggedMessage{text, tags})
+	}
 	if turn.Message != "" {
-		recent = append(recent, turn.Message)
+		recent = append(recent, taggedMessage{turn.Message, turn.MessageTopics})
 	}
 	if len(recent) > 6 {
 		recent = recent[len(recent)-6:]
 	}
 	for _, n := range notes {
-		if path.Base(n.Path) != "topic.md" {
+		if path.Base(n.Path) != "topic.md" || n.State == "archived" {
 			continue
 		}
 		slug := path.Base(path.Dir(n.Path))
-		for _, text := range recent {
-			for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		for _, message := range recent {
+			if message.topics != nil {
+				if slices.Contains(message.topics, slug) {
+					topics[slug] = true
+				}
+				continue
+			}
+			for _, word := range strings.FieldsFunc(strings.ToLower(message.text), func(r rune) bool {
 				return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '@' && r != '-' && r != '_'
 			}) {
 				if word == "@"+strings.ToLower(n.Title) || word == "@"+slug {
@@ -144,15 +165,15 @@ func (e Engine) Recall(ctx context.Context, policy string, turn Turn) (Result, e
 				out.AlwaysNotes += render(n, "silent")
 			}
 			out.Notes = append(out.Notes, Pick{n.Path, "silent", "always"})
-		} else if policy != "walls" && (turn.Main || turn.Topic == "") && n.Type == "Topic" {
+		} else if policy != "walls" && (turn.Main || turn.Topic == "") && n.Type == "Topic" && n.State != "archived" {
 			line := "\n[" + n.Path + "] " + n.Title + ": " + n.Description + "\n"
 			out.Always += line
 			out.AlwaysNotes += line
 		}
 	}
 	if policy == "folder" {
-		out.Always += "\n" + FolderRules
-		out.AlwaysNotes += "\n" + FolderRules
+		out.Always += "\n" + FolderRules + "\n" + LearningRules
+		out.AlwaysNotes += "\n" + FolderRules + "\n" + LearningRules
 	}
 	var selected []Pick
 	// Background work gets the stable context and reads further notes itself.

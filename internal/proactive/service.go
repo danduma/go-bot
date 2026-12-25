@@ -68,7 +68,10 @@ type Hooks struct {
 	ReadLegacyResult          func(context.Context, State, uint64) (Completed, error)
 	DeliverLegacyNotification func(context.Context, State, Completed, string) error
 	AcceptPlugin              func(context.Context, State, PluginEvent) error
-	DeliverMessage            func(context.Context, State, Message) error
+	// EventTaken runs on the driver after durable inbox admission, never in Notify.
+	EventTaken     func(PluginEvent) error
+	Disabled       func() error
+	DeliverMessage func(context.Context, State, Message) error
 }
 
 type Service struct {
@@ -133,6 +136,18 @@ func (s *Service) signal() {
 // Configure receives committed Host account settings; they are not inferred
 // from whether a chat SSE client happens to be connected.
 func (s *Service) Configure(enabled bool, main string) error {
+	if err := s.configure(enabled, main); err != nil {
+		return err
+	}
+	// Connector reporting takes its own lock before Notify takes mu. Clear
+	// outside mu so disabling cannot deadlock with a report being offered.
+	if !enabled && s.hooks.Disabled != nil {
+		return s.hooks.Disabled()
+	}
+	return nil
+}
+
+func (s *Service) configure(enabled bool, main string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	configured := s.configured
@@ -185,8 +200,17 @@ func (s *Service) Notify(event PluginEvent) (EventReceipt, error) {
 	if err := event.EventInput.Validate(); err != nil {
 		return EventReceipt{}, err
 	}
-	if event.Source.Kind != "plugin" || event.Source.PluginID == "" || event.Source.InstanceID == "" {
-		return EventReceipt{}, errors.New("plugin event requires a Host-owned source")
+	switch event.Source.Kind {
+	case "plugin":
+		if event.Source.PluginID == "" || event.Source.InstanceID == "" || event.Source.ConnectionID != "" {
+			return EventReceipt{}, errors.New("plugin event requires a Host-owned source")
+		}
+	case "connector":
+		if event.Source.ConnectionID == "" || event.Source.PluginID != "" || event.Source.InstanceID != "" {
+			return EventReceipt{}, errors.New("connector event requires a Host-owned source")
+		}
+	default:
+		return EventReceipt{}, errors.New("event requires a Host-owned source")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -205,7 +229,7 @@ func (s *Service) Notify(event PluginEvent) (EventReceipt, error) {
 	s.pendingEvents = append(s.pendingEvents, event)
 	s.state.LastError = ""
 	s.signal()
-	return EventReceipt{Accepted: true}, nil
+	return EventReceipt{Accepted: true, MessageID: event.MessageID}, nil
 }
 
 // RunNow starts a run at the user's request. A run that is already going counts
@@ -333,6 +357,7 @@ func (s *Service) apply(completed Completed) error {
 		}
 	}
 	next.CompletedTurn, next.LastCompletedAt, next.LastError = completed.Turn, completed.CompletedAt, ""
+	next.RunPending = false
 	return s.saveLocked(next)
 }
 
@@ -378,6 +403,7 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	s.running, s.cancel = true, cancel
 	s.enablePending, s.requested = false, false
 	s.state.LastRunStartedAt, s.state.LastError = s.now().UnixMilli(), ""
+	s.state.RunPending = true
 	s.state.ActiveProgress = nil
 	for _, item := range s.state.Progress {
 		if item.UnixMilli() <= s.state.LastRunStartedAt {
@@ -422,6 +448,11 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	if event != nil {
 		if err := s.hooks.AcceptPlugin(ctx, state, *event); err != nil {
 			return err
+		}
+		if s.hooks.EventTaken != nil {
+			if err := s.hooks.EventTaken(*event); err != nil {
+				return err
+			}
 		}
 		s.mu.Lock()
 		if len(s.pendingEvents) > 0 && s.pendingEvents[0].MessageID == event.MessageID {
@@ -555,7 +586,7 @@ func (s *Service) drive(ctx context.Context) error {
 			switch {
 			case pendingEvent:
 				at, reason = s.now(), PluginWake
-			case state.LastRunStartedAt > state.LastCompletedAt:
+			case state.RunPending || state.LastRunStartedAt > state.LastCompletedAt:
 				at, reason = s.now(), RecoverWake
 			case state.LastCompletedAt == 0:
 				at, reason = s.now(), InitialWake

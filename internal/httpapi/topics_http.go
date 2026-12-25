@@ -1,0 +1,200 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/google/uuid"
+	"kami/internal/hostruntime"
+	"kami/internal/topics"
+)
+
+func topicError(w http.ResponseWriter, err error) {
+	if errors.Is(err, os.ErrNotExist) {
+		writeSessionJSON(w, 404, map[string]string{"error": "topic_or_chat_not_found"})
+		return
+	}
+	writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+}
+
+func topicInput(w http.ResponseWriter, r *http.Request, value any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	if decoder.Decode(value) != nil || decoder.Decode(new(any)) != io.EOF {
+		writeSessionJSON(w, 400, map[string]string{"error": "invalid_topic_request"})
+		return false
+	}
+	return true
+}
+
+func primarySessionTopic(service *topics.Service, id string) (topics.Topic, bool) {
+	if service == nil {
+		return topics.Topic{}, false
+	}
+	slug, err := service.ChatTopic(id)
+	if err != nil || slug == "" {
+		return topics.Topic{}, false
+	}
+	topic, err := service.Get(slug)
+	return topic, err == nil && topic.SessionID == id
+}
+
+func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, options NativeWorkerHTTPOptions) {
+	service := options.Topics
+	if service == nil {
+		writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+		return
+	}
+	if r.URL.Path == "/v1/topics" && r.Method == http.MethodGet {
+		rows, err := service.List(r.URL.Query().Get("archived") == "true")
+		if err != nil {
+			topicError(w, err)
+			return
+		}
+		writeSessionJSON(w, 200, map[string]any{"topics": rows})
+		return
+	}
+	if r.Method == http.MethodPost && (r.URL.Path == "/v1/topics" || r.URL.Path == "/v1/topics/from-chat") {
+		var input struct {
+			Name      string `json:"name"`
+			SessionID string `json:"sessionId"`
+		}
+		if !topicInput(w, r, &input) {
+			return
+		}
+		if strings.TrimSpace(input.Name) == "" {
+			writeSessionJSON(w, 400, map[string]string{"error": "topic_name_required"})
+			return
+		}
+		var topic topics.Topic
+		var err error
+		if r.URL.Path == "/v1/topics/from-chat" {
+			if uuid.Validate(input.SessionID) != nil {
+				writeSessionJSON(w, 400, map[string]string{"error": "invalid_session_id"})
+				return
+			}
+			if !canMoveTopicChat(w, r, host, options, input.SessionID) {
+				return
+			}
+			topic, err = service.FromChat(r.Context(), input.Name, input.SessionID)
+		} else {
+			topic, err = service.Create(r.Context(), input.Name)
+		}
+		if err != nil {
+			topicError(w, err)
+			return
+		}
+		host.PublishHostEvent("topics.changed", topic)
+		writeSessionJSON(w, 201, topic)
+		return
+	}
+	slug, ok := strings.CutPrefix(r.URL.Path, "/v1/topics/")
+	if !ok || slug == "" || strings.Contains(slug, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	topic, err := service.Get(slug)
+	if err != nil {
+		topicError(w, err)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeSessionJSON(w, 200, topic)
+	case http.MethodPatch:
+		var input struct {
+			Name     *string `json:"name"`
+			Archived *bool   `json:"archived"`
+		}
+		if !topicInput(w, r, &input) {
+			return
+		}
+		if input.Name == nil && input.Archived == nil || input.Name != nil && strings.TrimSpace(*input.Name) == "" {
+			writeSessionJSON(w, 400, map[string]string{"error": "invalid_topic_request"})
+			return
+		}
+		if input.Name != nil {
+			topic, err = service.Rename(r.Context(), slug, *input.Name)
+		}
+		if err == nil && input.Archived != nil {
+			topic, err = service.Archive(r.Context(), slug, *input.Archived)
+		}
+		if err != nil {
+			topicError(w, err)
+			return
+		}
+		host.PublishHostEvent("topics.changed", topic)
+		writeSessionJSON(w, 200, topic)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func canMoveTopicChat(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, options NativeWorkerHTTPOptions, id string) bool {
+	if host.IsMainSession(id) {
+		writeSessionJSON(w, 409, map[string]string{"error": "main_session_topic_fixed"})
+		return false
+	}
+	if options.CanMoveTopicChat == nil {
+		writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+		return false
+	}
+	if err := options.CanMoveTopicChat(r.Context(), id); err != nil {
+		topicError(w, err)
+		return false
+	}
+	if _, fixed := primarySessionTopic(options.Topics, id); fixed {
+		writeSessionJSON(w, 409, map[string]string{"error": "topic_chat_fixed"})
+		return false
+	}
+	return true
+}
+
+func moveSessionTopic(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, options NativeWorkerHTTPOptions, id string) {
+	if options.Topics == nil {
+		writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+		return
+	}
+	if !canMoveTopicChat(w, r, host, options, id) {
+		return
+	}
+	var input struct {
+		Topic *string `json:"topic"`
+	}
+	if !topicInput(w, r, &input) {
+		return
+	}
+	if input.Topic == nil {
+		writeSessionJSON(w, 400, map[string]string{"error": "topic_required"})
+		return
+	}
+	if err := options.Topics.MoveChat(r.Context(), id, *input.Topic); err != nil {
+		topicError(w, err)
+		return
+	}
+	host.PublishSessionEvent(id, "sessions.changed", map[string]string{"sessionId": id, "topic": *input.Topic})
+	writeSessionJSON(w, 200, map[string]string{"sessionId": id, "topic": *input.Topic})
+}
+
+func topicDestination(w http.ResponseWriter, options NativeWorkerHTTPOptions, slug string) bool {
+	if slug == "" {
+		return true
+	}
+	if options.Topics == nil {
+		writeSessionJSON(w, 503, map[string]string{"error": "topics_unavailable"})
+		return false
+	}
+	topic, err := options.Topics.Get(slug)
+	if err != nil {
+		topicError(w, err)
+		return false
+	}
+	if topic.Archived {
+		writeSessionJSON(w, 409, map[string]string{"error": "topic_archived"})
+		return false
+	}
+	return true
+}

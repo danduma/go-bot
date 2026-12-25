@@ -1,6 +1,9 @@
 package proactive
 
-import "kami/harness/agentpreset"
+import (
+	"kami/harness/agentpreset"
+	"kami/harness/recall"
+)
 
 const PresetID = "kami-proactive"
 
@@ -16,7 +19,7 @@ Finish normally after completing this run's useful work. Ordinary output stays i
 func PresetDefinition() agentpreset.Definition {
 	return agentpreset.Definition{
 		ID: PresetID, Name: "Background personal Agent",
-		Persona: agentpreset.PersonaSpec{Prefix: systemPrompt},
+		Persona: agentpreset.PersonaSpec{Prefix: systemPrompt + "\n\n" + recall.LearningRules},
 		Tools: agentpreset.Selection{DenyNames: []string{
 			"askuserquestion", "ask_user_question", "exitplanmode", "exit_plan_mode",
 			"get_goal", "create_goal", "update_goal", "subagent", "subagent_fork",

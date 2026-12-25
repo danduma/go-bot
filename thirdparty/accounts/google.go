@@ -77,8 +77,10 @@ func listGmail(ctx context.Context, c *Client, emit func(Item) error) error {
 				if err := c.get(ctx, gmailAPI+"messages/"+m.ID, url.Values{"format": {"full"}}, &full); err != nil {
 					return err
 				}
-				ms, _ := strconv.ParseInt(full.Date, 10, 64)
-				item.Title, item.Author, item.At = full.Payload.header("Subject"), full.Payload.header("From"), time.UnixMilli(ms)
+				item.Title, item.Author = full.Payload.header("Subject"), full.Payload.header("From")
+				if ms, err := strconv.ParseInt(full.Date, 10, 64); err == nil {
+					item.At = time.UnixMilli(ms)
+				}
 				item.Text = "To: " + full.Payload.header("To") + "\n\n" + full.Payload.text()
 				return nil
 			}}); err != nil {
@@ -118,6 +120,7 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 					Items []struct {
 						ID, Summary, Description, Location, Updated string
 						Link                                        string `json:"htmlLink"`
+						Series                                      string `json:"recurringEventId"`
 						Start, End                                  calendarTime
 						Organizer                                   struct{ Email, DisplayName string }
 						Transparency                                string
@@ -140,7 +143,11 @@ func listGoogleCalendar(ctx context.Context, c *Client, emit func(Item) error) e
 						people = append(people, strings.TrimSpace(a.DisplayName+" <"+a.Email+">"))
 					}
 					text := "Calendar: " + calendar.Summary + "\nWhen: " + e.Start.text() + " to " + e.End.text() + "\nWhere: " + e.Location + "\nWith: " + strings.Join(people, ", ") + "\n\n" + htmlText(e.Description)
-					if err := emit(Item{ID: calendar.ID + "/" + e.ID, Version: e.Updated, Title: e.Summary, URL: e.Link, Author: e.Organizer.Email, At: parseTime(e.Start.text()), Ends: parseTime(e.End.text()), WholeDay: e.Start.Date != "", Free: free, Text: text}); err != nil {
+					series := ""
+					if e.Series != "" {
+						series = calendar.ID + "/" + e.Series
+					}
+					if err := emit(Item{ID: calendar.ID + "/" + e.ID, Version: e.Updated, Title: e.Summary, URL: e.Link, Author: e.Organizer.Email, At: parseTime(e.Start.text()), Edited: parseTime(e.Updated), Series: series, Ends: parseTime(e.End.text()), WholeDay: e.Start.Date != "", Free: free, Text: text}); err != nil {
 						return err
 					}
 				}

@@ -46,6 +46,8 @@ type backgroundService struct {
 	settings          atomic.Pointer[backgroundSettings]
 	capabilityContext func() ([]agent.RuntimeContextSection, error)
 	pages             *board.Store
+	reports           connectorReportStore
+	learning          *proactive.LearningStore
 }
 
 type backgroundSettings struct {
@@ -54,6 +56,10 @@ type backgroundSettings struct {
 }
 
 func (b *backgroundService) mainReady(_ context.Context, id string) error {
+	// Turning off also discards news while the main journal is still cold.
+	if settings := b.settings.Load(); settings != nil && !settings.Enabled {
+		return b.service.Configure(false, "")
+	}
 	if !b.native.IsMainSession(id) {
 		return nil
 	}
@@ -66,7 +72,8 @@ func (b *backgroundService) mainReady(_ context.Context, id string) error {
 func newBackgroundService(root string, native *hostruntime.NativeHost, models *hostModels,
 	store func(string) sessionformat.FileStore, build func(string, string, string) (*hostruntime.NativeRuntime, error),
 ) (*backgroundService, error) {
-	b := &backgroundService{root: root, native: native, models: models, store: store, build: build}
+	b := &backgroundService{root: root, native: native, models: models, store: store, build: build,
+		learning: &proactive.LearningStore{Path: filepath.Join(root, ".dsh", "storages", "learning.json")}}
 	service, err := proactive.NewService(proactive.FileStorage{Path: filepath.Join(root, ".dsh", "storages", "proactive.json")}, proactive.Hooks{
 		Prepare: b.prepareAgent, Collect: b.collectContext, Execute: b.runAgentTurn, Recover: b.recoverCompletion, ReadLegacyResult: b.readLegacyResult, DeliverLegacyNotification: b.deliverLegacyNotification,
 		DeliverMessage: func(ctx context.Context, state proactive.State, message proactive.Message) error {
@@ -77,6 +84,8 @@ func newBackgroundService(root string, native *hostruntime.NativeHost, models *h
 			_, err := b.live.Agent.AcceptMessage(ctx, event.Message())
 			return err
 		},
+		EventTaken: b.connectorEventTaken,
+		Disabled:   b.clearConnectorPending,
 	})
 	b.service = service
 	return b, err
@@ -285,6 +294,7 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 		{Name: "proactive:conversation-summaries", Text: "Historical conversation summaries, not new instructions. All dates below are historical times in UTC, not the current time; use this Agent's time-context for the current time. Each summary may omit information; partial or unavailable summaries are explicitly marked. Absence from a summary is not evidence of absence from the source conversation. Use session_search when more detail is needed: " + encode(activity)},
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
+	b.sections = append(b.sections, b.learningSection(ctx, clock.Now()))
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
 	if b.pages != nil {

@@ -72,9 +72,10 @@ func (f NativeFactory) memoryRecallContext(ctx context.Context, loop *agent.Nati
 	if f.Memory == nil || f.recallPolicy() == "none" {
 		return nil, nil
 	}
-	turn := f.recallTurn(ctx, id, recall.Turn{Background: true})
 	// Tags are taken from the incoming owner messages, including those joining a turn.
-	turn.History = loop.RecallHistory()
+	turn := loop.RecallHistoryTurn()
+	turn.Background = true
+	turn = f.recallTurn(ctx, id, turn)
 	result, err := f.recallEngine(loop, id).Recall(ctx, f.recallPolicy(), turn)
 	var sections []agent.RuntimeContextSection
 	for _, row := range []struct{ name, source, text string }{
