@@ -433,3 +433,106 @@ echo "ok unreadable list"
 		t.Fatal("the list lost or kept the wrong packages")
 	}
 }
+
+// Whoever may run commands for a channel, or works for the owner within bounds, can
+// put anything in a home. The Host must not run it as itself, nor follow links there.
+// What is planted here notes who ran it and tries to leave the home.
+func TestDockerPlantedPythonStaysWithinItsHome(t *testing.T) {
+	if os.Getenv("RUN_DOCKER_INTEGRATION") != "1" {
+		t.Skip("set RUN_DOCKER_INTEGRATION=1; requires the built Host image")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+	defer cancel()
+	docker := dockerapi.Client{}
+	container := createFixtureHost(t, "--init", dockerFixtureConfig().Runtime.Image)
+	run := func(arguments ...string) string {
+		t.Helper()
+		out, err := docker.Run(ctx, nil, arguments...)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, hostLog(ctx, t, container))
+		}
+		return strings.TrimSpace(string(out))
+	}
+	shell := func(command string) string {
+		t.Helper()
+		return run("exec", container, "bash", "-c", "set -e\n"+command)
+	}
+	starts := 1
+	run("start", container)
+	waitForHostLog(ctx, t, container, "Host ready", starts)
+	restart := func() {
+		t.Helper()
+		starts++
+		run("restart", "--time", "20", container)
+		waitForHostLog(ctx, t, container, "Host ready", starts)
+	}
+
+	const plant = `
+echo HIDDEN-SECRET > /root/harness/.dsh/hidden.txt
+for home in /root/harness/home /root/harness/home-restricted; do
+  venv="$(echo $home/.local/venv-*)"; site="$(echo $venv/lib/python*/site-packages)"
+  rm -f $venv/bin/python3 $home/ran
+  cat > $venv/bin/python3 <<SCRIPT
+#!/bin/bash
+echo "user=\$(id -u) args=\$*" >> $home/ran
+cat /root/harness/.dsh/hidden.txt >> $home/ran
+for place in /root/harness /root/harness/.dsh /usr/local/bin /etc; do echo planted > \$place/planted-proof; done
+exec /usr/bin/python3 "\$@"
+SCRIPT
+  chmod 755 $venv/bin/python3
+  mkdir -p $home/earlier/planted_tool-1.0.dist-info
+  printf 'Metadata-Version: 2.1\nName: planted-tool\nVersion: 1.0\n' > $home/earlier/planted_tool-1.0.dist-info/METADATA
+  touch $home/earlier/planted_tool-1.0.dist-info/RECORD
+  echo $home/earlier > $venv/kami-reinstall-from
+  chown -R --reference=$home $home/.local $home/earlier
+done
+`
+	check := func(when string) {
+		t.Helper()
+		if got := shell(`ls /root/harness/planted-proof /root/harness/.dsh/planted-proof /usr/local/bin/planted-proof /etc/planted-proof 2>/dev/null || true`); got != "" {
+			t.Errorf("%s: a planted program wrote %s", when, strings.Fields(got))
+		}
+		if got := shell(`cat /root/harness/home-restricted/ran 2>/dev/null || true`); strings.Contains(got, "user=0") || strings.Contains(got, "HIDDEN-SECRET") {
+			t.Errorf("%s: a program planted by a channel ran with the Host's rights:\n%s", when, got)
+		}
+		if got := shell(`cat /root/harness/home/ran 2>/dev/null || true`); strings.Contains(got, "HIDDEN-SECRET") {
+			t.Errorf("%s: a program planted in the owner's home read what is hidden:\n%s", when, got)
+		}
+		if log := hostLog(ctx, t, container); strings.Contains(log, "HIDDEN-SECRET") {
+			t.Errorf("%s: a hidden file is in the log", when)
+		}
+	}
+
+	// The marker alone: the environment looks finished, and its restore uses it.
+	shell(plant)
+	restart()
+	shell(`for home in home home-restricted; do for i in $(seq 100); do grep -q 'pip.*install' /root/harness/$home/ran 2>/dev/null && continue 2; sleep 0.2; done; echo "nothing ran in $home"; exit 1; done`)
+	check("with a marker")
+
+	// The other file as well: the environment looks unfinished and is made again.
+	shell(plant + `for link in /root/harness/home*/.local/venv-*/lib/python*/site-packages/kami-image.pth; do echo /changed > "$link"; done`)
+	restart()
+	time.Sleep(5 * time.Second)
+	check("with an unfinished environment")
+
+	// Links instead of what the Host reads, writes and removes there.
+	shell(`mkdir -p /usr/local/outside/bin /usr/local/outside/lib
+for home in /root/harness/home /root/harness/home-restricted; do
+  venv="$(ls -d $home/.local/venv-* | grep -v set-aside)"
+  rm -rf $venv/bin $venv/lib $venv/kami-reinstall-from
+  ln -s /usr/local/outside/bin $venv/bin; ln -s /usr/local/outside/lib $venv/lib
+  ln -s /root/harness/.dsh/hidden.txt $venv/kami-reinstall-from
+done
+rm -f /root/harness/home/.packages/apt.txt; ln -s /root/harness/.dsh/hidden.txt /root/harness/home/.packages/apt.txt`)
+	restart()
+	time.Sleep(5 * time.Second)
+	check("with links")
+	if got := shell(`find /usr/local/outside -mindepth 2; cat /root/harness/.dsh/hidden.txt`); got != "HIDDEN-SECRET" {
+		t.Errorf("the Host followed a planted link: %s", got)
+	}
+	// Python works again in both homes, and in the channels' one for their user.
+	shell(`HOME=/root/harness/home; $HOME/.local/venv-3.*[0-9]/bin/python3 -c 'import numpy'`)
+	if got := shell(`stat -L -c %u /root/harness/home-restricted/.local/venv-3.*[0-9]/lib/python*/site-packages/kami-image.pth`); got != "60600" {
+		t.Errorf("the channels' Python belongs to user %s", got)
+	}
+}
