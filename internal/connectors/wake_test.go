@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -615,5 +616,89 @@ func TestWakeListingErrorsKeepTheCopyAndTheWatermark(t *testing.T) {
 				t.Fatalf("news after the listing recovered=%q", news)
 			}
 		})
+	}
+}
+
+// Gmail lists a mail by its ID alone. One that is gone, or refused, when it is
+// fetched has no title, sender or date to report until a later sync can read it.
+func TestWakeGmailRefusedAfterListing(t *testing.T) {
+	for _, status := range []int{403, 404, 410} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			s := wakeService(t)
+			start := clock.Now().Add(-time.Hour)
+			listed, refused := `{"id":"old"}`, true
+			transport := &web{serve: func(w http.ResponseWriter, r *http.Request) {
+				id, message := strings.CutPrefix(r.URL.Path, "/gmail/v1/users/me/messages/")
+				at := start.Add(time.Minute)
+				if id == "old" {
+					at = start.Add(-time.Hour)
+				}
+				switch {
+				case !message:
+					_, _ = fmt.Fprintf(w, `{"messages":[%s]}`, listed)
+				case id != "old" && refused:
+					w.WriteHeader(status)
+				default:
+					_, _ = fmt.Fprintf(w, `{"internalDate":"%d","payload":{"headers":[{"name":"Subject","value":"Mail %s"},{"name":"From","value":"ana@example.com"}]}}`, at.UnixMilli(), id)
+				}
+			}}
+			service, _ := accounts.Find("google")
+			client := &accounts.Client{Service: service, Transport: transport, Token: func(context.Context, string) (string, error) { return "t", nil }}
+			var reports []Change
+			s.options.Notify = func(r ChangeReport) (ReportReceipt, error) {
+				reports = append(reports, r.Items...)
+				return ReportReceipt{Accepted: true, MessageID: "report"}, nil
+			}
+			runs := 0
+			run := func() {
+				t.Helper()
+				at := start.Add(time.Duration(runs) * 5 * time.Minute)
+				runs++
+				complete, err := s.syncListing(t.Context(), client, "g", service.Sources[0], at.UnixNano())
+				if err != nil || !complete {
+					t.Fatalf("complete=%v error=%v", complete, err)
+				}
+				if err := errors.Join(s.store.complete("g", "mail", at.UnixNano(), at, complete, ""), s.report(Connection{ID: "g"})); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run()
+			// More than the twenty failures that would stop a sync.
+			for i := range 25 {
+				listed += fmt.Sprintf(`,{"id":"gone-%d"}`, i)
+			}
+			listed += `,{"id":"late"}`
+			run()
+			run()
+			if len(reports) != 0 {
+				t.Fatalf("reported mail that could not be read: %+v", reports)
+			}
+			listed, refused = `{"id":"old"},{"id":"late"}`, false
+			run()
+			run()
+			if len(reports) != 1 || reports[0].ID != "late" || reports[0].Title != "Mail late" || reports[0].Sender != "ana@example.com" || reports[0].Kind != "added" || !reports[0].At.Equal(start.Add(time.Minute).Truncate(time.Millisecond)) {
+				t.Fatalf("reports after the mail could be read: %+v", reports)
+			}
+			if docs := wakeDocs(t, s, "mail"); docs != "late old" {
+				t.Fatalf("copy=%q", docs)
+			}
+		})
+	}
+}
+
+// A refused body does not hold back an item whose listing already describes it.
+func TestWakeRefusedBodyKeepsTheNewsOfTheListing(t *testing.T) {
+	s := wakeService(t)
+	start := clock.Now().Add(-time.Hour)
+	wakeSync(t, s, "mail", start, nil, nil)
+	fetched := 0
+	mail := accounts.Item{ID: "outlook", Version: "1", Title: "Review", Author: "ana@example.com", At: start.Add(time.Minute), Fetch: func(context.Context, *accounts.Item) error {
+		fetched++
+		return &accounts.Error{Status: 404}
+	}}
+	wakeSync(t, s, "mail", start.Add(5*time.Minute), []accounts.Item{mail}, nil)
+	wakeSync(t, s, "mail", start.Add(10*time.Minute), []accounts.Item{mail}, nil)
+	if news := wakeNews(t, s); news != "added Review" || fetched != 1 {
+		t.Fatalf("news=%q fetched=%d", news, fetched)
 	}
 }

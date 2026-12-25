@@ -196,7 +196,11 @@ func (s *Service) syncListing(ctx context.Context, client *accounts.Client, id s
 						cancel(err)
 						continue
 					case errors.As(err, &refused) && refused.Status < 500:
-						// This one item cannot be read. Its name still helps.
+						// This one item cannot be read. Its name still helps. Mail
+						// that is listed by its ID alone has none: try it again.
+						if item.Title == "" && item.At.IsZero() {
+							item.Version = ""
+						}
 					default:
 						// Try it again next time, unless everything fails.
 						item.Version = ""

@@ -467,7 +467,17 @@ func (s *Service) runOnce(ctx context.Context, reason WakeReason) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.apply(completed)
+	if err := s.apply(completed); err != nil {
+		return err
+	}
+	// The run is over, even if its turn was already recorded and apply skipped it.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.state.RunPending {
+		return nil
+	}
+	s.state.RunPending = false
+	return s.save(s.state)
 }
 
 // Run is the single external owner of this background Agent. Multiple trigger
