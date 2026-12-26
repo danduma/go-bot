@@ -129,6 +129,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <tr><td>rg, ffmpeg, pdftotext</td><td><span class="lang other">Third-party</span></td><td>File search, app videos, connected PDF files</td><td>One call</td><td>stdin and stdout</td></tr>
 <tr><td>agent-browser daemon</td><td><span class="lang other">Third-party</span></td><td>The <code>agent-browser</code> command, run in a shell</td><td>Closes after 30 idle minutes</td><td>Streams screen frames to the plugin over WebSocket</td></tr>
 <tr><td>chromium</td><td><span class="lang c">C++</span></td><td>agent-browser</td><td>As long as its browser session</td><td>Controlled by the daemon</td></tr>
+<tr><td>codex, claude, agy, opencode</td><td><span class="lang other">Third-party</span></td><td>The Host, for a task, a helper or a workflow step</td><td>Closes after 5 idle minutes. At most 10 at once</td><td>stdin and stdout; OpenCode over local HTTP. Kami’s own tools reach them through <code>kami mcp</code> and a Unix socket</td></tr>
 <tr><td>MCP servers</td><td><span class="lang other">Any</span></td><td>The Host, for each local server you configure</td><td>While connected</td><td>stdin and stdout. Remote MCP servers use HTTP and start no process here</td></tr>
 <tr class="group"><td colspan="5">On your devices</td></tr>
 <tr><td>Web app</td><td><span class="lang ts">TypeScript</span> with React</td><td>You open the Controller’s address</td><td>The browser tab</td><td>HTTP and one server-sent event stream</td></tr>
@@ -143,7 +144,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <p>These are all goroutines and objects inside the single Go <code>host</code> process. Ten chats working at once are still one process, and each one only adds others when it runs a command.</p>
 <div class="cols">
 <div><h3>Chats and the agent loop</h3><p>Each chat is a durable session with its own journal. Its loop calls the model, runs the tools it asks for, and repeats. Many chats can run at once.</p></div>
-<div><h3>Sub-agents</h3><p>Every sub-agent is another session in the same Host. It shares the workspace folder but keeps its own conversation.</p></div>
+<div><h3>Agent tasks</h3><p>The Host keeps the record, order and messages of every task. Only the coding CLI that does the work is a process of its own, and a finished task has none.</p></div>
 <div><h3>Schedules and proactive work</h3><p>Timers in the Host wake sessions. The Controller has no scheduler, so nothing scheduled runs while the Host is stopped. Proactive work is off by default.</p></div>
 <div><h3>Telegram, Slack and Discord</h3><p>The Host opens these connections outward: long polling for Telegram, WebSocket for the others. That’s why you need no public address.</p></div>
 <div><h3>Connected accounts</h3><p>Every 30 minutes the Host reads changes from Gmail, GitHub, Notion and similar services into a searchable SQLite copy.</p></div>
@@ -203,7 +204,7 @@ footer{margin:72px 0 48px;color:var(--soft);font-size:15px}
 <div class="cols">
 <div><h3>The account name is the only login</h3><p>The Controller trusts the <code>X-User-ID</code> header and asks for no password. Compose publishes port 8080 on every network interface, so anyone who can reach it can open an account. Keep it on a private network.</p></div>
 <div><h3>The Controller can control all of Docker</h3><p>It holds your machine’s Docker socket, which is how it creates Hosts. The agent’s Host container does not get that socket.</p></div>
-<div><h3>Some docs describe an older Redis</h3><p><code>docs/architecture.md</code>, <code>docs/providers.md</code> and the README say Redis stores model, search or plugin settings. The code keeps them in the Host’s <code>account.json</code>, and refuses to start an account that still has the old Redis fields until it is migrated.</p></div>
+<div><h3>Settings live in the Host</h3><p>Model, search and plugin settings are in the Host’s <code>account.json</code>, not in Redis. An account that still has the old Redis fields does not start until it is migrated.</p></div>
 <div><h3>The picture bridge isn’t connected by default</h3><p>The Host looks for <code>KAMI_CODEX_IMAGES_URL</code>, but the Controller doesn’t pass that variable to the Hosts it creates. Setting it in <code>.env</code> has no effect today.</p></div>
 </div>
 </section>
@@ -280,7 +281,7 @@ for(const k in nodes){const [x,y,w,h,c,t,sub]=nodes[k]
  el('rect',{class:'main',x,y,width:w,height:h,rx:9,...(c=='plain'?{}:{style:`fill:var(--${c})`})},g)
  el('text',{class:'t',x:x+12,y:y+25},g,t)
  sub.forEach((s,i)=>el('text',{class:'s',x:x+12,y:y+44+i*17},g,s))
- if(k=='host')['Chats, agent loop','Sub-agents','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Apps','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
+ if(k=='host')['Chats, agent loop','Agent tasks','Schedules','Proactive work','Memory','Chat services','Connections','MCP client','Apps','Search index','HTTP API'].forEach((s,i)=>{const cx=x+12+(i%3)*121,cy=y+68+(i/3|0)*42,c=el('g',{class:'chip'},g);el('rect',{x:cx,y:cy,width:115,height:30,rx:6},c);el('text',{x:cx+57.5,y:cy+19.5,'text-anchor':'middle'},c,s)})
  const pick=()=>{stop();N[k].classList.add('on');say(t,nodes[k][7])}
  g.addEventListener('click',pick);g.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();pick()}})
  N[k]=g}

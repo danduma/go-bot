@@ -59,7 +59,7 @@ same instance.
 
 The driver supplies an address reachable from Controller. Docker
 Hosts use dynamic published ports. ECI uses the private IP. After a successful
-`/readyz` probe, Controller synchronizes model and provider settings and saves the endpoint
+`/readyz` probe, Controller saves the endpoint
 in Redis for session forwarding and readiness checks.
 
 The Host checks its startup configuration and writable filesystem operations
@@ -138,6 +138,16 @@ without hiding stored history. Live bindings retain their definitions across
 registry replacements. A coding agent gets the tool selection of the chat that
 started it.
 See the [Go design and implementation record](agent-preset-go-plan.zh-CN.md).
+
+## Coding agents
+
+Tasks, helpers and workflow steps run on Codex, Claude Code, Antigravity and OpenCode as
+separate processes in the Host container. `internal/cliagents` owns their installation,
+accounts, quota and environments, with one driver for each protocol in `driver`.
+`internal/engineadapters/cliagent` is the engine: it keeps a journal for each session, limits
+how much runs at once and recovers after a crash. `internal/cliagents/tasks` owns tasks,
+helpers and their messages. `internal/kamitools` serves Kami's tools to the CLIs over a Unix
+socket. The chat itself runs on Kami's own agent loop. See [agents](agents.md).
 
 ## Session projections
 
@@ -220,7 +230,7 @@ Node compatibility listeners. No pre-stage guard or remote middleware is used.
 
 Cordis Loader/Fiber/effect owns plugin dependencies and lifecycle. Go tracks
 resource registrations and active calls, not a second plugin-instance state
-machine. Controller Redis stores only per-package selections (catalog ID, version and enabled). Installed packages
+machine. The Host's `account.json` stores only per-package selections (catalog ID, version and enabled). Installed packages
 live under `$DSH_HOME/plugins/profile`; no local plugins.json is generated. The Host
 unifies package/dependency installation through pnpm and reviewed standard
 lifecycle scripts before reporting installation success. Cordis activation

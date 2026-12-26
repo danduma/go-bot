@@ -218,8 +218,8 @@ Tailscale 会让手机和运行 Controller 的电脑加入同一个私有网络
 
 ## 各组件如何运行
 
-**Controller** 提供网页和 HTTP API，管理 Host，并转发 HTTP/SSE。**Redis** 保存账号、设置和
-Host 状态。**Host** 运行 Go Agent 并直接访问模型服务，管理工具、v4 会话日志、记忆、定时任务、
+**Controller** 提供网页和 HTTP API，管理 Host，并转发 HTTP/SSE。**Redis** 保存账号和
+Host 状态。**Host** 保存账号设置，运行 Go Agent 并直接访问模型服务，管理工具、v4 会话日志、记忆、定时任务、
 附件和工作区。每个账号有自己的 Host，打开账号时按需启动。
 
 Host 预装 Chromium、Python、Node.js 与通用文档处理环境。
@@ -228,6 +228,9 @@ Host 预装 Chromium、Python、Node.js 与通用文档处理环境。
 OfficeCLI 提供 11 个原始 Skills，agent-browser 提供官方发现 Skill；资源保存在
 `/root/harness/.dsh/plugins/profile/node_modules/` 的对应包内，不再复制到用户 Skill 目录。
 停用会撤销 Skills，保留已安装的 CLI。模型先看到名称和摘要，再按需加载正文。
+
+较大的任务交给[编程 Agent](docs/agents.md)：Codex、Claude Code、Antigravity 和 OpenCode，
+使用你自己的账号，由 Kami 负责安装和更新。在「设置 → Agents」中添加账号。
 
 Kami 还可以作为你的助理加入 [Telegram、Slack 和 Discord 聊天](docs/channels.md)，并[连接你的账户](docs/connections.md)，
 如 Google、Microsoft 365、Dropbox、GitHub、Linear、Trello 和 Notion。两者都在「设置」中配置。

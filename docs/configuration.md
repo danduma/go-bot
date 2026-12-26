@@ -221,9 +221,9 @@ Back up both files with the account's data. `controller migrate-user-settings`
 moves settings that an older version stored in Redis into these files.
 
 Controller supplies `HOST_ACCOUNT_ID`, `HOST_ID`, `HOST_API_TOKEN` and
-`HOST_DATA_MOUNTED` when it starts the Host. It synchronizes the selected search
-and image settings, model catalog and session selections over the authenticated
-Host control channel. Saved plugin intent is applied by the separate plugin preparation request so first-time downloads do not block the main chat or settings. Open an account to start or reconnect its
+`HOST_DATA_MOUNTED` when it starts the Host. The Host reads its settings from the
+files above. Accounts of the coding agents are under `.dsh/agents`; see
+[agents](agents.md#folders). Saved plugin intent is applied by the separate plugin preparation request so first-time downloads do not block the main chat or settings. Open an account to start or reconnect its
 Host. Use the stop request to stop it. Host-created scheduled sessions
 store their model selections in the Host data directory.
 

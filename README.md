@@ -227,8 +227,8 @@ If you already have an HTTPS endpoint that your phone can reach, enter its URL d
 ## What runs where
 
 The **Controller** serves the Web UI and HTTP API, manages Hosts, and forwards
-HTTP/SSE. **Redis** stores accounts, settings and Host state. The **Host** runs
-the Go agent, calls model providers directly, and manages tools, v4 session
+HTTP/SSE. **Redis** stores accounts and Host state. The **Host** keeps the
+account's settings, runs the Go agent, calls model providers directly, and manages tools, v4 session
 journals, memory, schedules, attachments, and the workspace. Each account has
 its own Host, started when the account is opened.
 
@@ -241,6 +241,10 @@ discovery Skill. They remain in their plugin packages under
 `/root/harness/.dsh/plugins/profile/node_modules/`, rather than being copied into
 user Skill directories. Disabling withdraws the Skills and retains installed CLI
 software. The model discovers Skill names/descriptions and loads instructions on demand.
+
+Bigger work goes to [coding agents](docs/agents.md): Codex, Claude Code, Antigravity
+and OpenCode, on your own accounts. Kami installs and updates them. Add an account in
+**Settings → Agents**.
 
 Kami creates pictures through a signed-in Codex CLI when you run its
 [image bridge](docs/providers.md#with-the-codex-cli).

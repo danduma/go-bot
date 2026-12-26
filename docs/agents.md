@@ -2,9 +2,9 @@
 
 Kami's tasks are done by coding CLIs: programs that their makers also sell for use
 in a terminal. Kami installs them, keeps them up to date and starts them within
-bounds. This page covers how they are installed, how accounts are signed in, and what
-they may use. The tools for workers and the screens are added as they are built; see the
-[plan](superpowers/plans/2026-12-24-cli-agents.md).
+bounds. This page covers how they are installed, how accounts are signed in, how tasks
+run, what they may use, and how all of it is tested. The HTTP routes are in the
+[API reference](api.md).
 
 | CLI | From | Tasks from channels |
 | --- | --- | --- |
@@ -219,6 +219,46 @@ A new OpenCode server first says that it has no services and no models, and then
 them in steps, also those of its own settings. Kami waits until the list has stayed the
 same for a second.
 
+## Tasks
+
+A chat starts a task with the tool `subagent` and gets its id at once. The result and any
+question come back to the chat as messages. If the chat names no CLI, account or model, Kami
+takes the first account in the owner's order that is signed in, offers the model and has less
+than 95% of its quota used.
+
+| In a chat | Does |
+| --- | --- |
+| `subagent` | Starts a task, on request in a Git worktree and branch of its own |
+| `send_message` | Reaches a working agent during its turn; one that has finished goes on in the same conversation |
+| `interrupt_agent`, `list_agents`, `read_agent` | Stop, list and read the chat's tasks |
+| `agents_status`, `agent_account`, `agent_cli` | Accounts, quota and versions |
+| `workflow` | Runs a script whose steps are done by CLIs |
+
+At most 6 turns run at once and 10 processes are open; further messages wait in order. A
+process with nothing to do is closed after 5 minutes, and the next message starts another
+one in the same conversation.
+
+### Kami's tools inside a CLI
+
+Each CLI gets Kami's tools over MCP, from `kami mcp` and a socket that only knows the
+sessions Kami started. A task has the tools that its chat may use, such as web search,
+connected accounts, plugins and `present` for files. Actions that need the owner's approval
+wait for it as they do in a chat. In addition:
+
+| Tool | Who has it |
+| --- | --- |
+| `ask_kami` | The agent of a task. It works on, and the answer arrives as a message |
+| `start_helper`, `read_agent`, `stop_helper` | The agent of a task, for helpers on any CLI |
+| `list_peers`, `send_message` | Every agent, to coordinate with others in its task, repository or folder |
+
+Helpers cannot start helpers, and they ask the agent that started them.
+
+### After a crash or restart
+
+Kami writes each message to its own record of the task before it gives it to the CLI. After
+a crash or a restart of the Host it resumes the CLI's conversation and compares the two, so a
+message that the CLI already has is not sent again.
+
 ## From a shell: `kami agents`
 
 `kami agents` does in a shell what Kami's own tools do. It works in the shells of chats that
@@ -264,6 +304,9 @@ the command. It has no terminal, so use the forms that need none, such as `codex
   staging/<cli>/              an installation that is under way
   leases/<cli>/               empty files for active-version kernel locks
   bin/<cli>                   runs the CLI on the default account, for shells
+  accounts/<cli>/<account>/   the CLI's own login, conversations and settings
+  sessions/<session>/         Kami's record of a task, and the task's own files
+  socket/kami.sock            Kami's tools for the CLIs
 ```
 
 `agents.json` decides which version is used, and Kami starts programs from their
@@ -328,10 +371,55 @@ Nice 5 takes nothing from the owner's tasks while a processor is free. Beside 60
 processes of channels, a task of 2 seconds took 5.7 seconds at nice 5 and 11.4 at nice 10,
 which is why it is not more than 5.
 
-## Testing with the real CLIs
+## Testing
 
-The usual tests use stand-ins and a local registry. To install the real CLIs and run a
-scripted task with each, build the test for Linux and start it in a Host image. It
+The usual tests need no account and no network. They replay recordings of the real CLIs
+through the real drivers. Two of them cover the whole way:
+
+```bash
+go test ./tests/live                          # the steps of the live test, on a recorded Codex
+node frontend/tests/agentsHostJourney.cjs     # the web app against the Host's own code
+```
+
+The second needs the packages of `frontend` and `desktop`. `CHROME_PATH` names a browser if
+Playwright has none.
+
+### With your own accounts
+
+This works with each CLI on `PATH`, on the account that it is signed in to. **It uses quota,
+and money where the CLI has an API key**, so nothing runs without the variable:
+
+```bash
+RUN_LIVE_AGENTS=1 go test ./tests/live -run Agents -v
+RUN_LIVE_AGENTS=1 KAMI_LIVE_AGENTS=codex,claude go test ./tests/live -run Agents -v
+```
+
+A CLI that is not installed is skipped, unless `KAMI_LIVE_AGENTS` names it. For each CLI, in
+parallel, the test reads models and quota, does a turn, steers and interrupts one, kills the
+CLI while it works and resumes the conversation. Each step has its own time limit, and a
+failure names the step. The CLI runs in a temporary folder but, unlike in the Host, without
+Kami's sandbox. Its conversation is deleted at the end; if that fails, the output says which
+one is left.
+
+### Recording a new version of a CLI
+
+When a new version speaks differently, record it again. The real program runs in an empty
+home against a played model on this computer, so this needs no account:
+
+| CLI | Command | Recordings |
+| --- | --- | --- |
+| Codex, Antigravity | `KAMI_RECORD_RPC=/tmp/rpc go test ./internal/cliagents/driver -run TestRecordRPC`, with both on `PATH` | Copy `codex` and `agy` to `internal/cliagents/driver/testdata` |
+| Claude Code | `KAMI_RECORD_CLAUDE=/tmp/claude KAMI_REAL_CLIS=claude=<version> cliagents.test -test.run TestRecordClaude`, in an arm64 Host image prepared as below | Copy the files to `testdata/claude` |
+| OpenCode | `KAMI_RECORD_OPENCODE=/path/to/opencode go test ./internal/cliagents/driver -run TestOpenCode` | Written to `testdata/opencode` directly |
+
+Read the difference before committing it, and see that it has no address, name or token. Then
+run `go test ./internal/cliagents/driver`. The format is described in
+`internal/testsupport/clifixture/fixture.go`, and that of OpenCode in
+`internal/cliagents/driver/opencode_fixture_test.go`.
+
+### With the real CLIs in the Host image
+
+To install the real CLIs and run a scripted task with each, build the test for Linux and start it in a Host image. It
 downloads about 600 MB and needs no account:
 
 ```bash

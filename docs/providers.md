@@ -63,7 +63,8 @@ specify an output budget. Explicit budgets, including compaction and session-tit
 budgets, take precedence. This is a shared default, not a discovered model limit;
 the Host does not query model capabilities to choose it.
 
-Keys stay in the account's Redis `llm` field and are synchronized to the Host.
+Endpoints are stored in the Host's `account.json` and keys in its credential store.
+Those keys also give OpenCode [an account for tasks](agents.md#api-keys-from-the-model-settings).
 Public settings return `hasApiKey`, not the key. Saving validates configuration
 and applies it to the Host without issuing a billable model request. Missing
 protocol on existing endpoints defaults to Responses. Chat Completions remains
@@ -211,10 +212,8 @@ adapter. Test the provider with a local HTTP fixture, including invalid
 credentials, throttling, cancellation and malformed image data. Avoid
 retrying generation when the upstream outcome is unknown.
 
-The Controller stores search and image settings in the `webSearch` and
-`imageGeneration` JSON fields of the Redis Hash `user:<userId>`. Each field
-contains the active `provider` ID and an `entries` map with keys and, for
-images, models by provider ID. Use
+The Host stores search and image settings in the `webSearch` and
+`imageGeneration` fields of `account.json`, and their keys in its credential store. Use
 **Save settings** to store or update credentials and **Use provider** to switch
 the active service. The Host obtains the current selection at startup and on
 changes to the active provider. Public settings return credential presence

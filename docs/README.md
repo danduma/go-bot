@@ -15,6 +15,7 @@
 | [Plugin accounts](plugin-account-setup.md) · [Google application setup](google-workspace-app-setup.md) | Configure plugin services and OAuth applications |
 | [Channels](channels.md) | Kami in Telegram, Slack and Discord: setup, groups, access and limits |
 | [Connections](connections.md) | Mail, calendars, files, tasks and code: services, access, search and reused skills |
+| [Agents](agents.md) | Codex, Claude Code, Antigravity and OpenCode: accounts, updates, quota, tasks and tests |
 | [Upstream compatibility](compatibility.md) | Session format, behavior references and fixture verification |
 | [Contributing](../CONTRIBUTING.md) | Source development and verification |
 | [Frontend development](../frontend/README.md) · [Mobile development](../mobile/README.md) | Develop and customize the supplied clients |
