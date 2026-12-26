@@ -50,7 +50,9 @@ Host (one per account)                      Recovery service (one per installati
 - **The connection** is a Unix socket in a Docker volume shared by both. The Host mounts only its own subfolder, so the mount says which account is asking. `.dsh` is already hidden from every command and task. A token beside the socket covers kernels whose Landlock cannot limit connections to sockets.
 - **Which image a Host uses:** the local tag `kami-mine/host:<account>` if it exists, and `HOST_IMAGE` otherwise. The Controller asks for this each time it creates a Host.
 - **Which image the Controller uses:** the recovery service points the local tag that Compose names (`ghcr.io/danduma/kami-controller:latest`) to the chosen image, so `docker compose up` keeps the choice.
-- **Switching** reads a container's settings from the Engine API, removes the settings that came from its old image, and creates it again from the new one with the same name, port, mounts and limits.
+- **Switching** reads a container's settings from the Engine API, removes the settings that came from its old image, and creates it again from the new one with the same name, mounts, limits, networks and aliases. It keeps the port if that is still free.
+- **A version is one unit.** When a commit changes both Host and Controller, they are switched and taken back together.
+- **Looking at a container** goes through `docker exec`, so the service needs no network to the others: `curl` in the Host, `wget` in the Controller.
 
 **Tried on 26 December 2026 with Docker 29.5:** a subfolder mount shows only its own account; a Unix socket works between two containers through it; a container created again from another image keeps its port, limits, labels, data and own variables, and gets the new image's variables; `FROM ${COMPUTER} AS host` accepts an image from outside. Subfolder mounts need Docker 26.
 
@@ -62,8 +64,8 @@ A Host belongs to one account, so its changes reach nobody else. The Controller 
 
 - Once a changed Host runs, it is the program that asks for approval. The second tap is therefore the one that protects, and the card marks changes to approvals, access, sign-in and the sandbox.
 - A changed Controller controls Docker and could reach the recovery service too. `recover.sh` and the factory images remain, but a hostile Controller could remove those as well.
-- A chat with full access runs as root in its container and can change system programs there, such as Node. These changes end when the container is next created. Task 1 makes that happen at every start.
-- The desktop app contains its own copy of the interface (Task 10). The phone app does too, and gets changes only with a new build.
+- A chat with full access runs as root in its container and can change system programs and settings there, such as Node or those of `apt`, which the Host also uses. These changes end when the container is next created. Task 1 makes that happen at every start.
+- The desktop app contains its own copy of the interface, and shows a changed one only when its user switches that on (Task 10). The phone app has its own copy too, and gets changes only with a new build.
 
 ## Files
 
@@ -92,14 +94,15 @@ A Host belongs to one account, so its changes reach nobody else. The Controller 
 
 ### Task 1: Protect Kami's program
 
-A chat with full access may today write everything outside `.dsh`, by the rules in `internal/executor/sandbox_linux.go`. That includes `/usr/local/lib/kami/host`, which a stopped container starts again.
+A chat with full access may today write everything outside `.dsh`, by the rules in `internal/executor/sandbox_linux.go`. That includes `/usr/local/lib/kami/host`, which a stopped container starts again. Its file tools do the same from inside the Host's own process, where only `privateData.limit` applies, and that does not tell reading from writing. CLI tasks are already kept out of system folders.
 
-**Files:** `build/Dockerfile.host`, `build/host-launcher`, `build/apt/*`, `internal/executor/{private,sandbox_linux,access_linux}.go`, `providers/runtime/docker/driver.go`, `internal/host/host.go`, `scripts/smoke-image.sh`, tests that name the old paths.
+**Files:** `build/Dockerfile.host`, `build/host-launcher`, `build/apt/*`, `internal/executor/{private,sandbox_linux,access_linux}.go`, `internal/agentfs/container_view.go`, `harness/tools/permission.go`, `providers/runtime/docker/driver.go`, `internal/host/host.go`, `scripts/smoke-image.sh`, tests that name the old paths.
 
-- [ ] Write the failing test first: in a Host container, a full-access command that writes to the Host's program, the launcher, Cordis, the SDK or the apt hooks is refused, and running `kami` and reading the design references still work.
+- [ ] Write the failing test first: in a Host container, a full-access command, and a full-access file tool, that write to the Host's program, the launcher, Cordis, the SDK or `record-packages` are refused. Running `kami`, reading the design references and `apt install` still work.
 - [ ] Move the program, launcher, `kami` and `/usr/share/kami` to `/kami`. A top-level folder is needed: a command cannot make new entries beside a hidden folder, which would break `apt` and `make install` in `/usr`.
 - [ ] Leave links at the old paths for the ECI start command, skills and documentation. The Host itself uses only `/kami`, because a link in `/usr` can be replaced.
-- [ ] Hide `/kami` from writing and grant reading and running, for commands, tasks, app jobs and the file tools.
+- [ ] Add `/kami` to `systemFolders`, which lets tasks, channels, app jobs and the app check read and run it. For commands, put it in both `Hidden` and `Read`.
+- [ ] Give the file tools a limit for writing beside the one for reading, in every permission mode. It covers `/kami` and the entries of `.dsh` that are only readable.
 - [ ] `Driver.Ensure` creates a stopped Host again instead of starting it. Debian and Python packages come back through the existing restore. Adjust `docs/deployment.md`, which says that the stopped container is kept.
 
 **Verification:** the new test; `go test ./internal/executor ./providers/runtime/...`; `scripts/smoke-image.sh`; `persistent_home_docker_test.go`, with a package installed before a stop and present after it.
@@ -117,39 +120,43 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 
 ### Task 3: The recovery service
 
-**Files:** `cmd/keeper`, `internal/keeper/{state,engine,door,protocol}`, `compose.yaml`, `internal/controller/{controller,lifecycle}.go`, `providers/runtime/docker/driver.go`, `runtime` spec types.
+**Files:** `cmd/keeper`, `internal/keeper/{state,engine,door,protocol}`, `compose.yaml`, `internal/controller/{controller,lifecycle,http}.go`, `providers/runtime/docker/driver.go`, `runtime` spec types.
 
-- [ ] Compose gets the service `keeper` with the Docker socket, a volume for its state, a volume for the sockets and `127.0.0.1:8081:8081`. It restarts by itself (`unless-stopped`).
-- [ ] The Controller creates the account's subfolder and mounts it into the Host at `/root/harness/.dsh/keeper`. It finds the volume's name by inspecting its own container, so two installations on one computer stay apart. Without that volume, nothing is mounted.
+- [ ] Compose gets the service `keeper` with the Docker socket, a volume for its state, a volume for the sockets, the same `.env` and tuning file as the Controller, and `127.0.0.1:8081:8081`. It restarts by itself (`unless-stopped`). The Controller mounts the sockets volume too.
+- [ ] The Controller creates the account's subfolder, because Docker refuses to mount one that is missing, and mounts it into the Host at `/root/harness/.dsh/keeper`. It finds the volume's name by inspecting its own container, so two installations on one computer stay apart. Without that volume, nothing is mounted.
 - [ ] The service opens a socket and writes a token in every subfolder that appears.
 - [ ] `engine.go` creates a container again from another image. Test it against the real Engine with a container that has variables, labels and a command both from its image and of its own.
 - [ ] The Controller uses `kami-mine/host:<account>` when that tag exists.
-- [ ] On its first start the service tags the running images as `kami-factory/...:current`. A Controller tag that was changed by hand (`docker pull`) counts as a new release, and is reported and not undone.
+- [ ] The Controller finds a Host again after a switch. Today `ErrorHandler` in `internal/controller/http.go` clears the saved address after a failed connection, and requests get 503 until the account is opened again, which connected clients do not do. If the account should be running and has no address, look for the container, probe it and save its address.
+- [ ] A Host must not start while its data is copied or restored. The service leaves a mark in the account's subfolder, and `Ensure` waits for it to go. A mark whose step is over is removed when the service starts.
+- [ ] On its first start the service tags the Controller image that Compose names and the configured `HOST_IMAGE` as `kami-factory/...:current`. No Host needs to be running. A Controller tag that was changed by hand (`docker pull`) counts as a new release, and is reported and not undone.
 - [ ] `state.json` records each step before it begins. After a restart in the middle of a switch, the service returns to the version before.
 
-**Verification:** integration tests with two accounts: neither can use the other's socket, a chat's command and a CLI task can reach neither, and killing the service at every recorded step ends with a working Host.
+**Verification:** integration tests with two accounts: neither can use the other's socket, a chat's command and a CLI task can reach neither, and killing the service at every recorded step ends with a working Host. An open client that does nothing is connected again after a switch, also when the port changed.
 
 ### Task 4: Copies of the data
 
 **Files:** `internal/keeper/copies.go`, tests.
 
-- [ ] Copy the account's volume while its Host is stopped, with everything except the CLI installations, which install themselves again. If the Controller changes, copy the Redis volume too, with Controller and Redis stopped.
-- [ ] Check the free space first, and check the copy afterwards: number and size of files, and `PRAGMA quick_check` for each SQLite file.
+- [ ] Copy the account's volume while its Host is stopped, with everything except `.dsh/agents/{installs,staging}`, which install themselves again, and `.dsh/self` and `.dsh/keeper`. If the Controller changes, copy the Redis volume too, with Controller and Redis stopped.
+- [ ] Check the free space first, and check the copy afterwards: number and size of files. Run `PRAGMA quick_check` on a scratch copy of each SQLite file with its `-wal` and `-shm`, because opening a database changes these.
 - [ ] Keep the copies of the last three installations, and the one of the last version that the owner kept.
-- [ ] Restoring copies the current data first and then replaces it. It needs a press on the recovery page or in Settings.
+- [ ] Restoring copies the current data first, empties the volume and then fills it. Newer `-wal` files or parts of the Redis log that stay behind would damage the older data. `.dsh/self` stays as it is, so the owner's changes are not lost. It needs a press on the recovery page or in Settings.
+- [ ] Before Redis is restored, remove this installation's Hosts. The older records can name other containers, and two Hosts would then work on one volume. Start the Controller only when Redis answers.
 
-**Verification:** copy, change and restore a volume with chats, memory, apps and connections, and compare. A full disk leaves the old version running.
+**Verification:** copy, change and restore a volume with chats, memory, apps and connections, and compare. A full disk leaves the old version running. Restore over newer, unfinished SQLite and Redis logs, and after a Host was created again.
 
 ### Task 5: Switch, confirm, go back
 
-**Files:** `internal/keeper/{switch,watch}.go`, `internal/httpapi/host_events.go`, tests.
+**Files:** `internal/keeper/{switch,watch}.go`, `internal/host/account_plugin_lifecycle.go`, `internal/host/self_change.go`, `internal/httpapi/host_stream.go`, tests.
 
-- [ ] Installing: end the Host in order, copy, create it again, wait for `/readyz`. For the Controller also open the sign-in page in the Chromium of the factory Host image, and require the form without page errors.
+- [ ] Installing: end the Host in order, copy, create it again, wait for `/readyz`. For the Controller, `/readyz` says nothing about Redis or Docker, so also run `controller doctor` and `controller host status` in it, and open the sign-in page in the Chromium of the factory Host image, in the Controller's network. The form has to be there without page errors.
 - [ ] Without readiness after 3 minutes, go back at once.
 - [ ] After that, wait 10 minutes for **Keep**. It comes from the owner's client through the Host, or from the recovery page. No tool, task or chat command can give it.
 - [ ] Going back creates the version before on the current data. If that does not become ready, restore the copy made before the switch, keep the newer data as a copy, and say so.
-- [ ] Watch a kept version: three ends within 2 minutes of starting, or 5 minutes running without being ready, lead to the last working version and then to the factory version. A Host that the owner stopped is left alone.
-- [ ] The factory version starts with `KAMI_SAFE_START=1` when it follows a failure: plugins that the owner added stay off until they are switched on.
+- [ ] Watch a kept version. Neither Hosts nor the Controller have a restart policy, so a program that ends stays down. The service starts it again itself. The third end within 10 minutes, or 5 minutes running without being ready, leads to the last working version and then to the factory version.
+- [ ] A Host that the owner stopped is left alone. Docker reports a `stop` for it, and only a `die` for a crash. If the service was not running at that moment, a Host that ended with code 0 counts as stopped.
+- [ ] The factory version starts with `KAMI_SAFE_START=1` when it follows a failure: plugins that the owner added are saved as switched off. It has to be saved, because clients call `/v1/host/plugins/prepare` when they connect, which starts all plugins that are on. The next ordinary switch removes the variable.
 - [ ] Tell the chat what happened, once, after the Host is back.
 
 **Verification:** the broken versions in Task 12.
@@ -159,11 +166,11 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 **Files:** `internal/keeper/{page.go,page/*}`, `scripts/{recover,install}.sh`, `scripts/test-install.py`.
 
 - [ ] A plain page without scripts, in the languages of the web app: the version that runs, **Last working version**, **Factory version**, **Restore the data from before**, and what will be kept.
-- [ ] It asks for the recovery code, because programs in a Host can reach the port on Docker Desktop. The installer prints the code, `docker compose exec keeper keeper code` shows it, and so does Settings. It checks `Host` and `Origin`, so a website cannot press the buttons.
+- [ ] It asks for the recovery code, because programs in a Host can reach the port on Docker Desktop. `docker compose exec keeper keeper code` shows the code, and so does Settings. The installer prints that command, because it does not start anything itself. It checks `Host` and `Origin`, so a website cannot press the buttons.
 - [ ] `recover.sh --last-working` and `--factory` do the same with plain Docker commands and tags, also when the service does not start. They ask before they begin.
-- [ ] `install.sh --update` brings the new Compose file, recovery service and script to existing installations and keeps `.env`. Kami never updates the service itself.
+- [ ] `install.sh --update` brings the new Compose file, recovery service and script to existing installations and keeps `.env`. If there is a recovery service already, it pulls only that image: pulling the Controller would replace the owner's changed one. Kami never updates the service itself.
 
-**Verification:** `scripts/test-install.py` covers a new installation, `--update` from the current release, and both recoveries with the service removed.
+**Verification:** `scripts/test-install.py` covers a new installation, `--update` from the current release, `--update` with a changed Controller that has to stay, and both recoveries with the service removed.
 
 ---
 
@@ -171,14 +178,14 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 
 ### Task 7: The source and the write gate
 
-**Files:** `internal/selfchange/{store,source,toolchain,sensitive}.go`, `internal/executor/private.go`, `internal/cliagents/environment.go`, `internal/cliagents/manager.go`, `enginebridge`, `internal/cliagents/tasks/{start,task}.go`, `internal/approvals/{service,http}.go`, tests.
+**Files:** `internal/selfchange/{store,source,toolchain,sensitive}.go`, `internal/executor/private.go`, `internal/cliagents/environment.go`, `internal/cliagents/manager.go`, `enginebridge`, `internal/engineadapters/cliagent/{engine,journal,session}.go`, `internal/cliagents/tasks/{start,task,worktree,helpers}.go`, `internal/approvals/{service,store}.go`, `internal/config/config.go`, `.env.example`, tests.
 
-- [ ] On the first change, fetch the public repository at the commit in the factory image's label into `.dsh/self/source.git`. An image without that label, or marked `dirty`, needs `KAMI_SOURCE_URL`; the error says so.
+- [ ] On the first change, fetch the public repository at the commit of the factory image into `.dsh/self/source.git`. The recovery service reads the commit from the image's label and tells the Host, which cannot see labels. An image without one, or marked `dirty`, needs `KAMI_SOURCE_URL`, which the Controller passes on; the error says so.
 - [ ] Commands of the owner's chats and tasks may read `.dsh/self/source`, a checkout of the current version. Nothing may write it.
-- [ ] Each change is a clone in `.dsh/self/work/<id>`. A session gets it through a new field that only the Host sets. The existing list of writable folders refuses anything in `.dsh`, and stays so. Test that a model cannot name such a folder.
+- [ ] Each change is a clone in `.dsh/self/work/<id>`. A session gets it through a new field that only the Host sets, and that becomes `Own` for the writer and `Read` for the reviewer. The existing lists of folders refuse anything in `.dsh`, and stay so. The field is saved in the session's journal, so that a follow-up or a restart keeps it, passed to helpers, and used by the Git calls behind `read_agent`. Test that a model cannot name such a folder.
 - [ ] `RegisterButtonOnly(kind)` in approvals: `AnswerTyped` never matches `kami.write` or `kami.install`. A card can carry one of a fixed set of button names, which both clients translate.
 - [ ] After the task, the Host commits with Git inside the task's bounds, and takes the commit over as a bundle with `transfer.fsckObjects`. Hooks and settings of the clone never run outside those bounds.
-- [ ] Go for the agents: download the release named in `go.mod` from go.dev, compare the sha256, and keep it in `.dsh/self/tools`, readable for tasks.
+- [ ] Go for the agents: download the release named in `go.mod` from go.dev, compare the sha256, and keep it in `.dsh/self/tools`, readable for the owner's tasks and in the `PATH` of these sessions.
 
 **Verification:** tests for each path to the source: chat command, file tool, CLI task without approval, app job, channel. With approval, one task can write only its own clone. A planted hook and `core.fsmonitor` do not run outside the bounds.
 
@@ -187,8 +194,9 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 **Files:** `internal/keeper/{build,checks,trial}.go`, `build/Dockerfile.check` with its own ignore file, `scripts/ci.sh`, `internal/selfchange/service.go`.
 
 - [ ] The Host sends the commit as a bundle. The service builds Host and Controller. A part whose programs and files equal the running ones is not replaced.
-- [ ] Run `scripts/ci.sh fast` in the check image, with network and without Docker socket or data. Run the same once for the factory version and keep the result, so that only new failures are reported.
-- [ ] Try the Host on a copy of the data without network, so that it sends no messages and runs no duties. Then open the same copy with the current version. If that fails, the card says: "This changes how data is saved. Going back would lose what came after."
+- [ ] `scripts/ci.sh` stops after the first group with a failure. Add `--keep-going`, which runs every group and writes the result of each test.
+- [ ] Run `scripts/ci.sh fast --keep-going` in the check image, with network and without Docker socket or data. The service builds that image from the release's `Dockerfile.check`: Go with a C compiler for the race tests, Node, Python, `uv`, ripgrep, Git and Make. Run the same once for the factory version and keep the result, so that only new failures are reported.
+- [ ] Try the Host on a copy of the data without network, and ask it for `/readyz` through `docker exec`. Duties that come due there reach nobody, and the copy is thrown away. Then open the same copy with the current version. If that fails, the card says: "This changes how data is saved. Going back would lose what came after."
 - [ ] Try the Controller with a copy of Redis, without the Docker socket, and look at its sign-in page as in Task 5.
 - [ ] A second agent reviews the change, read-only, on another CLI if one is signed in. It gets the diff and the owner's request, and not the first agent's explanation.
 - [ ] New failures and findings go back to the first agent once. What remains is on the card.
@@ -201,7 +209,8 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 **Files:** `internal/host/{self_change,self_chat,self_tool}.go`, `internal/host/skills/kami-developer/**`, `internal/controller/http.go`, `api/openapi.yaml`, `AGENTS.md`, `CONTRIBUTING.md`, tests.
 
 - [ ] One lasting chat "Kami's own code" with the topic Development, found by its ID. If the topic is gone, it is a side chat. It follows the pattern of app chats: work asked for elsewhere is done here, and the other chat gets a link.
-- [ ] The tool `change_kami` with `ask`, `propose`, `status` and `list`. Only the owner's own chats have it: no channel, duty, background agent, app or CLI task. `propose` makes the first card. There is no operation that allows, installs or keeps.
+- [ ] The tool `change_kami` with `ask`, `propose`, `status` and `list`. Only the owner's own chats have it: no channel, duty, background agent, app or CLI task. `propose` makes the first card. There is no operation that allows, installs or keeps. A duty works in an ordinary topic chat and gets its tools before it is known as a duty, so the tool checks this when it is called, as `toolAtCall` does.
+- [ ] Installing ends the Host that is answering the card. The action is done when the recovery service has saved the switch. The service stops the Host only when the Host says that the answer is saved, or after 10 seconds. At its start the Host asks the service what became of an installation that its records call unclear.
 - [ ] Each change has one coding session, so a follow-up continues it. Allowing covers that change only; another needs its own card.
 - [ ] `GET /v1/self`, and `POST` for keep, on/off, go back, update and restore, behind the owner's sign-in like `/v1/approvals`.
 - [ ] A section in `AGENTS.md` and `CONTRIBUTING.md`: in someone's own copy, which the Host marks with the file `.kami-change`, the Host makes the commits, and the rules about `main`, versions and Docker checks do not apply.
@@ -218,12 +227,14 @@ A chat with full access may today write everything outside `.dsh`, by the rules 
 
 ### Task 10: Your changes, on every client
 
-**Files:** `frontend/src/settings/YourChanges.tsx`, `mobile/src/YourChanges.tsx`, `frontend/src/{App,api/*}`, both `ApprovalCard.tsx`, the translations, `desktop/electron/gateway.cjs`, `desktop/tests/gateway.test.cjs`.
+**Files:** `frontend/src/settings/YourChanges.tsx`, `mobile/src/YourChanges.tsx`, `frontend/src/{App,api/*,navigation/routes.ts}`, both `ApprovalCard.tsx`, the translations, `internal/controller/web.go`, `desktop/electron/{gateway,main,menus}.cjs`, `desktop/tests/gateway.test.cjs`.
 
+- [ ] Add the page's address to `routes.ts`, to `webPages` in the Controller and to the desktop gateway, or refreshing it gives 404.
 - [ ] The page, built with the existing settings layout: changes with on/off; versions with "Go back"; updates; recovery with the code and the address. States for "being built", "waiting for Keep" with the time left, "went back because…" and "not available here".
 - [ ] A bar on every screen while Kami waits for **Keep**. While the Host is away the clients show "Kami is restarting" and connect again.
 - [ ] Turning a change off or on makes a new version from the release and the changes that are on. It goes through the same checks and the Install card.
-- [ ] The desktop app loads the interface from its Controller if `GET /v1/self` says that the interface was changed, and its own copy otherwise or when loading fails. The menu gets "Use the app's own interface". Pages from the Controller keep today's content policy and get no more native functions than today.
+- [ ] The desktop app has a rule today: "Remote HTML never executes" (`desktop/electron/main.cjs`). It stays the default. The menu gets "Use my changed interface", off at first and saved for this computer. Then the gateway passes the pages and files of the Controller through under `kami://desktop`, with today's content policy and native functions, and uses its own copy when loading fails.
+- [ ] The Controller tells without sign-in and without a running Host whether its interface was changed, so the app knows this when it starts. The menu entry appears only then.
 
 **Verification:** Playwright journeys for web and desktop, a check on the Pixel 3a for the phone, all languages, 390 and 1280 px, light and dark.
 
@@ -259,7 +270,9 @@ Each row is a real patch that is installed on a real Docker installation. After 
 | Changes the data so that the old version cannot read it | The card warns; going back restores the copy |
 | Fills the disk; no room for a copy | Nothing is switched, or the version before is back |
 | Controller ends at once, or cannot start Hosts | Version before is back |
-| Fails only an hour after Keep | The watch goes to the last working version |
+| Fails only an hour after Keep | It is started again twice, then the last working version is back |
+| Changes Host and Controller, and only one of them starts | Both are back in the version before |
+| Owner stops the Host | It stays stopped |
 | Last working version is broken too | Factory version, with added plugins off |
 | Power lost at each recorded step | A working version after the restart |
 | Recovery service removed | `recover.sh` restores both versions |
