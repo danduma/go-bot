@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Brain, CalendarClock, FolderOpen, Goal, Images, Layers2, Lightbulb, LogOut, MessageCircle, Newspaper, Power, Puzzle, Settings2 } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import type { BoardPage } from '../board/board'
-import { LanguagePicker, useLocale } from '../locale'
+import { useLocale } from '../locale'
 
 type Props = {
   userId: string; section: 'apps' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board' | 'memory'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
@@ -53,7 +53,6 @@ export function NavigationRail(props: Props) {
           <div className="rail-account-heading"><strong>{props.userId}</strong><span>{t(props.ready ? 'Personal workspace' : 'Host unavailable')}</span></div>
           <div className="rail-more">{items.filter(({ id }) => minor(id)).map(({ id, label, Icon, run }) => <button key={id} type="button" disabled={unavailable(id)} onClick={() => { setAccount(false); run() }}><Icon size={17} />{t(label)}</button>)}</div>
           <button type="button" onClick={() => { setAccount(false); props.onSettings() }}><Settings2 size={17} />{t('Settings')}</button>
-          <div className="account-language"><LanguagePicker /></div>
           <button type="button" onClick={props.onSignOut}><LogOut size={17} />{t('Sign out')}</button>
           <button type="button" className="stop-host" disabled={!props.ready || props.stopping} onClick={props.onStop}><Power size={17} />{t(props.stopping ? 'Stopping Host…' : 'Stop Host')}</button>
           {props.error && <p className="feedback" role="alert">{t(props.error)}</p>}

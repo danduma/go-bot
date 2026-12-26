@@ -71,7 +71,7 @@ function sendError(error: unknown) {
 }
 
 /** Text another page hands to a chat, as a draft or as a message. */
-export type Outgoing = { session: string; text: string; send: boolean }
+export type Outgoing = { session: string; text: string; send: boolean; /** Suggestions that this text takes the place of, if untouched. */ others?: string[] }
 export type Reveal = { chat: string; id: string; seq?: number }
 
 const watchDrafts = (changed: () => void) => drafts.subscribe(changed)
@@ -104,6 +104,8 @@ type ChatProps = {
   onConnections: () => void
   /** Shows where to connect a mailbox. */
   onMail: () => void
+  /** Drafts a request for an app where apps are made. */
+  onApp: (prompt: string) => void
   isMain: boolean
   /** The main chat has nothing in it but the greeting, with first actions below it if `starters`. */
   onNewcomer?: (starters: boolean) => void
@@ -114,7 +116,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onConnections, onMail, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, onNote, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onConnections, onMail, onApp, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, onNote, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
@@ -321,7 +323,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     if (!outgoing || outgoing.session !== id || loading || hidden) return
     outgoingTaken()
     if (outgoing.send) void deliver(outgoing.text, []).then(sent => { if (!sent) composerText.current?.restore(outgoing.text) })
-    else { composerText.current?.append(outgoing.text); composer.current?.focus() }
+    else { composerText.current?.suggest(outgoing.text, outgoing.others ?? []); composer.current?.focus() }
   }, [outgoing, id, loading, hidden])
 
   // What the person sees, for the timings only. The dots are the first sign that Kami is working.
@@ -492,7 +494,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               </div>}
               {renderBrowsers(null)}
               <CardContext.Provider value={cardHost}>{replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}{agentCards.after(message.id)}</Fragment>)}</CardContext.Provider>
-              {starters && <FirstActions onMail={onMail} onDraft={(prompt, others) => { composerText.current?.suggest(prompt, others); composer.current?.focus() }} />}
+              {starters && <FirstActions onMail={onMail} onApp={onApp} onDraft={(prompt, others) => { composerText.current?.suggest(prompt, others); composer.current?.focus() }} />}
               {id && <WaitingApprovalCards chat={id} userId={userId} cache={cache} drafts={transcript.waitingDrafts} onChange={approvalsChanged} />}
               {agentCards.last}
               {transcript.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} userId={userId} />)}

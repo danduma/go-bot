@@ -187,6 +187,26 @@ test('topics are made, renamed, archived and brought back, and chats move in and
   stop()
 })
 
+test('a request for an app finds the Development topic, brings it back or makes it again, and never takes another chat', async () => {
+  const asked = async (topics: any[], read = true) => {
+    const { manager, sent } = live({ topics, sessions: [] }), stop = read ? manager.start(new TranscriptCache()) : () => {}
+    await settle(); sent.length = 0
+    const { sessionId, archived } = await manager.development()
+    await settle(); stop()
+    assert.equal(archived, false)
+    return [sessionId, ...sent.filter(item => item.method !== 'GET').map(item => item.method + ' ' + item.path + ' ' + JSON.stringify(item.body))]
+  }
+  assert.deepEqual(await asked([topic('work'), topic('development')]), ['development-chat'])
+  assert.deepEqual(await asked([topic('work'), topic('development')], false), ['development-chat'], 'before the list was read')
+  assert.deepEqual(await asked([topic('development', { title: 'Code' })]), ['development-chat'], 'a renamed topic keeps its slug')
+  assert.deepEqual(await asked([topic('development', { archived: true }), topic('development-2', { title: 'Development' })]), ['development-2-chat'])
+  assert.deepEqual(await asked([topic('development', { archived: true })]), ['development-chat', 'PATCH /v1/topics/development {"archived":false}'])
+  assert.deepEqual(await asked([topic('work')]), ['made-chat', 'POST /v1/topics {"title":"Development"}'])
+  const offline = held(), answer = offline.manager.development()
+  ;(await offline.take('/v1/topics')).fail(Error('offline'))
+  await assert.rejects(answer, /offline/)
+})
+
 test('only what is on the screen is reported as read, once, and tried again after a failure', async () => {
   const { manager, take, lists, waiting } = held(), cache = new TranscriptCache(), stop = manager.start(cache)
   await lists([], [chat('roses', 5, { unread: 2 })])

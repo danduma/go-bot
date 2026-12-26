@@ -6,12 +6,13 @@ import { useChief } from '../bots/ChiefContext'
 import { Shapes, Swatches } from '../bots/LookPicker'
 import { calledName, surprise, tidyName } from '../bots/looks'
 import { useLocale } from '../locale'
-import { crew, goals, mannerOf, manners, mannerText, starterShapes, steps as allSteps } from './steps'
+import { asksForApp, crew, goals, mannerOf, manners, mannerText, starterShapes, steps as allSteps } from './steps'
 import './introduction.css'
 
-/** The first meeting with Kami. `close` gets the first request, if the user picked one.
+/** The first meeting with Kami. `close` gets the first request, if the user picked one,
+ *  and whether it is for an app.
  *  With `starters` the chat behind it offers first requests itself, so it does not ask here. */
-export function Introduction({ close, starters = false }: { close: (prompt?: string) => void; starters?: boolean }) {
+export function Introduction({ close, starters = false }: { close: (prompt?: string, app?: boolean) => void; starters?: boolean }) {
   const { t } = useLocale()
   const { look, shifts, name, personality, save } = useChief()
   const dialog = useRef<HTMLDialogElement>(null), next = useRef<HTMLButtonElement>(null)
@@ -26,7 +27,7 @@ export function Introduction({ close, starters = false }: { close: (prompt?: str
   // What the user wrote in Settings stays one of the choices.
   useEffect(() => { if (!manner) setOwn(personality) }, [manner, personality])
   function go(to: number) { save({ name: draft }); setIndex(to) }
-  function finish(prompt?: string) { save({ name: draft, introduced: true }); close(prompt) }
+  function finish(prompt?: string) { save({ name: draft, introduced: true }); close(prompt, asksForApp(goal?.id)) }
   const shown = choosing && goal ? { ...look, body: goal.id === 'chat' ? look.body : goal.body } : { ...look, ...step.as }
   return <dialog ref={dialog} className="intro" aria-label={t('Meet {name}', { name: called })} onCancel={event => { event.preventDefault(); finish() }}>
     <header><button type="button" className="icon-button" aria-label={t('Skip')} title={t('Skip')} onClick={() => finish()}><X size={24} /></button>

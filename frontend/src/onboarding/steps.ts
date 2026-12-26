@@ -15,19 +15,20 @@ export const steps: Step[] = [
   { id: 'hello', title: 'Hi, I’m {name}!', text: 'I’m your chief of staff. What would you like to call me?', state: 'waiting' },
   { id: 'design', title: 'How should I look?', text: 'Pick a color and a shape. You can change them anytime.', state: 'idle' },
   { id: 'manner', title: 'How should I talk to you?', text: 'Pick the one you like. You can change it anytime.', state: 'waiting' },
-  { id: 'topics', title: 'I keep things in topics', text: 'Work, travel or a big project: each topic has its own chats and notes.', state: 'working', as: { body: 'capsule', bit: 'dot', verb: 'sort' },
-    cards: [{ title: 'Lisbon trip', detail: 'Flights, hotels and packing' }, { title: 'Kitchen makeover', detail: 'Quotes, plans and dates' }] },
-  { id: 'goals', title: 'I keep your goals moving', text: 'Tell me what you want to achieve. I track progress and handle the tasks you repeat.', state: 'working', as: { body: 'star', bit: 'dot', verb: 'climb' },
-    cards: [{ title: 'Run 10 km', detail: 'Next: 6 km on Saturday' }, { title: 'Weekly review', detail: 'Every Sunday at 18:00' }] },
+  { id: 'topics', title: 'I keep things in topics', text: 'Each topic has its own chats, goals and tasks. A few are ready, and you can add more.', state: 'working', as: { body: 'capsule', bit: 'dot', verb: 'sort' },
+    // The Host names its first topics in English in every language, so these names are not translated.
+    cards: [{ title: '#Development', detail: 'Apps we build together' }, { title: '#Work', detail: 'Projects and weekly tasks' }] },
+  { id: 'goals', title: 'I keep your goals moving', text: 'Give me a goal and I track its progress. Work that repeats runs on time under Tasks.', state: 'working', as: { body: 'star', bit: 'dot', verb: 'climb' },
+    cards: [{ title: 'Learn Spanish', detail: 'Progress: lesson 12 of 40' }, { title: 'Monday briefing', detail: 'Every Monday at 09:00' }] },
   { id: 'memory', title: 'I remember what you like', text: 'Tell me once. You can read, edit or delete my notes in Memory.', state: 'working', as: { body: 'bubble', bit: 'dot', verb: 'scribble' },
-    cards: [{ title: 'No early flights, please. And I’m vegetarian.', from: 'them' }, { title: 'Noted! I’ll keep both in mind.', from: 'kami' }] },
-  { id: 'apps', title: 'I build apps for you', text: 'Describe a planner, tracker or dashboard. Then tell me what to change.', state: 'working', as: { body: 'hex', bit: 'dot', verb: 'stack' },
-    cards: [{ title: 'Meal planner', detail: 'Menus and a shopping list' }, { title: 'Budget tracker', detail: 'Spending by month' }] },
-  { id: 'team', title: 'I bring a whole team', text: 'For bigger jobs, specialists work side by side. Follow them right in our chat.', state: 'working' },
+    cards: [{ title: 'Short answers, please. And no meetings before 10.', from: 'them' }, { title: 'Noted! I’ll keep both in mind.', from: 'kami' }] },
+  { id: 'apps', title: 'I build apps for you', text: 'Ask for one in #Development. Then tell me what to change, or undo it.', state: 'working', as: { body: 'hex', bit: 'dot', verb: 'stack' },
+    cards: [{ title: 'Habit tracker', detail: 'Pinned to our chat' }, { title: 'Spending dashboard', detail: 'Updates every morning' }] },
+  { id: 'team', title: 'I bring a whole team', text: 'Bigger jobs go to specialists, like a coder or a researcher. Follow their work right in our chat.', state: 'working' },
   { id: 'start', title: 'What shall we do first?', text: 'Pick one and I’ll get the conversation going.', state: 'waiting' },
 ]
 /** Specialists on stage in the team step. */
-export const crew = ['growth-lead', 'coder', 'inbox', 'video-producer', 'researcher'] as const
+export const crew = ['analyst', 'coder', 'inbox', 'writer', 'researcher'] as const
 export const starterShapes: BodyId[] = ['square', 'capsule', 'house', 'hex', 'dome', 'bubble', 'star', 'shield', 'clover', 'flower', 'cloud', 'heart']
 /** Ways to talk. `text` becomes the personality in the user's language, where they can edit it
  *  in Settings; none leaves Kami as it is. The samples all say the same thing. */
@@ -42,19 +43,21 @@ export type Manner = typeof manners[number]
 export const mannerText = (manner: Manner, t: (key: string) => string) => manner.text && t(manner.text)
 /** The way to talk that a personality text stands for, if the user has not written their own. */
 export const mannerOf = (personality: string, t: (key: string) => string) => manners.find(manner => mannerText(manner, t) === personality.trim())
-/** The prompt becomes a draft in the main chat, so the user sends it. */
+/** The prompt becomes a draft, so the user sends it. */
 export const goals = [
   { id: 'app', label: 'Build me an app', prompt: 'Help me build a small app for myself. Ask me what it should do.', body: 'hex' },
   { id: 'goal', label: 'Set a goal', prompt: 'Help me set a goal and track it. Ask me what I want to achieve and by when.', body: 'star' },
-  { id: 'project', label: 'Start a project', prompt: 'Help me set up a topic for a project. Ask me what it is about and what comes next.', body: 'capsule' },
-  { id: 'about', label: 'Get to know me', prompt: 'Get to know me. Ask me a few questions and remember what matters.', body: 'bubble' },
+  { id: 'topic', label: 'Make a topic', prompt: 'Help me set up a topic. Ask me what it is about and what comes next.', body: 'capsule' },
+  { id: 'about', label: 'Learn my preferences', prompt: 'Learn my preferences. Ask me a few questions and remember the answers.', body: 'bubble' },
   { id: 'chat', label: 'Just look around', prompt: '', body: 'square' },
 ] as const satisfies readonly { id: string; label: string; prompt: string; body: BodyId }[]
-const app = goals[0], about = goals[3]
+const [app, goal, , about] = goals
+/** A request for an app is drafted in the Development topic, any other in the main chat. */
+export const asksForApp = (id?: string) => id === app.id
 /** Offered under the greeting of a chat that has not begun, as drafts too. */
 export const starters = [
-  { id: 'day', label: 'Plan my day', prompt: 'Help me plan my day. Ask me what I need to get done and when I’m free.' },
   { id: app.id, label: app.label, prompt: app.prompt },
+  { id: goal.id, label: goal.label, prompt: goal.prompt },
   { id: about.id, label: about.label, prompt: about.prompt },
 ] as const
 /** Kami's own purple, the same in light and dark. */

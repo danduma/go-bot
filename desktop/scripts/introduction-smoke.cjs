@@ -49,6 +49,12 @@ async function run() {
   }
   const box = () => page.locator('.composer textarea'), actions = () => page.getByRole('group', { name: 'What shall we do first?', exact: true })
   const act = name => actions().getByRole('button', { name, exact: true })
+  // The language is in Settings, and only there once somebody is signed in.
+  const speak = async id => {
+    await page.goto(fixture.origin + '/settings/language'); await page.locator('.language-settings select').selectOption(id)
+    await page.waitForFunction(id => document.documentElement.lang === id, id); await page.goto(fixture.origin); await page.locator('.first-actions').waitFor()
+  }
+  const drafted = async text => { await page.waitForFunction(text => document.querySelector('.composer textarea')?.value === text, text); assert.ok(await box().evaluate(node => node === document.activeElement)) }
   const names = ['hello', 'design', 'manner', 'topics', 'goals', 'memory', 'apps', 'team', 'start']
   const titles = ['Hi, I’m Kami!', 'How should I look?', 'How should I talk to you?', 'I keep things in topics', 'I keep your goals moving', 'I remember what you like', 'I build apps for you', 'I bring a whole team', 'What shall we do first?']
   try {
@@ -87,13 +93,42 @@ async function run() {
     const greeting = () => page.locator('.assistant-message')
     await greeting().getByText('Hi, I\'m Luna, and it\'s lovely to meet you!', { exact: true }).waitFor()
     assert.equal((await greeting().locator('.message-blocks').innerText()).trim(), 'Hi, I\'m Luna, and it\'s lovely to meet you!')
-    assert.deepEqual(await actions().getByRole('button').allInnerTexts(), ['Connect email', 'Plan my day', 'Build me an app', 'Get to know me'])
+    assert.deepEqual(await actions().getByRole('button').allInnerTexts(), ['Connect email', 'Build me an app', 'Set a goal', 'Learn my preferences'])
     await page.waitForTimeout(600); await shot('first-chat')
-    const day = 'Help me plan my day. Ask me what I need to get done and when I’m free.', build = 'Help me build a small app for myself. Ask me what it should do.'
-    await act('Plan my day').click(); assert.equal(await box().inputValue(), day)
-    await act('Build me an app').click(); assert.equal(await box().inputValue(), build, 'one suggestion replaces another')
-    await box().fill('My own words'); await act('Plan my day').click(); assert.equal(await box().inputValue(), 'My own words\n\n' + day)
-    assert.ok(await box().evaluate(node => node === document.activeElement)); await box().fill('')
+    const goal = 'Help me set a goal and track it. Ask me what I want to achieve and by when.', learn = 'Learn my preferences. Ask me a few questions and remember the answers.', build = 'Help me build a small app for myself. Ask me what it should do.'
+    await act('Set a goal').click(); assert.equal(await box().inputValue(), goal)
+    await act('Learn my preferences').click(); assert.equal(await box().inputValue(), learn, 'one suggestion replaces another')
+    await box().fill('My own words'); await act('Set a goal').click(); assert.equal(await box().inputValue(), 'My own words\n\n' + goal)
+    assert.ok(await box().evaluate(node => node === document.activeElement)); await box().fill('For the main chat')
+
+    // An app is asked for in Development. If that topic cannot be opened, Kami says so and the main chat does not get the draft.
+    const at = () => new URL(page.url()).pathname, development = () => fixture.topics.find(topic => topic.slug === 'development')
+    const askForApp = async () => { await page.getByRole('button', { name: 'Apps', exact: true }).click(); await page.getByRole('button', { name: 'Ask Luna for an app', exact: true }).click() }
+    fixture.topicsFail = true; await act('Build me an app').click()
+    const failed = page.getByRole('alert').filter({ hasText: 'Could not open the Development topic. Try again.' }); await failed.waitFor()
+    assert.equal(at(), '/'); assert.equal(await box().inputValue(), 'For the main chat'); await shot('development-failed')
+    fixture.topicsFail = false; await failed.getByRole('button', { name: 'Retry', exact: true }).click(); await drafted(build)
+    assert.equal(at(), '/chat/' + development().sessionId); await failed.waitFor({ state: 'detached' }); await page.waitForTimeout(300); await shot('development-draft')
+    // From Apps too, with All or another topic chosen. An untouched request is replaced, and the user's own words stay.
+    await askForApp(); await drafted('Make me an app that '); assert.equal(at(), '/chat/' + development().sessionId)
+    await box().fill('A half-written thought')
+    fixture.topics.push({ slug: 'work', title: 'Work', sessionId: '30000000-0000-4000-8000-000000000003', path: '', archived: false, duties: [] }); await page.goto(fixture.origin + '/apps')
+    await page.getByRole('group', { name: 'Show the apps of a topic' }).getByRole('button', { name: 'Work', exact: true }).click(); await shot('apps-page')
+    await page.getByRole('button', { name: 'Ask Luna for an app', exact: true }).click(); await drafted('A half-written thought\n\nMake me an app that '); assert.equal(at(), '/chat/' + development().sessionId)
+    // A topic that was put away comes back with its chat.
+    await box().fill(''); development().archived = true; await page.goto(fixture.origin + '/apps')
+    await page.getByRole('button', { name: 'Ask Luna for an app', exact: true }).click(); await drafted('Make me an app that ')
+    assert.equal(development().archived, false); assert.equal(fixture.topics.length, 2); assert.equal(at(), '/chat/' + development().sessionId); await box().fill('')
+    await page.goto(fixture.origin); await actions().waitFor(); assert.equal(await box().inputValue(), 'For the main chat'); await box().fill('')
+    assert.equal(fixture.records.filter(row => row.path.endsWith('/messages')).length, 0, 'nothing was sent')
+
+    // Settings has the language and the phone at the front; the header and the account menu have no picker.
+    assert.equal(await page.locator('.language-picker').count(), 0); await page.getByRole('button', { name: 'Account actions', exact: true }).click(); assert.equal(await page.locator('.language-picker').count(), 0); await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); const tabs = page.locator('.settings-nav')
+    assert.deepEqual((await tabs.getByRole('button').allInnerTexts()).slice(0, 3).map(text => text.trim()), ['Models', 'Language', 'Connect phone'])
+    await tabs.getByRole('button', { name: 'Language', exact: true }).click(); await page.getByLabel('Language', { exact: true }).selectOption('de'); await page.getByRole('heading', { name: 'Sprache', exact: true }).waitFor()
+    await page.reload(); await page.getByRole('heading', { name: 'Sprache', exact: true }).waitFor(); await page.getByLabel('Sprache', { exact: true }).selectOption('en'); await page.getByRole('heading', { name: 'Language', exact: true }).waitFor(); await shot('language')
+    await page.getByRole('button', { name: 'Back to chats', exact: true }).click(); await actions().waitFor()
 
     // Mail leads to the mailboxes alone, and needs no model.
     await act('Connect email').click(); await page.getByRole('heading', { name: 'Connect your email', exact: true }).waitFor()
@@ -115,14 +150,17 @@ async function run() {
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click(); await actions().waitFor()
 
     await page.reload(); await actions().waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count(), 0, 'it greets once')
-    // Met again, Kami asks what to do, and the choice becomes a draft.
+    // Met again, Kami asks what to do, and the choice becomes a draft: for an app in Development, otherwise in the main chat.
     await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
     for (let index = 1; index < titles.length; index++) await next()
     await intro().getByRole('heading', { name: titles.at(-1), exact: true }).waitFor(); await page.waitForTimeout(1000); await shot('start')
     assert.ok(await intro().getByRole('button', { name: 'Let’s go', exact: true }).isDisabled())
     await intro().getByRole('button', { name: 'Build me an app', exact: true }).click(); await page.waitForTimeout(700); await shot('chosen')
     await intro().getByRole('button', { name: 'Let’s go', exact: true }).click(); await intro().waitFor({ state: 'detached' })
-    await page.waitForFunction(text => document.querySelector('.composer textarea').value === text, build); await page.waitForTimeout(300); await shot('draft')
+    await drafted(build); assert.equal(at(), '/chat/' + development().sessionId); await page.waitForTimeout(300); await shot('draft'); await box().fill('')
+    await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
+    for (let index = 1; index < titles.length; index++) await next()
+    await intro().getByRole('button', { name: 'Set a goal', exact: true }).click(); await intro().getByRole('button', { name: 'Let’s go', exact: true }).click(); await drafted(goal); assert.equal(at(), '/chat/' + fixture.id); await box().fill('')
     await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
     await page.keyboard.press('Escape'); await intro().waitFor({ state: 'detached' })
     await page.context().close()
@@ -143,29 +181,44 @@ async function run() {
     // Every language says it in one line of its own, and its actions fit.
     const said = new Set()
     for (const { id } of languages) {
-      await page.locator('.language-picker select').evaluateAll((all, id) => { const pick = all[0]; pick.value = id; pick.dispatchEvent(new Event('change', { bubbles: true })) }, id)
-      await page.waitForFunction(id => document.documentElement.lang === id, id); await page.waitForTimeout(80)
+      await speak(id); await page.waitForTimeout(80)
       said.add(await page.locator('.assistant-message .message-blocks').innerText())
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.first-actions button')].every(item => item.scrollWidth <= item.clientWidth)), id + ': the actions fit a phone')
       await shot('narrow-first-chat-' + id)
     }
     assert.equal(said.size, languages.length)
-    await page.locator('.language-picker select').evaluateAll(all => { all[0].value = 'en'; all[0].dispatchEvent(new Event('change', { bubbles: true })) }); await page.waitForFunction(() => document.documentElement.lang === 'en')
+    // Every screen of the introduction fits a phone in every language, and so do the first tabs of Settings.
+    const fitsIn = async id => {
+      const context = await browser.newContext({ viewport: { width: 375, height: 667 }, locale: id, reducedMotion: 'reduce' }), view = await context.newPage()
+      view.setDefaultTimeout(15000); view.on('pageerror', error => errors.push(error.message))
+      await view.goto(fixture.origin); await signIn(view); await view.locator('.first-actions').waitFor()
+      await view.goto(fixture.origin + '/settings/companion'); await view.locator('.settings-nav button[aria-current]').waitFor(); assert.equal(await view.evaluate(() => document.documentElement.lang), id)
+      const phone = await view.locator('.settings-nav').evaluate(nav => { nav.scrollLeft = 0; return nav.children[2].getBoundingClientRect().right - innerWidth }); assert.ok(phone <= 0, id + ': Connect phone is in view')
+      await view.locator('.text-button:has(.lucide-play)').click(); const dialog = view.locator('dialog.intro'); await dialog.waitFor()
+      for (const name of names) {
+        await view.waitForTimeout(60); await view.screenshot({ path: path.join(out, 'narrow-' + name + '-' + id + '.png') })
+        const over = await dialog.evaluate(node => [node, ...node.querySelectorAll('.intro-scene')].some(box => box.scrollWidth > box.clientWidth) || node.querySelector('footer').getBoundingClientRect().bottom - innerHeight > 1); assert.ok(!over, id + ': ' + name + ' fits a phone')
+        if (name !== 'start') await dialog.locator('.intro-next').click()
+      }
+      await context.close()
+    }
+    for (let at = 0; at < languages.length; at += 3) await Promise.all(languages.slice(at, at + 3).map(({ id }) => fitsIn(id)))
+    await speak('en')
     // Whoever comes back to the unused chat reads the reminder once, with the same actions, until they used Kami.
     const greeted = () => page.getByText('Hi, I\'m Kami, and it\'s lovely to meet you!', { exact: true }), reminded = () => page.getByText(/^Whenever you're ready, just say hello\./)
-    const back = () => page.evaluate(() => { for (const hidden of [true, false]) { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); document.dispatchEvent(new Event('visibilitychange')) } })
+    const back = () => page.evaluate(async () => { for (const hidden of [true, false]) { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); document.dispatchEvent(new Event('visibilitychange')); await new Promise(done => setTimeout(done, 100)) } })
     await greeted().waitFor(); fixture.assistant.reminder = true; await back(); await reminded().waitFor()
     assert.equal(await page.locator('.assistant-message').count(), 1); assert.equal(await greeted().count(), 0); assert.equal(await actions().getByRole('button').count(), 4)
     await page.reload(); await reminded().waitFor(); assert.equal(await page.locator('.assistant-message').count(), 1); await shot('narrow-reminder')
     fixture.assistant.reminder = false; await page.reload(); await greeted().waitFor(); await page.waitForTimeout(300); assert.equal(await reminded().count(), 0)
     fixture.assistant.reminder = true; await page.reload(); await reminded().waitFor()
     // The conversation takes the place of the actions.
-    await act('Get to know me').click(); await box().press('Enter'); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); assert.equal(await actions().count(), 0)
+    await act('Learn my preferences').click(); await box().press('Enter'); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); assert.equal(await actions().count(), 0)
     await page.getByText('Hi, I\'m Kami, and it\'s lovely to meet you!', { exact: true }).waitFor(); await page.context().close()
 
     Object.assign(fixture.assistant, { introduced: false })
     await open(); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count() + await actions().count(), 0, 'an account with a history is not interrupted')
-    assert.deepEqual(errors, []); console.log('Newcomers meet Kami once and start from the greeting: a draft, or a mailbox.')
+    assert.deepEqual(errors, []); console.log('Newcomers meet Kami once and start from the greeting: a draft in the main chat or in Development, or a mailbox.')
   } catch (error) { await shot('failure').catch(() => {}); throw error }
   finally { await browser.close(); await fixture.close() }
 }

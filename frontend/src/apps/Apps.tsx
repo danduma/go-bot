@@ -35,8 +35,8 @@ type Props = {
   /** Opens the app's own chat over the app, and may say something there. */
   onTalk: (app: AppRow, text?: string) => void
   request: AppRequest
-  /** Begins a request for a new app in a topic's chat, or in the main chat. */
-  onAsk?: (text: string, topic?: string) => void
+  /** Begins a request for a new app in the Development topic. */
+  onAsk?: (text: string) => void
   headerActions?: ReactNode
   t: (text: string) => string
   selectedId?: string
@@ -120,7 +120,7 @@ export function Apps({ userId, language, waiting, onRequest, onTalk, request, on
       {topics.length > 0 && <div className="apps-topics" role="group" aria-label={placeText(language, 'filter')}>
         {[{ slug: '', title: placeText(language, 'all') }, ...topics].map(item => <button key={item.slug} type="button" aria-pressed={topic === item.slug} title={item.title} onClick={() => setTopic(item.slug)}>{item.title}</button>)}
       </div>}
-      {onAsk && <button type="button" className="apps-ask" onClick={() => onAsk(placeText(language, 'draft'), topic || undefined)}><MessageCircle size={16} />{placeText(language, 'ask', called)}</button>}
+      {onAsk && <button type="button" className="apps-ask" onClick={() => onAsk(placeText(language, 'draft'))}><MessageCircle size={16} />{placeText(language, 'ask', called)}</button>}
       <div className="apps-list" aria-busy={loading}>
         {visible.map(row => <div className="app-entry-row" key={row.id}><button type="button" className="app-entry" aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
             <AppIcon app={row} /><span className="app-entry-text"><span className="app-entry-label">{row.title}</span>{row.tile && <span className="app-entry-tile">{row.tile}</span>}</span>

@@ -32,6 +32,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
   let beforeMessage // Holds a message on its way; false refuses it.
   const topics = []
+  let topicsFail = false
   const schedules = [{ record: { id: 'task-fixture', title: 'Review desktop implementation', prompt: 'Check the desktop plan', kind: 'daily', time: '09:00', timeZone: 'Asia/Shanghai', scheduledAt: '2026-11-26T01:00:00Z' }, status: 'active', updatedAt: '2026-11-25T12:00:00.000Z', target: { kind: 'session', sessionId: id } }]
   const sessions = [{ sessionId: id, title: 'Desktop design', isMain: true, createdAt: '2026-11-25T12:00:00Z' }, { sessionId: ordinaryId, title: 'Project notes', createdAt: '2026-11-25T11:00:00Z' }]
   const streams = new Set(), records = [], uploads = [], answers = []
@@ -144,7 +145,15 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     if (url.pathname === '/v1/host/files') { res.setHeader('X-Harness-Storage', 'docker-volume'); return send({ rootPath: '/root/harness', path: '/root/harness', files: [{ name: 'desktop-plan.txt', path: '/root/harness/desktop-plan.txt', isDir: false, size: 13 }, { name: 'workspaces', path: '/root/harness/workspaces', isDir: true, size: 0 }] }) }
     if (url.pathname === '/v1/apps') return send([])
     if (url.pathname === '/v1/host/schedules') return send({ tasks: schedules })
+    if (url.pathname === '/v1/topics' && req.method === 'POST') {
+      if (topicsFail) return send({ error: 'unavailable' }, 503)
+      const { title } = JSON.parse(body), topic = { slug: title.toLowerCase(), title, sessionId: randomUUID(), path: '', archived: false, duties: [] }
+      topics.push(topic); emitHost('topics.changed', topic); return send(topic)
+    }
     if (url.pathname === '/v1/topics') return send({ topics })
+    if (req.method === 'PATCH' && /^\/v1\/topics\/[^/]+$/.test(url.pathname)) {
+      const topic = topics.find(row => row.slug === url.pathname.split('/').at(-1)); Object.assign(topic, JSON.parse(body)); emitHost('topics.changed', topic); return send(topic)
+    }
     if (/^\/v1\/topics\/[^/]+\/duties\/[^/]+$/.test(url.pathname)) {
       const [, , , slug, , name] = url.pathname.split('/').map(decodeURIComponent)
       const topic = topics.find(row => row.slug === slug), duty = topic?.duties.find(row => row.slug === name)
@@ -186,6 +195,6 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, topics, emitHost, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, emit, durable, failNextAppRecords() { appRecordFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
+  return { assistant, origin: 'http://127.0.0.1:' + server.address().port, id, ordinaryId, sessions, schedules, topics, emitHost, records, uploads, answers, set beforeMessage(hook) { beforeMessage = hook }, set topicsFail(value) { topicsFail = value }, emit, durable, failNextAppRecords() { appRecordFailures = 1 }, failNextAppView() { appViewFailures++ }, get failedAppViewCount() { return failedAppViewCount }, get activeStreamCount() { return streams.size }, get streamCount() { return streamCount }, disconnect() { for (const stream of streams) stream.end() }, async close() { for (const stream of streams) stream.end(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 module.exports = { startFixture }

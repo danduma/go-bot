@@ -14,6 +14,8 @@
 .settings-nav button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; font-size: 12px; white-space: nowrap; border-radius: 6px; color: var(--muted); }
 .settings-nav button[aria-current] { color: var(--ink); background: var(--canvas); box-shadow: 0 1px 4px #1414200d; }
 .settings-content { min-width: 0; }
+.language-settings .language-picker { margin-top: 16px; font-size: 14px; }
+.language-settings .language-picker select { width: min(100%,320px); max-width: none; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--ink); }
 .settings-section-title { font-size: 19px; font-weight: 550; letter-spacing: -.025em; margin: 0 0 6px; }
 .model-muted { font-size: 12px; line-height: 1.75; color: var(--muted); }
 .model-settings-toolbar, .provider-settings-intro { margin: 0 0 22px; }

@@ -64,13 +64,16 @@ async function run() {
     await page.locator('.app-entry[aria-current]').getByLabel('Pinned', { exact: true }).waitFor()
     assert.equal(fixture.apps[1].pinned, true)
     checks.push('App actions remain functional in the compact overflow menu')
-    await page.locator('.app-toolbar .language-picker select').selectOption('zh-CN')
+    const speak = async (id, settings) => {
+      await page.getByRole('button', { name: settings, exact: true }).click(); await page.locator('.settings-nav button:has(.lucide-languages)').click()
+      await page.locator('.language-settings select').selectOption(id); await page.waitForFunction(id => document.documentElement.lang === id, id)
+    }
+    await speak('zh-CN', 'Settings'); await page.locator('.settings-back').click()
     await page.getByRole('heading', { name: '应用', exact: true }).waitFor()
     assert.equal(await page.locator('.app-entry[aria-current]').innerText(), 'Chess Training')
     await page.screenshot({ path: path.join(out, mode + '-apps-zh.png') })
     checks.push('Chinese interface labels preserve original App names')
-    await page.locator('.app-toolbar .language-picker select').selectOption('en')
-    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await speak('en', '设置')
     for (const name of ['Web search', 'Design your Kami', 'Models']) {
       await page.locator('.settings-nav').getByRole('button', { name, exact: true }).press('Enter')
       await page.locator('.settings-nav [aria-current]').filter({ hasText: name }).waitFor()

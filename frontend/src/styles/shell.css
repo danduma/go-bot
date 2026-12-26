@@ -120,7 +120,6 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
 @keyframes popover-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes rail-enter { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-.account-language { display: none; }
 @media (hover: none) { .rail-tooltip { display: none; } }
 @media (max-width: 1199px) {
   .app-files-open { --files-space: 0px; }
@@ -148,10 +147,6 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
   .rail-button[aria-current]::before { display: none; }
   .account-popover { left: auto; right: 0; bottom: calc(100% + 12px); width: min(260px,calc(100vw - 24px)); }
   .account-popover button { min-height: 44px; }
-  .account-language { display: block; }
-  .account-language .language-picker { gap: 10px; padding: 0 10px; min-height: 44px; color: var(--ink); font-size: 13px; }
-  .account-language .language-picker > svg { display: block; }
-  .account-language .language-picker select { flex: 1; min-height: 44px; padding: 0; }
   .sidebar-slot { position: fixed; left: 0; top: 0; bottom: var(--tab-bar-height); width: var(--sidebar-width); z-index: 35; pointer-events: none; overflow: visible; }
   .sidebar { transform: translateX(-100%); }
   .app-sidebar-open .sidebar-slot { pointer-events: auto; }
@@ -164,7 +159,7 @@ dialog::backdrop { background: #15151d45; backdrop-filter: blur(3px); }
   .workspace-header-start { gap: 6px; }
   .workspace-header-actions { gap: 0; }
   .workspace-header .icon-button { width: 44px; height: 44px; }
-  .workspace-header .header-files, .workspace-header .drawer-toggle, .workspace-header .language-picker, .app-toolbar .language-picker { display: none; }
+  .workspace-header .header-files, .workspace-header .drawer-toggle { display: none; }
   .preparation-banner { top: 66px; left: 12px; right: 12px; max-width: none; }
 }
 /* An open keyboard leaves little height; give it to the conversation. */

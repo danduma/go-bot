@@ -225,6 +225,15 @@ export class TopicsManager implements PlacesView {
   }
   /** Makes a topic, with a new chat or from one that is there. */
   async create(title: string, sessionId?: string) { return this.keep(await this.request<Topic>('/v1/topics', json('POST', { title, sessionId }))) }
+  /** The topic where apps are made. The owner may have put it away or deleted it: it is brought back, or made again. */
+  async development() {
+    const known = developmentOf(this.topics)
+    if (known && !known.archived) return known
+    // The list may not have been read yet, so the Host says whether there is one.
+    const found = developmentOf((await this.request<{ topics: Topic[] }>(topicsPath)).topics)
+    if (!found) return this.create('Development')
+    return found.archived ? this.archive(found.slug, false) : found
+  }
   async rename(slug: string, title: string) { return this.keep(await this.request<Topic>(topicPath(slug), json('PATCH', { title }))) }
   async archive(slug: string, archived: boolean) { return this.keep(await this.request<Topic>(topicPath(slug), json('PATCH', { archived }))) }
   /** Puts a chat into a topic, or with '' out of its topic. */
@@ -233,6 +242,12 @@ export class TopicsManager implements PlacesView {
     const row = this.rows.find(row => row.sessionId === chat)
     if (row) this.place(chat, { ...row, topic: topic || undefined })
   }
+}
+
+/** The slug stays when the topic is renamed. One that was made again can have another slug, but has the title. */
+function developmentOf(topics: Topic[]) {
+  const all = topics.filter(topic => topic.slug === 'development' || topic.title.trim().toLowerCase() === 'development')
+  return all.find(topic => !topic.archived) ?? all[0]
 }
 
 /** A list from the Host, corrected by what was learned after it was asked for. */

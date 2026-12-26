@@ -71,6 +71,8 @@ from Design your Kami.
 
 The ways to talk (`manners`) are ready-made texts for the personality in **Settings →
 Personality**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
+On the web and desktop a request for an app is drafted in the Development topic, also from the
+first actions and from Apps; other requests are drafted in the main chat.
 
 ## Checks
 

@@ -72,18 +72,19 @@ async function run() {
       })
       const page = await app.firstWindow(); watch(page)
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 998))
-      await page.locator('.language-picker select').first().waitFor()
+      await page.locator('.language-picker select, .navigation-rail').first().waitFor()
       return page
     }
     let desktop = await launchDesktop()
     await signIn(desktop, 'locale-fixture')
     await desktop.getByText('desktop-plan.txt', { exact: true }).waitFor()
     for (const [name, page] of [['web', web], ['desktop', desktop]]) {
+      await page.getByRole('button', { name: translate(await page.evaluate(() => document.documentElement.lang), 'Settings'), exact: true }).click()
+      await page.locator('.settings-nav button:has(.lucide-languages)').click()
       for (const { id } of languages) {
-        await page.locator('.language-picker select').first().selectOption(id)
+        await page.locator('.language-settings select').selectOption(id)
         await page.waitForFunction(language => document.documentElement.lang === language, id)
-        await page.getByRole('button', { name: translate(id, 'Settings'), exact: true }).click()
-        await page.getByRole('heading', { name: translate(id, 'Models'), exact: true }).waitFor()
+        await page.getByRole('heading', { name: translate(id, 'Language'), exact: true }).waitFor()
         if (name === 'desktop') {
           await page.waitForTimeout(75)
           const file = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find(item => item.label !== 'Kami').label)
@@ -97,7 +98,7 @@ async function run() {
     await assert.rejects(desktop.evaluate(() => window.desktop.setLanguage('invalid')), /Invalid language/)
     await app.close(); app = undefined
     desktop = await launchDesktop()
-    assert.equal(await desktop.locator('.language-picker select').first().inputValue(), 'ja', 'Desktop retains language after app restart')
+    assert.equal(await desktop.evaluate(() => document.documentElement.lang), 'ja', 'Desktop retains language after app restart')
     assert.equal((await desktop.evaluate(() => window.desktop.configuration())).language, 'ja')
     assert.deepEqual(errors, [])
     console.log('PASS: all nine Web/Desktop languages, browser matching, English fallback, saved preferences, native menus, Controller welcome compatibility and app restart; screenshots:', output)

@@ -135,7 +135,7 @@ app's name in any chat gives Kami that app and its records for the next turns.
 chat, or of their topic. An app can set a short live line under its icon with
 `kami.tile.set('€420 left')`. Kami draws it, so the row costs no web views.
 
-Built, 26 December 2026: the grid with search and topic filter, asking for an app in the chosen topic's chat, `topic`
+Built, 26 December 2026: the grid with search and topic filter, asking for an app in the Development topic (on the phone still in the chosen topic's chat), `topic`
 and `kami.tile`, the pinned row, the folded Apps group and `@`. An app with a topic is pinned above that topic's chats,
 one without above the main chat. The Apps group opens apps and their chats, and marks a chat that waits for an answer. Every app
 has one chat, in its topic and with its `AGENTS.md`. A change asked for in any chat goes to the lasting coding session of that app,

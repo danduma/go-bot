@@ -9,6 +9,8 @@ import { DesignKami } from './bots/LookPicker'
 import { useChief, useChiefAccount } from './bots/chief'
 import { onPageShown } from './bots/ChiefContext'
 import { Introduction } from './onboarding/Introduction'
+import { goals } from './onboarding/steps'
+import { placeText } from './apps/placeText'
 import { AppCache } from './apps/cache'
 import type { AppRow } from './apps/bridge'
 import { browserAppStorage } from './apps/browserStorage'
@@ -18,8 +20,8 @@ import { TopicsManager } from './topics/TopicsManager'
 import { TopicsContext } from './topics/useTopics'
 import type { Topic } from './tasks/duties'
 import { useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { LanguagePicker, useLocale } from './locale'
-import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Smartphone, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
+import { useLocale } from './locale'
+import { Bot, ArrowLeft, FolderOpen, Globe, Image, Languages, MessagesSquare, Plug, SlidersHorizontal, Smartphone, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
 import { request, APIError, archiveSession, renameSession, createSession, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
@@ -48,6 +50,7 @@ import { WorkspaceHeader } from './layout/WorkspaceHeader'
 const BoardView = separate(() => import('./board/Pages').then(module => module.BoardView))
 const Personality = separate(() => import('./board/Personality').then(module => module.Personality))
 const Apps = separate(() => import('./apps/Apps').then(module => module.Apps))
+const Language = separate(() => import('./settings/Language').then(module => module.Language))
 const Speech = separate(() => import('./settings/Speech').then(module => module.Speech))
 const Proactive = separate(() => import('./settings/Proactive').then(module => module.Proactive))
 const Models = separate(() => import('./settings/Models').then(module => module.Models))
@@ -394,6 +397,19 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     setOutgoing({ session: chat, text, send })
     choose(chat)
   }
+  const [appRequestFailed, setAppRequestFailed] = useState<string>(), openingDevelopment = useRef(false)
+  /** Drafts a request for an app in the Development topic. The main chat does not take its place. */
+  async function askForApp(text: string) {
+    if (openingDevelopment.current) return
+    openingDevelopment.current = true
+    setAppRequestFailed(undefined)
+    try {
+      const chat = (await topics.development()).sessionId
+      setOutgoing({ session: chat, text, send: false, others: [placeText(language, 'draft').trim(), t(goals[0].prompt)] })
+      choose(chat)
+    } catch { setAppRequestFailed(text) }
+    finally { openingDevelopment.current = false }
+  }
 
   function talkInApp(app: AppRow, text?: string) {
     if (!app.chat) return
@@ -525,7 +541,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
   const topicChat = (slug?: string) => topics.active().find(topic => topic.slug === slug)?.sessionId
 
-  const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
+  const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /></>
   return (
     <AppCacheContext.Provider value={appCache}><TopicsContext.Provider value={topics}><PlacesContext.Provider value={topics}><AgentsContext.Provider value={agents}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '') + (talking ? ' app-talking' : '')}>
@@ -543,7 +559,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       </div>
       {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen || talking !== undefined) && small || filesOverlay}>
         {section !== 'apps' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'memory' ? 'Memory' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} topic={route.section === 'board' ? route.topic : undefined} onTopic={filter} ask={(text, send, topic) => ask(text, send, topicChat(topic))} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={(text, topic) => ask(text, false, topicChat(topic))} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} topic={route.section === 'tasks' ? route.topic : undefined} onTopic={filter} onChat={id => choose(id)} /> : section === 'memory' ? hostReady && <MemoryPage manager={memory} path={route.section === 'memory' ? route.note : undefined} onOpen={showMemory} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} topic={route.section === 'board' ? route.topic : undefined} onTopic={filter} ask={(text, send, topic) => ask(text, send, topicChat(topic))} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={text => void askForApp(text)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} topic={route.section === 'tasks' ? route.topic : undefined} onTopic={filter} onChat={id => choose(id)} /> : section === 'memory' ? hostReady && <MemoryPage manager={memory} path={route.section === 'memory' ? route.note : undefined} onOpen={showMemory} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
@@ -551,9 +567,13 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
             {!(section === 'plugins' && selectedPlugin) && <h1>{t(section === 'plugins' ? 'Plugin market' : 'Settings')}</h1>}
           </header>
           {section === 'settings' && <nav ref={settingsNav} className="settings-nav" aria-label={t('Settings')}>
-            <button type="button" aria-current={settingsTab === 'speech' ? 'page' : undefined} onClick={() => selectSettings('speech')}>{t('Speech')}</button>
             <button type="button" aria-current={settingsTab === 'models' ? 'page' : undefined}
               onClick={() => selectSettings('models')}><SlidersHorizontal size={16} /> {t('Models')}</button>
+            <button type="button" aria-current={settingsTab === 'language' ? 'page' : undefined}
+              onClick={() => selectSettings('language')}><Languages size={16} /> {t('Language')}</button>
+            <button type="button" aria-current={settingsTab === 'phone' ? 'page' : undefined}
+              onClick={() => selectSettings('phone')}><Smartphone size={16} /> {t('Connect phone')}</button>
+            <button type="button" aria-current={settingsTab === 'speech' ? 'page' : undefined} onClick={() => selectSettings('speech')}>{t('Speech')}</button>
             <button type="button" aria-current={settingsTab === 'web-search' ? 'page' : undefined}
               onClick={() => selectSettings('web-search')}><Globe size={16} /> {t('Web search')}</button>
             <button type="button" aria-current={settingsTab === 'connections' ? 'page' : undefined}
@@ -562,8 +582,6 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
               onClick={() => selectSettings('agents')}><SquareTerminal size={16} /> {t('Agents')}</button>
             <button type="button" aria-current={settingsTab === 'channels' ? 'page' : undefined}
               onClick={() => selectSettings('channels')}><MessagesSquare size={16} /> {t('Channels')}</button>
-            <button type="button" aria-current={settingsTab === 'phone' ? 'page' : undefined}
-              onClick={() => selectSettings('phone')}><Smartphone size={16} /> {t('Connect phone')}</button>
             <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
               onClick={() => selectSettings('proactive')}><Sparkles size={16} /> {t('Proactive assistance')}</button>
             <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
@@ -577,6 +595,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
             <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
               : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting('again')} />
+              : settingsTab === 'language' ? <Language />
               : settingsTab === 'speech' ? <Speech userId={userId} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} mail={mailOnly} onAll={() => selectSettings('connections')} />
@@ -587,15 +606,19 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
           </div>
         </div>}
       </main>}
-      {hostReady && ((preparingPlugins && section === 'plugins') || prepareError) && <div className="preparation-banner" role="status">
+      {appRequestFailed !== undefined ? <div className="preparation-banner" role="alert">
+        <span>{t('Could not open the Development topic. Try again.')}</span>
+        <button type="button" className="text-button" onClick={() => void askForApp(appRequestFailed)}>{t('Retry')}</button>
+        <button type="button" className="icon-button" aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => setAppRequestFailed(undefined)}><X size={16} /></button>
+      </div> : hostReady && ((preparingPlugins && section === 'plugins') || prepareError) && <div className="preparation-banner" role="status">
         <span>{t(preparingPlugins ? 'Preparing browser and Office capabilities…' : 'Some plugins could not be prepared.')}</span>
         {prepareError && <button className="text-button" onClick={() => void prepare()}>{t('Retry')}</button>}
         {section !== 'plugins' && <button className="text-button" onClick={showPlugins}>{t('View plugins')}</button>}
         {prepareError && <button className="icon-button" aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => setPrepareError(false)}><X size={16} /></button>}
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
-      {meeting && <Introduction starters={meeting === 'first'} close={prompt => { setMeeting(undefined); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onGoals={topic => showBoard('goals', topic)} onTasks={showTasks} onNote={showMemory} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onConnections={() => openSettings('connections')} onMail={() => openSettings('connections', true)} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
+      {meeting && <Introduction starters={meeting === 'first'} close={(prompt, app) => { setMeeting(undefined); if (prompt) app ? void askForApp(prompt) : ask(prompt) }} />}
+      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onGoals={topic => showBoard('goals', topic)} onTasks={showTasks} onNote={showMemory} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onConnections={() => openSettings('connections')} onMail={() => openSettings('connections', true)} onApp={prompt => void askForApp(prompt)} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
         onOpenMenu={toggleChats} onAccepted={(id, text) => { markTitle(id, text); if (appId && id === talking) appCache.expectChange(appId) }} onUnavailable={unavailable} onTitleRefresh={topics.refresh} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></AgentsContext.Provider></PlacesContext.Provider></TopicsContext.Provider></AppCacheContext.Provider>

@@ -9,7 +9,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { chromium } = require('../../desktop/node_modules/playwright')
 const root = path.resolve(__dirname, '../..'), backend = process.env.APPS_BACKEND, shots = process.env.APP_PLACES_SHOTS
-const [main, travel, inTravel, plain] = [1, 2, 3, 4].map(n => `${n}1111111-1111-4111-8111-111111111111`)
+const [main, travel, inTravel, plain, work_, development] = [1, 2, 3, 4, 5, 6].map(n => `${n}1111111-1111-4111-8111-111111111111`)
 const text = (id, value) => ({ id, type: 'text', text: value })
 
 async function main_() {
@@ -21,7 +21,7 @@ async function main_() {
   function answer(method, url, body) {
     const at = url.pathname
     if (at === '/v1/host/start') return { mainSessionId: main }
-    if (at === '/v1/topics') return { topics: [['travel', 'Travel', travel], ['work', 'Work', plain.replace('4', '5')]].map(([slug, title, sessionId]) => ({ slug, title, sessionId, path: '', archived: false, duties: [] })) }
+    if (at === '/v1/topics') return { topics: [['travel', 'Travel', travel], ['development', 'Development', development], ['work', 'Work', work_]].map(([slug, title, sessionId]) => ({ slug, title, sessionId, path: '', archived: false, duties: [] })) }
     if (at === '/v1/sessions') return { sessions: [[travel, 'Travel', 'travel'], [inTravel, 'Lisbon in May', 'travel'], [plain, 'Something else']].map(([sessionId, title, topic]) => ({ sessionId, title, topic: placed[sessionId] ?? topic, createdAt: new Date().toISOString() })) }
     if (at.endsWith('/transcript')) return { events, before: null, throughSeq: events.length, queue: [], questions: [] }
     if (at.endsWith('/messages')) { sent.push({ chat: at.split('/').at(-2), text: body.content }); return { messageId: url.searchParams.get('id') } }
@@ -125,7 +125,7 @@ async function main_() {
     await group.locator('.sidebar-app', { hasText: 'Reading list' }).click()
     await page.frameLocator('.app-frame').getByRole('heading', { name: 'Reading list' }).waitFor()
 
-    // The grid: search, a topic, a new app asked for in that topic's chat.
+    // The grid: search, a topic, a new app asked for in Development whichever topic is chosen.
     await page.goto(origin + '/apps')
     await page.getByRole('heading', { name: 'A place for your everyday things' }).waitFor()
     const entries = page.locator('.app-entry-label')
@@ -148,12 +148,13 @@ async function main_() {
     assert.ok(changes.includes('PATCH  {"topic":"work"}'), changes.join('\n'))
     await button(topics, 'Travel').click()
     await button(page, 'Ask Bit for an app').or(button(page, 'Ask Kami for an app')).click()
-    await page.waitForURL(origin + '/chat/' + travel)
+    await page.waitForURL(origin + '/chat/' + development)
     // The draft is written once the chat has loaded, with the caret behind it.
     await page.waitForFunction(() => { const box = document.querySelector('#message'); return box?.value === 'Make me an app that ' && box === document.activeElement && box.selectionStart === box.value.length })
     assert.equal(sent.length, 0)
 
     // @ completes with the keyboard and the mouse. Enter chooses first and sends after.
+    await page.goto(origin + '/chat/' + travel)
     await box(page).fill('')
     await box(page).pressSequentially('How is @bud')
     const choices = page.getByRole('listbox', { name: 'Apps and topics' })
@@ -162,7 +163,7 @@ async function main_() {
     assert.equal(await box(page).inputValue(), 'How is @Budget ')
     assert.equal(sent.length, 0)
     await page.keyboard.type('in @')
-    assert.equal(await choices.getByRole('option').count(), 7)
+    assert.equal(await choices.getByRole('option').count(), 8)
     await page.keyboard.press('ArrowUp')
     assert.equal(await choices.getByRole('option', { selected: true }).innerText().then(value => value.replace(/\s+/g, ' ')), 'Work Topic')
     if (shots) await page.screenshot({ path: shots + '/mention-1280-light.png' })
