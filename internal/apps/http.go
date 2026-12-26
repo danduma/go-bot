@@ -15,7 +15,7 @@ func respond(w http.ResponseWriter, v any, err error) {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			status = 404
-		case errors.Is(err, ErrConflict), errors.Is(err, ErrRecordChangeConflict):
+		case errors.Is(err, ErrConflict), errors.Is(err, ErrRecordChangeConflict), errors.Is(err, ErrNothingToUndo), errors.Is(err, ErrBuildChanged):
 			status = 409
 		case errors.Is(err, ErrRecordApprovalRefused):
 			status = 403
@@ -32,6 +32,18 @@ func respond(w http.ResponseWriter, v any, err error) {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
+	json.NewEncoder(w).Encode(v)
+}
+
+// respondRequest tells a change that was made from one that waits for the owner.
+func respondRequest(w http.ResponseWriter, v AppRequest, err error) {
+	if err != nil || !v.Pending {
+		respond(w, v, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusAccepted)
 	json.NewEncoder(w).Encode(v)
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
@@ -67,7 +79,8 @@ func (s *Store) Handler() http.Handler {
 		respond(w, v, e)
 	})
 	mux.HandleFunc("DELETE /v1/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, map[string]bool{"deleted": true}, s.Delete(r.Context(), r.PathValue("id")))
+		v, e := s.RequestDelete(r.Context(), r.PathValue("id"), s.pageOrigin(), true)
+		respondRequest(w, v, e)
 	})
 	mux.HandleFunc("PUT /v1/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var in App

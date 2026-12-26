@@ -306,6 +306,58 @@ paths:
                 properties:
                   html: {type: string}
         '404': {description: Unknown, archived or unpublished App}
+  /v1/apps/{appId}/builds:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List the kept builds, the live one first
+      description: Each has the project's source and a copy of the records from when it was published. The copy can be put back with /records/restore.
+      responses:
+        '200':
+          description: The live build and up to nine others; none for a draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [builds]
+                properties:
+                  builds: {type: array, items: {$ref: '#/components/schemas/AppKeptBuild'}}
+        '404': {description: App not found}
+  /v1/apps/{appId}/undo:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Undo the last change of an app
+      description: Brings back the build named in app.undo together with its source, at once and without an approval. The records stay as they are. The app's coding agent is told to read its files again. The undone build stays available for pages that are open, and later undos pass over it, so this can be repeated to go further back.
+      requestBody: &appBuildInput
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [build]
+              properties:
+                build: {$ref: '#/components/schemas/AppBuildID'}
+      responses:
+        '200':
+          description: The app with the earlier build live
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/App'}
+        '400': {description: 'No build in the request. It names the live build that the owner sees, so that two taps undo one change.'}
+        '404': {description: App not found}
+        '409':
+          description: Another build is live by now (app_build_changed), or there is no earlier one (app_nothing_to_undo)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string, enum: [app_build_changed, app_nothing_to_undo]}
   /v1/apps/{appId}/builds/current:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -471,6 +523,26 @@ paths:
                 $ref: '#/components/schemas/App'
         '409':
           description: Operation unavailable in the current state
+    delete:
+      summary: Delete an app with its records, uploads, project, builds and chat
+      description: An app that holds records or uploads waits for the owner's approval, with a card in the main chat. Any other is deleted at once. Asking again while it waits returns the same card. Deleting a deleted app succeeds.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: {type: boolean, enum: [true]}
+        '202':
+          description: Waiting for the owner; the app is still there. apps.changed tells when it is deleted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppPendingRequest'}
+        '404': {description: Not the ID of an app}
+        '503': {description: Approvals or storage unavailable}
     patch:
       summary: Put the app in a topic, or in none
       requestBody:
@@ -656,6 +728,23 @@ paths:
         '409': {description: A changeId was reused with different contents, or the approved batch failed or has an unclear outcome}
         '413': {description: A record exceeds 256 KiB; nothing changed}
         '507': {description: The app records database exceeds 100 MiB; nothing changed}
+  /v1/apps/{appId}/records/restore:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask to replace the records with an older copy
+      description: The copy is the one made when the named build was published. This always waits for the owner's approval, whoever asks, with a card in the app's own chat. Asking again while it waits returns the same card. After approval the differences arrive as ordinary changes in /records/changes; there a record that was deleted can come back.
+      requestBody: *appBuildInput
+      responses:
+        '202':
+          description: Waiting for the owner; nothing changed yet
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppPendingRequest'}
+        '400': {description: No build in the request}
+        '404': {description: Unknown app or a build that is no longer kept}
+        '503': {description: Approvals or storage unavailable}
   /v1/apps/{appId}/records/collections:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3236,7 +3325,11 @@ paths:
               schema: {$ref: '#/components/schemas/Topic'}
         '400': {description: Missing title or invalid chat ID}
         '404': {description: Personal chat not found}
-        '409': {description: The main chat and a topic's lasting chat cannot become a topic}
+        '409':
+          description: The main chat (main_session_topic_fixed), a topic's lasting chat (topic_chat_fixed) and an app's own chat (app_chat_fixed) cannot become a topic
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedChatError'}
         '503': {description: Topic storage unavailable}
   /v1/topics/{slug}:
     parameters:
@@ -3410,6 +3503,10 @@ paths:
                         topicChat:
                           type: boolean
                           description: True for the topic's lasting primary chat, whose title is the topic name.
+                        app:
+                          type: string
+                          format: uuid
+                          description: ID of the app whose own chat this is. Left out for other chats.
                         isMain:
                           type: boolean
                           description: True for the account main chat
@@ -3455,7 +3552,11 @@ paths:
                   topic: {type: string}
         '400': {description: Topic field is required}
         '404': {description: Personal chat or topic not found}
-        '409': {description: Main and primary topic chats cannot move}
+        '409':
+          description: The main chat (main_session_topic_fixed), a topic's lasting chat (topic_chat_fixed) and an app's own chat (app_chat_fixed) cannot move. The app's chat follows its app.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedChatError'}
         '503': {description: Topic storage unavailable}
     delete:
       summary: Archive a top-level session and retain its data on disk
@@ -3477,7 +3578,7 @@ paths:
         '404':
           description: Session not found
         '409':
-          description: Session is busy, is the destination of a pending scheduled reminder, or is the main chat or a topic's main chat. Archive the topic instead of its main chat.
+          description: Session is busy, is the destination of a pending scheduled reminder, or is the main chat, a topic's main chat (topic_chat_fixed) or an app's own chat (app_chat_fixed). Archive the topic or delete the app instead.
         '503':
           description: Archive storage is unavailable
     get:
@@ -3533,6 +3634,40 @@ paths:
         '503': {description: Settings could not be saved or the running Host could not apply them}
         '404': {description: Session not found}
         '409': {description: Model selection unavailable}
+  /v1/sessions/{id}/title:
+    parameters:
+    - $ref: "#/components/parameters/AccountName"
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Rename a chat
+      operationId: renameChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: The title as saved, shortened to 80 characters
+          content:
+            application/json:
+              schema: {type: object, required: [title], properties: {title: {type: string}}}
+        '400': {description: Empty or invalid title (invalid_session_title)}
+        '404': {description: Chat not found}
+        '409':
+          description: The chat is named after its app (app_chat_title_fixed) or topic (topic_chat_title_fixed), or is the main chat (main_session_title_fixed). Rename the app or topic instead.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: {type: string, enum: [app_chat_title_fixed, topic_chat_title_fixed, main_session_title_fixed]}
+        '503': {description: The title could not be saved (session_title_unavailable)}
   /v1/sessions/{id}/messages:
     parameters:
     - $ref: "#/components/parameters/AccountName"
@@ -5186,6 +5321,11 @@ components:
       - weekdays
       - startHour
       - endHour
+    FixedChatError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string, enum: [main_session_topic_fixed, topic_chat_fixed, app_chat_fixed]}
     AppBuildID:
       type: string
       pattern: '^[0-9a-f]{64}$'
@@ -5207,6 +5347,21 @@ components:
               path: {type: string}
               size: {type: integer, format: int64}
               sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+    AppKeptBuild:
+      type: object
+      required: [id, publishedAt, recordsAt]
+      properties:
+        id: {$ref: '#/components/schemas/AppBuildID'}
+        publishedAt: {type: string, format: date-time}
+        live: {type: boolean, description: True for the live build. Otherwise left out.}
+        undoneAt: {type: string, format: date-time, description: When the owner undid it. Left out if they did not.}
+        recordsAt: {type: string, format: date-time, description: When its copy of the records was made}
+    AppPendingRequest:
+      type: object
+      required: [pending, approval]
+      properties:
+        pending: {type: boolean, enum: [true]}
+        approval: {$ref: '#/components/schemas/ApprovalRequest'}
     AppChange:
       type: object
       description: Data of apps.changed on /v1/host/stream. An empty object asks clients to read the whole App list again.
@@ -5229,6 +5384,7 @@ components:
       - projectPath
       - published
       - position
+      - chat
       - pinned
       - hidden
       - archived
@@ -5256,6 +5412,16 @@ components:
           pattern: '^[0-9a-f]{64}$'
           readOnly: true
           description: ID of the live build. Left out for a draft.
+        undo:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          readOnly: true
+          description: ID of the build that an undo would bring back. Left out if there is none.
+        chat:
+          type: string
+          format: uuid
+          readOnly: true
+          description: The app's own chat, where every change to it is worked on and reported
         position:
           type: integer
           format: int64

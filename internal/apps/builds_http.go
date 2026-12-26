@@ -7,9 +7,24 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"kami/internal/approvals"
 )
 
 func (s *Store) buildRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/apps/{id}/builds", func(w http.ResponseWriter, r *http.Request) {
+		v, e := s.Builds(r.Context(), r.PathValue("id"))
+		respond(w, map[string]any{"builds": v}, e)
+	})
+	mux.HandleFunc("POST /v1/apps/{id}/undo", func(w http.ResponseWriter, r *http.Request) {
+		build, e := readBuildID(w, r)
+		if e != nil {
+			respond(w, nil, e)
+			return
+		}
+		v, e := s.Undo(r.Context(), r.PathValue("id"), build, approvals.Origin{})
+		respond(w, v, e)
+	})
 	mux.HandleFunc("GET /v1/apps/{id}/builds/current", func(w http.ResponseWriter, r *http.Request) {
 		v, e := s.Build(r.Context(), r.PathValue("id"), "")
 		respond(w, v, e)
@@ -22,6 +37,19 @@ func (s *Store) buildRoutes(mux *http.ServeMux) {
 	// A page in its sandboxed frame has no session. The Controller checks the
 	// key in the path, which also survives relative module, model and CSS loads.
 	mux.HandleFunc("GET /v1/apps/{id}/app/{access}/builds/{build}/files/{path...}", s.serveBuildFile)
+}
+
+func readBuildID(w http.ResponseWriter, r *http.Request) (string, error) {
+	var in struct {
+		Build string `json:"build"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return "", err
+	}
+	if in.Build == "" {
+		return "", ErrInvalid
+	}
+	return in.Build, nil
 }
 
 // isolateDocument keeps author files that a browser can open as a page from

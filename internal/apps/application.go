@@ -32,6 +32,13 @@ func (s *Store) describe(v *App, index buildIndex) {
 	if v.Published && index.Builds[0].PublishedAt > v.UpdatedAt {
 		v.UpdatedAt = index.Builds[0].PublishedAt
 	}
+	v.Undo = ""
+	if earlier := index.earlier(); earlier > 0 {
+		v.Undo = index.Builds[earlier].ID
+	}
+	for _, kept := range index.Builds {
+		v.UpdatedAt = max(v.UpdatedAt, kept.UndoneAt)
+	}
 }
 func (s *Store) applicationMetadata(v *App) error {
 	v.Chat = ChatOf(v.ID)
@@ -50,6 +57,9 @@ func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) 
 	defer s.filesMu.RUnlock()
 	v, err := s.Get(ctx, id)
 	if err != nil {
+		return v, err
+	}
+	if err := s.settleUndo(id); err != nil {
 		return v, err
 	}
 	defer s.sweep(id)

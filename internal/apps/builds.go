@@ -58,6 +58,8 @@ type keptBuild struct {
 	// Source is the blob that lists the project's files when it was published.
 	Source string   `json:"source"`
 	Data   dataCopy `json:"data"`
+	// UndoneAt is set when the owner took the build back. Undo passes over it.
+	UndoneAt string `json:"undoneAt,omitempty"`
 }
 
 type dataCopy struct {
@@ -68,6 +70,8 @@ type dataCopy struct {
 
 type buildIndex struct {
 	Builds []keptBuild `json:"builds"`
+	// Restoring is set while an undo puts back the source of the live build.
+	Restoring bool `json:"restoring,omitempty"`
 }
 
 func (x buildIndex) live() string {
@@ -97,7 +101,7 @@ func (x buildIndex) publish(next keptBuild) buildIndex {
 			builds = append(builds, kept)
 		}
 	}
-	return buildIndex{builds}
+	return buildIndex{Builds: builds}
 }
 
 func (s *Store) indexPath(id string) string     { return filepath.Join(s.appRoot, id, "builds.json") }
@@ -338,7 +342,8 @@ func (s *Store) goLive(ctx context.Context, id, build, source string, data recor
 	return after, nil
 }
 
-// restoreBuilds takes a publication back. The replaced build is live again.
+// restoreBuilds makes other kept builds the current ones: those from before a publication that
+// is taken back, or those of an undo.
 func (s *Store) restoreBuilds(id string, before buildIndex) error {
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()

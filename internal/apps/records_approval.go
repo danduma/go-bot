@@ -31,12 +31,14 @@ type approvedRecordBatch struct {
 	Changes []RecordMutation `json:"changes"`
 }
 
-// UseRecordApprovals is called during Host setup, before the desk starts replaying
+// UseApprovals is called during Host setup, before the desk starts replaying
 // saved approvals. origin is the trusted Host destination for page requests;
 // tools supply their own Host turn origin. Neither caller can allow a change.
-func (s *Store) UseRecordApprovals(service *approvals.Service, origin func() approvals.Origin) {
-	s.recordOrigin = origin
-	s.recordApprovals = service
+func (s *Store) UseApprovals(service *approvals.Service, origin func() approvals.Origin) {
+	s.deskOrigin = origin
+	s.desk = service
+	service.Register(recordRestoreApproval, s.restoreAllowed)
+	service.Register(deleteApproval, s.deleteAllowed)
 	service.Register(recordWriteApproval, func(ctx context.Context, request approvals.Request) (string, error) {
 		var saved approvedRecordBatch
 		if err := json.Unmarshal(request.Payload, &saved); err != nil {
@@ -87,9 +89,9 @@ func (s *Store) SubmitRecordBatch(ctx context.Context, id string, origin approva
 // The durable association lets an offline queue retry the exact same batch
 // after a restart without producing another card or hiding the owner's refusal.
 func (s *Store) recordBatchApproval(ctx context.Context, id string, origin approvals.Origin, batch []RecordMutation) (approvals.Request, error) {
-	s.recordApprovalMu.Lock()
-	defer s.recordApprovalMu.Unlock()
-	service := s.recordApprovals
+	s.askMu.Lock()
+	defer s.askMu.Unlock()
+	service := s.desk
 	if service == nil {
 		return approvals.Request{}, ErrRecordApprovalUnavailable
 	}

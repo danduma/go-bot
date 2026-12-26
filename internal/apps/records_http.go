@@ -61,11 +61,7 @@ func (s *Store) recordRoutes(mux *http.ServeMux) {
 		}
 		// The Host chooses where the owner sees the request. Page/model input
 		// cannot route approval cards into an arbitrary conversation.
-		origin := approvals.Origin{}
-		if s.recordOrigin != nil {
-			origin = s.recordOrigin()
-		}
-		result, err := s.SubmitRecordBatch(r.Context(), r.PathValue("id"), origin, in.Changes)
+		result, err := s.SubmitRecordBatch(r.Context(), r.PathValue("id"), s.pageOrigin(), in.Changes)
 		if err == nil && result.Pending {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
@@ -74,6 +70,16 @@ func (s *Store) recordRoutes(mux *http.ServeMux) {
 			return
 		}
 		respond(w, result, err)
+	})
+	mux.HandleFunc("POST /v1/apps/{id}/records/restore", func(w http.ResponseWriter, r *http.Request) {
+		build, err := readBuildID(w, r)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		id := r.PathValue("id")
+		result, err := s.RequestRecordRestore(r.Context(), id, build, approvals.Origin{Chat: ChatOf(id)})
+		respondRequest(w, result, err)
 	})
 	mux.HandleFunc("GET /v1/apps/{id}/export", func(w http.ResponseWriter, r *http.Request) {
 		// Finish the archive before writing headers so a failed export is a visible

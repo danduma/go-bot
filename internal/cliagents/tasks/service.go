@@ -421,6 +421,35 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 	return nil
 }
 
+// TellApp gives a message of the Host to the lasting session of an app while that works. One
+// that rests hears what it needs from the notes in front of its next work. except is the task
+// that knows already, or empty.
+func (s *Service) TellApp(ctx context.Context, app, text, except string) error {
+	engine, err := s.running()
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, task := range s.all() {
+		if task.Place.App != app || task.Lead != "" || task.OneOff || task.Deleting || task.Replaced || task.ID == except {
+			continue
+		}
+		problems = append(problems, func() error {
+			task, release, err := s.give(ctx, "", task.ID)
+			if err != nil {
+				return err
+			}
+			defer release()
+			status, _, err := s.status(ctx, engine, task, 0)
+			if err != nil || (enginebridge.RunState{Execution: status.State}).Terminal() {
+				return err
+			}
+			return s.deliver(ctx, engine, task, "", text)
+		}())
+	}
+	return errors.Join(problems...)
+}
+
 // approve saves what a duty asks for before the agent can act on its work.
 func (s *Service) approve(task Task, more Approval) error {
 	if len(more.Duties) == 0 && !more.AskFirst {

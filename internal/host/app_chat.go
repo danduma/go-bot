@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"kami/harness/agent"
 	sessionformat "kami/harness/session"
+	"kami/internal/approvals"
 	"kami/internal/apps"
 	"kami/internal/cliagents/tasks"
 	"kami/internal/engineadapters/cliagent"
@@ -29,6 +31,7 @@ type appChats struct {
 	store  *apps.Store
 	native *hostruntime.NativeHost
 	chats  topicChats
+	agents func() *hostCLIAgents // nil, or returns nil, without CLI agents
 }
 
 // openAppChats lets every App have its chat, also those that an earlier Host could not give one.
@@ -38,6 +41,7 @@ func openAppChats(ctx context.Context, store *apps.Store, native *hostruntime.Na
 		return chats.ensure(ctx, app.Chat, app.Title, app.ProjectPath)
 	}
 	store.DropChat = c.drop
+	store.Undone = c.undone
 	list, err := store.List(ctx)
 	for _, app := range list {
 		err = errors.Join(err, c.ready(ctx, app))
@@ -67,6 +71,43 @@ func (c *appChats) drop(ctx context.Context, id string) error {
 		return nil
 	}
 	return err
+}
+
+// undone tells those who remember the App as it was: its chat, and its coding agent if that is
+// at work. Whoever asked for it knows. An agent that rests has it in its notes; see undoNote.
+func (c *appChats) undone(ctx context.Context, app apps.App, build string, by approvals.Origin) {
+	if by.Chat != app.Chat {
+		text := fmt.Sprintf("The last change of this App, build %s, was undone. The live App and the files of its project are again those of build %s. The records were not changed.", build, app.Build)
+		if err := c.native.DeliverOutcome(ctx, app.Chat, uuid.NewString(), text, true); err != nil {
+			slog.Error("tell the chat of an App that a change was undone", "app", app.ID, "error", err)
+		}
+	}
+	if c.agents == nil {
+		return
+	}
+	host := c.agents()
+	if host == nil {
+		return
+	}
+	text := "While you were working, the last change of this App was undone. " + undoAdvice +
+		" Edits that you had not published are gone as well. Make those again that belong to a request which still holds, and tell your helpers."
+	if err := host.Tasks.TellApp(ctx, app.ID, text, by.Task); err != nil {
+		slog.Error("tell the agent of an App that a change was undone", "app", app.ID, "error", err)
+	}
+}
+
+const undoAdvice = "The files of the project, AGENTS.md too, are again those of the build before it, so what you remember of them can be wrong. " +
+	"Read them again before you change anything, and build again before you publish. Leave out what was undone unless the owner asks for it. " +
+	"If a rule in AGENTS.md is gone that the owner gave for another reason, put it back."
+
+// undoNote is part of what an App's agent is told with its next work. It is made from the kept
+// builds, so a restart or another agent does not lose it, and it changes only with an undo.
+func (c *appChats) undoNote(app string) (string, error) {
+	builds, at, err := c.store.LastUndone(app)
+	if err != nil || len(builds) == 0 {
+		return "", err
+	}
+	return fmt.Sprintf("Changes of this App were undone, last at %s: build %s. If you have not read the files since then: %s\n\n", at, strings.Join(builds, ", "), undoAdvice), nil
 }
 
 // of returns the App whose chat this is.
@@ -238,10 +279,14 @@ func (c *appChats) notes(topic func(context.Context, tasks.Task) (string, error)
 		if err != nil {
 			return "", err
 		}
+		undone, err := c.undoNote(app.ID)
+		if err != nil {
+			return "", err
+		}
 		return fmt.Sprintf("You look after the App %q, with the id %s. Its project is your folder, %s. Use the skill app-builder for how Apps are built and checked. "+
 			"Follow the AGENTS.md of the project, and keep in it the rules that the owner wants to hold for this App from now on, such as \"always dark\". "+
 			"Other requests can arrive while you work. Do all of them in this project, and then build once and publish that build yourself with Kami's app tool, so that the live App has every change. "+
-			"If a request arrives after that, publish again with all changes in it.\n\n%s", app.Title, app.ID, app.ProjectPath, notes), nil
+			"If a request arrives after that, publish again with all changes in it.\n\n%s%s", app.Title, app.ID, app.ProjectPath, undone, notes), nil
 	}
 }
 

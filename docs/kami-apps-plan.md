@@ -165,6 +165,12 @@ usable while the work runs, then switches to the new build.
   not build on the change just rejected. The app's CLI session is told which build was
   undone and to read the files again. Records stay as they are; restoring old
   records is a separate, confirmed action.
+
+  Built on the Host, 26 December 2026, for the API and the `app` tool; the clients have no buttons yet. The files change in place,
+  and `node_modules` and `.git` stay. Edits that were not published are kept with the undone build. An agent at work is
+  told at once. One that rests is told with its next work, which costs nothing until then. A later undo passes over
+  builds that were undone. Restored records reach every device as ordinary changes. That, and deleting an app that holds records or
+  uploads, waits for the owner's tap whoever asks. When Kami asks to delete an app, it always waits.
 - **Checks before publishing.** The Host opens the build in the Chromium already
   in its image, at phone size in light and dark. A page that throws on load, is
   blank or asks for missing files is refused, with the reason returned to the

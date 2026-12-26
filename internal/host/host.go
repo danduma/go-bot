@@ -483,6 +483,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	pages.CheckTopic = checkTopic
 	placeApps(appStore, topicService)
 	appChats := openAppChats(ctx, appStore, native, fixedChats)
+	appChats.agents = cliAgents.Load
 
 	forgotten, err := sessionformat.OpenForgotten(filepath.Join(dshHome, "storages", "forgotten.json"))
 	if err != nil {
@@ -949,7 +950,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		jobHost.tools = (&cliToolCatalog{source: toolSource.tools}).tools
 	}
 	jobs := jobHost.service(account, appFetch, appAsk)
-	appHTTP := withAppJobs(jobs, withAppAsk(appAsk, withAppFetch(appFetch, appMarket.AppHandler())))
+	appHTTP := withAppJobs(jobs, withAppAsk(appAsk, withAppFetch(appFetch, appStore.Handler())))
 	appMarketHTTP := appMarket.Handler()
 	boardHTTP := board.NewHandler(board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
@@ -972,7 +973,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	if err := channelService.Start(); err != nil {
 		return fmt.Errorf("start channels: %w", err)
 	}
-	appStore.UseRecordApprovals(desk.Service, mainOrigin)
+	appStore.UseApprovals(desk.Service, mainOrigin)
 	if err := desk.Start(); err != nil {
 		return fmt.Errorf("start approvals: %w", err)
 	}

@@ -48,7 +48,9 @@ func New(ctx context.Context, store *apps.Store, account *accountsettings.Store,
 		address = DefaultURL
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	return &Service{Remote: NewRemote(address), assets: assets.New("apps"), store: store, account: account, ctx: ctx, cancel: cancel, operations: map[string]Operation{}}
+	s := &Service{Remote: NewRemote(address), assets: assets.New("apps"), store: store, account: account, ctx: ctx, cancel: cancel, operations: map[string]Operation{}}
+	store.DropInstall = s.forget
+	return s
 }
 func (s *Service) Close() { s.mu.Lock(); s.closed = true; s.cancel(); s.mu.Unlock(); s.wg.Wait() }
 func (s *Service) Run() {
@@ -270,14 +272,11 @@ func (s *Service) Handler() http.Handler {
 	return mux
 }
 
-// Delete removes either a market installation or an ordinary locally-created
-// App. A repeated request also completes cleanup after an interrupted delete.
-func (s *Service) Delete(ctx context.Context, id string) error {
+// forget takes an App out of the installation records when it is deleted. A repeated
+// deletion also completes this after an interruption.
+func (s *Service) forget(ctx context.Context, id string) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	if err := s.store.Delete(ctx, id); err != nil {
-		return err
-	}
 	return s.account.Update(ctx, func(d *accountsettings.Data) error {
 		for key, origin := range d.Apps {
 			if origin.AppID == id {
@@ -286,23 +285,4 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		}
 		return nil
 	})
-}
-
-// AppHandler coordinates local deletion with account installation records.
-func (s *Service) AppHandler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("DELETE /v1/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.Delete(r.Context(), r.PathValue("id")); err != nil {
-			status := 503
-			if errors.Is(err, apps.ErrNotFound) {
-				status = 404
-			}
-			jsonReply(w, status, map[string]string{"error": "app_delete_failed"})
-			return
-		}
-		jsonReply(w, 200, map[string]bool{"deleted": true})
-	})
-	mux.Handle("/", s.store.Handler())
-
-	return mux
 }

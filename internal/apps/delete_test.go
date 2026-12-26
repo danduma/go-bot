@@ -35,10 +35,8 @@ func TestDeleteRemovesOnlyTargetIncludingDataAndFiles(t *testing.T) {
 		}
 	}
 	for range 2 {
-		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/apps/"+v.ID, nil))
-		if w.Code != 200 {
-			t.Fatal(w.Code, w.Body)
+		if err := s.Delete(ctx, v.ID); err != nil {
+			t.Fatal(err)
 		}
 	}
 	for _, table := range []string{"apps", "assets"} {

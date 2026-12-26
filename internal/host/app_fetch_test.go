@@ -69,7 +69,7 @@ func newAppFetchFixture(t *testing.T, root string) *appFetchFixture {
 	fetch := newAppFetch(f.store, f.account, f.desk, origin, appNetwork{})
 	market := appmarket.New(t.Context(), f.store, f.account, "http://127.0.0.1/unused")
 	t.Cleanup(market.Close)
-	f.handler = httpapi.Authenticate("host-token", withAppFetch(fetch, market.AppHandler()))
+	f.handler = httpapi.Authenticate("host-token", withAppFetch(fetch, f.store.Handler()))
 	fail(f.desk.Start())
 	return f
 }

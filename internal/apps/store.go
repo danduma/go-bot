@@ -35,6 +35,8 @@ type App struct {
 	// Metadata updates ignore these server-owned values.
 	Build    string `json:"build,omitempty"`
 	Position int64  `json:"position"`
+	// Undo is the build that Undo would bring back. It is left out if there is none.
+	Undo string `json:"undo,omitempty"`
 	// Topic is the slug of the topic the App belongs to, and Tile its live line in Kami.
 	// They have their own operations, so an old copy of the App cannot bring them back.
 	Topic string `json:"topic,omitempty"`
@@ -58,15 +60,20 @@ type Store struct {
 	// DropChat removes the chat of a deleted App; one that is gone already is no error.
 	MakeChat func(context.Context, App) error
 	DropChat func(ctx context.Context, id string) error
+	// DropInstall forgets that a deleted App came from the market.
+	DropInstall func(ctx context.Context, id string) error
+	// Undone hears that a build of an App was undone, and who asked for that. The project has
+	// its earlier files by then.
+	Undone func(ctx context.Context, app App, build string, by approvals.Origin)
 	// Look opens a build in a browser before it is published, and returns what
 	// check_runtime.mjs printed. Without it nothing is checked. Set it before the first
 	// publication.
 	Look func(context.Context, LookProcess) ([]byte, error)
 
-	keys             *credentials.Store
-	recordApprovals  *approvals.Service
-	recordOrigin     func() approvals.Origin
-	recordApprovalMu sync.Mutex
+	keys       *credentials.Store
+	desk       *approvals.Service
+	deskOrigin func() approvals.Origin
+	askMu      sync.Mutex // Held while a request for the owner is made, so that it is made once.
 	// Taken in this order, and before a database transaction.
 	publishMu sync.Mutex   // Serializes storing and sweeping build files.
 	filesMu   sync.RWMutex // Serializes deletion with publication and upload commits.

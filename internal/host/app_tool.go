@@ -48,12 +48,13 @@ type appArgs struct {
 	Title      string                `json:"title"`
 	Type       string                `json:"type"`
 	SourcePath string                `json:"sourcePath"`
+	Build      string                `json:"build"`
 	Pinned     *bool                 `json:"pinned"`
 	Topic      *string               `json:"topic"`
 }
 
 func (t appTool) Spec() agent.ToolSpec {
-	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Before it goes live, Kami opens the build in Chromium at phone size, light and dark. One that throws, stays blank or misses files is not published: you get the reasons and pictures, and the live app stays. Each App has its own chat, which works in its project. Changes to its code go to subagent with projectPath as cwd, from any chat. Load app-builder for SDK and environment details. Use query for one read-only SQL statement over records(collection,id,value,deleted,position,updated_at), with args for bound parameters; 5 seconds, 1000 rows. Use write with changes for atomic put/patch/delete batches; stable changeId per mutation, fields merge and deletion wins. More than 20 deletions waits for the owner through approvals. An App can belong to one of the owner's topics: give its slug as topic with create or update, an empty one for none. An App made in a topic's chat belongs to that topic unless you say otherwise. export_app writes one ZIP with source, records and uploads.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","update","query","write","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"query":{"type":"string"},"args":{"type":"array"},"changes":{"type":"array","items":{"type":"object","required":["changeId","operation","collection"],"properties":{"changeId":{"type":"string"},"operation":{"type":"string","enum":["put","patch","delete"]},"collection":{"type":"string"},"id":{"type":"string"},"value":{"type":"object"}}}},"pinned":{"type":"boolean"},"topic":{"type":"string"}}}`)}
+	return agent.ToolSpec{Name: "app", Description: "Create, inspect, publish and maintain personal web applications. Build and check projects with ordinary development tools. Publish copies a complete built directory inside the independent App project (projectPath), containing index.html; it does not build code. Before it goes live, Kami opens the build in Chromium at phone size, light and dark. One that throws, stays blank or misses files is not published: you get the reasons and pictures, and the live app stays. Each App has its own chat, which works in its project. Changes to its code go to subagent with projectPath as cwd, from any chat. Load app-builder for SDK and environment details. Use query for one read-only SQL statement over records(collection,id,value,deleted,position,updated_at), with args for bound parameters; 5 seconds, 1000 rows. Use write with changes for atomic put/patch/delete batches; stable changeId per mutation, fields merge and deletion wins. More than 20 deletions waits for the owner through approvals. undo brings back the build before the live one together with its project files, at once; records stay. inspect lists the kept builds. restore_records replaces all current records with the copy kept with a build, and delete removes an App with everything in it; both cannot be undone and wait for the owner to tap a card, so do them only when the owner asks. An App can belong to one of the owner's topics: give its slug as topic with create or update, an empty one for none. An App made in a topic's chat belongs to that topic unless you say otherwise. export_app writes one ZIP with source, records and uploads.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["operation"],"properties":{"operation":{"type":"string","enum":["list","create","inspect","publish","undo","restore_records","delete","update","query","write","import_asset","export_asset","assets","export_app"]},"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string","enum":["dashboard","travel","shopping","reading","work","finance","health","game","other"]},"assetId":{"type":"string"},"offset":{"type":"integer","minimum":0},"sourcePath":{"type":"string"},"build":{"type":"string"},"query":{"type":"string"},"args":{"type":"array"},"changes":{"type":"array","items":{"type":"object","required":["changeId","operation","collection"],"properties":{"changeId":{"type":"string"},"operation":{"type":"string","enum":["put","patch","delete"]},"collection":{"type":"string"},"id":{"type":"string"},"value":{"type":"object"}}}},"pinned":{"type":"boolean"},"topic":{"type":"string"}}}`)}
 }
 func (t appTool) Validate(raw json.RawMessage) error {
 	var a appArgs
@@ -70,7 +71,7 @@ func (t appTool) Validate(raw json.RawMessage) error {
 			return apps.ErrInvalid
 		}
 		return nil
-	case "import_asset", "export_asset", "export_app", "assets", "inspect", "query", "write", "publish", "update":
+	case "import_asset", "export_asset", "export_app", "assets", "inspect", "query", "write", "publish", "undo", "restore_records", "delete", "update":
 		if uuid.Validate(a.ID) != nil {
 			return apps.ErrInvalid
 		}
@@ -78,6 +79,9 @@ func (t appTool) Validate(raw json.RawMessage) error {
 			return apps.ErrInvalid
 		}
 		if a.Operation == "export_asset" && uuid.Validate(a.AssetID) != nil {
+			return apps.ErrInvalid
+		}
+		if a.Operation == "restore_records" && a.Build == "" {
 			return apps.ErrInvalid
 		}
 		if a.Operation == "query" && strings.TrimSpace(a.Query) == "" {
@@ -118,8 +122,12 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 			err = e
 			if err == nil {
 				var problems []apps.PageError
+				var builds []apps.KeptBuild
 				problems, err = t.store.PageErrors(ctx, a.ID)
-				v = map[string]any{"app": metadata, "collections": collections, "applicationAvailable": metadata.Published, "errors": problems}
+				if err == nil {
+					builds, err = t.store.Builds(ctx, a.ID)
+				}
+				v = map[string]any{"app": metadata, "collections": collections, "applicationAvailable": metadata.Published, "errors": problems, "builds": builds}
 			}
 		}
 	case "publish":
@@ -128,6 +136,18 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 		if err == nil {
 			v, err = t.store.PublishFiles(ctx, a.ID, metadata.ProjectPath, a.SourcePath)
 		}
+	case "undo":
+		var undone apps.App
+		undone, err = t.store.Undo(ctx, a.ID, a.Build, t.asks())
+		v = map[string]any{"app": undone, "next": "The files of the project are those of the build that is live now. Read them again before you change anything."}
+	case "restore_records":
+		var asked apps.AppRequest
+		asked, err = t.store.RequestRecordRestore(ctx, a.ID, a.Build, t.asks())
+		v = waitingRequest{asked, approvals.WaitText}
+	case "delete":
+		var asked apps.AppRequest
+		asked, err = t.store.RequestDelete(ctx, a.ID, t.asks(), false)
+		v = waitingRequest{asked, approvals.WaitText}
 	case "export_app":
 		err = t.store.ExportApplication(ctx, a.ID, t.fileRoot, a.SourcePath)
 		v = map[string]any{"sourcePath": a.SourcePath}
@@ -141,11 +161,7 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	case "query":
 		v, err = t.store.QueryRecords(ctx, a.ID, a.Query, a.Args...)
 	case "write":
-		origin := approvals.Origin{}
-		if t.origin != nil {
-			origin = t.origin()
-		}
-		v, err = t.store.SubmitRecordBatch(ctx, a.ID, origin, a.Changes)
+		v, err = t.store.SubmitRecordBatch(ctx, a.ID, t.asks(), a.Changes)
 	case "update":
 		var m apps.App
 		m, err = t.store.Get(ctx, a.ID)
@@ -172,6 +188,20 @@ func (t appTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 
 	return string(b), err
 }
+
+type waitingRequest struct {
+	apps.AppRequest
+	Next string `json:"next"`
+}
+
+// asks is where the request of this tool call comes from, as the Host knows it.
+func (t appTool) asks() approvals.Origin {
+	if t.origin == nil {
+		return approvals.Origin{}
+	}
+	return t.origin()
+}
+
 func (t appTool) projectFile(name string, limit int64, kind string) (string, error) {
 	if name == "" {
 		return "", apps.ErrInvalid

@@ -316,7 +316,7 @@ func TestDeleteClearsOriginByLocalUUIDAndAllowsFreshInstall(t *testing.T) {
 	}
 	for range 2 {
 		w := httptest.NewRecorder()
-		s.AppHandler().ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/apps/"+original.AppID, nil))
+		store.Handler().ServeHTTP(w, httptest.NewRequest("DELETE", "/v1/apps/"+original.AppID, nil))
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body)
 		}
@@ -342,7 +342,7 @@ func TestDeleteClearsOriginByLocalUUIDAndAllowsFreshInstall(t *testing.T) {
 		t.Fatal(collections, err)
 	}
 	// Ordinary, agent-created Apps go through the same public endpoint.
-	if err := s.Delete(t.Context(), other.ID); err != nil {
+	if err := store.Delete(t.Context(), other.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.View().Installations["other"]; ok {
@@ -399,7 +399,7 @@ func TestDeleteRetriesWhenOriginPersistenceFails(t *testing.T) {
 	if err := os.Mkdir(accountPath, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, v.ID); err == nil {
+	if err := store.Delete(ctx, v.ID); err == nil {
 		t.Fatal("failed origin write reported success")
 	}
 	if len(s.View().Installations) != 0 {
@@ -411,7 +411,7 @@ func TestDeleteRetriesWhenOriginPersistenceFails(t *testing.T) {
 	if err := os.Rename(accountPath+".backup", accountPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, v.ID); err != nil {
+	if err := store.Delete(ctx, v.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(account.Snapshot().Apps) != 0 {

@@ -53,7 +53,7 @@ func TestAppToolRecordDeleteApproval(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			store.UseRecordApprovals(service, nil)
+			store.UseApprovals(service, nil)
 			if err := service.Start(); err != nil {
 				t.Fatal(err)
 			}

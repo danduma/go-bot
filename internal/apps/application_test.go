@@ -96,7 +96,7 @@ func TestApplicationDirectoryIsCompleteAndSeparateFromUploads(t *testing.T) {
 	if err != nil || !strings.Contains(got.HTML, "New app") {
 		t.Fatal("application lost after reopen", err)
 	}
-	for _, path := range []string{"builds", "releases", "backups", "actions", "action-runs", "refresh"} {
+	for _, path := range []string{"releases", "backups", "actions", "action-runs", "refresh"} {
 		w = httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/v1/apps/"+v.ID+"/"+path, nil))
 		if w.Code != 404 {

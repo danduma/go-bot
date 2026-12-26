@@ -41,7 +41,7 @@ func (s *Store) Replace(ctx context.Context, id, project, app string, record fun
 	if v, err = s.Get(ctx, id); err != nil {
 		return v, err
 	}
-	if err := s.settleSource(id); err != nil {
+	if err := errors.Join(s.settleSource(id), s.settleUndo(id)); err != nil {
 		return v, err
 	}
 	source, err := os.OpenRoot(project)
@@ -129,7 +129,7 @@ func (s *Store) settleSources() {
 		if !validID(folder.Name()) {
 			continue
 		}
-		if err := s.settleSource(folder.Name()); err != nil {
+		if err := errors.Join(s.settleSource(folder.Name()), s.settleUndo(folder.Name())); err != nil {
 			slog.Error("restore an App source", "app", folder.Name(), "error", err)
 		}
 		copies, _ := filepath.Glob(filepath.Join(s.appRoot, folder.Name(), "source-*"))

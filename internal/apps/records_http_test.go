@@ -74,7 +74,7 @@ func TestRecordBatchWaitsForActualOwnerApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close(context.Background())
-	s.UseRecordApprovals(service, func() approvals.Origin { return approvals.Origin{Chat: "owner-chat"} })
+	s.UseApprovals(service, func() approvals.Origin { return approvals.Origin{Chat: "owner-chat"} })
 	if err := service.Start(); err != nil {
 		t.Fatal(err)
 	}
