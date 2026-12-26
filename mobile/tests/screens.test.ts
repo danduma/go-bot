@@ -68,3 +68,31 @@ test('a plugin sign-in opened from Settings closes the sheet above it', () => {
     return { tab, mePage, section, returnToChat }`, { target: ts.ScriptTarget.ES2022 }))()
   assert.deepEqual(opened, { tab: 'me', mePage: 'plugins', section: null, returnToChat: true })
 })
+
+test('a run in progress blocks only another run of the task', () => {
+  for (const [file, component, run, changes] of [
+    ['src/Tasks.tsx', 'Button', '立即运行', ['暂停任务', '编辑任务', '删除任务']],
+    ['src/cards/CardView.tsx', 'Action', 'Run now', ['Pause task', 'Edit task']],
+  ] as const) {
+    const disabled = new Map<string, string>()
+    let held = 'false'
+    const visit = (node: ts.Node) => {
+      if (ts.isVariableDeclaration(node) && node.name.getText() === 'held' && node.initializer?.getText().includes('executionActive')) held = node.initializer.getText()
+      if (ts.isJsxSelfClosingElement(node) && node.tagName.getText() === component) {
+        const value = (name: string) => node.attributes.properties.find(row => ts.isJsxAttribute(row) && row.name.getText() === name)?.getText().slice(name.length + 2, -1)
+        for (const label of [run, ...changes]) if (value('label')?.includes(`'${label}'`)) disabled.set(label, value('disabled') ?? 'false')
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(parse(path.join(root, file)))
+    const locked = (label: string, executionActive: boolean, busy: boolean) =>
+      Boolean(new Function('task', 'busy', 'limited', `const held = ${held}; return ${disabled.get(label)}`)({ executionActive }, busy, false))
+    assert.equal(disabled.size, changes.length + 1, file)
+    assert.equal(locked(run, true, false), true, file)
+    for (const label of [run, ...changes]) {
+      assert.equal(locked(label, false, false), false, label)
+      assert.equal(locked(label, false, true), true, label)
+    }
+    for (const label of changes) assert.equal(locked(label, true, false), false, `${file}: ${label}`)
+  }
+})

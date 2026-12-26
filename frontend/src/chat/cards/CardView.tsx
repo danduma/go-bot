@@ -93,16 +93,15 @@ function ScheduledTask({ card, userId }: { card: ScheduleCard; userId: string })
   if (!task) return <CardFrame icon={<CalendarClock size={17} />} title={card.text} note={deleted ? t('This task was deleted.') : failed ? t('Could not load tasks. Try again.') : t('Loading…')}>
     {failed && <div className="chat-card-actions"><button type="button" className="model-secondary" onClick={() => void load()}>{t('Retry')}</button></div>}
   </CardFrame>
-  const held = busy || Boolean(task.executionActive)
   return <CardFrame icon={<CalendarClock size={17} />} title={task.record.title} note={[scheduleRule(task, language, t),
     task.status === 'active' ? t('Next run') + ' ' + scheduleTime(task.record.scheduledAt, language, task.record.timeZone) : t(task.status === 'paused' ? 'Paused' : 'Completed')].join(' · ')}>
     {editing ? <ScheduleEditor userId={userId} task={editing} close={() => { setEditing(undefined); void load() }} /> : <>
       {notice && <div className={notice.failed ? 'feedback' : 'subtle-notice'} role={notice.failed ? 'alert' : 'status'}>{t(notice.text)}</div>}
       <div className="chat-card-actions">
-        <button type="button" className="model-secondary" disabled={held} onClick={() => void run()}><Send size={14} />{t('Run now')}</button>
+        <button type="button" className="model-secondary" disabled={busy || Boolean(task.executionActive)} onClick={() => void run()}><Send size={14} />{t('Run now')}</button>
         {task.status !== 'ended' && <>
-          <button type="button" className="model-secondary" disabled={held} onClick={() => void pause()}>{task.status === 'active' ? <Pause size={14} /> : <Play size={14} />}{t(task.status === 'active' ? 'Pause task' : 'Resume task')}</button>
-          <button type="button" className="model-secondary" disabled={held} onClick={() => setEditing(task)}><Pencil size={14} />{t('Edit task')}</button>
+          <button type="button" className="model-secondary" disabled={busy} onClick={() => void pause()}>{task.status === 'active' ? <Pause size={14} /> : <Play size={14} />}{t(task.status === 'active' ? 'Pause task' : 'Resume task')}</button>
+          <button type="button" className="model-secondary" disabled={busy} onClick={() => setEditing(task)}><Pencil size={14} />{t('Edit task')}</button>
         </>}
       </div>
     </>}

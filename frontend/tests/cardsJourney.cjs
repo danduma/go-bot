@@ -155,6 +155,13 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     await plan.getByText('The task changed. Reopen it before editing.').waitFor()
     await button(plan, 'Resume task').click(); await button(plan, 'Pause task').waitFor()
     await button(plan, 'Run now').click(); await plan.getByText('Instructions were delivered to the chat.').waitFor()
+    // A run in progress blocks another run, not changes to the runs after it.
+    schedule = { ...schedule, executionActive: true }
+    streams.forEach(stream => stream.write('event: host\ndata: ' + JSON.stringify({ type: 'schedule/changed', data: {} }) + '\n\n'))
+    await settled(() => button(plan, 'Run now').isDisabled())
+    await button(plan, 'Pause task').click(); await button(plan, 'Resume task').waitFor()
+    assert.equal(schedule.status, 'paused')
+    await button(plan, 'Resume task').click(); await button(plan, 'Pause task').waitFor()
     // An edit starts from the version it opened with, so it cannot undo what another device did meanwhile.
     await button(plan, 'Edit task').click(); await plan.getByLabel('Task name').fill('Evening plan')
     schedule = { ...schedule, updatedAt: 'elsewhere again', record: { ...schedule.record, prompt: 'Plan my week' } }

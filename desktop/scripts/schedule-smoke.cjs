@@ -26,6 +26,23 @@ async function run() {
     assert.equal(task.status, 'paused')
     await action('Resume task').click()
     await action('Pause task').waitFor()
+    // A run in progress blocks another run, not changes to the runs after it.
+    task.executionActive = true
+    await action('Refresh tasks').click()
+    await page.getByText('The last delivery is queued or running.', { exact: true }).waitFor()
+    assert.equal(await action('Run now').isDisabled(), true)
+    assert.equal(await action('Delete task').isEnabled(), true)
+    // A change being sent still locks the others until it is answered.
+    let answer; const sending = new Promise(resolve => { answer = resolve })
+    await page.route('**/v1/host/schedules/' + task.record.id, async route => { await sending; await route.continue() }, { times: 1 })
+    await action('Pause task').click()
+    await page.locator('.task-actions button:has-text("Edit task"):disabled').waitFor()
+    assert.equal(await action('Delete task').isDisabled(), true)
+    answer()
+    await action('Resume task').waitFor()
+    assert.equal(task.status, 'paused')
+    await action('Resume task').click()
+    await action('Pause task').waitFor()
     await action('Edit task').click()
     const form = page.getByRole('form', { name: 'Edit task', exact: true })
     assert.equal(await form.getByLabel('Time', { exact: true }).inputValue(), '09:00')
@@ -36,6 +53,7 @@ async function run() {
     await form.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByRole('heading', { name: 'Weekly review', exact: true }).waitFor()
     assert.equal(task.record.kind, 'weekly'); assert.equal(task.record.time, '14:30:00'); assert.equal(task.record.timeZone, 'Asia/Shanghai')
+    assert.equal(task.executionActive, true)
     // An open form stays with its task when another one becomes the first of the list.
     await page.reload()
     await action('Edit task').click()
@@ -61,6 +79,7 @@ async function run() {
     await form.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.getByText('The task changed. Reopen it before editing.', { exact: true }).waitFor()
     await Promise.all([page.waitForResponse(response => response.url().endsWith('/schedules')), form.getByRole('button', { name: 'Cancel', exact: true }).click()])
+    assert.equal(await action('Run now').isDisabled(), true)
     await action('Delete task').click()
     await page.getByRole('heading', { name: 'No upcoming tasks', exact: true }).waitFor()
 
@@ -71,7 +90,7 @@ async function run() {
     const mail = duty('answer-comments', 'Answer comments', { when: 'news' })
     const broken = duty('report', 'Monthly report', { when: 'schedule', scheduleId: 'report', problem: 'Its note does not say at what times: x-schedule is missing.' })
     const marketing = { slug: 'marketing', title: 'Marketing', sessionId: fixture.id, path: 'topics/marketing/topic.md', archived: false, duties: [posts, mail, broken] }
-    const weekly = { ...structuredClone(task), status: 'active', topic: 'marketing', duty: posts.path, record: { ...task.record, id: 'posts', title: 'Draft posts' } }
+    const weekly = { ...structuredClone(task), status: 'active', executionActive: false, topic: 'marketing', duty: posts.path, record: { ...task.record, id: 'posts', title: 'Draft posts' } }
     fixture.topics.push(marketing); fixture.schedules.push(weekly)
     fixture.emitHost('topics.changed', marketing)
     await row('Draft posts').click()

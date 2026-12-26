@@ -105,15 +105,14 @@ function ScheduledTask({ card, api }: { card: ScheduleCard; api: Controller }) {
   if (!task) return <CardFrame icon={CalendarClock} title={card.text} note={t(deleted ? 'This task was deleted.' : failed ? 'Could not load tasks. Try again.' : 'Loading…')}>
     {failed && <Button label={t('Retry')} onPress={() => void load()} />}
   </CardFrame>
-  const held = busy || Boolean(task.executionActive)
   return <CardFrame icon={CalendarClock} title={task.record.title} note={[scheduleRule(task, language, t),
     task.status === 'active' ? t('Next run') + ' ' + scheduleTime(task.record.scheduledAt, language, task.record.timeZone) : t(task.status === 'paused' ? 'Paused' : 'Completed')].join(' · ')}>
     {notice && <Hint error={notice.failed}>{t(notice.text)}</Hint>}
     <View style={styles.actions}>
-      <Action label={t('Run now')} about={task.record.title} disabled={held} onPress={() => void run()} />
+      <Action label={t('Run now')} about={task.record.title} disabled={busy || Boolean(task.executionActive)} onPress={() => void run()} />
       {task.status !== 'ended' && <>
-        <Action label={t(task.status === 'active' ? 'Pause task' : 'Resume task')} about={task.record.title} disabled={held} onPress={() => void pause()} />
-        <Action label={t('Edit task')} about={task.record.title} disabled={held} onPress={() => setEditing(task)} />
+        <Action label={t(task.status === 'active' ? 'Pause task' : 'Resume task')} about={task.record.title} disabled={busy} onPress={() => void pause()} />
+        <Action label={t('Edit task')} about={task.record.title} disabled={busy} onPress={() => setEditing(task)} />
       </>}
     </View>
     {editing && <Sheet title={t('Edit task')} onClose={() => { setEditing(undefined); void load() }}>{afterClose =>

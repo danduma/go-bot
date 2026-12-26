@@ -105,10 +105,10 @@ export function Tasks({ userId, cache, topic, onTopic, onChat }: { userId: strin
         <div className="task-actions">
           {!resting && <button type="button" className="primary-button" disabled={held || limited || changing} onClick={() => void change(task.record.id, () => runSchedule(userId, task.record.id), 'Instructions were delivered to the chat.')}><Send size={15} />{t('Run now')}</button>}
           {linked && !resting && <button type="button" className="model-secondary" onClick={() => onChat(linked)}>{t('Open conversation')}<ArrowUpRight size={15} /></button>}
-          {task.status !== 'ended' && !resting && <button type="button" className="model-secondary" disabled={held || changing} onClick={() => void change(task.record.id, () => editSchedule(userId, task, { active: task.status !== 'active' }))}>
+          {task.status !== 'ended' && !resting && <button type="button" className="model-secondary" disabled={changing} onClick={() => void change(task.record.id, () => editSchedule(userId, task, { active: task.status !== 'active' }))}>
             {task.status === 'active' ? <Pause size={15} /> : <Play size={15} />}{t(task.status === 'active' ? 'Pause task' : 'Resume task')}</button>}
-          {!resting && <button type="button" className="model-secondary" disabled={held || changing} onClick={() => { setNotice(undefined); select(task.record.id); setEditing(task) }}><Pencil size={15} />{t('Edit task')}</button>}
-          <button type="button" className="model-secondary danger" disabled={held || changing} onClick={() => void change(task.record.id, async () => { await deleteSchedule(userId, task); select(undefined) })}><Trash2 size={15} />{t('Delete task')}</button>
+          {!resting && <button type="button" className="model-secondary" disabled={changing} onClick={() => { setNotice(undefined); select(task.record.id); setEditing(task) }}><Pencil size={15} />{t('Edit task')}</button>}
+          <button type="button" className="model-secondary danger" disabled={changing} onClick={() => void change(task.record.id, async () => { await deleteSchedule(userId, task); select(undefined) })}><Trash2 size={15} />{t('Delete task')}</button>
         </div>
         </>}
       </article>}

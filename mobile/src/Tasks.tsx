@@ -254,10 +254,10 @@ export function Tasks({ api, cache, active, openChat, topic: wanted, onTopic, he
           {!place.resting && <Button label={t('立即运行')} primary disabled={held || limited || busy} onPress={() => void mutate(() => api.runSchedule(id), '指令已投递到会话。')} />}
           {linked && !place.resting && <Button label={t('打开会话')} onPress={() => open(linked)} />}
           <View style={styles.wrap}>
-            {task.status !== 'ended' && !place.resting && <Button label={t(task.status === 'active' ? '暂停任务' : '恢复任务')} disabled={held || busy}
+            {task.status !== 'ended' && !place.resting && <Button label={t(task.status === 'active' ? '暂停任务' : '恢复任务')} disabled={busy}
               onPress={() => void mutate(() => api.editSchedule(id, task.updatedAt ?? null, { active: task.status !== 'active' }))} />}
-            {!place.resting && <Button label={t('编辑任务')} disabled={held || busy} onPress={() => show({ mode: 'edit', task })} />}
-            <Button label={t('删除任务')} dangerTone disabled={held || busy} onPress={() => Alert.alert(t('删除任务？'), t('将删除任务和投递历史。会话记录会保留。'), [
+            {!place.resting && <Button label={t('编辑任务')} disabled={busy} onPress={() => show({ mode: 'edit', task })} />}
+            <Button label={t('删除任务')} dangerTone disabled={busy} onPress={() => Alert.alert(t('删除任务？'), t('将删除任务和投递历史。会话记录会保留。'), [
               { text: t('取消'), style: 'cancel' },
               { text: t('删除'), style: 'destructive', onPress: () => void mutate(() => api.deleteSchedule(id, task.updatedAt ?? null), '', true) },
             ])} />
