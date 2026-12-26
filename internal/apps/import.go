@@ -70,5 +70,8 @@ func (s *Store) Import(ctx context.Context, title, kind, project, app string, re
 	if record != nil {
 		err = record(result)
 	}
+	if err == nil {
+		s.makeChat(ctx, result)
+	}
 	return result, err
 }

@@ -18,6 +18,10 @@ import (
 // Apps belong to topics, and the owner can tag them with @ in any chat.
 
 func placeApps(store *apps.Store, service *topics.Service) {
+	service.Placed = func(chat string) (string, bool) {
+		app, ok := appOfChat(store, chat)
+		return app.Topic, ok
+	}
 	store.CheckTopic = func(slug string) error { _, err := service.Active(slug); return err }
 	store.ChatTopic = func(chat string) string {
 		slug, err := service.ChatTopic(chat)
@@ -96,30 +100,37 @@ func taggedApps(ctx context.Context, store *apps.Store, runtime *hostruntime.Nat
 	return taggedAppSections(ctx, store, taggedAppIDs(runtime.WrittenEvents()))
 }
 
-func taggedAppSections(ctx context.Context, store *apps.Store, ids []string) []agent.RuntimeContextSection {
-	type tagged struct {
-		ID          string   `json:"id"`
-		Title       string   `json:"title"`
-		Topic       string   `json:"topic,omitempty"`
-		ProjectPath string   `json:"projectPath"`
-		Published   bool     `json:"published"`
-		Collections []string `json:"collections"`
+// describedApp is what Kami is told of an App without asking.
+type describedApp struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Topic       string   `json:"topic,omitempty"`
+	ProjectPath string   `json:"projectPath"`
+	Published   bool     `json:"published"`
+	Collections []string `json:"collections"`
+}
+
+func describeApp(ctx context.Context, store *apps.Store, id string) (describedApp, error) {
+	app, err := store.Get(ctx, id)
+	if err != nil {
+		return describedApp{}, err
 	}
-	var found []tagged
+	collections, err := store.RecordCollections(ctx, id)
+	return describedApp{app.ID, app.Title, app.Topic, app.ProjectPath, app.Published, collections}, err
+}
+
+func taggedAppSections(ctx context.Context, store *apps.Store, ids []string) []agent.RuntimeContextSection {
+	var found []describedApp
 	for _, id := range ids {
-		app, err := store.Get(ctx, id)
+		app, err := describeApp(ctx, store, id)
 		if errors.Is(err, apps.ErrNotFound) {
 			continue // It was deleted since.
-		}
-		var collections []string
-		if err == nil {
-			collections, err = store.RecordCollections(ctx, id)
 		}
 		if err != nil {
 			slog.Warn("read a tagged app", "app", id, "error", err)
 			continue
 		}
-		found = append(found, tagged{app.ID, app.Title, app.Topic, app.ProjectPath, app.Published, collections})
+		found = append(found, app)
 	}
 	if len(found) == 0 {
 		return nil

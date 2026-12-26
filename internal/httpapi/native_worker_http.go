@@ -64,10 +64,12 @@ type permissionRuntime interface {
 }
 
 type NativeWorkerHTTPOptions struct {
-	Topics            *topics.Service
-	Duties            *topics.Duties
-	ReadState         ReadState
-	CanMoveTopicChat  func(context.Context, string) error
+	Topics           *topics.Service
+	Duties           *topics.Duties
+	ReadState        ReadState
+	CanMoveTopicChat func(context.Context, string) error
+	// AppOfChat names the App whose own chat this is. May be nil.
+	AppOfChat         func(sessionID string) (app string, ok bool)
 	ExtraActivity     func() (sessionformat.ActivitySnapshot, error)
 	HostFilesRoot     string
 	ReadSchedules     func(context.Context) (schedule.Document, error)

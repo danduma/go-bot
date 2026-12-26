@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,13 +33,28 @@ type Backend interface {
 }
 
 type Notice struct {
-	Parent   string                    `json:"parent,omitempty"`
+	Parent string `json:"parent,omitempty"`
+	// Source is the SourceRef of the message that the outcome answers.
+	Source   string                    `json:"source,omitempty"`
 	ID       string                    `json:"id"`
 	Session  enginebridge.SessionRef   `json:"session"`
 	Run      enginebridge.RunRef       `json:"run"`
 	Question *enginebridge.Interaction `json:"question,omitempty"`
 	Output   *enginebridge.FinalOutput `json:"output,omitempty"`
 	Failure  *enginebridge.Error       `json:"failure,omitempty"`
+}
+
+const askedIn = "chat:"
+
+// AskedIn is the SourceRef of a message for which another chat than Parent asked.
+func AskedIn(chat string) string { return askedIn + chat }
+
+// AskedIn is that chat, or empty if there is none.
+func (n Notice) AskedIn() string {
+	if chat, other := strings.CutPrefix(n.Source, askedIn); other {
+		return chat
+	}
+	return ""
 }
 
 type Options struct {

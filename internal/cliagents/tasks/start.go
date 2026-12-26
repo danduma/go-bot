@@ -316,7 +316,7 @@ func (s *Service) launch(ctx context.Context, engine *cliagent.Engine, id string
 	if task.Lead != "" {
 		err = s.beginHelper(ctx, engine, task, prompt)
 	} else {
-		_, err = session.Submit(ctx, input(task, prompt))
+		_, err = session.Submit(ctx, input(task, in.Asker, prompt))
 	}
 	if err != nil {
 		return Started{}, err
@@ -344,7 +344,7 @@ func (s *Service) join(ctx context.Context, engine *cliagent.Engine, task Task, 
 	}); err != nil {
 		return Started{}, err
 	}
-	if err := s.deliver(ctx, engine, task, prompt); err != nil {
+	if err := s.deliver(ctx, engine, task, in.Asker, prompt); err != nil {
 		return Started{}, err
 	}
 	started := Started{Task: s.get(task.ID), Continued: true}

@@ -287,7 +287,7 @@ func (s *session) finish(r *run, state string, f *enginebridge.Error) {
 	r.State.Execution = state
 	r.State.Failure = copyJSON(f)
 	r.State.ResultAvailable = state == "completed"
-	notice := Notice{ID: resultNotice(r), Session: s.ref, Run: s.runRef(r), Failure: copyJSON(f)}
+	notice := Notice{ID: resultNotice(r), Source: r.Source, Session: s.ref, Run: s.runRef(r), Failure: copyJSON(f)}
 	if state == "completed" {
 		text := r.Text
 		if strings.TrimSpace(text) == "" {

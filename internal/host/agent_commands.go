@@ -283,7 +283,7 @@ func (h *hostCLIAgents) workerCommands(session cliagent.ToolSession, selection f
 		if err != nil {
 			return nil, err
 		}
-		return startedView(started), nil
+		return startedView(started, nil), nil
 	}
 	return caller, nil
 }
@@ -314,5 +314,5 @@ func (s *chatShells) startTask(ctx context.Context, service *tasks.Service, chat
 		return tasks.Started{}, err
 	}
 	start.Job = cmp.Or(start.Job, "General assistant")
-	return service.Start(ctx, start)
+	return desk.run(ctx, service, start)
 }

@@ -81,7 +81,7 @@ func (s *Service) readStep(ctx context.Context, engine *cliagent.Engine, e *entr
 	if corrections == workflow.Corrections {
 		return workflow.AgentResult{}, true, problem
 	}
-	return workflow.AgentResult{}, false, s.deliver(ctx, engine, task, answer.Correct(problem))
+	return workflow.AgentResult{}, false, s.deliver(ctx, engine, task, "", answer.Correct(problem))
 }
 
 // holdSettled is settled, and holds the task if there is no error.

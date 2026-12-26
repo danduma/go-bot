@@ -19,7 +19,6 @@ import (
 	sessionformat "kami/harness/session"
 	"kami/harness/tools"
 	"kami/internal/approvals"
-	"kami/internal/apps"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
 	"kami/internal/cliagents/tasks"
@@ -37,7 +36,7 @@ type taskDesk struct {
 	chat      string
 	workspace string
 	topic     func() string // the slug of the chat's topic, or ""
-	apps      *apps.Store
+	apps      *appChats     // nil if there are no apps
 	// conversation returns the events of the chat, and cuts what was forgotten in it.
 	conversation func() ([]sessionformat.Event, error)
 	cuts         func() *sessionformat.ForgottenCuts
@@ -251,14 +250,14 @@ func (d taskDesk) Start(ctx context.Context, task tools.AgentTask) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	started, err := host.Tasks.Start(ctx, start)
+	started, err := d.run(ctx, host.Tasks, start)
 	if err != nil {
 		return nil, err
 	}
-	return startedView(started), nil
+	return startedView(started, d.apps.elsewhere(ctx, d.chat, started.Task)), nil
 }
 
-func startedView(started tasks.Started) any {
+func startedView(started tasks.Started, app *appPlace) any {
 	return struct {
 		ID        string      `json:"agent_id"`
 		Job       string      `json:"job"`
@@ -267,7 +266,8 @@ func startedView(started tasks.Started) any {
 		Branch    string      `json:"branch,omitempty"`
 		Continued bool        `json:"continued,omitempty"`
 		Note      string      `json:"note,omitempty"`
-	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, started.Note}
+		App       *appPlace   `json:"app,omitempty"` // where the work goes on, if that is not here
+	}{started.Task.ID, started.Task.Job, started.Agent, started.Task.Workspace, rowOf(tasks.Status{Task: started.Task}).Branch, started.Continued, strings.TrimSpace(started.Note), app}
 }
 
 // start is a task with what the Host knows of the chat that asks.
@@ -297,24 +297,16 @@ func (d taskDesk) asks(ctx context.Context) tasks.Approval {
 	return d.approval(ctx)
 }
 
-// appIn names the app whose project a folder is in. An app keeps one session.
+// appIn names the app whose project a folder is in. An app keeps one session, and its own
+// chat works in that project.
 func (d taskDesk) appIn(ctx context.Context, folder string) (string, error) {
-	if d.apps == nil || folder == "" {
+	if d.apps == nil {
 		return "", nil
 	}
 	if !filepath.IsAbs(folder) {
 		folder = filepath.Join(d.workspace, folder)
 	}
-	all, err := d.apps.List(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, app := range all {
-		if inside, err := filepath.Rel(app.ProjectPath, folder); app.ProjectPath != "" && err == nil && filepath.IsLocal(inside) {
-			return app.ID, nil
-		}
-	}
-	return "", nil
+	return d.apps.in(ctx, folder)
 }
 
 // transcript is the conversation as the model sees it.

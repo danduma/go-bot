@@ -25,6 +25,11 @@ type topicChats struct {
 }
 
 func (c topicChats) EnsureTopicChat(ctx context.Context, id, title, slug string) error {
+	return c.ensure(ctx, id, title, defaultSessionWorkspace(c.root, id))
+}
+
+// ensure makes a chat that works in a folder, or gives the one that is there its title.
+func (c topicChats) ensure(ctx context.Context, id, title, folder string) error {
 	if c.native != nil {
 		if runtime, ok := c.native.Session(id); ok {
 			events, err := runtime.DurableSessionEvents()
@@ -44,7 +49,7 @@ func (c topicChats) EnsureTopicChat(ctx context.Context, id, title, slug string)
 	}
 	workspace := header.CWD
 	if !exists {
-		workspace = defaultSessionWorkspace(c.root, id)
+		workspace = folder
 	}
 	if err := durablefs.EnsureDirectory(workspace); err != nil {
 		return err

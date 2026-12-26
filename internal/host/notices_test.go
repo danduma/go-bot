@@ -26,6 +26,7 @@ func TestOnlyUnpromptedRepliesReachThePhone(t *testing.T) {
 		{"user joins", []sessionformat.Event{from("schedule"), from("user"), answer}, ""},
 		{"markers", []sessionformat.Event{from("schedule"), event("assistant/message", `{"message":{"content":[{"type":"text","text":"[[react:⏰]]\nTime to leave\n`+"```replies"+`\nOn my way\n`+"```"+`"}]}}`)}, "Time to leave"},
 		{"only a reaction", []sessionformat.Event{from("schedule"), answer, event("assistant/message", `{"message":{"content":[{"type":"text","text":"[[react:⏰]]"}]}}`)}, "Time to leave"},
+		{"notice and quiet result", []sessionformat.Event{event("user/message", `{"source":{"kind":"schedule","form":"notice"}}`), event("user/message", `{"source":{"kind":"agent-message","delivery":{"quiet":true}}}`), answer}, ""},
 		{"silent", []sessionformat.Event{from("schedule")}, ""},
 	} {
 		if got := unpromptedReply(test.events); got != test.want {

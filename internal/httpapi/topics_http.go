@@ -42,6 +42,15 @@ func primarySessionTopic(service *topics.Service, id string) (topics.Topic, bool
 	return topic, err == nil && topic.SessionID == id
 }
 
+// appChat tells whether a chat is an App's own. It lasts as long as the App, with the App's
+// title and topic.
+func (o NativeWorkerHTTPOptions) appChat(id string) (app string, ok bool) {
+	if o.AppOfChat == nil {
+		return "", false
+	}
+	return o.AppOfChat(id)
+}
+
 func serveTopics(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, options NativeWorkerHTTPOptions) {
 	service := options.Topics
 	if service == nil {
@@ -195,6 +204,10 @@ func serveTopicDuty(w http.ResponseWriter, r *http.Request, duties *topics.Dutie
 func canMoveTopicChat(w http.ResponseWriter, r *http.Request, host *hostruntime.NativeHost, options NativeWorkerHTTPOptions, id string) bool {
 	if host.IsMainSession(id) {
 		writeSessionJSON(w, 409, map[string]string{"error": "main_session_topic_fixed"})
+		return false
+	}
+	if _, fixed := options.appChat(id); fixed {
+		writeSessionJSON(w, 409, map[string]string{"error": "app_chat_fixed"})
 		return false
 	}
 	if options.CanMoveTopicChat == nil {

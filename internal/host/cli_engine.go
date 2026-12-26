@@ -156,13 +156,7 @@ func deliverTaskNews(native *hostruntime.NativeHost, background func() *backgrou
 		if n.Parent == "" {
 			return nil // The caller reads the result itself.
 		}
-		// Submit and steer can finish in the same turn, with separate notices.
-		// Deliver their shared result once; other outcomes keep their notice IDs.
-		key := n.ID
-		if n.Question == nil && n.Failure == nil && n.Output != nil && n.Output.ID != "" && strings.HasSuffix(n.ID, ":result") {
-			key = "task:" + n.Session.Handle + ":output:" + n.Output.ID
-		}
-		id := uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
+		id := newsID(n)
 		text, quiet := taskNews(task, n)
 		if background != nil {
 			if b := background(); b != nil && b.owns(n.Parent) {
@@ -174,6 +168,24 @@ func deliverTaskNews(native *hostruntime.NativeHost, background func() *backgrou
 		}
 		return native.DeliverTaskOutcome(ctx, n.Parent, n.Session.Handle, id, text, quiet)
 	}
+}
+
+// newsID is the id that the news has as a message. Submit and steer can finish in the same
+// turn, with separate notices. Their shared result is delivered once; other outcomes keep
+// their notice IDs.
+func newsID(n cliagent.Notice) string {
+	key := n.ID
+	if n.Question == nil && n.Failure == nil && n.Output != nil && n.Output.ID != "" && strings.HasSuffix(n.ID, ":result") {
+		key = "task:" + n.Session.Handle + ":output:" + n.Output.ID
+	}
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
+}
+
+func cutText(text string, most int) string {
+	if len(text) <= most {
+		return text
+	}
+	return strings.ToValidUTF8(text[:most], "") + "…"
 }
 
 // taskNews says what happened in a task. News that needs nobody, because the task was

@@ -10,7 +10,7 @@ func standardPresetDefinition() agentpreset.Definition {
 	return agentpreset.Definition{
 		ID: agentpreset.Standard, Name: "Standard",
 		LocalTools: []string{"app"},
-		Persona:    agentpreset.PersonaSpec{Suffix: `For App work, load app-builder and use the app tool to design, implement and verify the result directly in this conversation. Show the published result with show_app; do not substitute an HTML file delivery.`},
+		Persona:    agentpreset.PersonaSpec{Suffix: `For App work, load app-builder. Create an App and work with its records yourself, with the app tool. Give its design and code, for a new App and for every change, to subagent with the App's projectPath as cwd: that agent builds, checks and publishes it. Do this work yourself only if no agent is available. Show the published result with show_app; do not substitute an HTML file delivery.`},
 	}
 }
 

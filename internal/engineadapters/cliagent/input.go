@@ -46,6 +46,15 @@ func renderText(in enginebridge.Input) string {
 	}
 	return text.String()
 }
+
+// sourceOf is where a message is from, as its sender names it.
+func sourceOf(in enginebridge.Input) string {
+	if len(in.Observations) == 0 {
+		return ""
+	}
+	return in.Observations[0].SourceRef
+}
+
 func (s *session) encode(ctx context.Context, in enginebridge.Input) (driver.Message, error) {
 	m := driver.Message{ID: uuid.NewString(), Text: renderText(in)}
 	if len(m.Text) > 2<<20 {

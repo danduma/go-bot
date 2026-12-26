@@ -407,7 +407,7 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 		}
 	}
 	if m.Question == "" {
-		return s.deliver(ctx, engine, task, m.Text)
+		return s.deliver(ctx, engine, task, m.Caller, m.Text)
 	}
 	session, err := engine.ToolSessionFor(ctx, task.ref())
 	if err != nil {
@@ -429,8 +429,9 @@ func (s *Service) approve(task Task, more Approval) error {
 	return s.change(task.ID, func(t *Task) { t.Add(more) })
 }
 
-// deliver returns once the message is in the engine's journal.
-func (s *Service) deliver(ctx context.Context, engine *cliagent.Engine, task Task, text string) error {
+// deliver returns once the message is in the engine's journal. asker is the chat that it is
+// from, or empty for the Host.
+func (s *Service) deliver(ctx context.Context, engine *cliagent.Engine, task Task, asker, text string) error {
 	session, err := engine.Resume(ctx, task.ref())
 	if err != nil {
 		return err
@@ -446,16 +447,20 @@ func (s *Service) deliver(ctx context.Context, engine *cliagent.Engine, task Tas
 	if !ok {
 		return enginebridge.NewError("unsupported", "this task cannot take messages")
 	}
-	if _, err := boundary.Deliver(ctx, input(task, text)); err != nil {
+	if _, err := boundary.Deliver(ctx, input(task, asker, text)); err != nil {
 		return err
 	}
 	s.publish("steered", task, nil)
 	return nil
 }
 
-func input(task Task, text string) enginebridge.Input {
+func input(task Task, asker, text string) enginebridge.Input {
+	source := "task:" + task.ID
+	if asker != "" && asker != task.Parent && task.Lead == "" {
+		source = cliagent.AskedIn(asker) // It hears of the outcome too.
+	}
 	return enginebridge.Input{Observations: []enginebridge.Observation{{
-		SourceRef: "task:" + task.ID, Author: enginebridge.Author{Kind: "user", Label: "Kami"},
+		SourceRef: source, Author: enginebridge.Author{Kind: "user", Label: "Kami"},
 		Content: []enginebridge.ContentBlock{{Type: "text", Text: text}},
 	}}}
 }

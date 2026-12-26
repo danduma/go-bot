@@ -57,6 +57,7 @@ func openAccountSettings(ctx context.Context, home, userID string, secrets *cred
 
 type hostAccountHTTP struct {
 	topics        *topics.Service
+	apps          *appChats
 	oauth         *modelauth.Manager
 	modelSurface  *authorization.Surface
 	store         *accountsettings.Store
@@ -181,7 +182,11 @@ func (h *hostAccountHTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			state := h.store.ModelSnapshot()
 			choice, exists := state.Sessions[id]
 			_, isTopicChat := primaryTopic(h.topics, id)
-			if !exists && (id == h.store.Snapshot().MainSessionID || isTopicChat) {
+			isAppChat := false
+			if h.apps != nil {
+				_, isAppChat = h.apps.of(id)
+			}
+			if !exists && (id == h.store.Snapshot().MainSessionID || isTopicChat || isAppChat) {
 				if err := h.models.reserve(id); err != nil {
 					settingsError(w, 409, err.Error())
 					return

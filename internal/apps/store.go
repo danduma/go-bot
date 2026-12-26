@@ -39,6 +39,8 @@ type App struct {
 	// They have their own operations, so an old copy of the App cannot bring them back.
 	Topic string `json:"topic,omitempty"`
 	Tile  string `json:"tile,omitempty"`
+	// Chat is the App's own chat. It follows from the ID; see ChatOf.
+	Chat string `json:"chat"`
 	// Presentation is filled in for the list of Apps.
 	Presentation *Presentation `json:"presentation,omitempty"`
 }
@@ -52,6 +54,10 @@ type Store struct {
 	CheckTopic func(slug string) error
 	// ChatTopic is the topic of a chat, for the Apps made there.
 	ChatTopic func(chat string) string
+	// MakeChat makes the chat of an App, or gives it the App's new title. It can be repeated.
+	// DropChat removes the chat of a deleted App; one that is gone already is no error.
+	MakeChat func(context.Context, App) error
+	DropChat func(ctx context.Context, id string) error
 	// Look opens a build in a browser before it is published, and returns what
 	// check_runtime.mjs printed. Without it nothing is checked. Set it before the first
 	// publication.
@@ -204,7 +210,11 @@ func (s *Store) CreateIn(ctx context.Context, title, appType, topic string) (App
 		return App{}, err
 	}
 	v := App{ID: uuid.NewString(), Title: title, Type: normalizeType(appType), Pinned: true, UpdatedAt: now(), Topic: topic}
-	return s.create(ctx, v, false)
+	v, err := s.create(ctx, v, false)
+	if err == nil {
+		s.makeChat(ctx, v)
+	}
+	return v, err
 }
 
 func (s *Store) create(ctx context.Context, v App, market bool) (App, error) {
@@ -238,6 +248,18 @@ func (s *Store) create(ctx context.Context, v App, market bool) (App, error) {
 	return v, nil
 }
 func (s *Store) Update(ctx context.Context, v App) (App, error) {
+	before, err := s.Get(ctx, v.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return v, err
+	}
+	v, err = s.update(ctx, v)
+	if err == nil && v.Title != before.Title {
+		s.makeChat(ctx, v)
+	}
+	return v, err
+}
+
+func (s *Store) update(ctx context.Context, v App) (App, error) {
 	v.Title = strings.TrimSpace(v.Title)
 	v.Type = normalizeType(v.Type)
 	if !validID(v.ID) || v.Title == "" || len(v.Title) > 200 {

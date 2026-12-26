@@ -27,6 +27,7 @@ func unpromptedReply(events []sessionformat.Event) string {
 			var message struct {
 				Source struct {
 					Kind     string        `json:"kind"`
+					Form     string        `json:"form"`
 					Delivery relayDelivery `json:"delivery"`
 				} `json:"source"`
 			}
@@ -37,7 +38,8 @@ func unpromptedReply(events []sessionformat.Event) string {
 			case "user":
 				return ""
 			case "schedule", "agent-message":
-				unprompted = unprompted || !message.Source.Delivery.Quiet
+				// A notice waits for a turn that something else starts.
+				unprompted = unprompted || message.Source.Form != "notice" && !message.Source.Delivery.Quiet
 			}
 		case "assistant/message":
 			var data struct {

@@ -14,10 +14,14 @@ func (s *Store) Delete(ctx context.Context, id string) (err error) {
 		return ErrNotFound
 	}
 	gone := false
-	// Runs after the locks are free, because others watch the credential store.
+	// Runs after the locks are free, because others watch the credential store and the
+	// chat can be in the middle of a call to this one.
 	defer func() {
 		if gone {
 			err = errors.Join(err, s.forgetKeys(ctx, id))
+			if s.DropChat != nil {
+				err = errors.Join(err, s.DropChat(ctx, id))
+			}
 		}
 	}()
 	s.filesMu.Lock()

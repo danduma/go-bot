@@ -137,7 +137,9 @@ chat, or of their topic. An app can set a short live line under its icon with
 
 Built, 26 December 2026: the grid with search and topic filter, asking for an app in the chosen topic's chat, `topic`
 and `kami.tile`, the pinned row, the folded Apps group and `@`. An app with a topic is pinned above that topic's chats,
-one without above the main chat. The Apps group opens apps; it will hold their conversations once those exist. The
+one without above the main chat. The Apps group opens apps; it does not show their conversations yet. The Host has them: every app
+has one chat, in its topic and with its `AGENTS.md`. A change asked for in any chat goes to the lasting coding session of that app,
+and the chat that asked gets one line with a link. The
 `icon` of `kami.json` is not drawn yet: apps show the icon of their type in their own accent colour.
 
 ### 5. Change it by telling Kami

@@ -75,6 +75,7 @@ type run struct {
 	Cancelled       bool                     `json:"cancelled,omitempty"`
 	QuietAt         time.Time                `json:"quietAt,omitzero"`
 	Peer            *Peer                    `json:"peer,omitempty"` // the agent that wrote Message
+	Source          string                   `json:"source,omitempty"`
 }
 
 // Each row is an event and its projection. A completion and its unsent notice

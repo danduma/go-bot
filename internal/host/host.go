@@ -359,6 +359,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	var titles journalCache[string]
 	var topicService *topics.Service
 	topicVisible := func(id string) bool {
+		if _, ok := appOfChat(appStore, id); ok {
+			return true // Archiving a topic does not take its Apps away.
+		}
 		if topicService == nil {
 			return true
 		}
@@ -371,6 +374,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		if topic, ok := primaryTopic(topicService, sid); ok {
 			return topic.Title
+		}
+		if app, ok := appOfChat(appStore, sid); ok {
+			return app.Title
 		}
 		load := func() (string, error) {
 			window, err := native.SessionHistoryWindow(context.Background(), sid, sessionformat.HistoryRequest{Kind: sessionformat.HistoryState})
@@ -448,7 +454,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		slog.Error("prepare the memory folder", "error", err)
 		failure.Report(runCtx, err, "preparing the memory folder")
 	}
-	topicService = topics.New(accountMemory, filepath.Join(dshHome, "storages", "topics.json"), topicChats{
+	fixedChats := topicChats{
 		native: native, root: root, claim: claims.Acquire, preset: func(ctx context.Context) (string, error) {
 			binding, err := presets.Resolve(ctx, "")
 			if err != nil {
@@ -456,7 +462,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			}
 			return binding.ID(), nil
 		},
-	})
+	}
+	topicService = topics.New(accountMemory, filepath.Join(dshHome, "storages", "topics.json"), fixedChats)
 	if err := topicService.Prepare(ctx); err != nil {
 		slog.Error("prepare topics", "error", err)
 		failure.Report(runCtx, err, "preparing the topics")
@@ -475,6 +482,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	checkTopic := func(slug string) error { _, err := topicService.Active(slug); return err }
 	pages.CheckTopic = checkTopic
 	placeApps(appStore, topicService)
+	appChats := openAppChats(ctx, appStore, native, fixedChats)
 
 	forgotten, err := sessionformat.OpenForgotten(filepath.Join(dshHome, "storages", "forgotten.json"))
 	if err != nil {
@@ -582,6 +590,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					}
 					if personal {
 						sections = append(sections, cliAgents.Load().agentSections()...)
+						sections = append(sections, appChats.section(ctx, id)...)
 						sections = append(sections, taggedApps(ctx, appStore, runtime)...)
 					}
 					return sim.sections(id, append(sections, homes.sections(ownSession(id))...)), nil
@@ -632,7 +641,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			},
 		}
 		_, isTopicChat := primaryTopic(topicService, sid)
-		if native.IsMainSession(sid) || !personal || isTopicChat {
+		_, isAppChat := appChats.of(sid)
+		if native.IsMainSession(sid) || !personal || isTopicChat || isAppChat {
 			runtime.TitleGenerator = nil
 		}
 		if personal && !unattended {
@@ -646,7 +656,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		if personal {
 			runtime.PrepareUserMessage = prepareTopicMessage(topicService, appStore)
-			chatTasks := taskDesk{host: cliAgents.Load, chat: sid, workspace: workspace, apps: appStore, approve: desk.Service,
+			chatTasks := taskDesk{host: cliAgents.Load, chat: sid, workspace: workspace, apps: appChats, approve: desk.Service,
 				topic: func() string { slug, _ := topicService.ChatTopic(sid); return slug },
 				cuts:  func() *sessionformat.ForgottenCuts { return forgotten.Cuts(sid) }, conversation: runtime.DurableSessionEvents,
 				files: func(ref agent.NativeFileAttachmentRef) string {
@@ -860,7 +870,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			background: background.owns, mainOrigin: mainOrigin, approvals: taskApproval}
 		defer toolSource.Close()
 		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), taskHooks{
-			Deliver: deliverTaskNews(native, backgroundRef.Load), Context: topicNotes(accountMemory),
+			Deliver: appChats.news(deliverTaskNews(native, backgroundRef.Load), backgroundRef.Load), Context: appChats.notes(topicNotes(accountMemory)),
 			Withdraw: func(task, why string) error { return desk.Withdraw(approvals.Origin{Task: task}, why) },
 			Opened:   taskApproval.tasks.Store,
 			Shells:   shells, Selection: toolSource.selection,
@@ -884,6 +894,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		Topics:           topicService,
 		Duties:           duties,
 		ReadState:        reads,
+		AppOfChat:        func(id string) (string, bool) { app, ok := appChats.of(id); return app.ID, ok },
 		CanMoveTopicChat: func(ctx context.Context, id string) error { return movableTopicChat(ctx, root, native, id) },
 		SessionVisible: func(id string) bool {
 			meta, err := sessionmeta.Read(root, id)
@@ -895,7 +906,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	})
 	var draining atomic.Bool
 	ready := Ready{RunID: c.Host.RunID, APIVersion: "v1"}
-	accountHTTP := &hostAccountHTTP{topics: topicService, oauth: modelOAuth, modelSurface: modelSurface, store: account, native: native, models: models, background: background, base: base}
+	accountHTTP := &hostAccountHTTP{topics: topicService, apps: appChats, oauth: modelOAuth, modelSurface: modelSurface, store: account, native: native, models: models, background: background, base: base}
 	accountHTTP.applyProvider = func(image bool) error {
 		if image {
 			return imageGeneration.configure(account.ProviderSettings(true).Current(imageproviders.Default))

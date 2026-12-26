@@ -39,6 +39,10 @@ type ChatStore interface {
 }
 
 type Service struct {
+	// Placed is for chats whose topic follows from something else, as an App's chat is in
+	// the topic of its App. It says so with true. May be nil; set it before the first use.
+	Placed func(sessionID string) (slug string, placed bool)
+
 	folder    *memory.Folder
 	statePath string
 	chats     ChatStore
@@ -445,11 +449,18 @@ func (s *Service) chatTopic(sessionID string) (string, error) {
 			return topic.Slug, nil
 		}
 	}
-	saved, err := s.readState()
-	if err != nil {
-		return "", err
+	var slug string
+	placed := false
+	if s.Placed != nil {
+		slug, placed = s.Placed(sessionID)
 	}
-	slug := saved.Chats[sessionID]
+	if !placed {
+		saved, err := s.readState()
+		if err != nil {
+			return "", err
+		}
+		slug = saved.Chats[sessionID]
+	}
 	if !slices.ContainsFunc(topics, func(topic Topic) bool { return topic.Slug == slug }) {
 		return "", nil // Its topic's note is gone or cannot be read.
 	}

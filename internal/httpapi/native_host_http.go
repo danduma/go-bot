@@ -107,6 +107,9 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 			for i := range listed.Sessions {
 				listed.Sessions[i].ChatUnread = listedUnread(r.Context(), options, listed.Sessions[i].SessionID)
 				listed.Sessions[i].IsMain = host.IsMainSession(listed.Sessions[i].SessionID)
+				if app, ok := options.appChat(listed.Sessions[i].SessionID); ok {
+					listed.Sessions[i].App = app
+				}
 				if options.Topics != nil {
 					slug, e := options.Topics.ChatTopic(listed.Sessions[i].SessionID)
 					if e != nil {
@@ -374,6 +377,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 				writeSessionJSON(w, http.StatusConflict, map[string]string{"error": "topic_chat_fixed"})
 				return
 			}
+			if _, fixed := options.appChat(id); fixed {
+				writeSessionJSON(w, http.StatusConflict, map[string]string{"error": "app_chat_fixed"})
+				return
+			}
 			err := host.ArchiveSessionWithActivity(r.Context(), id, r.URL.Query().Get("stopActivity") == "true")
 			switch {
 			case err == nil:
@@ -542,6 +549,10 @@ func NewNativeHostHTTP(host *hostruntime.NativeHost, options NativeWorkerHTTPOpt
 		if r.Method == http.MethodPut && suffix == "title" && uuid.Validate(id) == nil {
 			if _, fixed := primarySessionTopic(options.Topics, id); fixed {
 				writeSessionJSON(w, 409, map[string]string{"error": "topic_chat_title_fixed"})
+				return
+			}
+			if _, fixed := options.appChat(id); fixed {
+				writeSessionJSON(w, 409, map[string]string{"error": "app_chat_title_fixed"})
 				return
 			}
 			if host.IsMainSession(id) {

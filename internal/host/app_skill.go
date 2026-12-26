@@ -16,7 +16,49 @@ import (
 var appBuilderFiles embed.FS
 
 func seedAppBuilder(home, agents string) error {
-	return seedBundledAppSkill(home, agents, "app-builder", ".app-builder-initialized")
+	if err := seedBundledAppSkill(home, agents, "app-builder", ".app-builder-initialized"); err != nil {
+		return err
+	}
+	return shareAppBuilder(home, agents)
+}
+
+// shareAppBuilder gives the CLI agents, which change the Apps, the skill that Kami has. They
+// can read only the shared skills. Like Kami's own it is copied once, so that what the owner
+// changes or deletes stays so.
+func shareAppBuilder(home, agents string) error {
+	if agents == "" {
+		return nil
+	}
+	marker := filepath.Join(home, ".app-builder-shared")
+	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	folder := filepath.Join(agents, "skills")
+	if err := durablefs.EnsureDirectory(folder); err != nil {
+		return err
+	}
+	target := filepath.Join(folder, "app-builder")
+	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
+		bundle := os.DirFS(filepath.Join(home, "skills", "app-builder"))
+		if _, err := fs.Stat(bundle, "SKILL.md"); errors.Is(err, os.ErrNotExist) {
+			if bundle, err = fs.Sub(appBuilderFiles, "skills/app-builder"); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		stage, err := os.MkdirTemp(agents, ".app-builder-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(stage)
+		if err := errors.Join(copySkillCreator(bundle, stage), os.Rename(stage, target), durablefs.SyncDirectory(folder)); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return errors.Join(os.WriteFile(marker, nil, 0o600), durablefs.SyncDirectory(home))
 }
 
 func seedBundledAppSkill(home, agents, name, marker string) error {

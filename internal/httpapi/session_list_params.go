@@ -32,6 +32,7 @@ type UserSessionPage struct {
 type ListedUserSession struct {
 	Topic     string    `json:"topic,omitempty"`
 	TopicChat bool      `json:"topicChat,omitempty"`
+	App       string    `json:"app,omitempty"` // whose own chat it is
 	IsMain    bool      `json:"isMain,omitempty"`
 	SessionID string    `json:"sessionId"`
 	CreatedAt time.Time `json:"createdAt"`

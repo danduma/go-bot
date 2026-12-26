@@ -161,7 +161,7 @@ func (s *session) admitFrom(ctx context.Context, in enginebridge.Input, steer bo
 	if relay != nil {
 		message.ID, peer = relay.ID, newPeer(relay, s.ref.Handle)
 	}
-	r := &run{Peer: peer, ID: message.ID, Order: s.engine.serial.Add(1), At: clock.Now(), Message: message, Steer: steer, State: enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}}
+	r := &run{Peer: peer, Source: sourceOf(in), ID: message.ID, Order: s.engine.serial.Add(1), At: clock.Now(), Message: message, Steer: steer, State: enginebridge.RunState{Admission: "accepted", Context: "pending", Execution: "queued"}}
 	s.data.Runs = append(s.data.Runs, r)
 	if err = s.save("written", true); err != nil {
 		s.data.Runs = s.data.Runs[:len(s.data.Runs)-1]

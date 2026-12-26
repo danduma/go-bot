@@ -34,6 +34,7 @@ func (s *Store) describe(v *App, index buildIndex) {
 	}
 }
 func (s *Store) applicationMetadata(v *App) error {
+	v.Chat = ChatOf(v.ID)
 	index, err := s.index(v.ID)
 	s.describe(v, index)
 	return err
