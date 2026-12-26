@@ -3,7 +3,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
-const { signIn } = require('./sign-in.cjs')
+const { signIn, openSettings } = require('./sign-in.cjs')
 
 async function run() {
   const root = path.resolve(__dirname, '../..')
@@ -16,7 +16,7 @@ async function run() {
   try {
     await page.goto(fixture.origin)
     await signIn(page, 'plugin-fixture')
-    await page.getByRole('button', { name: 'Plugin market', exact: true }).click()
+    await openSettings(page, 'plug', 'Plugins')
     await page.getByRole('button', { name: /Office tools/ }).first().click()
     await page.getByRole('switch', { name: 'Enable plugin' }).waitFor()
     assert.equal(await page.getByRole('switch').getAttribute('aria-checked'), 'true')
@@ -46,14 +46,14 @@ async function run() {
     const out = path.join(root, 'test-results/plugin-recovery')
     await fs.mkdir(out, { recursive: true })
     await page.screenshot({ path: path.join(out, 'background-installing.png') })
-    await page.getByRole('main').getByRole('button', { name: 'Plugin market', exact: true }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Plugins', exact: true }).click()
     await page.getByRole('tab', { name: /Installed/ }).click()
     await page.getByRole('button', { name: /Office tools/ }).first().click()
     await page.getByRole('button', { name: 'Installing…', exact: true }).waitFor()
     await page.reload()
     // The route survives reload; opening the detail must still show server progress.
     if (!await page.getByRole('button', { name: 'Installing…', exact: true }).isVisible()) {
-      await page.getByRole('button', { name: 'Plugin market', exact: true }).click()
+      await openSettings(page, 'plug', 'Plugins')
       await page.getByRole('button', { name: /Office tools/ }).first().click()
     }
     await page.getByRole('button', { name: 'Installing…', exact: true }).waitFor()

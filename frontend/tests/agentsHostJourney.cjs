@@ -90,7 +90,7 @@ async function run(browser, host, width, shots) {
     assert.equal(await page.locator('.agent-task').count(), 2)
     await tool('Researcher', 'start_helper', { name: 'Sorter', job: 'Data analyst', prompt: 'Sort the fares.' })
     await research.getByText('Data analyst').waitFor(); await research.getByText('sort fares.csv').waitFor()
-    await button('Tasks running: 2').waitFor(); await fits('the chat'); await shot('tasks')
+    await button('Working now: 2').waitFor(); await fits('the chat'); await shot('tasks')
 
     // Telling Kami changes one of them. The Host saves the chat often meanwhile, which is nothing new for the bell.
     await page.waitForTimeout(500)
@@ -123,12 +123,12 @@ async function run(browser, host, width, shots) {
     if (width > 760) { await page.locator('.rail-links > button').first().click() } else await page.locator('[aria-controls="chat-sidebar"]').locator('visible=true').first().click()
     await page.locator('.chat-row', { hasText: 'Kami' }).getByText('Answer needed').waitFor()
     await page.locator('.chat-link', { hasText: 'Garden' }).click(); await page.getByText('The roses are fine.').waitFor()
-    await button('Tasks running: 2').click(); await page.getByRole('region', { name: 'Running tasks' }).getByRole('button', { name: /Researcher/ }).click()
+    await button('Working now: 2').click(); await page.getByRole('region', { name: 'Working now' }).getByRole('button', { name: /Researcher/ }).click()
     await question.getByText('Saturday').click(); await button('Send answer', question).click()
     await plan.getByText('return.md').waitFor()
     await page.reload()
     await research.getByText('Trains to Geneva').waitFor(); await plan.getByText('return.md').waitFor()
-    await button('Tasks running: 2').waitFor()
+    await button('Working now: 2').waitFor()
 
     // The researcher wants to delete something. It happens once, after the owner allowed it.
     await chat(other); await page.getByText('The roses are fine.').waitFor()
@@ -152,12 +152,12 @@ async function run(browser, host, width, shots) {
     // Stop one, with its helper; the other finishes and shows its result.
     await chat(main)
     await button('Stop', research).click(); await research.getByText('Stopped').first().waitFor()
-    await button('Tasks running: 1').waitFor()
+    await button('Working now: 1').waitFor()
     await host.act('let', { name: 'finish' })
     await plan.getByText('Done', { exact: true }).waitFor(); await button('Show the result', plan).click()
     await plan.getByText('Leave on Friday at 9.').waitFor()
     await page.getByText('The plan is ready.').waitFor()
-    assert.equal(await page.getByRole('button', { name: /^Tasks running/ }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: /^Working now/ }).count(), 0)
     await fits('the result'); await shot('result')
 
     // A sign-in that Kami begins is a card in the chat, and stays there.

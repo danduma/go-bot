@@ -5,7 +5,7 @@ const os = require('node:os')
 const http = require('node:http')
 const { _electron, chromium } = require('playwright')
 const { startModelOAuthFixture } = require('./model-oauth-fixture.cjs')
-const { signIn } = require('./sign-in.cjs')
+const { signIn, openSettings } = require('./sign-in.cjs')
 async function send(origin, route, options) { const r = await fetch(origin + route, options); assert.ok(r.ok, route + ': ' + r.status); return r.json() }
 async function pending(origin) {
  const entries = await send(origin, '/v1/settings/models/authorization'), entry = entries.find(e => e.inFlight)
@@ -24,10 +24,7 @@ async function prepare(page, origin) {
  await page.locator('input[autocomplete=username]').waitFor()
  await page.locator('.language-picker select').selectOption('en')
  await signIn(page, 'model-oauth-qa')
- // The narrow layout keeps Settings in the account menu.
- if (page.viewportSize()?.width < 760) await page.getByRole('button', { name: 'Account actions', exact: true }).click()
- await page.getByRole('button', { name: 'Settings', exact: true }).click()
- await page.getByRole('button', { name: 'Models', exact: true }).click()
+ await openSettings(page, 'cpu', 'Models')
  await page.getByRole('heading', { name: 'Models', exact: true }).waitFor()
  await page.getByRole('button', { name: 'Use your ChatGPT plan', exact: true }).click()
  await page.getByRole('button', { name: 'Continue with ChatGPT', exact: true }).last().click()
@@ -91,8 +88,8 @@ async function run() {
   assert.equal(await page.getByRole('menu').count(), 0)
   // Expire the QA authorization through its API; there is no disconnect UI.
   await send(fixture.origin, '/v1/settings/models/endpoints/' + desktopID + '/disconnect', { method: 'POST' })
-  await page.getByRole('button', { name: 'Design your Kami', exact: true }).click()
-  await page.getByRole('button', { name: 'Models', exact: true }).click()
+  await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+  await page.getByRole('button', { name: 'AI', exact: true }).click()
   await page.getByText('Sign in again to reconnect.', { exact: false }).waitFor()
   // An expired plan is reconnected in place; a second plan can be added once it is.
   assert.equal(await page.getByRole('button', { name: 'Use your ChatGPT plan', exact: true }).count(), 0)

@@ -1196,7 +1196,6 @@
   "Rose": "玫瑰粉",
   "Stone": "石色",
   "Amethyst": "紫水晶",
-  "Design your Kami": "設計你的 Kami",
   "Antenna": "天線",
   "Signature move": "招牌動作",
   "Surprise me": "給我驚喜",
@@ -1742,5 +1741,14 @@
   "Tenant": "租用戶",
   "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.": "在 Microsoft Entra 中註冊應用程式。除非只允許你的組織登入，否則請選擇任何組織中的帳戶和個人帳戶。",
   "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.": "在「驗證」下，新增平台「行動與傳統型應用程式」並填寫下方的重新導向位址，然後允許公用用戶端流程。",
-  "Enter the application ID here. A company account may need its administrator's approval.": "在此輸入應用程式識別碼。公司帳戶可能需要管理員核准。"
+  "Enter the application ID here. A company account may need its administrator's approval.": "在此輸入應用程式識別碼。公司帳戶可能需要管理員核准。",
+  "Plans": "計畫",
+  "Assistant": "助理",
+  "Name and look": "名稱與外觀",
+  "Accounts": "帳號",
+  "AI": "AI",
+  "General": "一般",
+  "Working now": "正在處理",
+  "Working now: {count}": "正在處理：{count}",
+  "No goals yet. Create one or ask for it in chat.": "目前沒有目標。建立一個，或在聊天中提出。"
 }

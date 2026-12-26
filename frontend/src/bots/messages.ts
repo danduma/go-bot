@@ -54,7 +54,6 @@ export const botChinese: Readonly<Record<string, string>> = {
   "Rose": "玫瑰粉",
   "Stone": "石色",
   "Amethyst": "紫水晶",
-  "Design your Kami": "设计你的 Kami",
   "Antenna": "天线",
   "Signature move": "招牌动作",
   "Surprise me": "给我惊喜",

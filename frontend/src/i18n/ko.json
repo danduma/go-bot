@@ -1196,7 +1196,6 @@
   "Rose": "장미색",
   "Stone": "돌색",
   "Amethyst": "자수정",
-  "Design your Kami": "나만의 Kami 디자인",
   "Antenna": "안테나",
   "Signature move": "시그니처 동작",
   "Surprise me": "랜덤으로 골라줘",
@@ -1742,5 +1741,14 @@
   "Tenant": "테넌트",
   "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.": "Microsoft Entra에서 애플리케이션을 등록하세요. 내 조직만 로그인해야 하는 경우가 아니라면 모든 조직의 계정과 개인 계정을 선택하세요.",
   "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.": "‘인증’에서 아래 리디렉션 주소로 ‘모바일 및 데스크톱 애플리케이션’ 플랫폼을 추가하고 공용 클라이언트 흐름을 허용하세요.",
-  "Enter the application ID here. A company account may need its administrator's approval.": "여기에 애플리케이션 ID를 입력하세요. 회사 계정은 관리자의 승인이 필요할 수 있습니다."
+  "Enter the application ID here. A company account may need its administrator's approval.": "여기에 애플리케이션 ID를 입력하세요. 회사 계정은 관리자의 승인이 필요할 수 있습니다.",
+  "Plans": "계획",
+  "Assistant": "어시스턴트",
+  "Name and look": "이름과 모습",
+  "Accounts": "계정",
+  "AI": "AI",
+  "General": "일반",
+  "Working now": "지금 작업 중",
+  "Working now: {count}": "지금 작업 중: {count}",
+  "No goals yet. Create one or ask for it in chat.": "아직 목표가 없어요. 직접 만들거나 채팅에서 부탁해 주세요."
 }

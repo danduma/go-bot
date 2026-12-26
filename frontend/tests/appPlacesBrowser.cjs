@@ -94,12 +94,7 @@ async function main_() {
     await button(page, 'Back to latest').click()
     await page.locator('.pinned-apps:not(.is-folded)').waitFor()
 
-    // The apps of the list of chats are folded until asked for, and stay as they were left.
     await page.locator('.drawer-toggle').click()
-    const group = page.locator('.sidebar-apps')
-    assert.equal(await group.locator('.sidebar-app').first().isVisible(), false)
-    await group.locator('.sidebar-apps-toggle').click()
-    assert.equal(await group.locator('.sidebar-app:visible').count(), 5)
     // A topic's chats show its pinned apps; other chats show none.
     await button(page, 'Chats in Travel').click()
     for (const [name, wanted] of [['Lisbon in May', ['Budget']], ['Something else', []], ['Travel', ['Budget']]]) {
@@ -122,7 +117,8 @@ async function main_() {
       await visit('Something else'); await page.waitForTimeout(300)
       assert.deepEqual(await pinned(page).allInnerTexts(), wanted, 'moved while ' + elsewhere + ' was open')
     }
-    await group.locator('.sidebar-app', { hasText: 'Reading list' }).click()
+    await button(page, 'Apps').click()
+    await page.locator('.app-entry', { hasText: 'Reading list' }).click()
     await page.frameLocator('.app-frame').getByRole('heading', { name: 'Reading list' }).waitFor()
 
     // The grid: search, a topic, a new app asked for in Development whichever topic is chosen.

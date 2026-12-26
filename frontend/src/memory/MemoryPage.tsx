@@ -31,7 +31,7 @@ function NoteList({ manager, path, onOpen }: Props) {
   const row = (note: { path: string; title: string }, line: string) => <li key={note.path}><button type="button" className="memory-row" aria-current={note.path === path ? 'true' : undefined} onClick={() => onOpen(note.path)}>
     <strong>{note.title}</strong>{line && <small>{plainText(line)}</small>}</button></li>
   return <section className="memory-list" aria-label={t('Notes')}>
-    <h1>{t('Memory')}</h1>
+    <h1 className="sr-only">{t('Memory')}</h1>
     <label className="memory-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label={t('Search notes')} placeholder={t('Search notes')} value={manager.query} onChange={event => manager.search(event.target.value)} /></label>
     {manager.failed && <p className="feedback" role="alert">{t('Could not load the notes.')} <button type="button" className="text-button" onClick={() => void manager.refresh()}>{t('Retry')}</button></p>}
     {manager.searchFailed && <p className="feedback" role="alert">{t('Could not search the notes. Try again.')}</p>}

@@ -1196,7 +1196,6 @@
   "Rose": "Rose",
   "Stone": "Stone",
   "Amethyst": "Amethyst",
-  "Design your Kami": "Design your Kami",
   "Antenna": "Antenna",
   "Signature move": "Signature move",
   "Surprise me": "Surprise me",
@@ -1742,5 +1741,14 @@
   "Tenant": "Tenant",
   "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.": "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.",
   "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.": "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.",
-  "Enter the application ID here. A company account may need its administrator's approval.": "Enter the application ID here. A company account may need its administrator's approval."
+  "Enter the application ID here. A company account may need its administrator's approval.": "Enter the application ID here. A company account may need its administrator's approval.",
+  "Plans": "Plans",
+  "Assistant": "Assistant",
+  "Name and look": "Name and look",
+  "Accounts": "Accounts",
+  "AI": "AI",
+  "General": "General",
+  "Working now": "Working now",
+  "Working now: {count}": "Working now: {count}",
+  "No goals yet. Create one or ask for it in chat.": "No goals yet. Create one or ask for it in chat."
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { localize } from '../src/extensions/catalog.ts'
+import { localize, offered } from '../src/extensions/catalog.ts'
 test('reviewed plugin copy follows the local interface language', () => {
  assert.equal(localize({en:'Browser','zh-CN':'浏览器'}, 'zh-CN'), '浏览器')
  assert.equal(localize({en:'Browser','zh-CN':'浏览器'}, 'en'), 'Browser')
@@ -15,4 +15,10 @@ test('tutorial selection follows interface language without provider-specific UR
  assert.equal(selectTutorial([en],'zh-CN'),en)
  assert.equal(selectTutorial([zh],'en'),zh)
  assert.equal(selectTutorial(undefined,'en'),undefined)
+})
+
+test('a service that Connections has is offered as a plugin only while it is installed', () => {
+  const entries = ['x', 'github', 'google-workspace'].map(id => ({ pluginId: id, package: '@kami/' + id }))
+  assert.deepEqual(offered(entries, {}).map(entry => entry.pluginId), ['x'])
+  assert.deepEqual(offered(entries, { '@kami/github': {} }).map(entry => entry.pluginId), ['x', 'github'])
 })

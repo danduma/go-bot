@@ -1196,7 +1196,6 @@
   "Rose": "Rosé",
   "Stone": "Stein",
   "Amethyst": "Amethyst",
-  "Design your Kami": "Gestalte deinen Kami",
   "Antenna": "Antenne",
   "Signature move": "Markenzeichen",
   "Surprise me": "Überrasch mich",
@@ -1742,5 +1741,14 @@
   "Tenant": "Mandant",
   "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.": "Registriere eine Anwendung in Microsoft Entra. Wähle Konten in beliebigen Organisationen und persönliche Konten, außer nur deine Organisation soll sich anmelden.",
   "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.": "Füge unter „Authentifizierung“ die Plattform „Mobilgerät- und Desktopanwendungen“ mit der Umleitungsadresse unten hinzu und erlaube öffentliche Clientflows.",
-  "Enter the application ID here. A company account may need its administrator's approval.": "Gib hier die Anwendungs-ID ein. Bei einem Firmenkonto ist eventuell die Zustimmung des Administrators nötig."
+  "Enter the application ID here. A company account may need its administrator's approval.": "Gib hier die Anwendungs-ID ein. Bei einem Firmenkonto ist eventuell die Zustimmung des Administrators nötig.",
+  "Plans": "Pläne",
+  "Assistant": "Assistent",
+  "Name and look": "Name und Aussehen",
+  "Accounts": "Konten",
+  "AI": "KI",
+  "General": "Allgemein",
+  "Working now": "Gerade in Arbeit",
+  "Working now: {count}": "Gerade in Arbeit: {count}",
+  "No goals yet. Create one or ask for it in chat.": "Noch keine Ziele. Erstellen Sie eins oder bitten Sie im Chat darum."
 }

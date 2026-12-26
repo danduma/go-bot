@@ -214,7 +214,7 @@ async function run(browser, port, host, width, shots) {
     await research.getByText('Searching the web').waitFor(); await plan.getByText('Writing plan.md').waitFor()
     await research.getByText('Data analyst').waitFor(); await research.getByText('Codex · gpt-5-codex high', { exact: true }).waitFor()
     assert.equal(await page.locator('.agent-task').count(), 2)
-    await button('Tasks running: 2').waitFor()
+    await button('Working now: 2').waitFor()
     await fits('the chat'); await shot('tasks')
 
     // The Host tells of no step, so an open page finds out by itself.
@@ -245,7 +245,7 @@ async function run(browser, port, host, width, shots) {
     if (width > 760) { await page.locator('.rail-links > button').first().click() } else await page.locator('[aria-controls="chat-sidebar"]').locator('visible=true').first().click()
     await page.locator('.chat-row', { hasText: 'Kami' }).getByText('Answer needed').waitFor(); await shot('chats')
     await page.locator('.chat-link', { hasText: 'Garden' }).click(); await page.getByText('The roses are fine.').waitFor()
-    await button('Tasks running: 2').click(); await page.getByRole('region', { name: 'Running tasks' }).getByRole('button', { name: /Researcher/ }).click()
+    await button('Working now: 2').click(); await page.getByRole('region', { name: 'Working now' }).getByRole('button', { name: /Researcher/ }).click()
     await research.getByText('Searching fares to Geneva').waitFor()
     await question.getByText('Friday').click(); await button('Send answer', question).click()
     await page.reload()
@@ -296,12 +296,12 @@ async function run(browser, port, host, width, shots) {
     // Stop one; the other finishes, and its result and the messages of its agents open in the card.
     await button('Stop', research).click(); await research.getByText('Stopped').waitFor()
     assert.equal(await button('Stop', research).count(), 0)
-    await button('Tasks running: 1').waitFor()
+    await button('Working now: 1').waitFor()
     host.update('Writer of the trip plan', { state: 'completed', step: undefined, result: { id: 'r', content: [{ type: 'text', text: 'Leave on **Friday** at 9.' }] }, messages: [told('Write a plan for the weekend'), 'Tool: Write plan.md', 'Assistant: Leave on **Friday** at 9.'], talk: [{ at: new Date().toISOString(), kind: 'message', from: 'a', fromName: 'Researcher', to: 'b', toName: 'Writer', text: 'The fare is 40 euros.', state: 'delivered' }] }, 'completed')
     await plan.getByText('Done', { exact: true }).waitFor(); await button('Show the result', plan).click()
     await plan.getByText('Leave on Friday at 9.').waitFor(); await plan.getByText('The fare is 40 euros.').waitFor()
     assert.equal(await page.getByText('Leave on Friday at 9.').count(), 1)
-    assert.equal(await page.getByRole('button', { name: /^Tasks running/ }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: /^Working now/ }).count(), 0)
     await fits('the result'); await shot('result')
 
     // A sign-in that Kami begins is a card in the chat. When it ends too late, the card offers another.

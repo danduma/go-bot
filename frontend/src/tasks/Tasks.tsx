@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, CalendarClock, CalendarDays, CheckCheck, Clock3, FolderOpen, ListChecks, MessageSquare, Pause, Pencil, Play, RefreshCw, Repeat2, Send, Trash2 } from 'lucide-react'
 import { APIError, deleteSchedule, editSchedule, getTopics, pauseDuty, removeDuty, request, runSchedule } from '../api/controller'
 import { useLocale } from '../locale'

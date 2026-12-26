@@ -4,7 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { chromium, _electron } = require('playwright')
 const { startNavigationFixture } = require('./navigation-fixture.cjs')
-const { signIn } = require('./sign-in.cjs')
+const { signIn, openSettings } = require('./sign-in.cjs')
 async function run() {
   const root = path.resolve(__dirname, '../..'), out = path.join(root, 'test-results/navigation-redesign')
   await fs.mkdir(out, { recursive: true })
@@ -31,7 +31,7 @@ async function run() {
     await page.getByRole('heading', { name: 'A place for your everyday things' }).waitFor()
     assert.equal(await page.locator('.sidebar-slot').isVisible(), false)
     const catalog = await page.locator('.apps-catalog').boundingBox()
-    assert.equal(Math.round(catalog.x), 64)
+    assert.equal(Math.round(catalog.x), 76)
     checks.push('Apps navigation replaces the conversation list with a dedicated catalog')
     await page.screenshot({ path: path.join(out, mode + '-apps-empty.png') })
     await page.locator('.app-entry').filter({ hasText: 'Family Dashboard' }).click()
@@ -64,19 +64,19 @@ async function run() {
     await page.locator('.app-entry[aria-current]').getByLabel('Pinned', { exact: true }).waitFor()
     assert.equal(fixture.apps[1].pinned, true)
     checks.push('App actions remain functional in the compact overflow menu')
-    const speak = async (id, settings) => {
-      await page.getByRole('button', { name: settings, exact: true }).click(); await page.locator('.settings-nav button:has(.lucide-languages)').click()
+    const speak = async id => {
+      await openSettings(page, 'sliders-horizontal')
       await page.locator('.language-settings select').selectOption(id); await page.waitForFunction(id => document.documentElement.lang === id, id)
     }
-    await speak('zh-CN', 'Settings'); await page.locator('.settings-back').click()
+    await speak('zh-CN'); await page.locator('.settings-back').click()
     await page.getByRole('heading', { name: '应用', exact: true }).waitFor()
     assert.equal(await page.locator('.app-entry[aria-current]').innerText(), 'Chess Training')
     await page.screenshot({ path: path.join(out, mode + '-apps-zh.png') })
     checks.push('Chinese interface labels preserve original App names')
-    await speak('en', '设置')
-    for (const name of ['Web search', 'Design your Kami', 'Models']) {
-      await page.locator('.settings-nav').getByRole('button', { name, exact: true }).press('Enter')
-      await page.locator('.settings-nav [aria-current]').filter({ hasText: name }).waitFor()
+    await speak('en')
+    for (const [row, name] of [['nav', 'AI'], ['pages', 'Web search'], ['nav', 'Accounts'], ['pages', 'Channels']]) {
+      await page.locator('.settings-' + row).getByRole('button', { name, exact: true }).press('Enter')
+      await page.locator('.settings-' + row + ' [aria-current]').filter({ hasText: name }).waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), name)
     }
     checks.push('A settings tab keeps the keyboard focus')

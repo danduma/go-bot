@@ -52,7 +52,7 @@ export function DesignKami({ t, onIntroduction }: { t: T; onIntroduction: () => 
   const { look, shifts, called, save } = useChief()
   const [state, setState] = useState<BotState>('idle')
   return <section className="kami-studio" aria-labelledby="studio-title">
-    <header><h2 id="studio-title" className="settings-section-title">{t('Design your Kami')}</h2>
+    <header><h2 id="studio-title" className="settings-section-title">{t('Name and look')}</h2>
       <p className="model-muted">{t('The main bot. It runs your chats and gets your work done.')} {t('Its name and look are the same on all your devices.')}</p></header>
     <div className="kami-studio-body">
       <div className="kami-stage" style={{ '--stage': COLOURS[look.colour][0] } as React.CSSProperties}>

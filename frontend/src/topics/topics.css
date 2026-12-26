@@ -46,7 +46,9 @@
 
 .rail-button .rail-unread { position: absolute; top: 5px; right: 16px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 @media (max-width: 760px) {
-  .topic-fold { width: 36px; }
+  .topic-fold { width: 32px; }
+  .sidebar-topic .row-actions, .sidebar-topic .icon-button { width: 36px; }
+  .sidebar-topic .chat-link { padding-right: 0; }
   .topic-chats { margin-left: 30px; }
   .archived-topics .text-button { min-height: 44px; font-size: 14px; }
   .section-heading .icon-button { width: 44px; height: 44px; margin: -14px 0; }

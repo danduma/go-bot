@@ -4,7 +4,7 @@ Web, Desktop and mobile share these language definitions and translation
 catalogues. Supported languages are English (`en`), Simplified Chinese (`zh-CN`),
 Traditional Chinese (`zh-TW`), Spanish (`es`), Japanese (`ja`), Brazilian Portuguese
 (`pt-BR`), French (`fr`), German (`de`) and Korean (`ko`). The picker shows each
-language's own name. On the web and desktop it is on the account page and in **Settings → Language**.
+language's own name. On the web and desktop it is on the account page and in **Settings → General**.
 
 On first launch, clients select the first supported system/browser preference.
 Chinese script tags take precedence over regions: `zh-Hant`, Taiwan, Hong Kong

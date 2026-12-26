@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
-const { signIn } = require('./sign-in.cjs')
+const { signIn, openSettings } = require('./sign-in.cjs')
 const languages = require('../../frontend/src/i18n/languages.json')
 
 async function run() {
@@ -122,11 +122,11 @@ async function run() {
     await page.goto(fixture.origin); await actions().waitFor(); assert.equal(await box().inputValue(), 'For the main chat'); await box().fill('')
     assert.equal(fixture.records.filter(row => row.path.endsWith('/messages')).length, 0, 'nothing was sent')
 
-    // Settings has the language and the phone at the front; the header and the account menu have no picker.
+    // Settings has five groups, and General has the language; the header and the account menu have no picker.
     assert.equal(await page.locator('.language-picker').count(), 0); await page.getByRole('button', { name: 'Account actions', exact: true }).click(); assert.equal(await page.locator('.language-picker').count(), 0); await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Settings', exact: true }).click(); const tabs = page.locator('.settings-nav')
-    assert.deepEqual((await tabs.getByRole('button').allInnerTexts()).slice(0, 3).map(text => text.trim()), ['Models', 'Language', 'Connect phone'])
-    await tabs.getByRole('button', { name: 'Language', exact: true }).click(); await page.getByLabel('Language', { exact: true }).selectOption('de'); await page.getByRole('heading', { name: 'Sprache', exact: true }).waitFor()
+    await openSettings(page); const tabs = page.locator('.settings-nav')
+    assert.deepEqual((await tabs.getByRole('button').allInnerTexts()).map(text => text.trim()), ['Assistant', 'Memory', 'Accounts', 'AI', 'General'])
+    await tabs.getByRole('button', { name: 'General', exact: true }).click(); await page.getByLabel('Language', { exact: true }).selectOption('de'); await page.getByRole('heading', { name: 'Sprache', exact: true }).waitFor()
     await page.reload(); await page.getByRole('heading', { name: 'Sprache', exact: true }).waitFor(); await page.getByLabel('Sprache', { exact: true }).selectOption('en'); await page.getByRole('heading', { name: 'Language', exact: true }).waitFor(); await shot('language')
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click(); await actions().waitFor()
 
@@ -193,7 +193,7 @@ async function run() {
       view.setDefaultTimeout(15000); view.on('pageerror', error => errors.push(error.message))
       await view.goto(fixture.origin); await signIn(view); await view.locator('.first-actions').waitFor()
       await view.goto(fixture.origin + '/settings/companion'); await view.locator('.settings-nav button[aria-current]').waitFor(); assert.equal(await view.evaluate(() => document.documentElement.lang), id)
-      const phone = await view.locator('.settings-nav').evaluate(nav => { nav.scrollLeft = 0; return nav.children[2].getBoundingClientRect().right - innerWidth }); assert.ok(phone <= 0, id + ': Connect phone is in view')
+      assert.equal(await view.evaluate(() => document.documentElement.scrollWidth), 375, id + ': Settings fits a phone')
       await view.locator('.text-button:has(.lucide-play)').click(); const dialog = view.locator('dialog.intro'); await dialog.waitFor()
       for (const name of names) {
         await view.waitForTimeout(60); await view.screenshot({ path: path.join(out, 'narrow-' + name + '-' + id + '.png') })

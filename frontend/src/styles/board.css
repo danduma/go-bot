@@ -1,5 +1,7 @@
 .board-pane { overflow-y: auto; }
 .board { width: min(720px, 100%); margin: 0 auto; padding: 26px 24px 60px; display: grid; gap: 16px; align-content: start; }
+/* Goals starts where Scheduled tasks does, so the tabs of Plans stay in place. */
+@media (min-width: 761px) { .board:has(.plans-tabs) { width: min(1180px, 100%); padding: 34px 38px; } .board:has(.plans-tabs) > * { width: min(720px, 100%); } }
 .board h1 { font-size: 27px; font-weight: 600; letter-spacing: -.02em; }
 .board h2 { font-size: 18px; font-weight: 600; margin: 10px 0 2px; }
 .board section { display: grid; gap: 10px; }

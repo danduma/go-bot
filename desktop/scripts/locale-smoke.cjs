@@ -5,7 +5,7 @@ const path = require('node:path')
 const { chromium, _electron } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
 const { languages, resolveLanguage } = require('../../frontend/src/i18n/languages.cjs')
-const { signIn } = require('./sign-in.cjs')
+const { signIn, openSettings } = require('./sign-in.cjs')
 
 async function run() {
   const { translate } = await import('../../frontend/src/i18n/translate.ts')
@@ -79,8 +79,7 @@ async function run() {
     await signIn(desktop, 'locale-fixture')
     await desktop.getByText('desktop-plan.txt', { exact: true }).waitFor()
     for (const [name, page] of [['web', web], ['desktop', desktop]]) {
-      await page.getByRole('button', { name: translate(await page.evaluate(() => document.documentElement.lang), 'Settings'), exact: true }).click()
-      await page.locator('.settings-nav button:has(.lucide-languages)').click()
+      await openSettings(page, 'sliders-horizontal')
       for (const { id } of languages) {
         await page.locator('.language-settings select').selectOption(id)
         await page.waitForFunction(language => document.documentElement.lang === language, id)

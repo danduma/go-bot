@@ -18,6 +18,8 @@ import { appPath, type AppRequest, type AppRow } from './bridge'
 import { AppIcon } from './AppIcon'
 import { AppTopic } from './AppTopic'
 import { usePlaces } from './placesContext'
+import { UnreadMark } from '../topics/ChatRow'
+import { useTopics } from '../topics/useTopics'
 import { placeText } from './placeText'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
@@ -82,7 +84,7 @@ export function Apps({ userId, language, waiting, onRequest, onTalk, request, on
   shell.undo = chosen && live(chosen).undo ? () => { void undoChange(cache, live(chosen)).then(note => shell.handle('ui.message', { text: changeText(language, note) })) } : undefined
   const look = selected ? cache.get(selected).view?.presentation : undefined
   const { colors } = useWebEnvironment(look), titleBar = look?.titleBar ?? 'standard'
-  const places = usePlaces(), topics = places.active(), { called } = useChief()
+  const chats = useTopics(), places = usePlaces(), topics = places.active(), { called } = useChief()
   const [wantedTopic, setTopic] = useState('')
   // An archived topic takes its filter with it.
   const topic = topics.some(item => item.slug === wantedTopic) ? wantedTopic : ''

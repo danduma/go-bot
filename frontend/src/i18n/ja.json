@@ -1196,7 +1196,6 @@
   "Rose": "ローズ",
   "Stone": "ストーン",
   "Amethyst": "アメジスト",
-  "Design your Kami": "Kami をデザイン",
   "Antenna": "アンテナ",
   "Signature move": "得意の動き",
   "Surprise me": "おまかせ",
@@ -1742,5 +1741,14 @@
   "Tenant": "テナント",
   "Register an application in Microsoft Entra. Choose accounts in any organization and personal accounts, unless only your organization should sign in.": "Microsoft Entra でアプリケーションを登録してください。自分の組織だけがサインインする場合を除き、任意の組織のアカウントと個人アカウントを選択してください。",
   "Under Authentication, add the platform Mobile and desktop applications with the redirect address below, and allow public client flows.": "「認証」で、プラットフォーム「モバイル アプリケーションとデスクトップ アプリケーション」を下のリダイレクトアドレスで追加し、パブリック クライアント フローを許可してください。",
-  "Enter the application ID here. A company account may need its administrator's approval.": "ここにアプリケーション ID を入力してください。会社のアカウントでは管理者の承認が必要な場合があります。"
+  "Enter the application ID here. A company account may need its administrator's approval.": "ここにアプリケーション ID を入力してください。会社のアカウントでは管理者の承認が必要な場合があります。",
+  "Plans": "予定",
+  "Assistant": "アシスタント",
+  "Name and look": "名前と見た目",
+  "Accounts": "アカウント",
+  "AI": "AI",
+  "General": "一般",
+  "Working now": "作業中",
+  "Working now: {count}": "作業中: {count}",
+  "No goals yet. Create one or ask for it in chat.": "まだ目標はありません。作成するか、チャットで頼んでください。"
 }

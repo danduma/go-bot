@@ -61,7 +61,7 @@ async function run() {
     await page.keyboard.press('Escape')
     assert.equal(await card.locator('dialog').evaluate(d => d.matches(':modal')), false)
     await card.getByRole('button', { name: 'Play video', exact: true }).first().click()
-    await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Plans', exact: true }).click()
     await page.waitForFunction(() => document.querySelector('video').paused)
     await page.getByRole('button', { name: 'Chats', exact: true }).click()
     const second = page.locator('.video-delivery').nth(1)

@@ -1,7 +1,7 @@
 .memory { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(230px, 320px) minmax(0, 1fr); width: 100%; }
-.memory-list, .memory-note { min-width: 0; overflow-y: auto; scrollbar-width: thin; padding: 30px 22px 50px; }
+.memory-list, .memory-note { min-width: 0; overflow-y: auto; scrollbar-width: thin; padding: 22px 22px 50px; }
+.memory-list { padding-left: 0; }
 .memory-list { border-right: 1px solid var(--line); }
-.memory-list h1 { margin: 0 8px 16px; font-size: 24px; font-weight: 550; letter-spacing: -.03em; }
 .memory-list h2 { margin: 22px 8px 6px; font-size: 12px; font-weight: 550; color: var(--muted); }
 .memory-list ul { margin: 0; padding: 0; list-style: none; }
 .memory-search { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 12px; border-radius: 20px; background: var(--surface-2); color: var(--muted); }
@@ -48,7 +48,7 @@
 @media (max-width: 1000px) { .memory-versions { grid-template-columns: minmax(0, 1fr); } .memory-newer { order: -1; } }
 @media (max-width: 760px) {
   .memory { grid-template-columns: minmax(0, 1fr); }
-  .memory-list, .memory-note { padding: 20px 16px 40px; border: 0; }
+  .memory-list, .memory-note { padding: 16px 0 40px; border: 0; }
   .memory:not(.memory-open) .memory-note, .memory-open .memory-list { display: none; }
   .memory-back.text-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 6px; padding: 0; }
   .memory-row { min-height: 48px; }

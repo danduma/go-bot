@@ -9,6 +9,7 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { chromium } = require('playwright')
+const { openSettings } = require('./sign-in.cjs')
 const { gateway, listen, read, startHost } = require('./topics-smoke.cjs')
 
 const root = path.resolve(__dirname, '../..'), ripgrep = path.dirname(execFileSync('/usr/bin/which', ['rg'], { encoding: 'utf8' }).trim())
@@ -72,10 +73,10 @@ async function journey(browser, program, work, width, shots) {
   const fits = async what => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.memory-list, .memory-note, dialog[open]')].some(item => item.scrollWidth > item.clientWidth + 1)), false, what + ' is wider than the screen')
   const list = page.locator('.memory-list'), pane = page.locator('.memory-note'), row = title => list.locator('.memory-row').filter({ has: page.locator('strong', { hasText: new RegExp('^' + title + '$') }) })
   const editor = where => where.locator('.memory-fields textarea')
-  const menu = async name => { if (phone) { await page.locator('#account-menu-toggle').click(); await page.locator('.account-popover').getByRole('button', { name, exact: true }).click() } else await page.locator('.navigation-rail').getByRole('button', { name, exact: true }).click() }
+  const memory = () => openSettings(page, 'brain'), plans = () => page.locator('.navigation-rail').getByRole('button', { name: 'Plans', exact: true }).click()
   try {
     await page.goto(origin); await button('Skip').click()
-    await menu('Memory'); await row('Anna').waitFor()
+    await memory(); await row('Anna').waitFor()
     assert.equal(new URL(page.url()).pathname, '/memory')
     assert.deepEqual((await list.locator('h2').allInnerTexts()).filter(name => ['About you', 'Travel', 'People'].includes(name)), ['About you', 'Travel', 'People'])
     await fits('the list'); await shot('list')
@@ -106,7 +107,7 @@ async function journey(browser, program, work, width, shots) {
     await second.reload(); await second.locator('.memory-note').getByText('Moved to Leeds').waitFor(); await second.close()
 
     // An edit that is not saved is still there after a look at another page.
-    await button('Edit note').click(); await editor(page).fill('Half a thought'); await menu('Goals').catch(async error => { if (!phone) throw error; await page.keyboard.press('Escape'); await page.locator('.navigation-rail').getByRole('button', { name: 'Goals', exact: true }).click() })
+    await button('Edit note').click(); await editor(page).fill('Half a thought'); await plans()
     await page.goBack(); await settled(async () => await editor(page).inputValue() === 'Half a thought', 'the edit is kept'); await button('Discard changes').click()
 
     // Deleted, it stays away after a reload.
@@ -133,7 +134,7 @@ async function journey(browser, program, work, width, shots) {
     await dialog.waitFor({ state: 'detached' }); await page.getByText('Understood, I leave Bo out of this.').waitFor()
     assert.match(script.dropped, /“Bo” \(people\/bo\.md\) is not relevant here\./)
     await page.locator('.user-message', { hasText: 'is not relevant here' }).locator('.message-quote', { hasText: 'Bo lives in Porto.' }).waitFor(); await shot('told')
-    await menu('Memory'); await row('Preferences everywhere').click(); await pane.getByText('Leave Bo out when a trip is planned.').waitFor()
+    await memory(); await row('Preferences everywhere').click(); await pane.getByText('Leave Bo out when a trip is planned.').waitFor()
     assert.equal(await button('Delete note').count(), 0)
 
     // The settings keep the personality, and no second copy of the memory.

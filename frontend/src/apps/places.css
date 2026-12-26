@@ -49,6 +49,7 @@
 .apps-home .app-entry-row .app-entry { flex-direction: column; gap: 9px; height: 100%; margin: 0; padding: 18px 8px 14px; border-radius: 16px; text-align: center; }
 .apps-home .app-entry .app-icon { width: 54px; height: 54px; border-radius: 16px; color: var(--ink); background: color-mix(in srgb, var(--app-tint) 16%, var(--canvas)); }
 .apps-home .app-entry .app-icon svg { width: 25px; height: 25px; }
+.apps-home .app-entry .unread-mark { position: absolute; top: 10px; left: calc(50% + 18px); }
 .apps-home .app-entry-text { width: 100%; flex: none; }
 .apps-home .app-entry-text .app-entry-label { font-size: 13px; }
 .apps-home .app-entry-tile { font-size: 12px; line-height: 18px; }
