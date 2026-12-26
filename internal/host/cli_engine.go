@@ -80,9 +80,12 @@ func openTasks(ctx context.Context, chat cliagent.Options, o tasks.Options, hook
 	return engine, service, nil
 }
 
+// agentTools are Kami's own tools for a session of an agent.
+type agentTools = func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)
+
 // openHostCLIAgents goes on with the tasks of an earlier Host at once, so the chats that
 // chat.Notify wakes must be ready.
-func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, hooks taskHooks, sources ...func(context.Context, cliagent.ToolSession) ([]agent.Tool, agentpreset.Selection, error)) (*hostCLIAgents, error) {
+func openHostCLIAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, hooks taskHooks, sources ...agentTools) (*hostCLIAgents, error) {
 	accounts, stop := keepAgentAccounts(ctx, root, programs, home, settings, publish)
 	if accounts == nil {
 		return nil, nil

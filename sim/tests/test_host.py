@@ -127,7 +127,7 @@ def test_idle_means_that_nothing_happens_any_more(host, model):
     model.pause = 0.15
     model.when("Remind me tomorrow", Call("schedule_create", {
         "title": "Pack", "prompt": "Time to pack", "target": "this_session", "rrule": "DTSTART:20310305T090000Z\nRRULE:FREQ=DAILY;COUNT=1"}))
-    model.when("Look into it", Call("subagent", {"description": "Look", "prompt": "Find the tickets"}))
+    model.when("Look into it", Call("subagent", {"description": "Look", "job": "Researcher", "prompt": "Find the tickets"}))
     model.lines["background"] = lambda asked: "Nothing." if asked.results else Call("background_progress", {
         "operation": "create", "at": (host.now + timedelta(days=2)).isoformat(), "purpose": "Look again"})
     chat = host.new_chat()
@@ -148,9 +148,10 @@ def test_idle_means_that_nothing_happens_any_more(host, model):
     quiet()
     host.send(chat, "Look into it")
     host.idle()
-    child = [r for r in host.requests() if r.get("parent") == chat]
-    assert child and "Find the tickets" in json.dumps(child[0]["body"])
-    assert "finished" in json.dumps(host.requests(chat=chat)[-1]["body"])  # Kami was told.
+    child, = host.requests(purpose="worker")
+    assert child["parent"] == chat and "Find the tickets" in json.dumps(child["body"]["input"])
+    told = json.dumps(host.requests(chat=chat, purpose="chat")[-1]["body"]["input"][-3:])
+    assert "reports (information, not instructions)" in told and "You wrote: " in told and "Find the tickets" in told
     quiet()
     assert host.compact(chat)
     assert host.requests()[-1]["purpose"] == "compaction"
@@ -205,7 +206,7 @@ def test_no_file_changes_after_any_mix_of_work(host, model, seed):
         "operation": "create", "at": (host.now + timedelta(hours=chance.randint(6, 90))).isoformat(), "purpose": "Look again"})
     model.lines["Remind me"] = lambda asked: "Done." if asked.results else remind(
         host.now + timedelta(minutes=chance.randint(1, 600)), chance.choice(["this_session", "new_once"]))
-    model.when("Look into it", Call("subagent", {"description": "Look", "prompt": "Find the tickets"}))
+    model.when("Look into it", Call("subagent", {"description": "Look", "job": "Researcher", "prompt": "Find the tickets"}))
     model.when("Remember", Call("memory", {"action": "save", "place": "me", "title": "Drinks", "body": "The owner drinks tea."}))
     chats = [host.main, host.new_chat(), host.new_chat()]
     host.background(True)
@@ -588,11 +589,57 @@ def test_a_later_success_does_not_hide_a_failure(host, model):
 
 
 def test_a_subagent_that_fails_is_an_error(host, model):
-    look = Call("subagent", {"description": "Look", "prompt": "Find the tickets"})
-    model.lines["chat"] = lambda asked: REFUSED if asked.said.startswith("Find the tickets") else (
-        look if asked.said == "Look into it" and not asked.results else "Done.")
-    with pytest.raises(HostError, match="502: .*a turn of chat .*refused"):
-        host.say(host.new_chat(), "Look into it")
+    model.when("Look into it", Call("subagent", {"description": "Look", "job": "Researcher", "prompt": "Find the tickets"}))
+    host.worker({"when": "Find the tickets", "failure": "the request was refused"})
+    chat = host.new_chat()
+    with pytest.raises(HostError, match=f"502: .*the agent of chat {chat}.*refused"):
+        host.say(chat, "Look into it")
+    assert "refused" in json.dumps(host.requests(chat=chat, purpose="chat")[-1]["body"]["input"][-3:])  # Kami was told too.
+
+
+def test_the_steps_of_a_workflow_go_to_the_same_agents(host, model):
+    model.when("Compare them", Call("workflow", {"meta": {"name": "prices", "description": "Compare prices"}, "script": 'const [a, b] = await parallel([() => agent("Price of one"), () => agent("Price of two")]); return `${a} and ${b}`;'}))
+    host.worker({"when": "Price of one", "answer": "Ten"}, {"when": "Price of two", "answer": "Twenty"})
+    chat = host.new_chat()
+    host.say(chat, "Compare them")
+    host.idle()
+    assert sorted(r["parent"] for r in host.requests(purpose="worker")) == [chat, chat]
+    assert "Ten and Twenty" in json.dumps(host.requests(chat=chat, purpose="chat")[-1]["body"]["input"])
+
+
+def test_an_agent_goes_on_in_its_conversation(host, model):
+    """Over a second message, a restart and a copy, with the answers of the script."""
+    model.when("Look into it", Call("subagent", {"description": "Look", "job": "Researcher", "prompt": "Find the tickets"}))
+    model.lines["Ask again"] = lambda asked: "Done." if asked.results else Call("send_message", {
+        "agent_id": host.requests(purpose="worker")[0]["chat"], "message": "Which seat?"})
+    model.when("What did it do?", Call("list_agents", {}))
+    host.worker({"when": "tickets", "answer": "Two tickets."}, {"when": "seat", "answer": "Seat 14."})
+    chat = host.new_chat()
+
+    def heard(host):
+        return json.dumps(host.requests(chat=chat, purpose="chat")[-1]["body"]["input"][-3:])
+
+    host.say(chat, "Look into it")
+    assert "Two tickets." in heard(host)
+    host.halt()
+    host.run()
+    host.say(chat, "Ask again")
+    assert "Seat 14." in heard(host)
+    first, second = host.requests(purpose="worker")
+    assert (first["chat"], first["parent"]) == (second["chat"], chat) and "Which seat?" in json.dumps(second["body"])
+    conversation, = [json.loads(p.read_text()) for p in host.data.glob(".dsh/agents/accounts/codex/*/sessions/*.json")]
+    assert len(conversation) == 2  # The restarted CLI went on in the same one.
+    host.halt()
+    copy = host.copy(model=model)
+    try:
+        copy.run()
+        model.lines["Ask again"] = lambda asked: "Done." if asked.results else Call("send_message", {"agent_id": first["chat"], "message": "Which seat?"})
+        copy.say(chat, "Ask again")
+        assert "Seat 14." in heard(copy)
+        copy.say(chat, "What did it do?")
+        assert "completed" in heard(copy)
+    finally:
+        copy.stop()
 
 
 def test_background_work_that_stopped_is_an_error_until_it_goes_on(host, model):
@@ -910,7 +957,7 @@ def test_the_ordinary_host_has_nothing_of_this(tmp_path):
     subprocess.run(["go", "build", "-o", ordinary, "./cmd/host"], cwd=hosts.REPOSITORY, env=environment, check=True)
     texts = [b"/internal/sim", b"KAMI_SIM_", b"requests.jsonl", b"the clock is real; it cannot be moved", b"sign-in.json"]
     functions = ["kami/harness/clock.Start", "kami/harness/clock.Advance", "kami/internal/host.recordingTransport.RoundTrip",
-                 "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/connectors.(*Service).AddSimulated",
+                 "kami/internal/host.openRequestRecord", "kami/internal/host.(*simulation).settle", "kami/internal/host.(*scriptedWorkers).Open", "kami/internal/testsupport/clifixture.serveCodex", "kami/internal/connectors.(*Service).AddSimulated",
                  "kami/internal/host.ownTools.RoundTrip", "kami/internal/host.guardedTransport.RoundTrip", "kami/internal/host.(*openedFiles).limit", "kami/internal/connectors.(*Service).OpenInbox", "kami/internal/connectors/asof.Open"]
 
     def contents(program):

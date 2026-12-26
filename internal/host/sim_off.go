@@ -12,8 +12,10 @@ import (
 	"kami/harness/skills"
 	"kami/harness/tools"
 	"kami/internal/accountsettings"
+	"kami/internal/cliagents/driver"
 	"kami/internal/config"
 	"kami/internal/connectors"
+	"kami/internal/engineadapters/cliagent"
 	"kami/internal/executor"
 )
 
@@ -44,6 +46,10 @@ func (*simulation) web(fetch tools.WebFetcher, search tools.WebSearcher) (tools.
 }
 
 func (*simulation) google() http.RoundTripper { return nil }
+
+func (*simulation) openAgents(ctx context.Context, root string, programs driver.Programs, home func(bool) []string, settings *accountsettings.Store, publish func(string, any), chat cliagent.Options, hooks taskHooks, tools agentTools) (*hostCLIAgents, error) {
+	return openHostCLIAgents(ctx, root, programs, home, settings, publish, chat, hooks, tools)
+}
 
 func (*simulation) openInbox(context.Context, *connectors.Service) error { return nil }
 

@@ -687,8 +687,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				binding, err := presets.Resolve(ctx, composition)
 				return binding.Definition().Tools, err
 			}
-			if sim == nil {
-				runtime.Factory.Workflows = chatTasks
+			runtime.Factory.Workflows = chatTasks
+			if sim == nil { // A simulated chat has no shell.
 				shells.open(sid, chatTasks, allowed)
 			}
 			runtime.Factory.LocalToolSource = func(ctx context.Context, id string) ([]agent.Tool, error) {
@@ -701,9 +701,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 				if err != nil {
 					return nil, err
 				}
-				if sim == nil {
-					available = append(available, chatTasks.tools(binding.Definition().Tools)...)
-				}
+				available = append(available, chatTasks.tools(binding.Definition().Tools)...)
 				own := duties
 				if unattended {
 					own = nil // Only the owner's word in a chat makes or changes a duty.
@@ -875,32 +873,29 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	dutiesDone := make(chan struct{})
 	go func() { defer close(dutiesDone); duties.Run(runCtx) }()
 	defer func() { cancel(); <-dutiesDone }()
-	var toolSource *cliToolSource
-	if sim == nil { // A simulation must not download anything.
-		toolSource = &cliToolSource{root: root, channels: channelService, connectors: connectorService,
-			apps: appStore, memory: accountMemory, forget: forget.ask, history: history, schedule: native.Schedule, presets: presets,
-			plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher,
-			background: background.owns, mainOrigin: mainOrigin, approvals: taskApproval}
-		defer toolSource.Close()
-		openedAgents, openErr := openHostCLIAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), taskHooks{
-			Deliver: appChats.news(deliverTaskNews(native, backgroundRef.Load), backgroundRef.Load), Context: appChats.notes(topicNotes(accountMemory)),
-			Withdraw: func(task, why string) error { return desk.Withdraw(approvals.Origin{Task: task}, why) },
-			Opened:   taskApproval.tasks.Store,
-			Shells:   shells, Selection: toolSource.selection,
-		}, toolSource.tools)
-		if openErr != nil {
-			return openErr
-		}
-		cliAgents.Store(openedAgents)
-		if openedAgents != nil {
-			desk.agents = openedAgents.Manager.Accounts.Status
-		}
-		defer func() {
-			if err := cliAgents.Load().Close(context.Background()); err != nil {
-				slog.Error("close CLI agents", "error", err)
-			}
-		}()
+	toolSource := &cliToolSource{root: root, channels: channelService, connectors: connectorService,
+		apps: appStore, memory: accountMemory, forget: forget.ask, history: history, schedule: native.Schedule, presets: presets,
+		plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher,
+		background: background.owns, mainOrigin: mainOrigin, approvals: taskApproval}
+	defer toolSource.Close()
+	openedAgents, openErr := sim.openAgents(runCtx, root, builder, homes.environment, account, desk.agentEvent, taskChat(native, inputattachments.Store{Files: files, Images: images}), taskHooks{
+		Deliver: appChats.news(deliverTaskNews(native, backgroundRef.Load), backgroundRef.Load), Context: appChats.notes(topicNotes(accountMemory)),
+		Withdraw: func(task, why string) error { return desk.Withdraw(approvals.Origin{Task: task}, why) },
+		Opened:   taskApproval.tasks.Store,
+		Shells:   shells, Selection: toolSource.selection,
+	}, toolSource.tools)
+	if openErr != nil {
+		return openErr
 	}
+	cliAgents.Store(openedAgents)
+	if openedAgents != nil {
+		desk.agents = openedAgents.Manager.Accounts.Status
+	}
+	defer func() {
+		if err := cliAgents.Load().Close(context.Background()); err != nil {
+			slog.Error("close CLI agents", "error", err)
+		}
+	}()
 	base := httpapi.NewNativeHostHTTP(native, httpapi.NativeWorkerHTTPOptions{
 		ExtraActivity:    cliAgents.Load().Activity(channelAgents.Activity),
 		HostFilesRoot:    root,
@@ -958,7 +953,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	appAsk := newAppAsk(appStore, account, models)
 	jobHost := appJobs{store: appStore, private: dshHome, node: "/usr/local/bin/node", programs: builder,
 		chat: func() string { return mainOrigin().Chat }, deliver: native.DeliverOutcome}
-	if toolSource != nil {
+	if sim == nil {
 		jobHost.tools = (&cliToolCatalog{source: toolSource.tools}).tools
 	}
 	jobs := jobHost.service(account, appFetch, appAsk)

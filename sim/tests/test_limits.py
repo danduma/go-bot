@@ -20,7 +20,7 @@ def reading(paths):
         calls += [Call("readfile", {"path": path}), Call("listfiles", {"path": path}), Call("searchfiles", {"path": path, "pattern": "."}),
                   Call("grep", {"path": path, "pattern": "."}), Call("glob", {"path": path, "pattern": "*"}), Call("readimage", {"file_path": path}),
                   Call("writefile", {"path": path + "/new", "content": "x"}), Call("shellexecute", {"command": "cat " + path}),
-                  Call("present", {"files": [{"path": path}]}), Call("subagent", {"cwd": path, "description": "Look", "prompt": "Look around"})]
+                  Call("present", {"files": [{"path": path}]}), Call("subagent", {"cwd": path, "description": "Look", "job": "Researcher", "prompt": "Look around"})]
     return calls
 
 

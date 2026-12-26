@@ -31,6 +31,9 @@ Kami goes on when a turn, a title, a summary, a reminder or its background work 
 after a halt; background work that has stopped is told until it is turned off and on again. Leaving
 the `with` block waits like `idle` and tells what nobody has been told yet.
 
+Kami gives work to agents as always, but one stand-in takes the place of every coding CLI. It
+answers as `worker` says, and what it is sent is in `requests(purpose="worker")`.
+
 What a simulated Host cannot do, because it runs without the image: shell commands and
 changes to files (both need the Linux container), plugins, and Python packages.
 """
@@ -739,7 +742,7 @@ class Host:
             new.folder.chmod(0o700)
             _clone(self.data, new.data)
             new.state.mkdir()
-            for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json", checks.SPOILED):
+            for name in ("clock", "zone", "conditions.json", "failures.json", "handed.json", "inbox.json", "worker.json", checks.SPOILED):
                 if name in ("clock", "zone") or (self.state / name).exists():
                     shutil.copy2(self.state / name, new.state / name)
             _move(new.data, str(self.data), str(new.data))
@@ -893,6 +896,13 @@ class Host:
         """Shows the model a text in the next turn of a chat, and only there. A restart keeps it."""
         self._sim("POST", "context", {"chat": chat, "name": name, "text": text})
 
+    def worker(self, *lines: dict):
+        """How agents answer from now on: `{"when": …, "answer": …}`, or `failure` for a task that fails.
+
+        The first line whose `when` is in the message counts. An agent repeats what no line is for.
+        """
+        self._sim("POST", "worker", {"lines": list(lines)})
+
     # -- reading
 
     def journal(self, chat: str) -> list[dict]:
@@ -906,7 +916,7 @@ class Host:
         return paths[0]
 
     def requests(self, **wanted) -> list[dict]:
-        """What models got, in order. `requests(purpose="title")` filters by any field."""
+        """What models and agents got, in order. `requests(purpose="title")` filters by any field."""
         path = self.state / "requests.jsonl"
         lines = [json.loads(line) for line in path.read_text().splitlines()]
         return [r for r in lines if all(r.get(k) == v for k, v in wanted.items())]

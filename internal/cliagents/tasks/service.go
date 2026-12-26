@@ -13,6 +13,7 @@ import (
 
 	"kami/enginebridge"
 	sessionformat "kami/harness/session"
+	"kami/internal/agentfs"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
 	"kami/internal/engineadapters/cliagent"
@@ -30,6 +31,9 @@ type Options struct {
 	// Withdraw takes back what a stopped task still asks the owner to approve. May be nil.
 	Withdraw func(task, why string) error
 	Publish  func(name string, data any) // named events; may be nil
+	// Limit refuses a folder that a task may not have. Only a simulation has one, because
+	// its agents run without the sandbox that is the boundary otherwise.
+	Limit agentfs.Limit
 }
 
 // Event is the data of agent.task.queued, started, steered, waiting, completed, failed and cancelled,

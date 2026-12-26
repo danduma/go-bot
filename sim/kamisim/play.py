@@ -221,7 +221,7 @@ class _Life:
         after = self.memory.entries()
         requests = [r for r in self._requests()[seen["asked"]:] if r["purpose"] != "title"]
         # Choosing notes reads the whole index; only what is chosen enters the conversation.
-        text = "\n".join(cases.plain(text) for r in requests if r["purpose"] != "recall" for text in given(r["body"]))
+        text = "\n".join(cases.plain(text) for r in requests if r["purpose"] != "recall" for text in _received(r))
         return {
             "name": seen["name"],
             "finished": seen["finished"],
@@ -396,6 +396,13 @@ def given(body: dict):
     for item in (body.get("input") or []) + (body.get("messages") or []):
         if item.get("role") not in ("system", "developer"):
             yield from _texts({k: v for k, v in item.items() if k not in ("type", "role", "id", "call_id")})
+
+
+def _received(request: dict):
+    """What `given` finds. An agent gets its notes in its instructions, so there they count too."""
+    if request["purpose"] == "worker":
+        yield request["body"].get("instructions") or ""
+    yield from given(request["body"])
 
 
 def _texts(value):

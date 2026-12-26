@@ -275,6 +275,13 @@ func init() {
 	if path := os.Getenv(RecordVariable); path != "" {
 		os.Exit(record(path, os.Getenv(ProgramVariable)))
 	}
+	if script := os.Getenv(ScriptVariable); script != "" {
+		if err := serveCodex(script, os.Getenv("CODEX_HOME"), os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "clifixture:", err)
+			os.Exit(Mismatch)
+		}
+		os.Exit(0)
+	}
 	path := os.Getenv(RecordingVariable)
 	if path == "" {
 		return

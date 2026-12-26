@@ -42,7 +42,7 @@ func TestOrdinaryHostHasNoSimulatorRoutes(t *testing.T) {
 	if status := ask("GET", "/v1/sessions"); status != 200 {
 		t.Fatalf("the Host does not answer at all: %d", status)
 	}
-	for _, route := range []string{"", "clock", "policy", "items", "idle", "context", "chats", "approvals", "failures", "inbox"} {
+	for _, route := range []string{"", "clock", "policy", "items", "idle", "context", "chats", "approvals", "failures", "inbox", "worker"} {
 		for _, method := range []string{"GET", "POST", "PUT"} {
 			if status := ask(method, "/internal/sim/"+route); status != 404 {
 				t.Errorf("%s %s answered %d", method, route, status)

@@ -314,12 +314,13 @@ Errors reach the client with their real text.
 
 - [x] `go build -tags sim ./cmd/host` gives a Host with `/internal/sim/`: `clock`, `items` (mail and calendar), `idle`, `context` (hand the model a given text for the next turn), and `chats` (write a chat with given messages from both sides, through the store's `CreatePrepared`). A test proves a normal build answers 404.
 - [x] `items` puts entries through the same store function as a real sync.
-- [ ] `approvals` presses a button for the simulated owner, once CLI Task 9A exists. Like all these routes, it is absent from normal builds.
+- [x] `approvals` presses a button for the simulated owner. It needs no route of its own: `Host.approvals` and `Host.decide` use the one of the owner's client, `/v1/approvals`.
 - [x] `host.py` starts the Host in its own data folder and port, sends messages in any chat, waits until idle, moves time and reads journals. It can copy a stopped data folder, so one history branches into many tests.
 - [x] Test: two copies of one folder given the same message and a scripted model produce the same journal, apart from IDs.
 - [x] Record every request the model receives, so scoring can see exactly what Kami saw.
 - [x] Real models only through `sim/kamisim/cli.py`: `claude` (Opus 5.6, medium), or `codex` (Sol 6.1, medium), on the subscription, for Kami's turns, the judge and the simulated owner. No API key, model address or paid credits anywhere. `--cli claude:claude-opus-5-6` stands beside `--practice`; a run that the quota cuts off is no result and is done again.
-- [ ] CLI workers use the real clock and their own connection to the model, so they could see past the simulated time. In `sim` builds a scripted worker, `clifixture` from the CLI plan, takes their place. What Kami sends to it is recorded and scored like a model request. In runs on the real days, moments that needed a worker are reported apart.
+- [x] CLI workers use the real clock and their own connection to the model, so they could see past the simulated time. In `sim` builds a scripted worker, `clifixture` from the CLI plan, takes their place. What Kami sends to it is recorded and scored like a model request.
+- [ ] In runs on the real days, moments that needed a worker are reported apart.
 - [x] `scripts/ci.sh` builds and tests with `-tags sim` and runs `sim/tests`, in parallel with its other jobs. Add `uv` to its list of required tools and to `CONTRIBUTING.md`.
 
 ### Task 2A: The owner's inbox as it was

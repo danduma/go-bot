@@ -33,10 +33,8 @@ var simFormats = map[string]string{
 	"requests": "json lines", // recordedRequest
 }
 
-// routes are named in the answer of SimPath itself. Two more will be needed:
-// "approvals", which decides what Kami asks permission for, and a scripted
-// command-line worker. Neither exists in Kami yet, so a simulator that asks
-// for them is told that this Host cannot do it.
+// routes are named in the answer of SimPath itself. There is none for the
+// buttons of the owner: approvals.Path is the way that their own client takes.
 func (s *simulation) routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"clock":    s.clockHTTP,
@@ -47,6 +45,7 @@ func (s *simulation) routes() map[string]http.HandlerFunc {
 		"chats":    s.chatsHTTP,
 		"failures": s.failuresHTTP,
 		"inbox":    s.inboxHTTP,
+		"worker":   s.workerHTTP,
 	}
 }
 
@@ -135,6 +134,9 @@ func (s *simulation) look() (work hostruntime.Work, err error) {
 		work.Busy = append(work.Busy, part.Busy...)
 		work.Waiting = append(work.Waiting, part.Waiting...)
 		work.Wakes += part.Wakes
+	}
+	if agents := s.agents.Load(); agents != nil {
+		work.Busy = append(work.Busy, agents.Engine.Work()...)
 	}
 	if host.channels.Working() {
 		work.Busy = append(work.Busy, "a channel is being answered")

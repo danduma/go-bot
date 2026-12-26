@@ -20,8 +20,7 @@ import (
 	"kami/internal/proactive"
 )
 
-// Purposes of a model request. What Kami sends to a command-line worker will
-// get its own, once a worker can be scripted.
+// Purposes of a request. Most go to a model.
 const (
 	forChat       = "chat"
 	forTitle      = "title"
@@ -29,7 +28,8 @@ const (
 	forRecall     = "recall"
 	forBackground = "background"
 	forCheck      = "check"
-	forApp        = "app" // kami.ask; the chat is then the ID of the app.
+	forApp        = "app"    // kami.ask; the chat is then the ID of the app.
+	forWorker     = "worker" // a message to a coding agent; the chat is then the ID of the task.
 )
 
 // recordedRequest is one line of requests.jsonl.
@@ -38,7 +38,7 @@ type recordedRequest struct {
 	At      string `json:"at"` // simulated
 	Purpose string `json:"purpose"`
 	Chat    string `json:"chat"`
-	Parent  string `json:"parent,omitempty"` // of a subagent
+	Parent  string `json:"parent,omitempty"` // the chat that a worker works for
 	// About is the conversation that the background Agent has summarized.
 	About string          `json:"about,omitempty"`
 	Body  json.RawMessage `json:"body"` // as sent, without the sign-in

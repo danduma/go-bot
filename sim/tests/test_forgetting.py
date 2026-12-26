@@ -4,13 +4,9 @@ The fact is synthetic, and the scripted model repeats it wherever it gets the ch
 summaries, compactions and answers. So one place that still gives it away shows up in many. What
 counts is requests.jsonl, which holds every request as it was sent.
 
-One place of the plan is missing: the CLI session of an app. A simulated Host opens no CLI agents
-(`if sim == nil` around openHostCLIAgents in internal/host/host.go), so there is no such request to
-look at. It needs `clifixture` as the worker of `sim` builds, and what Kami sends to it in the
-record (Task 2 of the memory plan). Then it is another entry of PLACES. Until then
-that case is pending here, and only Go tests cover the engine, with recorded CLIs instead of a month:
-TestForgettingStartsANewConversationWithoutTheFact, which has the session of an app, and the others
-in internal/engineadapters/cliagent/forget_test.go and internal/host/forget_cli_test.go.
+One place of the plan is missing: the CLI session of an app that knew the fact. Only Go tests cover
+it, with recorded CLIs instead of a month: TestForgettingStartsANewConversationWithoutTheFact, and
+the others in internal/engineadapters/cliagent/forget_test.go and internal/host/forget_cli_test.go.
 """
 
 import json
@@ -56,7 +52,7 @@ class Script(ScriptedModel):
             FORGET: Call("memory", {"action": "forget", "phrases": [PHRASE]}),
             "Look it up": Call("session_search", {"query": "address live"}),
             "Read my notes": Call("memory", {"action": "search", "query": "lives lived address"}),
-            "Look into it": Call("subagent", {"description": "Look", "prompt": "Find the letters"}),
+            "Look into it": Call("subagent", {"description": "Look", "job": "Researcher", "prompt": "Find the letters"}),
         }.get(asked.said) or plain_answer(asked)
 
 
@@ -179,10 +175,10 @@ def test_a_forgotten_fact_is_in_no_request_for_a_month(host, place):
     assert [(r["n"], r["at"], r["purpose"], r["chat"]) for r in after if holds(r)] == []
     assert all(paired(r) for r in after)
     # Every kind of request was made, so the first line has something to say.
-    assert {r["purpose"] for r in after} == {"chat", "title", "recall", "compaction", "background", "app"}
+    assert {r["purpose"] for r in after} == {"chat", "title", "recall", "compaction", "background", "app", "worker"}
     assert {chat, closed} <= {r.get("about") for r in after}
     assert {r["chat"] for r in after if r["purpose"] == "compaction"} == {chat, closed}
-    assert any(r.get("parent") == helped for r in after)
+    assert {r["parent"] for r in after if r["purpose"] == "worker"} == {helped}
     assert {r["chat"] for r in after if r["purpose"] == "app"} == {app}
     assert len({r["at"][:10] for r in after}) > 15 and after[-1]["at"] >= (START + timedelta(days=29)).isoformat()[:10]
 

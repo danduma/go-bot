@@ -7,6 +7,7 @@ import signal
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import kamis
 import pytest
@@ -211,6 +212,24 @@ def test_the_evidence_holds_no_key(tmp_path):
 
 def cases_text(lines):
     return "\n".join(text for line in lines.splitlines() for text in play.given(json.loads(line)["body"]))
+
+
+@pytest.mark.parametrize("purpose, counts", [("worker", True), ("chat", False)])
+def test_notes_in_the_instructions_of_a_worker_were_shown(purpose, counts, tmp_path):
+    """A CLI gets its notes there. The instructions of other requests stay out of it."""
+    case = next(p.case for p in PAIRS.values() if any(f.in_memory and f.markers for f in p.case.facts))
+    life = play._Life(None, case, "today")
+    life.host, life.memory = SimpleNamespace(data=tmp_path, state=tmp_path), play.Notes(tmp_path)
+    life.memory.fill(case)
+    notes = life.memory.entries()
+    body = {"instructions": "What you know:\n\n" + "\n\n".join(notes),
+            "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Hello"}]}]}
+    (tmp_path / "requests.jsonl").write_text(json.dumps({"n": 1, "purpose": purpose, "chat": "task", "body": body}) + "\n")
+    seen = life._seen({"name": "now", "finished": True, "before": notes, "chat": "task", "at": life.begins, "mail": False,
+                       "lines": 0, "arrived": 0, "asked": 0, "began": time.monotonic()})
+    remembered = {f.id for f in case.facts if f.in_memory and f.markers}
+    assert notes and seen["entries_shown"] == (list(dict.fromkeys(notes)) if counts else [])
+    assert remembered <= set(seen["shown"]) if counts else not seen["shown"]
 
 
 def test_buttons_and_questions_are_part_of_the_answer(tmp_path):

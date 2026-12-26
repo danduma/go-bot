@@ -15,6 +15,7 @@ import (
 
 	"kami/enginebridge"
 	"kami/harness/clock"
+	"kami/internal/agentfs"
 	"kami/internal/cliagents"
 	"kami/internal/cliagents/driver"
 	"kami/internal/durablefs"
@@ -284,7 +285,7 @@ func (s *Service) launch(ctx context.Context, engine *cliagent.Engine, id string
 	if err != nil {
 		return Started{}, err
 	}
-	folder, alsoWrite, err := in.folders()
+	folder, alsoWrite, err := in.folders(s.Limit)
 	if err != nil {
 		return Started{}, err
 	}
@@ -386,7 +387,7 @@ func resolve(base, path string) string {
 // folders returns the task's folder and the others that it may write in. The owner's are
 // made if they are missing. In a channel other people could have put a link in the way, so
 // there they must exist, and the environment of the CLI checks where they are.
-func (in Start) folders() (folder string, alsoWrite []string, err error) {
+func (in Start) folders(limit agentfs.Limit) (folder string, alsoWrite []string, err error) {
 	if !filepath.IsAbs(in.Workspace) {
 		return "", nil, invalid("the chat has no folder")
 	}
@@ -398,6 +399,11 @@ func (in Start) folders() (folder string, alsoWrite []string, err error) {
 		if in.Channel != "" {
 			if relative, err := filepath.Rel(in.Channel, path); err != nil || !filepath.IsLocal(relative) {
 				return "", nil, invalid("a task from a channel can only work in that channel's folder")
+			}
+		}
+		if limit != nil {
+			if _, err := limit(path); err != nil {
+				return "", nil, invalid("the folder %s cannot be used: %v", path, err)
 			}
 		}
 		if in.Channel == "" && !in.ReadOnly {

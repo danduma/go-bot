@@ -58,6 +58,15 @@ func holdsSecret(body []byte, secrets []string) bool {
 	return false
 }
 
+// check refuses what holds a secret, and everything after it.
+func (g *guard) check(body []byte) error {
+	if g.broken.Load() || holdsSecret(body, g.known()) {
+		g.broken.Store(true)
+		return errSecret
+	}
+	return nil
+}
+
 type guardedTransport struct {
 	guard *guard
 	next  http.RoundTripper
@@ -74,9 +83,8 @@ func (t guardedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err = errors.Join(err, r.Body.Close()); err != nil {
 		return nil, fmt.Errorf("look for secrets: %w", err)
 	}
-	if holdsSecret(raw, t.guard.known()) {
-		t.guard.broken.Store(true)
-		return nil, errSecret
+	if err := t.guard.check(raw); err != nil {
+		return nil, err
 	}
 	r = r.Clone(r.Context())
 	r.Body = io.NopCloser(bytes.NewReader(raw))

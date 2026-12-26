@@ -63,6 +63,7 @@ type simulation struct {
 	host    atomic.Pointer[driven]
 	arrived atomic.Uint64 // requests that can change something
 	served  atomic.Uint64
+	agents  atomic.Pointer[hostCLIAgents]
 
 	policy     string
 	oracle     map[string][]string
