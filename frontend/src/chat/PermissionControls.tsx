@@ -84,7 +84,7 @@ export function ApprovalPanel({ item, userId, sessionId }: { item: PendingQuesti
     catch { setError('The decision could not be sent. Try again.'); setBusy(false) }
   }
 
-  return <section className="question-panel permission-approval" role="dialog" aria-label={t('Tool approval')}>
+  return <section className="question-panel permission-approval" data-request={item.callId} tabIndex={-1} role="dialog" aria-label={t('Tool approval')}>
     <header><span className="permission-icon"><ShieldAlert size={18} /></span>
       <div><strong>{t('Approval required')}</strong><small>{info.tool}{info.target && ' · ' + t(permissionLabel(info.target) ?? 'Permissions')}</small></div>
     </header>

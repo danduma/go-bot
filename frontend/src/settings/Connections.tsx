@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ExternalLink, RefreshCw } from 'lucide-react'
-import { APIError } from '../api/controller'
-import { accessLabels, connectionsAPI, methodLabels, refusal, type Connection, type ConnectionAccess, type ConnectionField, type ConnectionInput, type ConnectionMethod, type Connections as Data, type ConnectionService } from '../api/connections'
+import { accessLabels, connectionsAPI, methodLabels, type Connection, type ConnectionAccess, type ConnectionField, type ConnectionInput, type ConnectionMethod, type Connections as Data, type ConnectionService } from '../api/connections'
 import { authorizationAPI, mcpAuthorizationAPI } from '../api/extensions'
 import type { TranscriptCache } from '../chat/transcriptCache'
 import { AuthorizationDialog } from '../extensions/Authorizations'
 import { authorizationURL, useAuthorization } from '../extensions/useAuthorization'
 import { useLocale } from '../locale'
+import { reason } from './reason'
 import './connections.css'
 
 /** Reads a settings page now and every few seconds, because its state changes on the Host. */
@@ -26,12 +26,6 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<T>) {
     return () => { call.abort(); window.clearTimeout(timer) }
   }, [load, version])
   return { data, failed, reload: useCallback(() => setVersion(value => value + 1), []) }
-}
-
-/** The reason a change was refused, as the Host or the service explains it. */
-export function reason(error: unknown, fallback: string) {
-  const message = error instanceof APIError ? (error.details as { message?: string } | null)?.message : undefined
-  return refusal(message, fallback)
 }
 
 /** Runs one change at a time and keeps its error. */

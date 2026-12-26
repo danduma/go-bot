@@ -1,6 +1,6 @@
 // How Kami looks: a sensible default, and the user's own choice on top.
 import type { Transcript } from '../chat/transcript.ts'
-import { decode, encode, BITS, verbIds, type BodyId, type BotState, type Character, type ColourId, type TipId, type VerbId } from './bits.ts'
+import { decode, encode, makeBot, BITS, verbIds, type BodyId, type BotState, type Character, type ColourId, type TipId, type VerbId } from './bits.ts'
 
 /** The main bot: Kami itself. */
 export const CHIEF: Character = { id: 'chief', body: 'square', bit: 'dot', verb: 'sort', colour: 'amethyst' }
@@ -58,4 +58,17 @@ export { verbIds }
 export function surprise(look: Character, random: () => number = Math.random): Character {
   const pick = <T,>(list: readonly T[], except?: T) => { const rest = list.filter(item => item !== except); return rest[Math.floor(random() * rest.length)] }
   return { ...look, body: pick(bodyIds, look.body), colour: pick(colourIds, look.colour), bit: pick(tipIds), verb: pick(verbIds) }
+}
+
+/** The bots of one task, its orchestrator first. Their colours differ while there are enough,
+ *  and none has that of the owner's Kami. Those that join later change no earlier one. */
+export function teamLooks(members: readonly { id: string; job: string }[], kami: ColourId): Character[] {
+  const taken: ColourId[] = []
+  return members.map(({ id, job }) => {
+    const look = makeBot(job, id), start = colourIds.indexOf(look.colour)
+    const inTurn = [...colourIds.slice(start), ...colourIds.slice(0, start)].filter(colour => colour !== kami)
+    const colour = inTurn.find(colour => !taken.includes(colour)) ?? inTurn[0]
+    taken.push(colour)
+    return { ...look, colour }
+  })
 }

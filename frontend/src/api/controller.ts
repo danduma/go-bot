@@ -7,7 +7,8 @@ import type { PermissionMode, SessionPermission } from '../chat/permissions'
 import { messageRequest } from '../chat/attachments.ts'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Answer, FileRef, PendingQuestion, QueueItem } from '../chat/transcript'
-import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../chat/cards/approval.ts'
+import { approvalAnswer, type SavedApproval } from '../chat/cards/approval.ts'
+import type { WaitingPage } from '../agents/waiting.ts'
 import { draftAnswer, type DraftText, type SavedDraft } from '../chat/cards/draft.ts'
 import { sendQuery, type ChatMarks } from '../chat/marks.ts'
 import type { Outcome } from '../chat/opened'
@@ -290,7 +291,7 @@ export function answerQuestion(userId: string, id: string, callId: string, answe
 }
 
 export function readWaiting(userId: string) {
-  return request<WaitingApprovals>('/v1/waiting', undefined, userId)
+  return request<WaitingPage>('/v1/waiting', undefined, userId)
 }
 
 export function answerApproval(userId: string, approval: SavedApproval, allow: boolean) {

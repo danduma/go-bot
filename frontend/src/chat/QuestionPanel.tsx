@@ -31,7 +31,7 @@ export function QuestionPanel({ item, userId, sessionId }: { item: PendingQuesti
     }
   }
 
-  return <form className={review ? "question-panel plan-review" : "question-panel"} aria-label={t(review ? 'Plan review' : 'Agent question')} onSubmit={event => { event.preventDefault(); void submit() }}>
+  return <form className={review ? "question-panel plan-review" : "question-panel"} data-request={item.callId} tabIndex={-1} aria-label={t(review ? 'Plan review' : 'Agent question')} onSubmit={event => { event.preventDefault(); void submit() }}>
     <strong>{review ? t('Review the plan') : item.state === 'continued' ? t('You can still answer') : t('The agent has a question')}</strong>
     {item.questions.map((question, index) => <fieldset key={question.id} disabled={sending || submitted}>
       <legend>{t(question.question)}</legend>

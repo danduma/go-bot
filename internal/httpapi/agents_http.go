@@ -261,7 +261,7 @@ func (h *agentsHTTP) signIn(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	request := in.request()
-	request.Account = r.PathValue("id")
+	request.Account, request.Again = r.PathValue("id"), true
 	attempt, err := h.Accounts.SignIn(request)
 	if err != nil {
 		return err

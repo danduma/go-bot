@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { WaitingList } from '../agents/waiting'
 import { SidebarResize } from './SidebarResize'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
@@ -8,6 +9,7 @@ import type { SessionRow } from '../api/controller'
 import type { TranscriptCache } from '../chat/transcriptCache'
 
 type Props = {
+  waiting: WaitingList
   cache: TranscriptCache
   rows: SessionRow[]
   selected?: string
@@ -34,6 +36,8 @@ type ContextMenu = { row: SessionRow; x: number; y: number; anchor: HTMLElement 
 export function Sidebar(props: Props) {
   const { language, t } = useLocale()
   const { called } = useChief()
+  useSyncExternalStore(props.waiting.subscribe, props.waiting.get)
+  const asks = (id: string) => props.waiting.asks(id) ?? props.cache.summary(id)?.pending
   const rowTitle = (row: SessionRow) => row.isMain ? called : row.title || t('New chat')
   const [menu, setMenu] = useState<ContextMenu | null>(null)
   const [confirm, setConfirm] = useState<ContextMenu | null>(null)
@@ -134,7 +138,7 @@ export function Sidebar(props: Props) {
                 }}>
                 <MessageSquare size={16} strokeWidth={1.65} />
                 <span className="chat-label">{rowTitle(row)}
-                  {props.cache.summary(row.sessionId)?.pending && <small className="session-attention"><span aria-hidden="true" />{t(props.cache.summary(row.sessionId)?.pending === 'approval' ? 'Approval needed' : 'Answer needed')}</small>}
+                  {asks(row.sessionId) && <small className="session-attention"><span aria-hidden="true" />{t(asks(row.sessionId) === 'approval' ? 'Approval needed' : 'Answer needed')}</small>}
                   {!row.title && <small>{new Date(row.createdAt).toLocaleString(language, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>}
                 </span>
                 {row.isMain && <span className="main-chat-mark" role="img" aria-label={t('Main chat')} title={t('Main chat')}><Pin size={14} strokeWidth={1.6} aria-hidden="true" /></span>}

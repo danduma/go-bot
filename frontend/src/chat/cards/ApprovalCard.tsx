@@ -28,7 +28,7 @@ function ApprovalCard({ request, userId, refresh }: { request: SavedApproval; us
     try { await answerApproval(userId, request, allow); await refresh() }
     catch { setError('The decision could not be sent. Try again.'); await refresh(); held.current = false; setBusy(false) }
   }
-  return <div className="message"><CardFrame icon={<ShieldAlert size={17} />} title={t('Approval required')} note={request.connection}>
+  return <div className="message" data-request={request.id} tabIndex={-1}><CardFrame icon={<ShieldAlert size={17} />} title={t('Approval required')} note={request.connection}>
     <strong>{request.title}</strong>
     {request.reason && <p>{request.reason}</p>}
     {request.detail && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{request.detail}</pre>}

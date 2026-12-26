@@ -16,6 +16,7 @@ import { ApprovalPanel, PermissionPicker } from './PermissionControls'
 import { QuestionPanel } from './QuestionPanel'
 import { WaitingApprovalCards } from './cards/ApprovalCard'
 import { DraftCard } from './cards/DraftCard'
+import { useAgentCards } from '../agents/ChatCards'
 import { cardReplies } from './cards/replies'
 import { CardContext } from './cards/useCards'
 import { webCardCalls } from './cards/webCalls'
@@ -67,6 +68,9 @@ export type Outgoing = { session: string; text: string; send: boolean }
 const watchDrafts = (changed: () => void) => drafts.subscribe(changed)
 
 type ChatProps = {
+  /** A request or task of this chat to bring into view, from the header's lists. */
+  reveal?: { chat: string; id: string }
+  revealTaken?: () => void
   outgoing?: Outgoing
   outgoingTaken: () => void
   browserEvents: BrowserEvents
@@ -91,7 +95,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken, reveal, revealTaken }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
@@ -198,6 +202,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} t={t} />), [cards, browsers, dismissBrowser, t])
   const activeTurn = transcript.activeTurn
+  const agentCards = useAgentCards(id ?? '', replies, transcript.toolResults, activeTurn)
   const hasReply = activeTurn !== null && replies.some(message => message.role === 'assistant' && message.turn === activeTurn)
   const awaiting = useAwaited(transcript, awaitingMessage, connecting)
   const waiting = activeTurn !== null ? !hasReply && transcript.questions.length === 0
@@ -206,7 +211,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
   const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
   useEffect(() => { if (newcomer) onNewcomer?.() }, [newcomer, onNewcomer])
-  const showWelcome = browserCards.cards.length === 0 && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
+  const showWelcome = browserCards.cards.length === 0 && !agentCards.last.length && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
   useEffect(() => {
     if (awaitingMessage && !awaiting) setAwaitingMessage('')
@@ -232,7 +237,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     } else if (following.current) {
       panel.scrollTop = panel.scrollHeight
     }
-  }, [transcript, playback.messages, pending.length, waiting, browserCards.cards.length])
+  }, [transcript, playback.messages, pending.length, waiting, browserCards.cards.length, agentCards.count])
 
   async function loadOlder() {
     const entry = id ? cache.get(id) : undefined
@@ -372,6 +377,38 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     if (panel && following.current) panel.scrollTop = panel.scrollHeight
   }, [])
 
+  // Cards above it may still be loading, and would push it away until the person moves the chat.
+  const heldInView = useRef<() => void>(undefined)
+  useEffect(() => () => heldInView.current?.(), [])
+  function keepInView(item: HTMLElement) {
+    heldInView.current?.()
+    const center = () => { if (item.isConnected) item.scrollIntoView({ block: 'center' }) }
+    const moved = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    const growth = new ResizeObserver(center), end = () => { growth.disconnect(); clearTimeout(timer); moved.forEach(type => document.removeEventListener(type, end)) }
+    const timer = setTimeout(end, 2000)
+    moved.forEach(type => document.addEventListener(type, end, { passive: true }))
+    if (item.parentElement) growth.observe(item.parentElement)
+    center(); heldInView.current = end
+  }
+  // Requests load on their own, so this is tried again whenever something may have come.
+  const showRequest = useStable(() => {
+    if (!reveal || reveal.chat !== id || hidden || loading) return
+    const item = [...document.querySelectorAll<HTMLElement>('.workspace [data-request]')].find(item => item.dataset.request === reveal.id)
+    if (!item) return
+    following.current = false
+    item.focus({ preventScroll: true })
+    keepInView(item)
+    revealTaken?.()
+  })
+  useEffect(() => { if (reveal) showRequest() })
+  // It may have been answered meanwhile, and must not pull the chat about later.
+  useEffect(() => {
+    if (!reveal || !revealTaken) return
+    const timer = setTimeout(revealTaken, 10_000)
+    return () => clearTimeout(timer)
+  }, [reveal, revealTaken])
+  const approvalsChanged = useCallback(() => { followEnd(); showRequest() }, [followEnd, showRequest])
+
   return (
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
       <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} actions={headerActions} start={<>
@@ -415,8 +452,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
                 {olderError && <p className="feedback" role="alert">{t(olderError)}</p>}
               </div>}
               {renderBrowsers(null)}
-              <CardContext.Provider value={cardHost}>{replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}</Fragment>)}</CardContext.Provider>
-              {id && <WaitingApprovalCards chat={id} userId={userId} cache={cache} drafts={transcript.waitingDrafts} onChange={followEnd} />}
+              <CardContext.Provider value={cardHost}>{replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}{agentCards.after(message.id)}</Fragment>)}</CardContext.Provider>
+              {id && <WaitingApprovalCards chat={id} userId={userId} cache={cache} drafts={transcript.waitingDrafts} onChange={approvalsChanged} />}
+              {agentCards.last}
               {transcript.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} userId={userId} />)}
               {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
                 <HarnessAvatar className="reply-mark" size={30} state={chiefState} />

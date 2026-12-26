@@ -16,8 +16,8 @@ import { Places } from './apps/places'
 import { PlacesContext } from './apps/placesContext'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import { LanguagePicker, useLocale } from './locale'
-import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, UserRoundPen, X } from 'lucide-react'
-import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
+import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
+import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
 import { Chat, type Outgoing } from './chat/Chat'
@@ -29,6 +29,11 @@ import { ExtensionDialogs } from './extensions/Dialogs'
 import { ModelRequiredDialog } from './chat/ModelRequiredDialog'
 import { preparePlugins } from './api/extensions'
 import { imageGenerationSettingsEnabled } from './features'
+import { AgentsManager } from './agents/AgentsManager'
+import { AgentsContext } from './agents/useAgents'
+import { WaitingMenu, WorkingMenu } from './agents/HeaderMenus'
+import { WaitingList, type WaitingItem } from './agents/waiting'
+import { agentsAPI } from './api/agents'
 import { fetchPagesWhenIdle, Page, separate } from './layout/Page'
 import { NavigationRail } from './layout/NavigationRail'
 import { ThemeToggle } from './layout/Theme'
@@ -42,6 +47,7 @@ const Proactive = separate(() => import('./settings/Proactive').then(module => m
 const Models = separate(() => import('./settings/Models').then(module => module.Models))
 const ToolProviders = separate(() => import('./settings/ToolProviders').then(module => module.ToolProviders))
 const Connections = separate(() => import('./settings/Connections').then(module => module.Connections))
+const Agents = separate(() => import('./settings/Agents').then(module => module.Agents))
 const Channels = separate(() => import('./settings/Channels').then(module => module.Channels))
 const Plugins = separate(() => import('./extensions/Plugins').then(module => module.Plugins))
 const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
@@ -95,6 +101,11 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     cache.onAttention = platform.onAttention
     return cache
   })
+  const [agents] = useState(() => new AgentsManager(agentsAPI(userId), () => !document.hidden))
+  const [waiting] = useState(() => new WaitingList(() => readWaiting(userId)))
+  const [reveal, setReveal] = useState<{ chat: string; id: string }>()
+  const revealTaken = useCallback(() => setReveal(undefined), [])
+  const [agentAccount, setAgentAccount] = useState<{ id: string }>()
   const [, updateSummaries] = useState(0)
   const [route, setRoute] = useState(currentRoute)
   const section = route.section
@@ -217,23 +228,25 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache)
+      readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache, agents)
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = transcriptCache.subscribe('@sessions', () => {
       clearTimeout(refreshTimer)
       refreshTimer = setTimeout(() => void refresh(), 150)
     })
     const unsubscribeSummaries = transcriptCache.subscribe('@summaries', () => updateSummaries(version => version + 1))
+    const stopAgents = agents.start()
     connection.start()
     const resume = () => connection.restart()
     const visible = () => { if (!document.hidden) connection.check() }
     window.addEventListener('desktop:resume', resume)
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', visible)
-    return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
-  }, [hostReady, userId, transcriptCache, appCache, refresh])
+    return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); stopAgents(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
+  }, [hostReady, userId, transcriptCache, appCache, agents, refresh])
 
   useEffect(() => hostReady ? places.start(transcriptCache) : undefined, [hostReady, places, transcriptCache])
+  useEffect(() => hostReady ? waiting.follow(transcriptCache) : undefined, [hostReady, waiting, transcriptCache])
 
   useEffect(() => {
     if (hostReady) return
@@ -349,6 +362,16 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     }
     if (settingsNavigationAllowed(complete)) complete()
   }
+
+  const openTab = (tab: SettingsTab) => section === 'settings' ? selectSettings(tab) : openSettings(tab)
+  function showRequest(chat: string, id: string) { setReveal({ chat, id }); if (workspaceOpen || selected !== chat) choose(chat) }
+  function openWaiting({ chat, request, signIn }: WaitingItem) {
+    if (!signIn) { showRequest(chat, request); return }
+    if (signIn.kind === 'server') { showPlugins(); return }
+    if (signIn.kind === 'agent') setAgentAccount({ id: signIn.id })
+    openTab(signIn.kind === 'agent' ? 'agents' : signIn.kind === 'connection' ? 'connections' : 'models')
+  }
+  const chatTitle = (id: string) => id === mainSessionId ? chief.called : rows.find(row => row.sessionId === id)?.title ?? ''
 
   function showPlugins() {
     const complete = () => {
@@ -500,14 +523,14 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     return true
   }
 
-  const headerActions = <><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
+  const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
   return (
-    <AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}>
+    <AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}><AgentsContext.Provider value={agents}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '')}>
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
         onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
-      <Sidebar cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
+      <Sidebar waiting={waiting} cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
         error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={() => { void start().catch(() => {}) }} onChoose={id => choose(id)} onOpenApp={showApps}
         onDelete={remove} onRename={async (row, title) => {
@@ -533,6 +556,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
               onClick={() => selectSettings('web-search')}><Globe size={16} /> {t('Web search')}</button>
             <button type="button" aria-current={settingsTab === 'connections' ? 'page' : undefined}
               onClick={() => selectSettings('connections')}><Plug size={16} /> {t('Connections')}</button>
+            <button type="button" aria-current={settingsTab === 'agents' ? 'page' : undefined}
+              onClick={() => selectSettings('agents')}><SquareTerminal size={16} /> {t('Agents')}</button>
             <button type="button" aria-current={settingsTab === 'channels' ? 'page' : undefined}
               onClick={() => selectSettings('channels')}><MessagesSquare size={16} /> {t('Channels')}</button>
             <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
@@ -551,6 +576,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
               : settingsTab === 'speech' ? <Speech userId={userId} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} />
+              : settingsTab === 'agents' ? hostReady && <Agents focus={agentAccount} />
               : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>
@@ -564,9 +590,9 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
       {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
+      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
         onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
-    </div></PlacesContext.Provider></AppCacheContext.Provider>
+    </div></AgentsContext.Provider></PlacesContext.Provider></AppCacheContext.Provider>
   )
 }

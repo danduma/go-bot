@@ -23,7 +23,7 @@ export function DraftCard({ draft, userId }: { draft: SavedDraft; userId: string
     try { await answerDraft(userId, draft, send ? text : undefined); keepDraft(draft, undefined) }
     catch { setError('The decision could not be sent. Try again.'); setBusy(false) }
   }
-  return <div className="message"><CardFrame icon={<MailCheck size={17} />} title={t('Ready to send')} note={draft.account && t('From {account}', { account: draft.account })}>
+  return <div className="message" data-request={draft.id} tabIndex={-1}><CardFrame icon={<MailCheck size={17} />} title={t('Ready to send')} note={draft.account && t('From {account}', { account: draft.account })}>
     <div className="draft-fields">
       {draftFields.filter(field => draft[field] !== undefined).map(field => <label key={field}>{t(labels[field])}{field === 'body'
         ? <textarea aria-label={t(labels[field])} rows={7} value={text.body} disabled={busy} onChange={event => change({ body: event.target.value })} />

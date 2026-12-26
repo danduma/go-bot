@@ -14,6 +14,9 @@ const suspicious = 20_000
 /** Follows what the stream says about apps, and when it could have missed something. */
 export type AppEvents = { connection(live: boolean): void; changed(data: unknown): void; approvalsChanged?(): void }
 
+/** Follows what the stream says about the coding agents. */
+export type AgentEvents = { connection(live: boolean): void; received(type: string, data: unknown): void }
+
 // One owner per signed-in workspace. Session switches never start a reader.
 export class HostConnection {
   private controller?: AbortController
@@ -26,8 +29,9 @@ export class HostConnection {
   private read: HostStreamReader
   private pluginEvent?: (data: unknown) => void
   private apps?: AppEvents
-  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void, apps?: AppEvents) {
-    this.pluginEvent = pluginEvent; this.apps = apps
+  private agents?: AgentEvents
+  constructor(cache: TranscriptCache, read: HostStreamReader, pluginEvent?: (data: unknown) => void, apps?: AppEvents, agents?: AgentEvents) {
+    this.pluginEvent = pluginEvent; this.apps = apps; this.agents = agents
     this.cache = cache; this.read = read
   }
   start() {
@@ -59,6 +63,7 @@ export class HostConnection {
   private connection(connecting: boolean) {
     this.cache.connection(connecting)
     this.apps?.connection(!connecting)
+    this.agents?.connection(!connecting)
   }
   private async follow() {
     if (this.stopped) return
@@ -76,6 +81,7 @@ export class HostConnection {
         if (!controller.signal.aborted && kind === 'host') {
           if ((data as HostEvent).type === 'plugin.event') this.pluginEvent?.((data as HostEvent).data)
           else if ((data as HostEvent).type === 'apps.changed') this.apps?.changed((data as HostEvent).data)
+          else if ((data as HostEvent).type.startsWith('agent.')) this.agents?.received((data as HostEvent).type, (data as HostEvent).data)
           else {
             if ((data as HostEvent).type === 'waiting.changed') this.apps?.approvalsChanged?.()
             this.cache.receive(data as HostEvent)

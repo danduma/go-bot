@@ -1,0 +1,34 @@
+.agent-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.agent-intro > .account-submit { flex: none; margin-top: 0; }
+.agent-intro p { margin: 0; }
+.agent-empty { display: grid; gap: 14px; margin-bottom: 26px; }
+.agent-empty > p { margin: 0; font-size: 14px; }
+.agent-choices { display: grid; gap: 8px; max-width: 520px; }
+.agent-choices button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); text-align: left; }
+.agent-choices button:hover:not(:disabled) { background: var(--surface-hover); }
+.agent-choices span { display: grid; gap: 3px; }
+.agent-choices strong { font-size: 13px; font-weight: 550; }
+.agent-choices small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.agent-choices svg { flex: none; color: var(--muted); }
+.agent-order { display: inline-flex; }
+.agent-off .provider-row-identity, .agent-off .agent-quota { opacity: .6; }
+.agent-quota { display: grid; gap: 7px; margin: 12px 0 0; font-size: 12px; }
+.agent-quota > div { display: grid; grid-template-columns: 110px minmax(0,1fr); align-items: center; gap: 12px; }
+.agent-quota dt { color: var(--muted); }
+.agent-quota dd { display: grid; grid-template-columns: minmax(60px,1fr) 190px; align-items: center; gap: 12px; margin: 0; }
+.agent-quota small, .agent-quota-unknown { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.agent-quota-unknown { margin: 10px 0 0; }
+.agent-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.agent-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.agent-bar > .is-high { background: var(--danger); }
+.agent-facts { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 7px 16px; margin: 18px 0; font-size: 12px; line-height: 1.6; }
+.agent-facts dt { color: var(--muted); }
+.agent-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .agent-intro { flex-direction: column; }
+  .provider-row:has(.agent-order) .provider-row-main { flex-wrap: wrap; }
+  .provider-row:has(.agent-order) .provider-row-actions { flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .agent-order .icon-button { width: 44px; height: 44px; }
+  .agent-quota > div { grid-template-columns: 1fr; gap: 4px; }
+  .agent-quota dd { grid-template-columns: 1fr; gap: 4px; }
+}

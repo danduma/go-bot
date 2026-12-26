@@ -137,10 +137,13 @@ const RULES: [RegExp, Family, TipId, VerbId][] = [
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0 }
 const pick = <T,>(list: T[], n: number) => list[n % list.length]
 export const BOT_COLOURS = (Object.keys(COLOURS) as ColourId[]).filter(colour => colour !== 'amethyst')
-/** The job sets family, bit and verb; the id sets body and colour. */
+/** The job sets body, bit and verb, so the same job always has them; the id sets the colour. */
 export function makeBot(job: string, id = job): Character {
-  const [, family, bit, verb] = RULES.find(([re]) => re.test(job)) ?? [0, 'help', 'dot', 'bounce'] as const, h = hash(id)
-  return { id, bit, verb, body: pick(familyBodies(family), h), colour: pick(BOT_COLOURS, h >>> 8) }
+  const colour = pick(BOT_COLOURS, hash(id) >>> 8)
+  const known = Object.values(CAST).find(member => member.job.toLowerCase() === job.trim().toLowerCase())
+  if (known) return { id, body: known.body, bit: known.bit, verb: known.verb, colour }
+  const [, family, bit, verb] = RULES.find(([re]) => re.test(job)) ?? [0, 'help', 'dot', 'bounce'] as const
+  return { id, bit, verb, body: pick(familyBodies(family), hash(job)), colour }
 }
 /** Fits the existing Bot.avatarId string, e.g. "bit:block.dot.type.iris". */
 export const encode = (b: Look) => `bit:${b.body}.${b.bit}.${b.verb}.${b.colour}`

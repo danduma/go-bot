@@ -20,7 +20,8 @@ var webPages = map[string]bool{
 	"/": true, "/apps": true, "/tasks": true, "/plugins": true,
 	"/feed": true, "/ideas": true, "/goals": true, "/library": true, "/settings/personality": true,
 	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
-	"/settings/proactive": true, "/settings/companion": true,
+	"/settings/proactive": true, "/settings/companion": true, "/settings/speech": true,
+	"/settings/connections": true, "/settings/channels": true, "/settings/agents": true,
 }
 
 // webRootFiles have stable names, so browsers must revalidate them.

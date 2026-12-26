@@ -4742,7 +4742,7 @@ components:
         answer: {type: object, additionalProperties: true}
     AgentSignIn:
       type: object
-      required: [id, cli, accountId, state, needsCode]
+      required: [id, cli, accountId, state, needsCode, askedAt]
       properties:
         id: {type: string}
         cli: {type: string}
@@ -4754,6 +4754,7 @@ components:
         error: {type: string}
         reason: {type: string}
         sameAs: {type: string, description: The account that has this login already}
+        askedAt: {type: string, format: date-time, description: When it was asked for. Another try by the owner keeps the time of the one that did not work.}
     AgentWorker:
       type: object
       required: [cli, account, name]

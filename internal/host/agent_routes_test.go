@@ -79,6 +79,11 @@ func TestTheOwnerManagesAccounts(t *testing.T) {
 	b.ask("PATCH", "/accounts/none", `{"note":"x"}`, 404)
 
 	again := b.ask("POST", "/accounts/"+first+"/sign-in", `{}`, 201)
+	retried := b.ask("POST", "/accounts/"+first+"/sign-in", `{}`, 201)
+	if again["askedAt"] == attempt["askedAt"] || retried["askedAt"] != again["askedAt"] {
+		t.Fatalf("asked at %v, then %v, and tried again at %v", attempt["askedAt"], again["askedAt"], retried["askedAt"])
+	}
+	again = retried
 	if again["accountId"] != first {
 		t.Fatal(again)
 	}

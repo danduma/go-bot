@@ -30,6 +30,8 @@ export class TranscriptCache {
   /** A reply finished or a question arrived. Replayed history does not count. */
   onAttention?: (id: string, kind: 'approval' | 'question' | 'completed') => void
   private readonly heard = new Map<string, number>()
+  /** The calls whose questions wait in each chat. */
+  private readonly asked = new Map<string, string>()
 
   get(id: string) { return this.chats.get(id) }
   /** Whether the Host already reported this message, waiting or in the chat. */
@@ -66,7 +68,11 @@ export class TranscriptCache {
   private notify(key: string) { this.listeners.get(key)?.forEach(listener => listener()) }
   connection(connecting: boolean) {
     if (connecting) this.streamReady.clear()
-    if (this.connecting !== connecting) { this.connecting = connecting; this.notify('@connection') }
+    if (this.connecting === connecting) return
+    this.connecting = connecting
+    this.notify('@connection')
+    // The stream repeats questions when it opens again, but not approvals and sign-ins.
+    if (!connecting) this.notify('@waiting')
   }
   keep(id: string, entry: CachedTranscript) {
     this.unavailable.delete(id)
@@ -81,6 +87,7 @@ export class TranscriptCache {
     this.chats.delete(id)
     this.summaries.delete(id)
     this.loading.delete(id)
+    this.asked.delete(id)
     this.notify('@summaries')
   }
   beginLoad(id: string) { this.loading.set(id, []) }
@@ -149,6 +156,9 @@ export class TranscriptCache {
     if (type === 'questions.state') {
       const questions = (data as { questions?: Transcript['questions'] }).questions ?? []
       next = { ...next, pending: questions.some(question => question.approval) ? 'approval' : questions.length ? 'question' : null }
+      // The Host sends this after every save of the chat, mostly with the same questions.
+      const calls = questions.map(question => question.callId).join('\n')
+      if (calls !== (this.asked.get(id) ?? '')) { this.asked.set(id, calls); this.notify('@waiting') }
     }
     if (next.pending && next.pending !== previous.pending) this.onAttention?.(id, next.pending)
     if (next.generating !== previous.generating || next.pending !== previous.pending) {

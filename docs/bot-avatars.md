@@ -42,7 +42,8 @@ Decided on 25 December 2026; built with the task card (Tasks 10, 12 and 15 of th
 - **The color varies.** It comes from the task's ID, so it stays the same after a reload and on
   every device. Bots in one task get different colors, and none gets the color of the owner's Kami.
 - **The name is the job**, such as "Researcher". The personal names in `CAST` are not shown.
-- `makeBot` does not do this yet: it takes body and color both from the `id`.
+- `makeBot` applies these rules to one bot and `teamLooks` (`looks.ts`) to the bots of one task,
+  with its orchestrator first.
 
 ## Code
 

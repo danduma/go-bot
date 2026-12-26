@@ -1,3 +1,4 @@
+import { agentChinese } from '../agents/messages.ts'
 import { botChinese } from '../bots/messages.ts'
 import { modelOAuthChinese } from '../settings/modelOAuthMessages.ts'
 import { appChinese } from '../apps/messages.ts'
@@ -8,6 +9,7 @@ import { proactiveChinese } from '../settings/proactiveState.ts'
 export const chinese: Readonly<Record<string, string>> = {
   ...botChinese,
   ...appChinese,
+  ...agentChinese,
   'Close sidebar': '收起会话列表', 'Could not load apps. Tap to retry.': '无法读取应用，点击重试',
   'Resize chat sidebar': '调整会话栏宽度',
   'Rename chat': '重命名会话', 'Chat title': '会话标题', 'Could not rename chat. Try again.': '无法重命名会话，请重试。',

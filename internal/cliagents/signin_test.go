@@ -219,6 +219,27 @@ func TestASignInThatIsCancelled(t *testing.T) {
 	same(t, "signed in after it", p.status(id).SignedIn, true)
 }
 
+// A chat shows a sign-in at the message that asked for it, also when it needed another try.
+func TestASignInSaysWhenItWasAskedFor(t *testing.T) {
+	p := newPeople(t, slowly)
+	id := p.signedIn("", "a@example.com")
+	before := time.Now()
+	asked := p.begin(SignInRequest{Account: id})
+	if asked.AskedAt.Before(before) || asked.AskedAt.After(time.Now()) {
+		t.Fatalf("asked at %v, after %v", asked.AskedAt, before)
+	}
+	p.reaches(asked.ID, WaitingForYou)
+	same(t, "in the status", p.status(id).SignIn.AskedAt, asked.AskedAt)
+	again := p.begin(SignInRequest{Account: id, Again: true})
+	same(t, "another try", again.AskedAt, asked.AskedAt)
+	p.reaches(again.ID, WaitingForYou)
+	p.write(id, "page", "a@example.com")
+	p.reaches(again.ID, SignInDone)
+	if later := p.begin(SignInRequest{Account: id, Again: true}); !later.AskedAt.After(asked.AskedAt) {
+		t.Errorf("a new sign-in after one that worked has the old time %v", later.AskedAt)
+	}
+}
+
 func TestTryingAgainRightAfterCancelling(t *testing.T) {
 	p := newPeople(t, slowly)
 	first := p.begin(SignInRequest{CLI: Codex})

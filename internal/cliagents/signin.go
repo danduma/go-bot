@@ -47,6 +47,7 @@ type SignInAttempt struct {
 	Error     string      `json:"error,omitempty"`
 	Reason    string      `json:"reason,omitempty"`
 	SameAs    string      `json:"sameAs,omitempty"`
+	AskedAt   time.Time   `json:"askedAt"` // finds the message of a chat that asked for it
 }
 
 func (s SignInAttempt) ended() bool {
@@ -56,6 +57,7 @@ func (s SignInAttempt) ended() bool {
 // SignInRequest names an account to sign in again, or a CLI to add an account of.
 type SignInRequest struct {
 	Account string
+	Again   bool // the owner tries once more what did not work, so it was asked for before
 
 	CLI         CLI
 	Name, Note  string
@@ -130,7 +132,7 @@ func (a *Accounts) SignIn(r SignInRequest) (SignInAttempt, error) {
 	}
 	ctx, cancel := context.WithCancelCause(a.life)
 	next := &attempt{request: r, cancel: cancel, codes: make(chan string, 1),
-		view: SignInAttempt{ID: strings.ToLower(rand.Text()), CLI: account.CLI, AccountID: account.ID, State: Installing}}
+		view: SignInAttempt{ID: strings.ToLower(rand.Text()), CLI: account.CLI, AccountID: account.ID, State: Installing, AskedAt: clock.Now().UTC()}}
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -142,6 +144,9 @@ func (a *Accounts) SignIn(r SignInRequest) (SignInAttempt, error) {
 	}
 	state := a.stateLocked(account.ID)
 	before := state.attempt
+	if r.Again && before != nil && before.view.State != SignInDone {
+		next.view.AskedAt = before.view.AskedAt
+	}
 	if !a.goLocked(func() { defer cancel(nil); a.signIn(ctx, next, account) }) {
 		cancel(nil)
 		return SignInAttempt{}, context.Canceled
