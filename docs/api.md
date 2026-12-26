@@ -432,7 +432,7 @@ The self-owned Web/Mobile plugin pages expose this management surface:
 | DELETE /v1/host/extensions/authorization | Cancel `{key}` |
 | POST /v1/host/extensions/authorization/disconnect | Disconnect the native account for `{key}`; available when `canDisconnect` is true |
 
-Open the plugin market from **Settings → Accounts → Plugins** on the Web or the mobile Chat workspace menu.
+Open the plugin market from **Settings → Accounts → Plugins** on any client.
 Each installed plugin shows only its registered authorization methods. A single
 method has a direct entry; multiple methods offer a choice. A plugin without
 authentication has no authorization entry. Ordinary flows and declared MCP

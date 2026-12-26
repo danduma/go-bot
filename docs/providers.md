@@ -172,7 +172,7 @@ KAMI_CODEX_IMAGES_URL=http://host.docker.internal:8091   # in the Host's environ
 
 The bridge starts Codex with only its picture tool: no shell, file, browser or
 plugin access. When the variable is set, the Host registers `generateimage` and
-each picture also appears in **Library**.
+the Web client lists every picture at `/library`.
 
 ### With an API key
 

@@ -103,7 +103,7 @@ See the [provider guide](providers.md) for account and key requirements.
 
 Proactive assistance is off by default for new accounts and accounts without a
 saved preference. Enable it in **Settings → Assistant → Proactive assistance** on the Web,
-or **Me → Proactive assistance** on mobile. Enabling requires a usable model
+or the same place on mobile. Enabling requires a usable model
 configuration; otherwise the switch stays off and the client offers to open
 model settings. This configuration check does not call the model service.
 The Web also displays the next background progress time and current status;
