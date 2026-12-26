@@ -7,8 +7,9 @@ export type SettingsTab = 'speech' | 'personality' | 'models' | 'web-search' | '
 export type AppRoute =
   | { section: 'chats'; id?: string }
   | { section: 'apps'; id?: string }
-  | { section: 'board'; page: BoardPage }
-  | { section: 'tasks' }
+  /** Goals and tasks can show those of one topic. */
+  | { section: 'board'; page: BoardPage; topic?: string }
+  | { section: 'tasks'; topic?: string }
   | { section: 'plugins' }
   | { section: 'settings'; tab: SettingsTab }
 
@@ -16,14 +17,16 @@ const settingsTabs: readonly string[] = ['speech', 'models', 'web-search', 'imag
 const boardPages: readonly string[] = ['feed', 'ideas', 'goals', 'library']
 const workspacePath = /^\/(chat|apps)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}))?$/i
 
-export function parseRoute(path: string, imageGenerationEnabled = true): AppRoute {
+export function parseRoute(address: string, imageGenerationEnabled = true): AppRoute {
+  const [path, query] = address.split('?')
+  const topic = new URLSearchParams(query).get('topic')
   const tab = path.startsWith('/settings/') ? path.slice('/settings/'.length) : ''
   if (settingsTabs.includes(tab)) {
     return { section: 'settings', tab: tab === 'image-generation' && !imageGenerationEnabled ? 'models' : tab as SettingsTab }
   }
-  if (boardPages.includes(path.slice(1))) return { section: 'board', page: path.slice(1) as BoardPage }
+  if (boardPages.includes(path.slice(1))) return { section: 'board', page: path.slice(1) as BoardPage, ...(topic && path === '/goals' && { topic }) }
   if (path === '/plugins') return { section: 'plugins' }
-  if (path === '/tasks') return { section: 'tasks' }
+  if (path === '/tasks') return { section: 'tasks', ...(topic && { topic }) }
   const match = workspacePath.exec(path)
   if (match) {
     const section = match[1].toLowerCase()
@@ -35,8 +38,9 @@ export function parseRoute(path: string, imageGenerationEnabled = true): AppRout
 
 export function routePath(route: AppRoute): string {
   if (route.section === 'settings') return '/settings/' + route.tab
-  if (route.section === 'board') return '/' + route.page
+  const query = 'topic' in route && route.topic ? '?' + new URLSearchParams({ topic: route.topic }) : ''
+  if (route.section === 'board') return '/' + route.page + query
   if (route.section === 'chats') return route.id ? '/chat/' + route.id : '/'
   if (route.section === 'apps') return '/' + route.section + (route.id ? '/' + route.id : '')
-  return '/' + route.section
+  return '/' + route.section + query
 }

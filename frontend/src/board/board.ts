@@ -1,5 +1,5 @@
 // The pages Kami keeps for its user, shared by the web and mobile apps.
-export type Goal = { id: string; title: string; category: string; detail?: string; progress?: string; due?: string; done: boolean; createdAt: number; updatedAt: number; completedAt?: number }
+export type Goal = { id: string; title: string; category: string; /** Slug of its topic. */ topic?: string; detail?: string; progress?: string; due?: string; done: boolean; createdAt: number; updatedAt: number; completedAt?: number }
 export type Idea = { id: string; title: string; detail: string; category: string; emoji?: string; prompt: string; createdAt: number }
 export type Post = { id: string; title: string; body: string; topic?: string; emoji?: string; sources?: { title: string; url: string }[]; feedback?: 'up' | 'down'; createdAt: number }
 export type Media = { id: string; prompt: string; width: number; height: number; createdAt: number }
@@ -9,7 +9,7 @@ export type Board = { goals: Goal[]; ideas: Idea[]; feed: Post[]; media: Media[]
 export type AssistantSettings = { name: string; look: string; shifts?: boolean; introduced: boolean; personality: string }
 /** `revision` identifies the text that was read, so a save cannot replace newer memories. */
 export type Memory = { user: string; notes: string; revision?: string }
-export type GoalInput = Partial<Pick<Goal, 'title' | 'category' | 'detail' | 'due' | 'done'>>
+export type GoalInput = Partial<Pick<Goal, 'title' | 'category' | 'topic' | 'detail' | 'due' | 'done'>>
 export type BoardPage = 'feed' | 'ideas' | 'goals' | 'library'
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>
 

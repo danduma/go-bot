@@ -36,6 +36,9 @@ import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
 import { PinnedApps } from '../apps/PinnedApps'
+import { TopicMenu } from '../topics/TopicMenu'
+import { useReading } from '../topics/useReading'
+import { useTopics } from '../topics/useTopics'
 import { useKnownApps, usePinnedApps } from '../apps/placesContext'
 import { VoiceCall } from './VoiceCall'
 import { voiceAvailable } from './voice'
@@ -66,6 +69,7 @@ function sendError(error: unknown) {
 
 /** Text another page hands to a chat, as a draft or as a message. */
 export type Outgoing = { session: string; text: string; send: boolean }
+export type Reveal = { chat: string; id: string; seq?: number }
 
 const watchDrafts = (changed: () => void) => drafts.subscribe(changed)
 
@@ -73,9 +77,9 @@ type ChatProps = {
   /** Set while the chat of an app stands over the running app. */
   onClosePanel?: () => void
   /** Shows a chat, and there a message, request or task. */
-  onShow: (chat: string, id?: string) => void
-  /** A request, task or message of this chat to bring into view. */
-  reveal?: { chat: string; id: string }
+  onShow: (chat: string, id?: string, seq?: number) => void
+  /** A request, task or message of this chat to bring into view. With `seq` it is a message that can be on an older page. */
+  reveal?: Reveal
   revealTaken?: () => void
   outgoing?: Outgoing
   outgoingTaken: () => void
@@ -88,6 +92,9 @@ type ChatProps = {
   filesOverlay: boolean
   settingsVersion: number
   onOpenApp: (id: string) => void
+  /** Shows the goals or tasks of a topic. */
+  onGoals: (topic: string) => void
+  onTasks: (topic: string) => void
   onSettings: () => void
   onPlugins: () => void
   onConnections: () => void
@@ -101,12 +108,13 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
   const app = useKnownApps().find(row => row.chat && row.chat === id)
   const showChat = useStable(onShow)
+  const topics = useTopics(), slug = isMain || app ? '' : topics.topicOf(id ?? ''), topic = slug ? topics.topics.find(item => item.slug === slug) : undefined
   const timings = useMemo(() => browserTimings(platform.storage + '-chat-timings', timing => logChatTiming(userId, timing)), [userId])
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
@@ -317,6 +325,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   })
   useLayoutEffect(() => id ? () => timings.leave(id) : undefined, [timings, id])
   useOpened(userId, id, scroll, transcript.messages, replies, places, inView && !loading && !historyError && !connecting)
+  // While a message is sought, the end of the chat is only passed by.
+  useReading(id ?? '', id ? cache.get(id)?.cursor ?? -1 : -1, inView && atBottom && !reveal && !loading && !historyError && !connecting)
 
   /** `tapped` is when the person sent it by hand, if they did. */
   async function deliver(text: string, files: File[], tapped?: number, fromCard = false, replyTo?: MessageQuote) {
@@ -371,7 +381,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       ?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }),
     // Kami wrote these words, so they are sent like those of a card.
     choose: (text, tapped) => { void sendReply(text, tapped) },
-    open: link => showChat(link.sessionId, link.messageId),
+    open: link => showChat(link.sessionId, link.messageId, link.seq),
   }), [cache, id, userId, sendReply, showChat])
   const openConnections = useStable(onConnections)
   const cardCalls = useMemo(() => webCardCalls(userId, cache, id ?? ''), [userId, cache, id])
@@ -403,7 +413,10 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const showRequest = useStable(() => {
     if (!reveal || reveal.chat !== id || hidden || loading) return
     const item = [...document.querySelectorAll<HTMLElement>('.workspace :is([data-request], [data-place])')].find(item => item.dataset.request === reveal.id || item.dataset.place === reveal.id)
-    if (!item) return
+    if (!item) {
+      if (reveal.seq !== undefined && before !== null && reveal.seq < before && !olderError) void loadOlder()
+      return
+    }
     if (!item.hasAttribute('tabindex')) item.tabIndex = -1 // A message takes the focus only when it is sought.
     following.current = false
     item.focus({ preventScroll: true })
@@ -416,14 +429,15 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     if (!reveal || !revealTaken) return
     const timer = setTimeout(revealTaken, 10_000)
     return () => clearTimeout(timer)
-  }, [reveal, revealTaken])
+  }, [reveal, revealTaken, before])
   const approvalsChanged = useCallback(() => { followEnd(); showRequest() }, [followEnd, showRequest])
 
   return (
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
-      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} name={app?.title} actions={!onClosePanel && headerActions} start={<>
+      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} name={app?.title ?? (topic && (topics.titleOf(id ?? '') || t('New chat')))} actions={!onClosePanel && headerActions} start={<>
         {onClosePanel ? <button className="icon-button" type="button" onClick={onClosePanel} aria-label={changeText(language, 'close')} title={changeText(language, 'close')}><X size={18} /></button>
         : <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>}
+        {topic && id && <TopicMenu key={topic.slug} userId={userId} topic={topic} chat={id} go={{ chat: showChat, goals: onGoals, tasks: onTasks, app: openApp }} />}
         <ChatOptions open={optionsOpen} setOpen={setOptionsOpen}>
         <ModelPicker generating={activeTurn !== null} userId={userId} id={id} settingsVersion={settingsVersion} onSettings={onSettings} onSaving={setModelSaving} />
         {id && <PermissionPicker key={id} userId={userId} sessionId={id} streamState={transcript.permission}
@@ -468,7 +482,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               {agentCards.last}
               {transcript.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} userId={userId} />)}
               {signShown && <div className={waiting ? 'generation-row' : 'generation-row generation-follow'} role="status">
-                <HarnessAvatar className="reply-mark" size={30} state={chiefState} />
+                <HarnessAvatar className="reply-mark" size={30} state={chiefState} shifts={isMain} />
                 <TypingBubble label={t('{name} is writing', { name: called })} emoji={sign?.emoji} />
               </div>}
             </div>

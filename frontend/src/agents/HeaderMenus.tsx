@@ -8,7 +8,7 @@ import { useTask, useTasks, useTeam } from './useAgents'
 import type { WaitingItem, WaitingList } from './waiting'
 import './agents.css'
 
-function HeaderMenu({ icon, label, title, count, children }: { icon: ReactNode; label: string; title: string; count: number; children: (close: () => void) => ReactNode }) {
+export function HeaderMenu({ icon, label, title, count, children }: { icon: ReactNode; label: string; title: string; count: number; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false), root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), panel = useId()
   useEffect(() => {
     if (!open) return

@@ -101,6 +101,7 @@ async function main_() {
     await group.locator('.sidebar-apps-toggle').click()
     assert.equal(await group.locator('.sidebar-app:visible').count(), 5)
     // A topic's chats show its pinned apps; other chats show none.
+    await button(page, 'Chats in Travel').click()
     for (const [name, wanted] of [['Lisbon in May', ['Budget']], ['Something else', []], ['Travel', ['Budget']]]) {
       await page.locator('.chat-link', { hasText: name }).click()
       await page.locator('.chat-row.selected', { hasText: name }).waitFor()

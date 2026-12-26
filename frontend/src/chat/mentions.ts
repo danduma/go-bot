@@ -19,6 +19,30 @@ export function mentionable(apps: AppRow[], topics: Topic[]): Mention[] {
   ]
 }
 
+export type MentionPart = string | (Mention & { text: string })
+const inWord = (letter?: string) => letter !== undefined && /[\p{L}\p{Nd}\p{M}_-]/u.test(letter)
+/** A text with its tags apart, found as the Host finds them: the longest name wins, and a name ends where its word does. */
+export function mentionParts(text: string, all: Mention[]): MentionPart[] {
+  const parts: MentionPart[] = [], letters = Array.from(text)
+  const names = all.flatMap(item => (item.kind === 'topic' ? [item.name, item.id] : [item.name]).map(name => ({ item, name: Array.from(name) }))).sort((a, b) => b.name.length - a.name.length)
+  let from = 0
+  for (let at = 0; at < letters.length; at++) {
+    if (letters[at] !== '@' || inWord(letters[at - 1]) || letters[at - 1] === '@') continue
+    const found = names.find(({ name }) => {
+      const end = at + 1 + name.length
+      return letters.slice(at + 1, end).join('').toLocaleLowerCase() === name.join('').toLocaleLowerCase()
+        && !inWord(letters[end]) && !(letters[end] === '.' && inWord(letters[end + 1]))
+    })
+    if (!found) continue
+    const end = at + 1 + found.name.length
+    if (at > from) parts.push(letters.slice(from, at).join(''))
+    parts.push({ ...found.item, text: letters.slice(at, end).join('') })
+    from = end; at = end - 1
+  }
+  if (from < letters.length || !parts.length) parts.push(letters.slice(from).join(''))
+  return parts
+}
+
 /** Names that begin with the text first, then those with a later word that does. */
 export function mentionChoices(all: Mention[], query: string): Mention[] {
   const wanted = query.toLocaleLowerCase()

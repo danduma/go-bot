@@ -6,7 +6,7 @@ export type Duty = {
   path: string; topic: string; slug: string; title: string; when: string; schedule?: string; instructions: string
   paused: boolean; askFirst: boolean; scheduleId?: string; nextRun?: string; problem?: string; lastResult?: DutyResult
 }
-export type Topic = { slug: string; title: string; sessionId: string; path: string; archived: boolean; duties: Duty[] }
+export type Topic = { slug: string; title: string; sessionId: string; path: string; archived: boolean; duties: Duty[]; /** In its lasting chat. */ unread?: number }
 export type PlacedDuty = { topic: Topic; duty: Duty }
 
 /** Archived topics too, since their tasks stay in the list. */

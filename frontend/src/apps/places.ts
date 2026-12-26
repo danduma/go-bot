@@ -5,8 +5,19 @@ import type { AppRequest } from './bridge.ts'
 type Listed = { sessionId: string; topic?: string }
 type Events = { connecting: boolean; subscribe(key: string, listener: () => void): () => void }
 
+/** What the pages of apps and the message box need to know about topics. The web keeps it in TopicsManager. */
+export type PlacesView = {
+  topics: Topic[]
+  subscribe(listener: () => void): () => void
+  snapshot(): number
+  active(): Topic[]
+  title(slug: string): string
+  topicOf(chat: string): string | undefined
+  open(chat: string): void
+}
+
 /** The account's topics, and the topic of the chat on screen. Apps are shown by them. */
-export class Places {
+export class Places implements PlacesView {
   topics: Topic[] = []
   /** The slug by chat, and '' for a chat outside topics. */
   private chats = new Map<string, string>()

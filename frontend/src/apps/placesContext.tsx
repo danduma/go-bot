@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from 'react'
 import { AppCacheContext } from './cacheContext'
-import { Places } from './places'
+import { Places, type PlacesView } from './places'
 import type { AppRow } from './bridge'
 
 // Without a provider there are no topics: a page on its own still shows its apps.
-export const PlacesContext = createContext(new Places(async () => { throw Error('Topics unavailable') }))
+export const PlacesContext = createContext<PlacesView>(new Places(async () => { throw Error('Topics unavailable') }))
 
 export function usePlaces() {
   const places = useContext(PlacesContext)

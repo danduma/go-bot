@@ -4,13 +4,15 @@ import { APIError, deleteSchedule, editSchedule, getTopics, pauseDuty, removeDut
 import { useLocale } from '../locale'
 import type { TranscriptCache } from '../chat/transcriptCache'
 import { dutyProblem, taskPlace, unscheduledDuties, type Topic } from './duties'
+import { byTopic } from '../topics/filter'
+import { TopicFilter } from '../topics/TopicFilter'
 import { DutyDetail, DutyNews, TaskFact, TopicFact } from './DutyDetail'
 import { ScheduleEditor } from './ScheduleEditor'
 import { scheduleGroup, scheduleProblem, scheduleRule, scheduleSession, scheduleTime, type Schedule } from './schedules'
 
-export function Tasks({ userId, cache, onChat }: { userId: string; cache: TranscriptCache; onChat: (id: string) => void }) {
+export function Tasks({ userId, cache, topic, onTopic, onChat }: { userId: string; cache: TranscriptCache; topic?: string; onTopic: (slug?: string) => void; onChat: (id: string) => void }) {
   const { t, language } = useLocale()
-  const [tasks, setTasks] = useState<Schedule[]>([])
+  const [allTasks, setTasks] = useState<Schedule[]>([])
   const [topics, setTopics] = useState<Topic[]>([])
   const [tab, setTab] = useState<'upcoming' | 'completed'>('upcoming')
   const [selected, select] = useState<string>()
@@ -41,8 +43,9 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
     const off = ['@schedule', '@topics'].map(name => cache.subscribe(name, () => { void load() }))
     return () => { off.forEach(stop => stop()); inFlight.current?.abort() }
   }, [cache, load])
+  const tasks = byTopic(allTasks, topic)
   const shown = tasks.filter(task => scheduleGroup(task) === tab).sort((a, b) => a.record.scheduledAt.localeCompare(b.record.scheduledAt))
-  const allDuties = unscheduledDuties(topics, tasks), duties = tab === 'upcoming' ? allDuties : []
+  const allDuties = unscheduledDuties(topics, allTasks).filter(row => !topic || row.topic.slug === topic), duties = tab === 'upcoming' ? allDuties : []
   const openDuty = duties.find(({ duty }) => duty.path === selected) ?? (shown.length ? undefined : duties[0])
   const task = openDuty ? undefined : shown.find(task => task.record.id === selected) ?? shown[0]
   const place = task && taskPlace(task, topics), resting = Boolean(place?.resting)
@@ -68,11 +71,12 @@ export function Tasks({ userId, cache, onChat }: { userId: string; cache: Transc
   const status = { active: 'Active', paused: 'Paused', ended: 'Completed' }
   return <section className={'tasks-page page-enter' + (selected ? ' task-detail-open' : '')}>
     <div className="page-intro"><div><h1>{t('Tasks')}</h1><p>{t('Scheduled work, all in one place.')}</p></div><button className="icon-button" title={t('Refresh tasks')} aria-label={t('Refresh tasks')} disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spinner' : ''} /></button></div>
+    <TopicFilter topic={topic} onTopic={slug => { select(undefined); onTopic(slug) }} />
     <div className="task-tabs" role="tablist" aria-label={t('Tasks')}>{(['upcoming', 'completed'] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setTab(value); select(undefined) }}>
       {value === 'upcoming' ? <CalendarClock size={16} /> : <CheckCheck size={16} />}{t(value === 'upcoming' ? 'Upcoming' : 'Completed')}<span>{tasks.filter(task => scheduleGroup(task) === value).length + (value === 'upcoming' ? allDuties.length : 0)}</span>
     </button>)}</div>
     {error && <p className="feedback" role="alert">{t(error)}</p>}
-    {!tasks.length && !allDuties.length && busy ? <div className="page-empty"><CalendarClock size={30} /><p>{t('Loading tasks…')}</p></div> : !shown.length && !duties.length ? <div className="page-empty"><CalendarDays size={32} strokeWidth={1.3} /><h2>{t(tab === 'upcoming' ? 'No upcoming tasks' : 'No completed tasks')}</h2><p>{t('Ask your agent to schedule something in a conversation.')}</p></div> : <div className="tasks-body">
+    {!tasks.length && !allDuties.length && busy ? <div className="page-empty"><CalendarClock size={30} /><p>{t('Loading tasks…')}</p></div> : !shown.length && !duties.length ? <div className="page-empty"><CalendarDays size={32} strokeWidth={1.3} /><h2>{t(tab === 'upcoming' ? 'No upcoming tasks' : 'No completed tasks')}</h2><p>{t(topic ? 'Nothing is planned in this topic.' : 'Ask your agent to schedule something in a conversation.')}</p></div> : <div className="tasks-body">
       <div className="task-list" role="group" aria-label={t(tab === 'upcoming' ? 'Upcoming' : 'Completed')}>{shown.map(item => <button type="button" key={item.record.id} className={'task-row' + (item === task ? ' selected' : '')} onClick={() => select(item.record.id)}>
         <span className="task-row-icon"><CalendarClock size={18} strokeWidth={1.65} /></span><span className="task-row-copy"><strong>{item.record.title}</strong><span>{scheduleRule(item, language, t)}</span><small>{[taskPlace(item, topics).title, item.status === 'active' ? scheduleTime(item.record.scheduledAt, language, item.record.timeZone) : t(status[item.status])].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={15} />
       </button>)}{duties.map(({ topic, duty }) => <button type="button" key={duty.path} className={'task-row' + (duty === openDuty?.duty ? ' selected' : '')} onClick={() => select(duty.path)}>

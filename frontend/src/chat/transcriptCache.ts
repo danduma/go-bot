@@ -29,6 +29,8 @@ export class TranscriptCache {
   connecting = true
   /** A reply finished or a question arrived. Replayed history does not count. */
   onAttention?: (id: string, kind: 'approval' | 'question' | 'completed') => void
+  /** What is unread in a chat changed, on this device or another. */
+  onRead?: (id: string, data: unknown) => void
   private readonly heard = new Map<string, number>()
   /** The calls whose questions wait in each chat. */
   private readonly asked = new Map<string, string>()
@@ -119,6 +121,7 @@ export class TranscriptCache {
       else if (type === 'sessions.changed') this.notify('@sessions')
       return
     }
+    if (type === 'chat.read') { this.onRead?.(id, data); return }
     // The chat moved to another topic, perhaps on another device.
     if (type === 'sessions.changed') { this.notify('@sessions'); this.notify('@moved'); return }
     if (type === 'session.unavailable') {

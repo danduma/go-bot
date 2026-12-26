@@ -13,15 +13,18 @@ import { AppCache } from './apps/cache'
 import type { AppRow } from './apps/bridge'
 import { browserAppStorage } from './apps/browserStorage'
 import { AppCacheContext } from './apps/cacheContext'
-import { Places } from './apps/places'
 import { PlacesContext } from './apps/placesContext'
-import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
+import { TopicsManager } from './topics/TopicsManager'
+import { TopicsContext } from './topics/useTopics'
+import type { Topic } from './tasks/duties'
+import { useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LanguagePicker, useLocale } from './locale'
 import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
-import { request, APIError, archiveSession, renameSession, createSession, listSessions, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
+import { request, APIError, archiveSession, renameSession, createSession, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
-import { Chat, type Outgoing } from './chat/Chat'
+import { Chat, type Outgoing, type Reveal } from './chat/Chat'
+import { drafts } from './chat/Composer'
 import { TranscriptCache } from './chat/transcriptCache'
 import { HostConnection } from './chat/hostConnection'
 import { Sidebar } from './sessions/Sidebar'
@@ -54,8 +57,10 @@ const Plugins = separate(() => import('./extensions/Plugins').then(module => mod
 const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
 
 function currentRoute(): AppRoute {
-  return parseRoute(window.location.pathname, imageGenerationSettingsEnabled)
+  return parseRoute(address(), imageGenerationSettingsEnabled)
 }
+/** The page with its filter, to come back to. */
+function address() { return window.location.pathname + window.location.search }
 
 function settingsNavigationAllowed(resume: () => void) {
   return window.dispatchEvent(new CustomEvent('kami:settings-navigation', { cancelable: true, detail: { resume } }))
@@ -82,7 +87,7 @@ export function App() {
   const leave = () => window.history.replaceState(null, '', '/')
   return <ExtensionDialogs>{account && !account.paused ? <AccountChat key={account.userId} userId={account.userId} appAccess={account.appAccess}
     onStopped={() => { leave(); change({ ...account, paused: true }) }}
-    onSignOut={() => { leave(); void signOut().catch(() => {}); setLastName(undefined); change() }} />
+    onSignOut={() => { leave(); drafts.forget(account.userId + '/'); void signOut().catch(() => {}); setLastName(undefined); change() }} />
     : <AccountEntry key={lastName} saved={account} lastName={lastName} onOpen={(next, created) => {
       if (created) leave()
       change({ userId: next.userId, appAccess: next.appAccess })
@@ -93,7 +98,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const { t, language } = useLocale()
  const appRequest = useCallback(<T,>(path: string, options?: RequestInit) => request<T>(path, options, userId), [userId])
   const [appCache] = useState(() => new AppCache(appRequest, browserAppStorage(platform.origin() + '/' + userId), new BrowserAppMedia(platform.origin() + '/' + userId, userId, appAccess, appRequest)))
-  const [places] = useState(() => new Places(appRequest))
+  const [topics] = useState(() => new TopicsManager(appRequest))
+  const anyUnread = useSyncExternalStore(topics.subscribe, topics.anyUnread)
   const board = useMemo(() => boardClient(userId), [userId])
   if (appCache.media) appCache.media.translate = t
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
@@ -104,7 +110,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   })
   const [agents] = useState(() => new AgentsManager(agentsAPI(userId), () => !document.hidden))
   const [waiting] = useState(() => new WaitingList(() => readWaiting(userId)))
-  const [reveal, setReveal] = useState<{ chat: string; id: string }>()
+  const [reveal, setReveal] = useState<Reveal>()
   const revealTaken = useCallback(() => setReveal(undefined), [])
   const [agentAccount, setAgentAccount] = useState<{ id: string }>()
   const [, updateSummaries] = useState(0)
@@ -156,7 +162,6 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const [stopHostError, setStopHostError] = useState('')
   const [hostAttempt, setHostAttempt] = useState(0)
   const [needsModel, setNeedsModel] = useState(false)
-  const [rows, setRows] = useState<SessionRow[]>([])
   const [selected, setSelected] = useState(currentSession)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [filesOpen, setFilesOpen] = useState(false)
@@ -165,13 +170,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const filesOverlay = filesOpen && compact
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [cursor, setCursor] = useState('')
-  const loadedMore = useRef(false)
-  const listedOnce = useRef(false)
   const createInFlight = useRef(false)
-  const listRequest = useRef<AbortController | null>(null)
-  const removed = useRef(new Set<string>())
   const settingsNav = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -204,40 +203,10 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     }
   }
 
-  const refresh = useCallback(async (after = '') => {
-    listRequest.current?.abort()
-    const request = new AbortController()
-    listRequest.current = request
-    if (!listedOnce.current || after) setLoading(true)
-    try {
-      const page = await listSessions(userId, after, request.signal)
-      if (request.signal.aborted) return
-      if (!loadedMore.current || after) setCursor(page.nextCursor ?? '')
-      if (after) loadedMore.current = true
-      setRows(previous => {
-        const merged = new Map(previous.filter(row => !transcriptCache.isUnavailable(row.sessionId)).map(row => [row.sessionId, row]))
-        for (const row of page.sessions) if (!removed.current.has(row.sessionId)) merged.set(row.sessionId, row)
-        return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.sessionId.localeCompare(b.sessionId))
-      })
-    } catch {
-      if (!request.signal.aborted) setError('Could not load chats.')
-    } finally {
-      if (!request.signal.aborted) {
-        listedOnce.current = true
-        setLoading(false)
-      }
-    }
-  }, [userId, transcriptCache])
-
   useEffect(() => {
     if (!hostReady) return
     const connection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
       readHostStream(userId, cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache, agents)
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = transcriptCache.subscribe('@sessions', () => {
-      clearTimeout(refreshTimer)
-      refreshTimer = setTimeout(() => void refresh(), 150)
-    })
     const unsubscribeSummaries = transcriptCache.subscribe('@summaries', () => updateSummaries(version => version + 1))
     const stopAgents = agents.start()
     connection.start()
@@ -246,10 +215,10 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     window.addEventListener('desktop:resume', resume)
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', visible)
-    return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); stopAgents(); unsubscribe(); unsubscribeSummaries(); clearTimeout(refreshTimer) }
-  }, [hostReady, userId, transcriptCache, appCache, agents, refresh])
+    return () => { window.removeEventListener('desktop:resume', resume); window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', visible); connection.stop(); stopAgents(); unsubscribeSummaries() }
+  }, [hostReady, userId, transcriptCache, appCache, agents])
 
-  useEffect(() => hostReady ? places.start(transcriptCache) : undefined, [hostReady, places, transcriptCache])
+  useEffect(() => hostReady ? topics.start(transcriptCache) : undefined, [hostReady, topics, transcriptCache])
   useEffect(() => hostReady ? waiting.follow(transcriptCache) : undefined, [hostReady, waiting, transcriptCache])
 
   useEffect(() => {
@@ -264,7 +233,6 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       }
     }, error => {
       if (active) {
-        setLoading(false)
         setError(accountStartError(error))
       }
     })
@@ -276,7 +244,6 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }, [hostReady, userId])
 
   useEffect(() => {
-    if (hostReady) void refresh()
     function pop() {
       const next = currentRoute()
       setRoute(next)
@@ -286,11 +253,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     }
 
     window.addEventListener('popstate', pop)
-    return () => {
-      listRequest.current?.abort()
-      window.removeEventListener('popstate', pop)
-    }
-  }, [refresh, hostReady])
+    return () => window.removeEventListener('popstate', pop)
+  }, [hostReady, mainSessionId])
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 761px)')
@@ -350,7 +314,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     else if (window.history.state?.returnTo === path) {
       window.history.replaceState({ returnTo: '/' }, '', window.location.href)
     }
-    setRows(previous => previous.filter(row => row.sessionId !== id))
+    topics.removed(id)
     choose(mainSessionId)
     setError('This chat is no longer available.')
   }
@@ -360,7 +324,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     if (section === 'settings') { setDrawerOpen(false); return }
     const complete = () => {
       const next: AppRoute = { section: 'settings', tab }
-      window.history.pushState({ returnTo: window.location.pathname }, '', routePath(next))
+      window.history.pushState({ returnTo: address() }, '', routePath(next))
       setRoute(next)
       setDrawerOpen(false)
     }
@@ -368,14 +332,14 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   const openTab = (tab: SettingsTab) => section === 'settings' ? selectSettings(tab) : openSettings(tab)
-  function showRequest(chat: string, id?: string) { setReveal(id ? { chat, id } : undefined); if (workspaceOpen || selected !== chat) choose(chat) }
+  function showRequest(chat: string, id?: string, seq?: number) { setReveal(id ? { chat, id, seq } : undefined); if (workspaceOpen || selected !== chat) choose(chat) }
   function openWaiting({ chat, request, signIn }: WaitingItem) {
     if (!signIn) { showRequest(chat, request); return }
     if (signIn.kind === 'server') { showPlugins(); return }
     if (signIn.kind === 'agent') setAgentAccount({ id: signIn.id })
     openTab(signIn.kind === 'agent' ? 'agents' : signIn.kind === 'connection' ? 'connections' : 'models')
   }
-  const chatTitle = (id: string) => id === mainSessionId ? chief.called : rows.find(row => row.sessionId === id)?.title ?? ''
+  const chatTitle = (id: string) => id === mainSessionId ? chief.called : topics.titleOf(id)
 
   function showPlugins() {
     const complete = () => {
@@ -388,20 +352,27 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     if (settingsNavigationAllowed(complete)) complete()
   }
 
-  function showTasks() {
+  function showTasks(topic?: string) {
     const complete = () => {
-      const returnTo = window.location.pathname
-      window.history.pushState({ returnTo }, '', '/tasks')
-      setRoute({ section: 'tasks' })
+      const next: AppRoute = { section: 'tasks', ...(topic && { topic }) }
+      window.history.pushState({ returnTo: address() }, '', routePath(next))
+      setRoute(next)
       setDrawerOpen(false)
     }
     if (section !== 'tasks' && settingsNavigationAllowed(complete)) complete()
   }
+  /** Changes which topic the goals or tasks on the screen are of. */
+  function filter(topic?: string) {
+    const next = { ...route, topic } as AppRoute
+    window.history.replaceState(window.history.state, '', routePath(next))
+    setRoute(next)
+  }
 
-  function showBoard(page: BoardPage) {
+  function showBoard(page: BoardPage, topic?: string) {
     const complete = () => {
-      if (boardPage !== page) window.history.pushState({ returnTo: window.location.pathname }, '', routePath({ section: 'board', page }))
-      setRoute({ section: 'board', page }); setDrawerOpen(false)
+      const next: AppRoute = { section: 'board', page, ...(topic && { topic }) }
+      if (address() !== routePath(next)) window.history.pushState({ returnTo: address() }, '', routePath(next))
+      setRoute(next); setDrawerOpen(false)
     }
     if (settingsNavigationAllowed(complete)) complete()
   }
@@ -419,7 +390,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   function showApps(id?: string) {
     const complete = () => {
       const path = routePath({ section: 'apps', id })
-      if (window.location.pathname !== path) window.history.pushState({ returnTo: window.location.pathname }, '', path)
+      if (window.location.pathname !== path) window.history.pushState({ returnTo: address() }, '', path)
       setRoute({ section: 'apps', id })
       setDrawerOpen(false)
       if (id) void appCache.visit(id).catch(() => {})
@@ -464,21 +435,20 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     const clean = text.trim().replace(/\s+/g, ' ')
     const runes = Array.from(clean)
     const title = runes.length > 56 ? runes.slice(0, 55).join('') + '…' : clean
-    setRows(items => items.map(row => row.sessionId === id && !row.title ? { ...row, title } : row))
+    if (!topics.titleOf(id)) topics.titled(id, title)
   }
 
-  async function start() {
+  async function start(topic?: string) {
     if (createInFlight.current || !hostReady) throw new Error('Host unavailable')
     createInFlight.current = true
     setCreating(true)
     setError('')
     setNeedsModel(false)
     try {
-      const { sessionId } = await createSession(userId)
-      setRows(previous => previous.some(row => row.sessionId === sessionId) ? previous
-        : [{ sessionId, createdAt: new Date().toISOString() }, ...previous])
+      const { sessionId } = await createSession(userId, topic)
+      topics.added({ sessionId, createdAt: new Date().toISOString(), topic })
       choose(sessionId)
-      void refresh()
+      topics.refresh()
     } catch (error) {
       if (error instanceof APIError && error.message === 'model_default_required') {
         setError('Set up an endpoint and a default model before creating a chat.')
@@ -486,7 +456,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
         setModelRequired(true)
       } else {
         setError('Could not confirm a new chat. Check the list before trying again.')
-        void refresh()
+        topics.refresh()
       }
       throw error
     } finally {
@@ -519,9 +489,9 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
         return false
       }
     }
-    removed.current.add(row.sessionId)
+    topics.removed(row.sessionId)
+    drafts.keep(userId + '/' + row.sessionId, undefined)
     transcriptCache.delete(row.sessionId)
-    setRows(previous => previous.filter(item => item.sessionId !== row.sessionId))
     if (selected === row.sessionId) {
       if (workspaceOpen) {
         if (window.history.state?.returnTo === '/chat/' + row.sessionId) {
@@ -533,25 +503,33 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     return true
   }
 
+  /** Its chats leave the list with it, so the one on the screen makes way for the main chat. */
+  async function archive(topic: Topic) {
+    const leaves = selected && topics.topicOf(selected) === topic.slug
+    await topics.archive(topic.slug, true)
+    if (leaves) choose(mainSessionId, drawerOpen)
+  }
+  const topicChat = (slug?: string) => topics.active().find(topic => topic.slug === slug)?.sessionId
+
   const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
   return (
-    <AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}><AgentsContext.Provider value={agents}>
+    <AppCacheContext.Provider value={appCache}><TopicsContext.Provider value={topics}><PlacesContext.Provider value={topics}><AgentsContext.Provider value={agents}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '') + (talking ? ' app-talking' : '')}>
-      <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
+      <NavigationRail userId={userId} section={section} page={boardPage} onBoard={page => showBoard(page)} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} unread={anyUnread} stopping={stoppingHost} error={stopHostError}
+        onChats={toggleChats} onTasks={() => showTasks()} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
-      <Sidebar waiting={waiting} cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId && !row.app)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
+      <Sidebar waiting={waiting} cache={transcriptCache} mainChat={mainSessionId} selected={selected} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
-        error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={() => { void start().catch(() => {}) }} onChoose={id => choose(id)} onOpenApp={showApps}
+        error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={topic => { void start(topic).catch(() => {}) }} onChoose={id => choose(id)} onOpenApp={showApps}
         onDelete={remove} onRename={async (row, title) => {
           const updated = await renameSession(userId, row.sessionId, title)
-          setRows(current => current.map(item => item.sessionId === row.sessionId ? { ...item, title: updated.title } : item))
-        }} onMore={() => { void refresh(cursor) }} onClose={closeDrawer}
-        onRetry={() => { setError(''); if (hostReady) void refresh(); else setHostAttempt(attempt => attempt + 1) }} />
+          topics.titled(row.sessionId, updated.title)
+        }} onArchive={archive} onClose={closeDrawer}
+        onRetry={() => { setError(''); if (!hostReady) setHostAttempt(attempt => attempt + 1) }} />
       </div>
       {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen || talking !== undefined) && small || filesOverlay}>
         {section !== 'apps' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={(text, topic) => ask(text, false, places.topics.find(item => item.slug === topic)?.sessionId)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} topic={route.section === 'board' ? route.topic : undefined} onTopic={filter} ask={(text, send, topic) => ask(text, send, topicChat(topic))} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={(text, topic) => ask(text, false, topicChat(topic))} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} topic={route.section === 'tasks' ? route.topic : undefined} onTopic={filter} onChat={id => choose(id)} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
@@ -600,9 +578,9 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
       {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
-        onOpenMenu={toggleChats} onAccepted={(id, text) => { markTitle(id, text); if (appId && id === talking) appCache.expectChange(appId) }} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
+      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onGoals={topic => showBoard('goals', topic)} onTasks={showTasks} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
+        onOpenMenu={toggleChats} onAccepted={(id, text) => { markTitle(id, text); if (appId && id === talking) appCache.expectChange(appId) }} onUnavailable={unavailable} onTitleRefresh={topics.refresh} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
-    </div></AgentsContext.Provider></PlacesContext.Provider></AppCacheContext.Provider>
+    </div></AgentsContext.Provider></PlacesContext.Provider></TopicsContext.Provider></AppCacheContext.Provider>
   )
 }

@@ -7,7 +7,7 @@ import { LanguagePicker, useLocale } from '../locale'
 
 type Props = {
   userId: string; section: 'apps' | 'chats' | 'tasks' | 'plugins' | 'settings' | 'board'; page?: BoardPage; chatsOpen: boolean; filesOpen: boolean
-  ready: boolean; stopping: boolean; error: string
+  ready: boolean; stopping: boolean; error: string; unread: boolean
   onBoard: (page: BoardPage) => void; onApps: () => void; onChats: () => void; onTasks: () => void; onPlugins: () => void; onFiles: () => void; onSettings: () => void
   onStop: () => void; onSignOut: () => void
 }
@@ -38,11 +38,11 @@ export function NavigationRail(props: Props) {
   return <nav className="navigation-rail" aria-label={t('Main navigation')}>
     <button className="rail-brand" type="button" aria-label={t('Open chats')} title="Kami" onClick={props.onChats}><HarnessAvatar className="rail-logo" /></button>
     <div className="rail-links">{items.map(({ id, label, Icon, run }) => <button key={id} type="button" className={'rail-button' + (minor(id) ? ' rail-minor' : '')} onClick={run}
-      disabled={unavailable(id)} aria-label={t(label)} title={t(label)}
+      disabled={unavailable(id)} aria-label={t(label)} title={t(label)} aria-describedby={id === 'chats' && props.unread ? 'rail-unread' : undefined}
       aria-current={id !== 'files' && (props.section === id || props.page === id) ? 'page' : undefined}
       aria-expanded={id === 'chats' ? props.chatsOpen : id === 'files' ? props.filesOpen : undefined}
       aria-controls={id === 'chats' ? 'chat-sidebar' : id === 'files' ? 'host-files' : undefined}>
-      <Icon size={20} strokeWidth={1.65} /><span className="rail-tooltip">{t(label)}</span>
+      <Icon size={20} strokeWidth={1.65} /><span className="rail-tooltip">{t(label)}</span>{id === 'chats' && props.unread && <span id="rail-unread" className="rail-unread" role="img" aria-label={t('New messages')} />}
     </button>)}</div>
     <div className="rail-bottom">
       <button type="button" className="rail-button rail-minor" aria-label={t('Settings')} title={t('Settings')} aria-current={props.section === 'settings' ? 'page' : undefined} onClick={props.onSettings}><Settings2 size={20} strokeWidth={1.65} /><span className="rail-tooltip">{t('Settings')}</span></button>

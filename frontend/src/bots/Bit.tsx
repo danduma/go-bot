@@ -52,8 +52,8 @@ export function Bit({ look, state = 'idle', size = 36, still = false, shifts = f
   </svg>
 }
 
-/** The main bot, as the user set it up. */
-export function ChiefBit(props: Omit<BitProps, 'look' | 'shifts'>) {
-  const { look, shifts } = useChief()
-  return <Bit {...props} look={look} shifts={shifts} />
+/** The main bot, as the user set it up. Only where `shifts` is given may it take other shapes, if the user allows it. */
+export function ChiefBit({ shifts = false, ...props }: Omit<BitProps, 'look'>) {
+  const chief = useChief()
+  return <Bit {...props} look={chief.look} shifts={shifts && chief.shifts} />
 }

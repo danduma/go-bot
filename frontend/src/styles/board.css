@@ -57,7 +57,7 @@
 .board-settings { display: grid; gap: 14px; }
 .board-settings fieldset { display: contents; }
 .board-dialog label, .board-settings label, .board-field { display: grid; gap: 6px; font-size: 13px; font-weight: 550; color: var(--muted); }
-.board-dialog :is(input, textarea), .board-settings textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
+.board-dialog :is(input, textarea, select), .board-settings textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 .board-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .board-chips button { min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface-2); color: var(--ink); font-size: 13px; }
 .board-chips button:is([aria-checked='true'], [aria-pressed='true']) { background: var(--button-ink); color: var(--button-text); }

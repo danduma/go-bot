@@ -2,14 +2,16 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState
 import { ArrowUp, FileText, LoaderCircle, Mic, Plus, Square, X } from 'lucide-react'
 import { useLocale } from '../locale'
 import { addMessageFiles, clipboardMessageFiles, isMessageImage } from './attachments'
-import { Drafts, joinText, MessageIds } from './drafts'
+import { Drafts, joinText, MessageIds, storedDrafts } from './drafts'
+import { platform } from '../platform'
+import { DraftTags } from '../topics/MentionText'
 import type { MessageQuote } from './marks'
 import { Quote } from './MessageParts'
 import { MentionList, useMentions } from './MentionList'
 import { useListening, voiceAvailable } from './voice'
 import { joinSpeech } from './voiceStream'
 
-export const drafts = new Drafts<{ text: string; files: File[]; replyTo?: MessageQuote }>()
+export const drafts = new Drafts<{ text: string; files: File[]; replyTo?: MessageQuote }>(storedDrafts(platform.storage + '-draft/', () => localStorage))
 export const messageIds = new MessageIds()
 
 /** What the chat puts into the message box. */
@@ -104,6 +106,7 @@ export const Composer = memo(function Composer({ handle, input: box, draftKey, b
         </li>)}
       </ul>}
       {fileIssues.length > 0 && <p role="alert" className="feedback attachment-error">{fileIssues.map(issue => t(issue.message, issue.values)).join(' ')}</p>}
+      <DraftTags text={input} />
       <MentionList mentions={mentions} />
       <label className="sr-only" htmlFor="message">{t('Message')}</label>
       <textarea id="message" ref={box} value={input} rows={2} placeholder={t('Ask anything…')}

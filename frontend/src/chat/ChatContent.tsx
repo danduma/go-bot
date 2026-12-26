@@ -1,4 +1,5 @@
 import { AppCard } from '../apps/AppCard'
+import { MentionText } from '../topics/MentionText'
 import { CardView } from './cards/CardView'
 import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useChief } from '../bots/chief'
@@ -42,7 +43,7 @@ export function MessageContent({message,tools,onOpenApp,inlineAnchors,renderInli
             case 'card':
               return <CardView key={block.id} callId={block.callId} card={block.card} userId={address.userId} />
             case 'text':
-              return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}>{block.text}</div>
+              return isAssistant ? <MarkdownText key={block.id} text={splitReplies(block.text).text} /> : <div key={block.id}><MentionText text={block.text} /></div>
             case 'tool':
               return <Activity key={block.id} blocks={[block]} tools={tools} />
             case 'tool-group':

@@ -23,8 +23,13 @@ export type SessionRow = {
   cwd?: string
   /** The slug of the topic that the chat belongs to. */
   topic?: string
+  /** Whether it is the lasting chat of that topic. */
+  topicChat?: boolean
   /** The app whose own chat this is. */
   app?: string
+  /** Messages of Kami that no device has reported as read. */
+  unread?: number
+  lastMessageAt?: string
 }
 
 export type SessionEvent = {
@@ -236,14 +241,9 @@ function sessionPath(id: string) {
   return '/v1/sessions/' + encodeURIComponent(id)
 }
 
-export function listSessions(userId: string, cursor = '', signal?: AbortSignal) {
-  const query = new URLSearchParams({ limit: '30' })
-  if (cursor) query.set('cursor', cursor)
-  return request<{ sessions: SessionRow[]; nextCursor?: string }>('/v1/sessions?' + query, { signal }, userId)
-}
-
-export function createSession(userId: string) {
-  return request<{ sessionId: string }>('/v1/sessions', { method: 'POST' }, userId)
+/** With `topic` the chat belongs to it from the start. */
+export function createSession(userId: string, topic?: string) {
+  return request<{ sessionId: string }>('/v1/sessions', topic ? write('POST', { topic }) : { method: 'POST' }, userId)
 }
 
 export function archiveSession(userId: string, id: string, stopActivity = false) {
