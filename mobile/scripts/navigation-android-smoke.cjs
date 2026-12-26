@@ -1,5 +1,5 @@
 // The four tabs, the list of chats and the settings groups on a phone. Runs on the device in
-// ANDROID_SERIAL with a debug build and Metro on port 8093. Clears the app's data.
+// ANDROID_SERIAL with the test app of agents-native-qa.gradle, whose data it clears. The app of the owner is never touched.
 const assert = require('node:assert/strict')
 const { execFileSync, spawn } = require('node:child_process')
 const fs = require('node:fs')
@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '../..'), out = process.env.NAVIGATION_OUTP
 const serial = process.env.ANDROID_SERIAL
 if (!serial) throw Error('Set ANDROID_SERIAL to the phone to use.')
 const adbPath = process.env.ADB || path.join(process.env.HOME, 'Library/Android/sdk/platform-tools/adb')
-const adb = (...args) => execFileSync(adbPath, ['-s', serial, ...args], { encoding: 'utf8', timeout: 30000 })
+const adb = (...args) => execFileSync(adbPath, ['-s', serial, ...args], { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] })
 // Shared storage holds the owner's media, so nothing goes there.
 const dump = '/data/local/tmp/kami-ui.xml'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -40,8 +40,8 @@ async function scrollTo(label) {
   for (let left = 6; left; left--) { const found = named(nodes(), label)[0]; if (found) return found; input('swipe', '500', '1500', '500', '700', '400'); await wait(400) }
   throw Error('Not found by scrolling: ' + label)
 }
-// QA builds may have a name of their own, beside the app of the owner.
-const app = process.env.KAMI_ANDROID_PACKAGE || 'com.kami.mobile'
+// The test app stands beside an installed Kami.
+const app = 'com.kami.mobile.qa'
 const motion = 'transition_animation_scale'
 const setMotion = value => value === 'null' ? adb('shell', 'settings', 'delete', 'global', motion) : adb('shell', 'settings', 'put', 'global', motion, value)
 
@@ -51,12 +51,12 @@ async function run() {
   const server = spawn(process.execPath, [path.join(root, 'desktop/scripts/navigation-fixture.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] })
   const origin = await new Promise(resolve => createInterface({ input: server.stdout }).once('line', line => resolve(line.trim())))
   const port = new URL(origin).port, moving = adb('shell', 'settings', 'get', 'global', motion).trim(), checks = []
-  const post = (at, body) => fetch(origin + at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const post = (at, body) => fetch(origin + at, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'kami_session=fixture' }, body: JSON.stringify(body) }).then(async reply => assert.ok(reply.ok, at + ': ' + reply.status + ' ' + await reply.text()))
   try {
     await post('/v1/topics', { title: 'Travel' })
     adb('shell', 'pm', 'clear', app); adb('logcat', '-c'); setMotion('0')
-    for (const permission of ['POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT', 'NEARBY_WIFI_DEVICES']) { try { adb('shell', 'pm', 'grant', app, 'android.permission.' + permission) } catch {} }
-    adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:' + port, 'tcp:' + port)
+    for (const permission of ['POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT']) { try { adb('shell', 'pm', 'grant', app, 'android.permission.' + permission) } catch {} }
+    adb('reverse', 'tcp:' + port, 'tcp:' + port)
     adb('shell', 'am', 'start', '-n', app + '/com.kami.mobile.MainActivity'); await wait(2500); started = true
     await find('Manual', undefined, 90); await tap('Manual')
     for (const [label, text] of [['Server address', 'http://127.0.0.1:' + port], ['Account', 'marlo'], ['Password', 'fixture-password']]) {
@@ -70,9 +70,9 @@ async function run() {
     assert.deepEqual(bar.sort((a, b) => rect(a)[0] - rect(b)[0]).map(n => n['content-desc']), ['Chats', 'Today', 'Plans', 'Apps'])
     checks.push('Four tabs: Chats, Today, Plans, Apps')
 
-    await tap('workspace-menu-button'); await find('Side chats'); await wait(400); shot('list')
+    await tap('workspace-menu-button'); await find(/^side chats$/i); await wait(400); shot('list')
     const list = nodes()
-    for (const gone of ['App market', 'Library', 'Family Dashboard', 'workspace-apps-toggle']) assert.equal(named(list, gone).length, 0, gone + ' is not in the list of chats')
+    for (const gone of ['App market', 'Library', 'Chess Training', 'workspace-apps-toggle']) assert.equal(named(list, gone).length, 0, gone + ' is not in the list of chats')
     assert.ok(named(list, 'New chat in Travel').length, 'a topic has its own button for a new chat')
     await back(); checks.push('The list has chats and topics only, and Back closes it')
 
@@ -84,7 +84,7 @@ async function run() {
     await back(); await tap('Scheduled tasks'); await find('Upcoming'); shot('tasks')
     await tap('Goals'); await find('Create a goal'); await back(); checks.push('Plans switches between goals and scheduled tasks')
 
-    await tap('Apps'); await find('Family Dashboard'); shot('apps'); await tap(/^Family Dashboard/); await find('Your ideas, plans and everyday notes.')
+    await tap('Apps'); await find('Family Dashboard'); shot('apps'); await tap(/^Family Dashboard/); await find('Change this app')
     await back(); await find('Search apps'); await back(); checks.push('An app opens from Apps, and Back returns to the grid')
 
     await tap('workspace-menu-button'); await tap('Settings'); await find('Assistant'); await wait(400); shot('settings')

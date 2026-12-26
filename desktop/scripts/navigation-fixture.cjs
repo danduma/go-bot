@@ -1,6 +1,13 @@
 const http = require('node:http')
 const path = require('node:path')
 const { startFixture } = require('./controller-fixture.cjs')
+const day = Date.parse('2026-12-26T09:00:00Z'), made = { createdAt: day, updatedAt: day }
+const board = {
+  goals: [{ id: 'g1', title: 'Learn Spanish', category: 'other', topic: 'travel', progress: 'Lesson 12 of 40', done: false, ...made }, { id: 'g2', title: 'Run 10 km', category: 'health', due: '2027-03-01', done: false, ...made }],
+  ideas: ['Compare night trains', 'Plan the week', 'Sort the photos', 'Find a dentist'].map((title, i) => ({ id: 'i' + i, title, detail: 'Kami can do this for you.', category: i % 2 ? 'Home' : 'Travel', emoji: '💡', prompt: title, createdAt: day })),
+  feed: [{ id: 'p1', title: 'New night train to Lisbon', body: 'A new route opens in spring.', topic: 'Travel', createdAt: day }],
+  media: [], feedBrief: '', personality: '', checkIns: 'normal', running: false,
+}
 async function startNavigationFixture() {
   const names = ['Family Dashboard', 'Chess Training', 'Jolly Mall', 'Scotland Trip Planner', 'Reading room', ...Array.from({ length: 16 }, (_, i) => 'Personal app ' + (i + 1))]
   const types = ['dashboard', 'game', 'shopping', 'travel', 'reading']
@@ -17,7 +24,7 @@ async function startNavigationFixture() {
     return reply({ error: 'unexpected app request: ' + req.method + ' ' + url.pathname }, 404)
   })
   await new Promise(resolve => server.listen(0, '0.0.0.0', resolve))
-  const fixture = await startFixture({ webRoot: path.resolve(__dirname, '../../frontend/dist'), appBackend: 'http://127.0.0.1:' + server.address().port })
+  const fixture = await startFixture({ webRoot: path.resolve(__dirname, '../../frontend/dist'), board, appBackend: 'http://127.0.0.1:' + server.address().port })
   fixture.sessions[1].title = 'Project notes'
   for (const [i, title] of ['Weekly review', 'Reading list', 'Travel ideas', ...Array.from({ length: 24 }, (_, i) => 'Conversation ' + (i + 1))].entries()) fixture.sessions.push({ sessionId: '30000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'), title, createdAt: '2026-11-27T10:00:00Z' })
   return { ...fixture, apps: rows, async close() { await fixture.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }

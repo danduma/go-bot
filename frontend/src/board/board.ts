@@ -11,10 +11,6 @@ export type GoalInput = Partial<Pick<Goal, 'title' | 'category' | 'topic' | 'det
 export type BoardPage = 'feed' | 'ideas' | 'goals' | 'library'
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>
 
-export const goalCategories = [
-  { id: 'health', label: 'Health' }, { id: 'relationships', label: 'Relationships' }, { id: 'finance', label: 'Finance' },
-  { id: 'career', label: 'Career' }, { id: 'interests', label: 'Interests' }, { id: 'productivity', label: 'Productivity' }, { id: 'other', label: 'Other' },
-] as const
 export const checkInLabels = { fewer: 'Fewer', normal: 'Normal', more: 'More' } as const
 
 export function boardApi(request: Request) {

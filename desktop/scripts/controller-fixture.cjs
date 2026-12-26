@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
-async function startFixture({ newcomer = false, webRoot, videos = false, appBackend, appCard, csp, connectors } = {}) {
+async function startFixture({ newcomer = false, webRoot, videos = false, appBackend, appCard, csp, connectors, board } = {}) {
   const id = '10000000-0000-4000-8000-000000000001'
   const events = [
     { seq: 1, type: 'user/message', data: { id: 'user-1', blocks: [{ id: 'u1', type: 'text', text: '帮我整理桌面客户端的实现计划。' }] } },
@@ -185,6 +185,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
       return send(value, status)
     }
     if (url.pathname === '/v1/host/mcp') return send({ status: { servers: [] } })
+    if (url.pathname === '/v1/board' && board) return send(board)
     if (url.pathname === '/v1/board/settings') {
       if (req.method !== 'PATCH') return send(assistant)
       Object.assign(assistant, JSON.parse(body)); res.writeHead(204); res.end(); return
