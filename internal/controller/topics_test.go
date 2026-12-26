@@ -43,6 +43,8 @@ func TestTopicRoutesUseTheSignedInOwnersHost(t *testing.T) {
 		{"archive", "DELETE", "/v1/topics/travel", ""},
 		{"pause duty", "PATCH", "/v1/topics/travel/duties/watch-fares", `{"paused":true}`},
 		{"remove duty", "DELETE", "/v1/topics/travel/duties/%E6%AF%8F%E5%91%A8", ""},
+		{"memory", "GET", "/v1/memory", ""},
+		{"edit note", "PUT", "/v1/memory/notes?path=people%2Fanna.md", `{"text":"Anna","revision":"r1"}`},
 		{"promote", "POST", "/v1/topics", `{"title":"Travel","sessionId":"00000000-0000-4000-8000-000000000001"}`},
 		{"move", "PATCH", "/v1/sessions/00000000-0000-4000-8000-000000000001", `{"topic":"travel"}`},
 		{"read", "PUT", "/v1/sessions/00000000-0000-4000-8000-000000000001/read", `{"seq":4}`},

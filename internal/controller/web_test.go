@@ -25,6 +25,8 @@ func TestControllerServesWebRoutesAndLeavesAPIRoutesDistinct(t *testing.T) {
 		{"/", "GET", "text/html", "no-cache", 200},
 		{"/plugins", "GET", "text/html", "no-cache", 200},
 		{"/tasks", "GET", "text/html", "no-cache", 200},
+		{"/memory", "GET", "text/html", "no-cache", 200},
+		{"/memory?note=people%2Fanna.md", "GET", "text/html", "no-cache", 200},
 		{"/settings/companion", "GET", "text/html", "no-cache", 200},
 		{"/settings/agents", "GET", "text/html", "no-cache", 200},
 		{"/settings/connections", "GET", "text/html", "no-cache", 200},

@@ -52,13 +52,13 @@ function scriptedModel() {
 }
 
 /** Starts the Host in a folder of its own. On a Mac the system also keeps it out of the home folder and off the internet. */
-async function startHost(program, folder, modelPort) {
+async function startHost(program, folder, modelPort, programs = '/usr/bin:/bin') {
   const data = path.join(folder, 'data'), state = path.join(folder, 'state'), temporary = path.join(folder, 'tmp')
   for (const each of [data, state, temporary]) await fs.mkdir(each, { recursive: true })
   await fs.writeFile(path.join(state, 'zone'), 'Europe/London')
   await fs.writeFile(path.join(state, 'model.json'), JSON.stringify({ url: 'http://127.0.0.1:' + modelPort + '/v1', key: 'scripted', name: 'scripted', protocol: 'responses', effort: '' }), { mode: 0o600 })
   const env = {
-    PATH: '/usr/bin:/bin', HOME: data, TMPDIR: temporary, LANG: 'en_US.UTF-8', TZ: 'Europe/London', GIN_MODE: 'release',
+    PATH: programs, HOME: data, TMPDIR: temporary, LANG: 'en_US.UTF-8', TZ: 'Europe/London', GIN_MODE: 'release',
     HOST_ACCOUNT_ID: 'owner', HOST_ID: 'simulated', HOST_API_TOKEN: token, KAMI_SIM_DATA: data, KAMI_SIM_STATE: state, KAMI_SIM_TIME: '2031-03-05T08:00:00Z',
     KAMI_SIM_PRESENT: 'off', KAMI_SIM_REACHABLE: JSON.stringify(process.platform === 'darwin' ? ['127.0.0.1:' + modelPort] : ['everything']),
     KAMI_PLUGIN_CATALOG_URL: 'http://127.0.0.1:9/', KAMI_APP_CATALOG_URL: 'http://127.0.0.1:9/',
@@ -268,7 +268,8 @@ async function journey(browser, program, work, width, shots) {
   } finally { await context.close(); server.closeAllConnections(); server.close(); await host.stop(); model.closeAllConnections(); model.close() }
 }
 
-;(async () => {
+module.exports = { gateway, listen, read, startHost }
+if (require.main === module) (async () => {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'kami-topics-')), shots = process.argv[2]
   let browser
   try {

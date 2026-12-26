@@ -29,6 +29,7 @@ import { ChatOptions } from './ChatOptions'
 import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageQuote } from './marks'
 import type { MessageCalls } from './MessageParts'
 import { TypingBubble } from './TypingBubble'
+import { WhyThis } from '../memory/WhyThis'
 import { currentSign } from './sign'
 import { useAwaited } from './useAwaited'
 import { useOpened } from './useOpened'
@@ -95,6 +96,8 @@ type ChatProps = {
   /** Shows the goals or tasks of a topic. */
   onGoals: (topic: string) => void
   onTasks: (topic: string) => void
+  /** Shows a note of the memory. */
+  onNote: (path: string) => void
   onSettings: () => void
   onPlugins: () => void
   onConnections: () => void
@@ -108,7 +111,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, onNote, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
@@ -120,6 +123,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
   const [pending, setPending] = useState<Message[]>([])
   const [failure, setFailure] = useTransientFeedback(id)
+  const [why, setWhy] = useState<{ turn: number; quote: MessageQuote }>()
   const [modelRequired, setModelRequired] = useState<'setup' | 'selection'>()
   const [historyError, setHistoryError] = useState('')
   const [connecting, setConnecting] = useState(false)
@@ -381,6 +385,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       ?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }),
     // Kami wrote these words, so they are sent like those of a card.
     choose: (text, tapped) => { void sendReply(text, tapped) },
+    why: (message, messageId) => setWhy({ turn: message.turn!, quote: quoteOf(message, messageId) }),
     open: link => showChat(link.sessionId, link.messageId, link.seq),
   }), [cache, id, userId, sendReply, showChat])
   const openConnections = useStable(onConnections)
@@ -449,6 +454,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
         onSettings={() => { setModelRequired(undefined); onSettings() }} onChoose={() => {
           setModelRequired(undefined); setOptionsOpen(true); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.model-picker-trigger')?.click())
         }} />}
+      {why && id && <WhyThis userId={userId} chat={id} turn={why.turn} close={() => setWhy(undefined)} onNote={onNote} tell={(text, tapped) => deliver(text, [], tapped, true, why.quote)} />}
       {calling && <VoiceCall reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={Boolean(awaitingMessage) || activeTurn !== null || transcript.queue.length > 0} send={text => deliver(text, [])} close={() => setCalling(false)} />}
       {!id ? (
         <div className="chat-empty">

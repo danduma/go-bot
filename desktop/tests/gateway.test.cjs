@@ -94,7 +94,7 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
     // Every page of the app must also open by its address, or a reload shows an error.
     const source = await readFile(join(__dirname, '../../frontend/src/navigation/routes.ts'), 'utf8')
     const pages = (name, prefix) => JSON.parse(new RegExp(name + ': readonly string\\[\\] = (\\[.*\\])').exec(source)[1].replaceAll("'", '"')).map(page => prefix + page)
-    for (const route of ['/', '/tasks', '/plugins', '/apps', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
+    for (const route of ['/', '/tasks', '/plugins', '/apps', '/memory', '/memory?note=people%2Fanna.md', '/chat/00000000-0000-0000-0000-000000000000', ...pages('settingsTabs', '/settings/'), ...pages('boardPages', '/')]) {
       const response = await run(new Request('kami://desktop' + route))
       assert.equal(response.status, 200)
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)

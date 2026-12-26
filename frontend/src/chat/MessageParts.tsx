@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, Copy, Reply, SmilePlus, X } from 'lucide-react'
+import { ArrowRight, Check, Copy, Info, Reply, SmilePlus, X } from 'lucide-react'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { copyMarkdown } from './MarkdownText'
@@ -19,6 +19,8 @@ export type MessageCalls = {
   choose: (text: string, tapped: number) => void
   /** Opens the chat that a message is about. */
   open: (link: Link) => void
+  /** Shows the notes that entered a reply. */
+  why: (message: Message, messageId: string) => void
 }
 
 /** Leads to the chat with the whole result. The Host sets it, so it does not depend on Kami's words. */
@@ -66,6 +68,7 @@ export function MessageFooter({ message, place, mark, calls }: { message: Messag
         clearTimeout(timer.current)
         void copyMarkdown(text).then(() => setCopy('Copied'), () => setCopy('Copy failed. Try again.')).then(() => { timer.current = setTimeout(() => setCopy(''), 2200) })
       }}>{copy === 'Copied' ? <Check size={15} /> : <Copy size={15} />}</button>}
+      {assistant && message.turn !== undefined && <button type="button" aria-label={t('Why this?')} title={t('Why this?')} onClick={() => calls.why(message, place)}><Info size={15} /></button>}
       {copy && <span className="sr-only" role="status">{t(copy)}</span>}
     </div>
   </div>

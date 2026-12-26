@@ -655,7 +655,23 @@ them. An empty name or look is the default. The name appears in the main chat's 
 `GET /v1/board/memory` returns `user`, `notes` and a `revision`. `user` is the text of
 `me/preferences.md` in the account's memory folder and `notes` that of `me/core.md`. Send that
 revision with `PATCH /v1/board/memory` and only the texts that changed. A `409
-memory_changed` means the assistant saved something since; read the memory again.
+memory_changed` means the assistant saved something since; read the memory again. Mobile
+still uses this pair; Web and Desktop use the notes themselves:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /v1/memory` | All notes by folder, each with its `revision` |
+| `GET /v1/memory/search?q=` | Notes that hold any of the words, best first |
+| `GET /v1/memory/notes?path=` | One note, with its `text` in Markdown |
+| `PUT /v1/memory/notes?path=` | Save `text` and `description` with the `revision` that was read |
+| `DELETE /v1/memory/notes?path=&revision=` | Delete the note and the links to it |
+
+`409 memory_changed` means that the note is another one by now, and nothing was saved. Read
+it again and show both. A PUT without `revision` makes a note that is not there. A `fixed`
+note can be emptied but not deleted. Deleting a note leaves the chats as they are.
+
+`GET /v1/sessions/{id}/recall?turn=` tells what entered a reply: `result.notes`, chosen
+before it, and `read`, which Kami looked up while it answered.
 
 `GET /v1/board/notices?after=<seq>` lists messages that the assistant sent on its
 own. Without `after` it returns only the latest sequence. Fetching a notice does not

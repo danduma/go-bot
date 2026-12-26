@@ -972,6 +972,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 		return nil
 	}})
+	memoryHTTP := memoryRoutes(accountMemory)
 	pluginHTTP := extensions.Handler()
 	mcpHTTP := mcpManager.Handler()
 	channelHTTP, connectorHTTP := channelService.Handler(), connectorService.Handler()
@@ -1064,6 +1065,10 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			}
 			if r.URL.Path == board.Path || strings.HasPrefix(r.URL.Path, board.Path+"/") {
 				boardHTTP.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == memoryPath || strings.HasPrefix(r.URL.Path, memoryPath+"/") {
+				memoryHTTP.ServeHTTP(w, r)
 				return
 			}
 			if accountPlugins.servePluginAsset(w, r) {

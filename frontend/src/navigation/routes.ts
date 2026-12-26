@@ -10,6 +10,8 @@ export type AppRoute =
   /** Goals and tasks can show those of one topic. */
   | { section: 'board'; page: BoardPage; topic?: string }
   | { section: 'tasks'; topic?: string }
+  /** `note` is the path of the open note. */
+  | { section: 'memory'; note?: string }
   | { section: 'plugins' }
   | { section: 'settings'; tab: SettingsTab }
 
@@ -19,12 +21,13 @@ const workspacePath = /^\/(chat|apps)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{
 
 export function parseRoute(address: string, imageGenerationEnabled = true): AppRoute {
   const [path, query] = address.split('?')
-  const topic = new URLSearchParams(query).get('topic')
+  const topic = new URLSearchParams(query).get('topic'), note = new URLSearchParams(query).get('note')
   const tab = path.startsWith('/settings/') ? path.slice('/settings/'.length) : ''
   if (settingsTabs.includes(tab)) {
     return { section: 'settings', tab: tab === 'image-generation' && !imageGenerationEnabled ? 'models' : tab as SettingsTab }
   }
   if (boardPages.includes(path.slice(1))) return { section: 'board', page: path.slice(1) as BoardPage, ...(topic && path === '/goals' && { topic }) }
+  if (path === '/memory') return { section: 'memory', ...(note && { note }) }
   if (path === '/plugins') return { section: 'plugins' }
   if (path === '/tasks') return { section: 'tasks', ...(topic && { topic }) }
   const match = workspacePath.exec(path)
@@ -38,6 +41,7 @@ export function parseRoute(address: string, imageGenerationEnabled = true): AppR
 
 export function routePath(route: AppRoute): string {
   if (route.section === 'settings') return '/settings/' + route.tab
+  if (route.section === 'memory') return '/memory' + (route.note ? '?' + new URLSearchParams({ note: route.note }) : '')
   const query = 'topic' in route && route.topic ? '?' + new URLSearchParams({ topic: route.topic }) : ''
   if (route.section === 'board') return '/' + route.page + query
   if (route.section === 'chats') return route.id ? '/chat/' + route.id : '/'

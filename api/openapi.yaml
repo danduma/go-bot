@@ -3283,6 +3283,107 @@ paths:
           description: Unsupported provider
         '404':
           description: Account not found
+  /v1/memory:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: List the notes of the memory folder
+      operationId: listNotes
+      responses:
+        '200':
+          description: Notes by folder. One that cannot be read is listed by its file name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items: {$ref: '#/components/schemas/MemoryNoteRow'}
+        '503': {description: memory_unavailable}
+  /v1/memory/search:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Find the notes that hold any of the words, best first
+      operationId: searchNotes
+      parameters:
+      - {name: q, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The first 20 notes, each with up to 5 lines that match
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [found, notes]
+                properties:
+                  found: {type: integer, description: How many notes match}
+                  notes:
+                    type: array
+                    items:
+                      type: object
+                      required: [path, title]
+                      properties:
+                        path: {type: string}
+                        title: {type: string}
+                        description: {type: string}
+                        lines: {type: array, items: {type: string}}
+        '503': {description: memory_unavailable}
+  /v1/memory/notes:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: path, in: query, required: true, schema: {type: string}, description: 'Path from the memory folder, such as people/anna.md'}
+    get:
+      summary: Read a note
+      operationId: readNote
+      responses:
+        '200':
+          description: The note
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemoryNote'}
+        '400': {description: invalid_path}
+        '404': {description: note_not_found}
+        '503': {description: memory_unavailable}
+    put:
+      summary: Save the owner's edit of a note
+      description: Dates, sources and all other front matter stay. An empty description is taken from the text. Without a revision the note must not exist and is made.
+      operationId: saveNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, description: Markdown below the heading. It may be empty.}
+                description: {type: string}
+                title: {type: string, description: Only for a note that is made.}
+                revision: {type: string, description: The revision that was read.}
+      responses:
+        '200':
+          description: The note as it is saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemoryNote'}
+        '400': {description: invalid_path or invalid_request}
+        '404': {description: note_not_found; it was deleted since it was read}
+        '409': {description: memory_changed; read the note again and show both versions}
+        '503': {description: memory_unavailable}
+    delete:
+      summary: Delete a note
+      description: Links to it go from the other notes. What was said in chats stays there.
+      operationId: deleteNote
+      parameters:
+      - {name: revision, in: query, required: true, schema: {type: string}, description: The revision that was read.}
+      responses:
+        '204': {description: 'Deleted, including a repeated request'}
+        '400': {description: invalid_path}
+        '409': {description: 'memory_changed, or note_fixed for a note that can only be emptied'}
+        '503': {description: memory_unavailable}
   /v1/topics:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -3928,6 +4029,16 @@ paths:
                         always: {type: string, description: Text that is there in every turn}
                         chosen: {type: string, description: Text that was there for this turn only}
                         failure: {type: string, description: Why something could not be recalled}
+                    read:
+                      type: array
+                      description: Notes that Kami looked up itself while it answered.
+                      items:
+                        type: object
+                        required: [path, how]
+                        properties:
+                          path: {type: string}
+                          title: {type: string}
+                          how: {type: string, enum: [read, search], description: 'The whole note, or lines of it in a search'}
         '404': {description: Session not found}
   /v1/sessions/{id}/transcript:
     parameters:
@@ -5061,6 +5172,27 @@ components:
       properties:
         messageId: {type: string, description: The message as transcripts name it}
         seq: {type: integer, minimum: 0}
+    MemoryNoteRow:
+      type: object
+      required: [path, title, description, revision]
+      properties:
+        path: {type: string, description: Path from the memory folder. The folder tells what the note is about.}
+        title: {type: string}
+        type: {type: string, description: 'Profile, Preference, Person, Commitment, Topic, Duty, Note or another word'}
+        description: {type: string}
+        state: {type: string}
+        starts: {type: string}
+        ends: {type: string}
+        revision: {type: string, description: Changes with every change of the file.}
+        fixed: {type: boolean, description: It can be emptied but not deleted.}
+        broken: {type: boolean, description: Its front matter cannot be read, and its text is the whole file.}
+    MemoryNote:
+      allOf:
+      - $ref: '#/components/schemas/MemoryNoteRow'
+      - type: object
+        required: [text]
+        properties:
+          text: {type: string, description: Markdown without the heading that repeats the title}
     MessageLink:
       type: object
       description: The message in a topic that a line in the main chat is about. The Host sets it; it is not part of the text.

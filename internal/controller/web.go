@@ -17,7 +17,7 @@ type WebOptions struct {
 // webPages are the client routes without an ID. Keep them in step with
 // frontend/src/navigation/routes.ts so that refreshing a page reopens it.
 var webPages = map[string]bool{
-	"/": true, "/apps": true, "/tasks": true, "/plugins": true,
+	"/": true, "/apps": true, "/tasks": true, "/memory": true, "/plugins": true,
 	"/feed": true, "/ideas": true, "/goals": true, "/library": true, "/settings/personality": true,
 	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
 	"/settings/proactive": true, "/settings/companion": true, "/settings/speech": true,
