@@ -35,6 +35,7 @@ export function useAuthorization(api: AuthorizationAPI, cache: TranscriptCache) 
     locked.current = true; setBusy(true); setError('')
     try {
       const next = await work()
+      if (!next?.id || !authorizationLabel[next.status]) throw Error('Unexpected authorization answer')
       if (alive.current) { adopt(next); reload() }
       return true
 

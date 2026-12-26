@@ -77,12 +77,30 @@ by name.
 | Setting | Effect |
 | --- | --- |
 | Only read (default) | Requests that would change something are refused |
-| Ask me before each change | Kami shows you the exact request and makes the change only after you press **Allow once** |
+| Ask before what can't be undone | Kami archives, labels or edits by itself. Before it sends, permanently deletes or does anything else that cannot be undone, it shows you the exact request and waits until you press **Allow once** |
 | Make changes without asking | Kami sends changes directly |
 
-A new connection can only read. Google and Microsoft then get a sign-in that
-cannot change anything, whatever Kami tries; choosing another setting needs a new
-sign-in.
+A connection added in Settings can only read, unless you choose otherwise.
+Google and Microsoft then get a sign-in that cannot change anything, whatever Kami
+tries. One added from a **Connect** card in a chat also starts with a sign-in that
+can only read. The first time Kami needs to change something there, a second card
+asks you to allow changes, and Kami still asks before what can't be undone.
+
+### Parts of an account
+
+For Google and Microsoft 365 you tick what Kami may use: mail, calendar, files. Kami asks the
+service only for those. A Connect card ticks what the task needs, and you can tick
+more. Under **Settings → Connections** you can change this at any time:
+
+- **Add a part**: tick it and press **Allow**. Kami keeps using the others until you have signed in.
+- **Remove a part**: untick it. Kami stops using it at once and deletes its searchable
+  copy. Google and Microsoft may still list the permission until you remove Kami in
+  your account there, but Kami does not use it.
+- To remove the last part, remove the connection.
+
+If you leave out a part on the service's own page, or take it back there later,
+the rest keeps working and Settings shows what is missing. Connections from before
+this choice existed keep everything they had.
 
 The same setting covers the tools of a service connected through the browser or
 an MCP server. Kami treats every tool as a change unless the service marks it as

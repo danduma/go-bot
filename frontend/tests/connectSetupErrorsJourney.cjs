@@ -17,11 +17,12 @@ async function main() {
   const work = await fs.mkdtemp(path.join(os.homedir(), '.kami-connect-errors-'))
   let browser, server
   const errors = [], requests = []
+  const attempt = { id: 'attempt-1', key: 'connector/google', method: 'browser', status: 'running', prompts: [], notices: [], createdAt: 1, updatedAt: 1 }
   const adapters = {
-    native: `import React from 'react'; export const View=({children})=><div>{children}</div>; export const Text=({children})=><span>{children}</span>; export const Switch=()=>{throw Error('Unexpected confirmation')}; export const Linking={openURL:()=>{throw Error('Unexpected external link')}};`,
-    ui: `import React from 'react'; export const s={}; export const Hint=({children})=>children?<p role="alert">{children}</p>:null; export const Button=({label,onPress,disabled,busy})=><button disabled={disabled||busy} onClick={onPress}>{label}</button>; export const Field=({label,value,onChangeText,secureTextEntry})=><label>{label}<input type={secureTextEntry?'password':'text'} value={value} onChange={e=>onChangeText(e.target.value)}/></label>; export const Sheet=()=>{throw Error('Unexpected sign-in')};`,
+    native: `import React from 'react'; export const View=({children})=><div>{children}</div>; export const Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>; export const StyleSheet={create:x=>x,hairlineWidth:1}; export const Text=({children})=><span>{children}</span>; export const Switch=()=>{throw Error('Unexpected confirmation')}; export const Linking={openURL:()=>{throw Error('Unexpected external link')}};`,
+    ui: `import React from 'react'; export const s={}; export const Hint=({children})=>children?<p role="alert">{children}</p>:null; export const Button=({label,onPress,disabled,busy})=><button disabled={disabled||busy} onClick={onPress}>{label}</button>; export const Field=({label,value,onChangeText,secureTextEntry})=><label>{label}<input type={secureTextEntry?'password':'text'} value={value} onChange={e=>onChangeText(e.target.value)}/></label>; export const Sheet=({title,children})=><div role="dialog" aria-label={title}>{children}</div>; export const SheetScroll=({children})=><div>{children}</div>; export const accent='#000',ink='#000',muted='#000';`,
     frame: `import React from 'react'; export const CardFrame=({title,children,note})=><section role="region" aria-label={title}><p>{note}</p>{children}</section>;`,
-    auth: `export const AuthorizationProgress=()=>{throw Error('Unexpected authorization')}; export const MCPDetails=AuthorizationProgress;`,
+    auth: `export const AuthorizationProgress=()=><span>Sign-in progress</span>; export const MCPDetails=()=>{throw Error('Unexpected authorization')};`,
     files: `export const Paths={document:'synthetic'}; export class File {exists=true; text(){return Promise.resolve(localStorage.getItem('native-language')||'')} create(){} write(value){localStorage.setItem('native-language',value)}}`,
     device: `export const getLocales=()=>navigator.languages.map(languageTag=>({languageTag}));`,
   }
@@ -72,7 +73,8 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
           await fs.writeFile(stateFile,JSON.stringify(flow))
           res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:'invalid_connection_request',message:diagnostic})); return
         } else if(at === '/v1/connectors/chat/saved-chat/saved-call') value=JSON.parse(await fs.readFile(stateFile,'utf8'))
-        else if(at === '/v1/host/extensions/authorization') value=[]
+        else if(at === '/v1/host/extensions/authorization') value=req.method==='GET'?[]:attempt
+        else if(at === '/v1/host/extensions/authorization/attempt-1') value=attempt
         else if(at === '/v1/host/mcp') value={status:{servers:[]}}
         else throw Error('Unexpected endpoint '+at)
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(value))
@@ -90,7 +92,7 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       const origin=`http://127.0.0.1:${server.address().port}`
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort())
       await page.goto(origin+(native?'/?mobile':'/'))
-      const card=page.getByRole('region',{name:'Connect Google'})
+      const card=page.getByRole('region',{name:/Gmail/})
       await page.getByRole('combobox').selectOption('ja')
       const field=(language,name)=>card.getByLabel(connectSetupText(language,name),{exact:true})
       await field('ja','Google Cloud project ID').fill('synthetic-project')
@@ -119,7 +121,8 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       await field('en','Temporary Cloud access token').fill('synthetic-token')
       await field('en','Downloaded Desktop client JSON').fill(existingJSON)
       await submit.click()
-      await card.getByRole('button',{name:'Sign in',exact:true}).waitFor()
+      await card.getByText('Finish signing in with Google to go on.').waitFor()
+      await page.getByRole('dialog').waitFor()
       assert.deepEqual(requests.at(-1),{step:'project',values:{desktopJSON:existingJSON}})
       assert.equal(await field('en','Downloaded Desktop client JSON').count(),0)
       await page.close()

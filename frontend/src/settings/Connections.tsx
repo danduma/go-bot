@@ -5,6 +5,8 @@ import { authorizationAPI, mcpAuthorizationAPI } from '../api/extensions'
 import type { TranscriptCache } from '../chat/transcriptCache'
 import { AuthorizationDialog } from '../extensions/Authorizations'
 import { authorizationURL, useAuthorization } from '../extensions/useAuthorization'
+import { accountName, permissionHints, toggled } from '../connections/permissions'
+import { permissionText } from '../connections/permissionText'
 import { useLocale } from '../locale'
 import { reason } from './reason'
 import './connections.css'
@@ -160,7 +162,7 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
       {connection.status === 'signin' && !link && <button type="button" className="model-secondary" disabled={busy || signingIn} onClick={connection.method === 'app' ? onSignIn : () => { void browse() }}>{t('Sign in')}</button>}
       {link && <a className="model-secondary" href={link} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}
     </Row>
-    {connection.error && <p className="account-error" role="alert">{t(connection.error)}</p>}
+    {connection.error && <p className="account-error" role="alert">{connection.error === 'Sign in again to allow what you chose.' ? permissionText(language, connection.error) : t(connection.error)}</p>}
     {error && <p className="account-error" role="alert">{error}</p>}
     {expanded && <div className="model-form provider-form"><fieldset disabled={busy}>
       {service?.readOnly ? <ReadOnlyNote /> : <label>{t('What Kami may do')}
@@ -168,8 +170,16 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
           {(Object.keys(accessLabels) as ConnectionAccess[]).map(access => <option key={access} value={access}>{t(accessLabels[access])}</option>)}
         </select>
       </label>}
+      {!!connection.permissions?.length && <div className="connection-checks" role="group" aria-label={permissionText(language, 'What Kami may use')}><strong>{permissionText(language, 'What Kami may use')}</strong>
+        {connection.permissions.map(part => {
+          const parts = toggled(connection.permissions!, part.id)
+          return <div key={part.id} className="connection-permission"><label><input type="checkbox" checked={part.chosen} disabled={!parts} onChange={() => { if (parts) void update({ parts }) }} />
+            <span>{t(part.name)}<small>{part.missing && connection.status !== 'signin' ? permissionText(language, part.allowed ? '{service} allows only reading here so far.' : '{service} has not allowed this yet.', { service: accountName(connection.service) ?? connection.name }) : permissionText(language, permissionHints[part.id])}</small></span></label>
+            {part.missing && connection.status !== 'signin' && <button type="button" className="model-secondary" disabled={signingIn} aria-label={permissionText(language, 'Allow') + ': ' + t(part.name)} onClick={onSignIn}>{permissionText(language, 'Allow')}</button>}</div>
+        })}
+      </div>}
       {!!service?.sources?.length && connection.method !== 'signin' && <div className="connection-checks" role="group" aria-label={t('Keep searchable')}><strong>{t('Keep searchable')}</strong>
-        {service.sources.map(source => {
+        {service.sources.filter(source => connection.permissions?.find(part => part.id === source.id)?.chosen ?? true).map(source => {
           const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
           return <label key={source.id}><input type="checkbox" checked={on} onChange={() => { void update({ index: on ? connection.index.filter(id => id !== source.id) : [...connection.index, source.id] }) }} />
             <span>{t(source.name)}<small>{!on ? '' : row?.error ? row.error : row?.at ? t('{count} items, updated {time}', { count: number(row.items), time: new Date(row.at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Waiting to be read')}</small></span></label>
@@ -205,13 +215,14 @@ function Fields({ fields, values, onChange }: { fields: ConnectionField[]; value
 }
 
 function AddService({ user, service, redirect, reload, onAdded }: { user: string; service: ConnectionService; redirect: string; reload: () => void; onAdded: (connection: Connection) => void }) {
-  const { t } = useLocale(), { busy, error, change } = useChange(reload)
+  const { t, language } = useLocale(), { busy, error, change } = useChange(reload)
+  const [parts, setParts] = useState((service.permissions ?? []).slice(0, 1).map(part => part.id))
   // A key gives search. The browser sign-in needs no setup but only live tools.
   const [method, setMethod] = useState<ConnectionMethod>(service.methods[service.methods.length - 1])
   const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('read')
   return <form className="model-form provider-form" onSubmit={event => {
     event.preventDefault()
-    void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }) })))
+    void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }), ...(service.permissions?.length && { parts }) })))
   }}><fieldset disabled={busy}>
     {service.methods.length > 1 && <div className="connection-checks" role="radiogroup" aria-label={t('How to connect')}>
       {[...service.methods].reverse().map(option => <label key={option}><input type="radio" name={'method-' + service.id} checked={method === option} onChange={() => setMethod(option)} />
@@ -221,12 +232,16 @@ function AddService({ user, service, redirect, reload, onAdded }: { user: string
       <Steps steps={service.steps ?? []} help={service.help}>{method === 'app' && <p className="model-muted">{t('Redirect address')}: <code>{service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</code></p>}</Steps>
       {service.id === 'spotify' && <p className="model-muted">{t('Spotify uses PKCE; only your client ID is needed.')}</p>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
+      {!!service.permissions?.length && <div className="connection-checks" role="group" aria-label={permissionText(language, 'What Kami may use')}><strong>{permissionText(language, 'What Kami may use')}</strong>
+        {service.permissions.map(part => <label key={part.id}><input type="checkbox" checked={parts.includes(part.id)} onChange={event => setParts(event.target.checked ? [...parts, part.id] : parts.filter(id => id !== part.id))} />
+          <span>{t(part.name)}<small>{permissionText(language, permissionHints[part.id])}</small></span></label>)}
+      </div>}
       {service.readOnly ? <ReadOnlyNote /> : <label>{t('What Kami may do')}<select value={access} onChange={event => setAccess(event.target.value as ConnectionAccess)}>
         {(Object.keys(accessLabels) as ConnectionAccess[]).map(option => <option key={option} value={option}>{t(accessLabels[option])}</option>)}
       </select></label>}
     </>}
     {error && <p className="account-error" role="alert">{error}</p>}
-    <button type="submit" className="account-submit">{t(busy ? 'Connecting…' : 'Connect')}</button>
+    <button type="submit" className="account-submit" disabled={method !== 'signin' && !!service.permissions?.length && !parts.length}>{t(busy ? 'Connecting…' : 'Connect')}</button>
   </fieldset></form>
 }
 

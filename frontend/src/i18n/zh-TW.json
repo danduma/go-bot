@@ -1281,7 +1281,7 @@
   "Could not save the change. Try again.": "無法儲存變更，請再試一次。",
   "Open the setup page": "開啟設定頁面",
   "Only read": "僅讀取",
-  "Ask me before each change": "每次變更前詢問我",
+  "Ask before what can't be undone": "無法復原的變更先詢問我",
   "Make changes without asking": "直接變更，不需詢問",
   "Connections": "連結",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "連結你的郵件、行事曆、檔案、工作和程式碼。Kami 會在此 Host 上保留一份私人副本以便搜尋，並且只依你在這裡允許的方式使用每個帳號。",

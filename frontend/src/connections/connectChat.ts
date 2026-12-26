@@ -1,4 +1,4 @@
-import type { ConnectionField } from '../api/connectionCalls.ts'
+import type { ConnectionField, Permission } from '../api/connectionCalls.ts'
 
 type Send = <T>(path: string, options?: RequestInit) => Promise<T>
 export type SetupStep = 'project' | 'personal' | 'credentials'
@@ -13,6 +13,10 @@ export type ConnectFlow = {
   fields?: ConnectionField[]
   url?: string
   error?: string
+  permissions?: Permission[]
+  /** The card asks to make changes, not only to read. */
+  changes?: boolean
+  access?: 'read' | 'ask' | 'write'
 }
 export type ConnectChatCalls = ReturnType<typeof connectChatCalls>
 
@@ -24,7 +28,7 @@ export function connectChatCalls(send: Send, session: string, call: string) {
   })
   return {
     read: (signal?: AbortSignal) => send<ConnectFlow>(path, { signal }),
-    start: () => post('', {}),
+    start: (permissions?: string[]) => post('', permissions?.length ? { permissions } : {}),
     check: (step: SetupStep, values: Record<string, string>) => post('/check', { step, values }),
   }
 }

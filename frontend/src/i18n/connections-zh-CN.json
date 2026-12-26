@@ -2,7 +2,7 @@
   "Could not save the change. Try again.": "无法保存更改，请重试。",
   "Open the setup page": "打开设置页面",
   "Only read": "仅读取",
-  "Ask me before each change": "每次更改前询问我",
+  "Ask before what can't be undone": "无法撤销的更改先询问我",
   "Make changes without asking": "直接更改，无需询问",
   "Connections": "连接",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "连接你的邮件、日历、文件、任务和代码。Kami 会在此 Host 上保留一份私有副本以便搜索，并且只按你在这里允许的方式使用每个账户。",

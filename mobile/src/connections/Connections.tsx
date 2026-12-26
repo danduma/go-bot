@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { accessLabels, connectionCalls, methodLabels, type Connection, type ConnectionAccess, type ConnectionField, type ConnectionInput, type ConnectionMethod, type ConnectionService, type Connections as Data } from '../../../frontend/src/api/connectionCalls'
 import type { TranscriptCache } from '../../../frontend/src/chat/transcriptCache'
+import { permissionHints, accountName, toggled } from '../../../frontend/src/connections/permissions'
+import { permissionText } from '../../../frontend/src/connections/permissionText'
 import { authorizationURL, useAuthorization } from '../../../frontend/src/extensions/useAuthorization'
 import type { Controller } from '../api'
 import { authorizationAPI, mcpAuthorizationAPI } from '../extensions/api'
@@ -58,12 +60,18 @@ function Account({ api, calls, data, connection, open, onToggle, reload, signing
   useEffect(() => { if (connection.status === 'connected') setLink(undefined) }, [connection.status])
   const browse = () => change(async () => { setLink(authorizationURL((await mcpAuthorizationAPI(api).start(connection.id)).url)) })
   return <Card title={connection.name} text={[connection.account, status].filter(Boolean).join(' · ')} open={open} onToggle={onToggle} below={<>
-    <Hint error>{error || (connection.error ? t(connection.error) : undefined)}</Hint>
+    <Hint error>{error || (connection.error ? connection.error === 'Sign in again to allow what you chose.' ? permissionText(language, connection.error) : t(connection.error) : undefined)}</Hint>
     {connection.status === 'signin' && !link && <Button label={t('Sign in')} busy={busy || signingIn} onPress={connection.method === 'app' ? onSignIn : () => { void browse() }} />}
     {link && <Link label="Continue in browser" url={link} />}
   </>}>
     {service?.readOnly ? <ReadOnlyNote /> : <Choice label="What Kami may do" value={connection.access} options={accessOptions} disabled={busy} onChange={access => { void update({ access }) }} />}
-    {connection.method !== 'signin' && !!service?.sources?.length && <View><Text style={s.caption}>{t('Keep searchable')}</Text>{service.sources.map(source => {
+    {!!connection.permissions?.length && <View><Text style={s.caption}>{permissionText(language, 'What Kami may use')}</Text>{connection.permissions.map(part => {
+      const parts = toggled(connection.permissions!, part.id)
+      return <View key={part.id}><Toggle label={part.name} checked={part.chosen} disabled={busy || !parts} onChange={() => { if (parts) void update({ parts }) }} />
+        {part.missing && connection.status !== 'signin' && <View style={[s.row, { flexWrap: 'wrap' }]}><Text style={[s.meta, { flex: 1 }]}>{permissionText(language, part.allowed ? '{service} allows only reading here so far.' : '{service} has not allowed this yet.', { service: accountName(connection.service) ?? connection.name })}</Text>
+          <TextAction label={permissionText(language, 'Allow')} disabled={busy || signingIn} onPress={onSignIn} /></View>}</View>
+    })}</View>}
+    {connection.method !== 'signin' && !!service?.sources?.length && <View><Text style={s.caption}>{t('Keep searchable')}</Text>{service.sources.filter(source => connection.permissions?.find(part => part.id === source.id)?.chosen ?? true).map(source => {
       const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
       return <View key={source.id}><Toggle label={source.name} checked={on} disabled={busy} onChange={() => { void update({ index: on ? connection.index.filter(id => id !== source.id) : [...connection.index, source.id] }) }} />
         {on && <Text style={s.meta}>{row?.error ? row.error : row?.at ? t('{count} items, updated {time}', { count: number(row.items), time: new Date(row.at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Waiting to be read')}</Text>}</View>
@@ -90,10 +98,11 @@ function Fields({ fields, values, onChange }: { fields: ConnectionField[]; value
 }
 
 function AddService({ calls, service, redirect, reload, onAdded }: { calls: Calls; service: ConnectionService; redirect: string; reload: () => void; onAdded: (connection: Connection) => void }) {
-  const { t } = useLocale(), { busy, error, change } = useChange(reload)
+  const { t, language } = useLocale(), { busy, error, change } = useChange(reload)
   // A key gives search. The browser sign-in needs no setup but only live tools.
   const [method, setMethod] = useState<ConnectionMethod>(service.methods[service.methods.length - 1])
   const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('read')
+  const [parts, setParts] = useState((service.permissions ?? []).slice(0, 1).map(part => part.id))
   const missing = method !== 'signin' && (service.fields ?? []).some(field => !field.optional && !field.default && !values[field.id]?.trim())
   return <>
     {service.methods.length > 1 && <><Choice label="How to connect" value={method} options={[...service.methods].reverse().map(value => ({ value, label: methodLabels[value] }))} disabled={busy} onChange={setMethod} />
@@ -103,10 +112,12 @@ function AddService({ calls, service, redirect, reload, onAdded }: { calls: Call
       {method === 'app' && <Text selectable style={s.meta}>{t('Redirect address')}: {service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</Text>}
       {service.id === 'spotify' && <Hint>{t('Spotify uses PKCE; only your client ID is needed.')}</Hint>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
+      {!!service.permissions?.length && <View><Text style={s.caption}>{permissionText(language, 'What Kami may use')}</Text>{service.permissions.map(part => <View key={part.id}>
+        <Toggle label={part.name} checked={parts.includes(part.id)} disabled={busy} onChange={on => setParts(on ? [...parts, part.id] : parts.filter(id => id !== part.id))} /><Text style={s.meta}>{permissionText(language, permissionHints[part.id])}</Text></View>)}</View>}
       {service.readOnly ? <ReadOnlyNote /> : <Choice label="What Kami may do" value={access} options={accessOptions} disabled={busy} onChange={setAccess} />}
     </>}
     <Hint error>{error}</Hint>
-    <Button primary label={t(busy ? 'Connecting…' : 'Connect')} busy={busy} disabled={missing} onPress={() => { void change(async () => onAdded(await calls.add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }) }))) }} />
+    <Button primary label={t(busy ? 'Connecting…' : 'Connect')} busy={busy} disabled={missing || !!service.permissions?.length && !parts.length} onPress={() => { void change(async () => onAdded(await calls.add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }), ...(service.permissions?.length && { parts }) }))) }} />
   </>
 }
 

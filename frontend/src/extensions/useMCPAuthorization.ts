@@ -27,8 +27,8 @@ export function useMCPAuthorization(api: MCPAuthorizationAPI, cache: TranscriptC
  async function run(work: () => Promise<void>) {
   if (locked.current) return
   locked.current = true; setBusy(true); setError('')
-  try { await work() }
-  catch (error) { if (alive.current) setError(connectionFailure(error)) }
+  try { await work(); return true }
+  catch (error) { if (alive.current) setError(connectionFailure(error)); return false }
   finally { locked.current = false; if (alive.current) { setBusy(false); reload() } }
  }
  const open = (server: MCPServer) => run(async () => {

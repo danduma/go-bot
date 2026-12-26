@@ -11,6 +11,7 @@ const root = path.resolve(__dirname, '../..'), src = root + '/frontend/src'
 async function main() {
   const work = await fs.mkdtemp(path.join(os.homedir(), '.kami-connect-setup-'))
   let browser, server, started = false, step = 'project', failed = false, done = false
+  const attempt = { id: 'attempt-1', key: 'connector/google', method: 'browser', status: 'running', prompts: [], notices: [], createdAt: 1, updatedAt: 1 }
   const checks = [], errors = []
   const fields = {
     project: [{ id: 'desktopJSON', label: 'Downloaded Desktop client JSON', secret: true, optional: true }, { id: 'projectId', label: 'Google Cloud project ID' }, { id: 'cloudAccessToken', label: 'Temporary Cloud access token', secret: true }],
@@ -47,8 +48,9 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
           if (step === 'credentials') done = true
           else step = step === 'project' ? 'personal' : 'credentials'
         } else if (at === '/v1/connectors/chat/saved-chat/saved-call') {
-          if (req.method === 'POST') { assert.deepEqual(body, {}); started = true }
-        } else if (at === '/v1/host/extensions/authorization') value = []
+          if (req.method === 'POST') { assert.deepEqual(body, { permissions: ['mail'] }); started = true }
+        } else if (at === '/v1/host/extensions/authorization') value = req.method === 'GET' ? [] : attempt
+        else if (at === '/v1/host/extensions/authorization/attempt-1') value = attempt
         else if (at === '/v1/host/mcp') value = { status: { servers: [] } }
         else throw Error('Unexpected endpoint: ' + at)
         value ??= done ? { service: 'google', status: 'signin', connectionId: 'google', method: 'app' }
@@ -62,8 +64,8 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
     page.setDefaultTimeout(8000); page.on('pageerror', error => errors.push(String(error)))
     await page.route('https://**/*', route => route.abort())
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
-    const card = page.getByRole('region', { name: 'Connect Google' })
-    await card.getByRole('button', { name: 'Connect', exact: true }).click()
+    const card = page.getByRole('region', { name: 'Connect Gmail' })
+    await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
     const check = card.getByRole('button', { name: 'Check this step', exact: true })
     assert.equal(await check.isDisabled(), true)
     await card.getByLabel('Google Cloud project ID', { exact: true }).fill('synthetic-project')
@@ -82,7 +84,9 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
     await check.click()
     await card.getByLabel('Downloaded Desktop client JSON', { exact: true }).fill('{"installed":{"project_id":"synthetic-project"}}')
     await check.click()
-    await card.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+    // The last step goes straight on to the sign-in.
+    await page.getByRole('dialog').waitFor()
+    await card.getByText('Finish signing in with Google to go on.', { exact: true }).waitFor()
     assert.equal(checks.length, 4)
     assert.deepEqual(Object.keys(checks[3].values), ['desktopJSON'])
     assert.equal(await card.getByLabel('Downloaded Desktop client JSON', { exact: true }).count(), 0)

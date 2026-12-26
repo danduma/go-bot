@@ -226,7 +226,8 @@ approve it.
 - **"Typing yes is enough"** is a setting, off by default. When it is on, the Host itself
   looks for a plain "yes" typed by the owner in that chat after the request, when it is the
   only one waiting there. Only the owner can change this setting, or the access of a connection.
-- A new connection still starts on "Only read". "Make changes without asking" stays
+- A connection added in Settings starts on "Only read". One added from a chat reads first
+  and asks once more before its first change. "Make changes without asking" stays
   as a choice per connection that only the owner can make.
 - **Where it appears:** in the chat that started the work, whoever does it: Kami, a CLI
   worker, a duty or an app's job. In the owner's Telegram, Slack or Discord, a line

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Linking, Switch, Text, View } from 'react-native'
-import { Check, Plug } from 'lucide-react-native'
+import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { CalendarDays, Check, Folder, Mail, Plug } from 'lucide-react-native'
 import type { ConnectCard as Card } from '../../../frontend/src/chat/cards/card'
 import type { ConnectionField } from '../../../frontend/src/api/connectionCalls'
-import { googleSetup, setupInput, signInAddress } from '../../../frontend/src/connections/connectChat'
+import { googleSetup, setupInput, signInAddress, type ConnectFlow } from '../../../frontend/src/connections/connectChat'
 import { connectText } from '../../../frontend/src/connections/text'
+import { permissionText, type PermissionText } from '../../../frontend/src/connections/permissionText'
+import { connectView, explanation, permissionHints } from '../../../frontend/src/connections/permissions'
 import { connectSetupError } from '../../../frontend/src/connections/setupErrors'
 import { connectSetupText, setupNotes } from '../../../frontend/src/connections/setupText'
 import { useConnectFlow } from '../../../frontend/src/connections/useConnectFlow'
@@ -12,58 +14,112 @@ import { useConnectAuthorization } from '../../../frontend/src/connections/useCo
 import { AuthorizationProgress, MCPDetails } from '../extensions/Authorizations'
 import { CardFrame } from '../cards/CardView'
 import { useLocale } from '../locale'
-import { Button, Field, Hint, s, Sheet } from '../ui'
+import { accent, Button, Field, Hint, ink, muted, s, Sheet, SheetScroll } from '../ui'
+
+const icons = { mail: Mail, calendar: CalendarDays, files: Folder } as const
 
 export function ConnectCard({ callId, card }: { callId: string; card: Card }) {
   const { t, language } = useLocale()
-  const { flow, busy, failed, load, start, check } = useConnectFlow(callId)
+  const { flow, busy, failed, unread, load, start, check } = useConnectFlow(callId)
   const auth = useConnectAuthorization(flow, load)
-  const [values, setValues] = useState<Record<string, string>>({}), [signingIn, setSigningIn] = useState(false), [linkFailed, setLinkFailed] = useState(false)
-  useEffect(() => setValues({}), [flow?.step, flow?.status])
+  const [touched, setTouched] = useState<Record<string, boolean>>({}), [explaining, setExplaining] = useState(false), [signingIn, setSigningIn] = useState(false), [linkFailed, setLinkFailed] = useState(false)
   useEffect(() => { if (flow?.status !== 'signin') setSigningIn(false) }, [flow?.status])
-  const st = (key: string) => connectSetupText(language, key)
+  const pt = (key: PermissionText, values?: Record<string, string>) => permissionText(language, key, values)
   const ct = (key: Parameters<typeof connectText>[1]) => connectText(language, key)
-  const guide = card.service === 'google' && flow?.status === 'setup' && flow.step ? googleSetup[flow.step] : undefined
-  const url = signInAddress(flow?.url), complete = flow?.status === 'completed'
-  const status = complete ? ct('Your task has continued.') : flow?.status === 'resuming' ? ct('Continuing your task…')
-    : flow?.status === 'signin' ? t('Sign-in needed') : flow?.status === 'connecting' ? t('Connecting…') : undefined
-  const input = setupInput(flow, values)
-  // Offered before the guided steps, for someone who already has a client.
-  const existing = flow?.step === 'project' ? flow.fields?.find(field => field.id === 'desktopJSON') : undefined
+  const view = connectView(card, flow, touched)
+  const url = signInAddress(flow?.url), done = flow?.status === 'completed' || flow?.status === 'resuming'
+  const signing = flow?.status === 'signin' || flow?.status === 'connecting'
+  const problem = flow?.error ? connectSetupError(language, flow.error) : undefined
+  // Nothing on the card is certain while the Host does not answer.
+  const unreachable = unread || (failed || auth.failed) && !problem
   const open = async (address: string) => {
     setLinkFailed(false)
     try { await Linking.openURL(address) } catch { setLinkFailed(true) }
   }
-  const field = (field: ConnectionField) => field.id === 'confirmation'
-    ? <View key={field.id} style={{ gap: 6 }}><Text style={s.body}>{st(field.label)}</Text><Switch accessibilityLabel={st(field.label)} disabled={busy} value={values[field.id] === 'true'} onValueChange={value => setValues(before => ({ ...before, [field.id]: String(value) }))} /></View>
-    : <Field key={field.id} label={st(t(field.label))} placeholder={field.placeholder} secureTextEntry={field.secret && field.id !== 'desktopJSON'} multiline={field.id === 'desktopJSON'} autoCorrect={false} autoCapitalize="none" maxLength={8192}
-      editable={!busy} value={values[field.id] ?? (field.secret ? '' : field.default ?? '')} onChangeText={value => setValues(before => ({ ...before, [field.id]: value }))} />
-  return <CardFrame icon={complete ? Check : Plug} title={card.text} note={[status, flow?.account].filter(Boolean).join(' · ')}>
-    {!!card.reason && !complete && <Text style={s.body}>{card.reason}</Text>}
-    <Text style={s.body}>{ct('New connections can only read. You can allow changes in Settings.')}</Text>
-    {!complete && <Text style={s.meta}>{ct('Your task will continue after sign-in, even if you close Kami.')}</Text>}
-    <Hint error>{(flow?.error ? connectSetupError(language, flow.error) : undefined) || ((failed && !flow?.error) || linkFailed || auth.failed ? t('Could not load connections.') : undefined)}</Hint>
-    <Hint error>{auth.authorization.error || auth.mcp.error ? t(auth.authorization.error || auth.mcp.error) : undefined}</Hint>
-    {flow?.status === 'setup' && flow.step && <View style={{ gap: 10 }}>
-      {existing && <><Text style={s.body}>{st(setupNotes.existing)}</Text>{field(existing)}</>}
-      {guide && <><Text accessibilityRole="header" style={s.body}>{ct(guide.title)}</Text><Text style={s.body}>{ct(guide.text)}</Text><Button label={t('Open the setup page')} onPress={() => void open(guide.url)} /></>}
-      {guide && flow.step && <Text style={s.body}>{st(setupNotes[flow.step])}</Text>}
-      {!!flow.redirect && <Text selectable style={s.meta}>{t('Redirect address')}: {flow.redirect}</Text>}
-      {flow.fields?.filter(item => item !== existing).map(field)}
-      <Button primary label={ct('Check this step')} busy={busy} disabled={input.missing} onPress={() => { void check(flow.step!, input.values).then(saved => { if (saved) setValues({}) }) }} />
+
+  // One tap goes on to the sign-in, when the account needs no setup first.
+  async function go() {
+    const next = await start(view?.send)
+    if (next?.status !== 'signin') return
+    if (next.connectionId) await auth.signIn(next)
+    else if (signInAddress(next.url)) setSigningIn(true)
+  }
+  const Icon = view ? card.permissions?.length === 1 ? icons[card.permissions[0] as keyof typeof icons] ?? Mail : Mail : Plug
+  if (done) return <CardFrame icon={Check} title={view ? view.connected.map(name => t(name)).join(', ') || view.account : card.text} note={[flow.account, pt('Connected')].filter(Boolean).join(' · ')}>
+    {!!view?.refused.length && <Text style={s.meta}>{pt('{name} was not allowed.', { name: view.refused.map(name => t(name)).join(', ') })}</Text>}
+  </CardFrame>
+
+  const title = view ? pt(view.changes ? 'Allow changes in {name}' : 'Connect {name}', { name: t(view.title) }) : card.text
+  const promise = !view ? ct('New connections can only read. You can allow changes in Settings.') : flow?.access === 'write' ? pt('Kami may make changes here without asking, as you chose in Settings.')
+    : pt(view.changes ? 'Kami can then organize things here, such as archive or label. It never sends or permanently deletes anything without your approval.' : 'Kami can read what you tick. It never sends or permanently deletes anything without your approval.')
+  const setup = flow?.status === 'setup' && flow.step
+  const label = view ? pt('Continue with {service}', { service: view.account }) : t(signing ? 'Sign in' : 'Connect')
+  return <CardFrame icon={Icon} title={title}>
+    <View>
+      <Text style={styles.promise}>{promise}</Text>
+      {view && <Pressable accessibilityRole="button" onPress={() => setExplaining(true)} style={({ pressed }) => [styles.more, pressed && s.pressed]}><Text style={styles.moreText}>{pt('Find out more')}</Text></Pressable>}
+    </View>
+    {!setup && view && !view.changes && <View accessibilityLabel={pt('What Kami may use')}>
+      {view.rows.map((row, index) => <Pressable key={row.id} accessibilityRole="checkbox" accessibilityLabel={t(row.name)} accessibilityState={{ checked: row.ticked, disabled: row.fixed || busy }} disabled={row.fixed || busy}
+        onPress={() => setTouched(before => ({ ...before, [row.id]: !row.ticked }))} style={({ pressed }) => [styles.row, index > 0 && styles.nextRow, pressed && s.pressed]}>
+        <View style={[styles.box, row.ticked && styles.ticked, row.allowed && s.disabled]}>{row.ticked && <Check size={15} strokeWidth={3} color="#fff" />}</View>
+        <View style={styles.fill}><Text style={styles.name}>{t(row.name)}</Text><Text style={s.meta}>{pt(row.allowed ? 'Connected' : permissionHints[row.id])}</Text></View>
+      </Pressable>)}
     </View>}
-    {flow?.status === 'signin' && flow.connectionId && <Button primary label={t('Sign in')} busy={busy || auth.opening} onPress={() => void auth.signIn()} />}
-    {url && flow?.status === 'signin' && !flow.connectionId && <Button primary label={t('Sign in')} onPress={() => setSigningIn(true)} />}
-    {(!flow || flow.status === 'failed' || flow.status === 'setup' && !flow.step || flow.status === 'signin' && !flow.connectionId && !url) && <Button primary label={t(flow?.status === 'signin' ? 'Sign in' : 'Connect')} busy={busy} onPress={() => void start()} />}
-    {!complete && <Button label={t('Refresh')} disabled={busy} onPress={() => void load()} />}
+    {signing && !problem && !unreachable && <Text style={s.meta}>{(view ? pt('Finish signing in with {service} to go on.', { service: view.account }) : t(flow?.status === 'connecting' ? 'Connecting…' : 'Sign-in needed')) + ' ' + ct('Your task will continue after sign-in, even if you close Kami.')}</Text>}
+    <Hint error>{unread ? undefined : problem}</Hint>
+    {linkFailed && <Hint error>{t('Could not open the authorization page.')}</Hint>}
+    {unreachable && <Hint error>{unread ? pt('Could not reach Kami.') : t('Could not continue the sign-in. Try again.')}</Hint>}
+    {/* A failed check keeps the form, with everything typed into it. */}
+    {setup ? <Setup key={setup} card={card} flow={flow} busy={busy} open={open} check={async values => {
+        const next = await check(setup, values)
+        if (next?.status === 'signin' && next.connectionId) await auth.signIn(next)
+        return !!next
+      }} />
+      : unreachable ? <Button primary label={pt('Try again')} disabled={busy || auth.opening} onPress={() => void (unread || !flow ? load() : go())} />
+      : <Button primary label={label} busy={busy || auth.opening} disabled={!flow || view && !view.ready} onPress={() => { if (signing && url && !flow?.connectionId) setSigningIn(true); else void go() }} />}
+    {explaining && view && <Sheet title={pt('What Kami can do with your {service} account', { service: view.account })} onClose={() => setExplaining(false)}><SheetScroll>
+      {explanation.map(([heading, text]) => <View key={heading} style={{ gap: 2 }}><Text accessibilityRole="header" style={styles.name}>{pt(heading)}</Text><Text style={styles.promise}>{pt(text, { service: view.account })}</Text></View>)}
+    </SheetScroll></Sheet>}
     {auth.authorization.attempt && <Sheet title={t('Sign in')} onClose={auth.authorization.close}><AuthorizationProgress state={auth.authorization} connection /></Sheet>}
     {auth.mcp.attempt && auth.mcp.selected && <Sheet title={t('Sign in')} onClose={auth.mcp.close}><MCPDetails state={auth.mcp} /></Sheet>}
     {signingIn && url && <Sheet title={t('Sign in')} onClose={() => { setSigningIn(false); void load() }}>
-      <View style={{ gap: 12 }}><Text style={s.body}>{ct('New connections can only read. You can allow changes in Settings.')}</Text>
+      <View style={{ gap: 12 }}><Text style={s.body}>{promise}</Text>
         <Button primary label={t('Continue in browser')} onPress={() => void open(url)} />
-        <Hint error>{linkFailed ? t('Could not load connections.') : undefined}</Hint>
-        <Button label={t('Refresh')} onPress={() => void load()} />
       </View>
     </Sheet>}
   </CardFrame>
 }
+
+/** The steps for an account that needs the owner's own application. */
+function Setup({ card, flow, busy, open, check }: { card: Card; flow: ConnectFlow; busy: boolean; open: (address: string) => Promise<void>; check: (values: Record<string, string>) => Promise<boolean> }) {
+  const { t, language } = useLocale(), [values, setValues] = useState<Record<string, string>>({})
+  const st = (key: string) => connectSetupText(language, key), ct = (key: Parameters<typeof connectText>[1]) => connectText(language, key)
+  const step = flow.step!, guide = card.service === 'google' ? googleSetup[step] : undefined, input = setupInput(flow, values)
+  // Offered before the guided steps, for someone who already has a client.
+  const existing = step === 'project' ? flow.fields?.find(field => field.id === 'desktopJSON') : undefined
+  const change = (id: string, value: string) => setValues(before => ({ ...before, [id]: value }))
+  const field = (field: ConnectionField) => field.id === 'confirmation'
+    ? <View key={field.id} style={{ gap: 6 }}><Text style={s.body}>{st(field.label)}</Text><Switch accessibilityLabel={st(field.label)} disabled={busy} value={values[field.id] === 'true'} onValueChange={value => change(field.id, String(value))} /></View>
+    : <Field key={field.id} label={st(t(field.label))} placeholder={field.placeholder} secureTextEntry={field.secret && field.id !== 'desktopJSON'} multiline={field.id === 'desktopJSON'} autoCorrect={false} autoCapitalize="none" maxLength={8192}
+      editable={!busy} value={values[field.id] ?? (field.secret ? '' : field.default ?? '')} onChangeText={value => change(field.id, value)} />
+  return <View style={{ gap: 10 }}>
+    {existing && <><Text style={s.body}>{st(setupNotes.existing)}</Text>{field(existing)}</>}
+    {guide && <><Text accessibilityRole="header" style={styles.name}>{ct(guide.title)}</Text><Text style={s.body}>{ct(guide.text)}</Text><Button label={t('Open the setup page')} onPress={() => void open(guide.url)} /><Text style={s.body}>{st(setupNotes[step])}</Text></>}
+    {!!flow.redirect && <Text selectable style={s.meta}>{t('Redirect address')}: {flow.redirect}</Text>}
+    {flow.fields?.filter(item => item !== existing).map(field)}
+    <Button primary label={ct('Check this step')} busy={busy} disabled={input.missing} onPress={() => { void check(input.values).then(saved => { if (saved) setValues({}) }) }} />
+  </View>
+}
+
+const styles = StyleSheet.create({
+  promise: { color: muted, fontSize: 15, lineHeight: 21 },
+  more: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  moreText: { color: ink, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 },
+  nextRow: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: muted },
+  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: muted, alignItems: 'center', justifyContent: 'center' },
+  ticked: { backgroundColor: accent, borderColor: accent },
+  fill: { flex: 1, minWidth: 0 },
+  name: { color: ink, fontSize: 15, lineHeight: 21, fontWeight: '600' },
+})

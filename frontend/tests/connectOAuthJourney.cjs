@@ -47,7 +47,7 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
         let value
         if (at === '/v1/connectors/chat/saved-chat/saved-call') {
           if (req.method === 'POST') {
-            assert.deepEqual(body, {})
+            assert.deepEqual(body, { permissions: ['mail'] })
             if (!started) {
               starts++
               if (mcpMode) mcpAttempt = { id: 'mcp-attempt', phase: 'waiting-browser', url: 'https://accounts.example/mcp' }
@@ -81,16 +81,18 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
       page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(String(error)))
       await page.route('https://**/*', route => route.abort())
       await page.goto(`http://127.0.0.1:${server.address().port}/${native ? '?native' : ''}`)
-      const card = page.getByRole('region', { name: 'Connect Google' })
-      await card.getByRole('button', { name: 'Connect', exact: true }).click()
+      const card = page.getByRole('region', { name: 'Connect Gmail' })
+      await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
+      await page.getByRole('dialog').waitFor()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       assert.equal(starts, 1, 'chat POST creates the initial authorization attempt')
-      await card.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
       await page.getByRole('dialog').waitFor()
       assert.equal(starts, 1)
       // Closing and reloading must reopen the same Host attempt.
       await page.getByRole('button', { name: 'Close', exact: true }).click()
       await page.reload()
-      await card.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
       await page.getByRole('dialog').waitFor()
       assert.equal(starts, 1)
       if (native) await page.getByRole('button', { name: 'Continue in browser', exact: true }).click()
@@ -103,33 +105,33 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
         await input.fill(redirect + '?code=synthetic-code&state=synthetic-state')
         await page.getByRole('button', { name: 'Continue', exact: true }).click()
       }
-      await page.getByText('Authorization is ready.', { exact: true }).waitFor()
-      await page.getByRole('button', { name: 'Done', exact: true }).click()
-      await card.getByText('Your task has continued.', { exact: true }).waitFor()
+      // The window closes by itself and the card shows the account.
+      await page.getByRole('region', { name: 'Google' }).getByText('Connected', { exact: true }).waitFor()
       assert.equal(answers, 1)
       await page.reload()
-      await card.getByText('Your task has continued.', { exact: true }).waitFor()
+      await page.getByRole('region', { name: 'Google' }).getByText('Connected', { exact: true }).waitFor()
       await page.close()
     }
     // Connector MCP names are exact IDs, unlike plugin-prefixed server names.
     mcpMode = true; starts = 0; completed = false; started = false
     const page = await browser.newPage({ locale: 'en-US' }); page.setDefaultTimeout(5000)
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
-    const card = page.getByRole('region', { name: 'Connect Google' })
-    await card.getByRole('button', { name: 'Connect', exact: true }).click()
+    const card = page.getByRole('region', { name: 'Connect Gmail' })
+    await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
+      await page.getByRole('dialog').waitFor()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
     assert.equal(starts, 1, 'chat POST creates the initial MCP authorization attempt')
-    await card.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
     await page.getByRole('dialog').waitFor()
     assert.equal(await page.getByRole('dialog').getByRole('link', { name: 'Continue in browser' }).getAttribute('href'), 'https://accounts.example/mcp')
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.reload()
-    await card.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await card.getByRole('button', { name: 'Continue with Google', exact: true }).click()
     await page.getByRole('dialog').waitFor(); assert.equal(starts, 1)
     completed = true; mcpAttempt.phase = 'authorized'
     await page.getByRole('dialog').getByRole('button', { name: 'Refresh', exact: true }).click()
-    await page.getByText('Authorization is ready.', { exact: true }).waitFor()
-    await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
-    await card.getByText('Your task has continued.', { exact: true }).waitFor()
+      // The window closes by itself and the card shows the account.
+    await page.getByRole('region', { name: 'Google' }).getByText('Connected', { exact: true }).waitFor()
     await page.close()
     assert.ok(writes.every(row => row.at.startsWith('/v1/host/extensions/authorization') || row.at.endsWith('/notion/authorize') || row.at === '/v1/connectors/chat/saved-chat/saved-call'), 'no approval, chat message or connection settings writes')
     assert.deepEqual(errors, [])

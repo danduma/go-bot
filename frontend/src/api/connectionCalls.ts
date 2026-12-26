@@ -2,18 +2,23 @@
 type Send = <T>(path: string, options?: RequestInit) => Promise<T>
 
 export type ConnectionField = { id: string; label: string; secret?: boolean; optional?: boolean; default?: string; placeholder?: string }
+/** One part of an account: what the owner chose in Kami, and what the service allows. */
+export type Permission = { id: string; name: string; chosen: boolean; allowed: boolean; changes: boolean; missing?: boolean }
 export type ConnectionMethod = 'signin' | 'app' | 'token'
 export type ConnectionService = { id: string; name: string; category: string; about: string; fields?: ConnectionField[]; steps?: string[]; help?: string; sources?: { id: string; name: string }[]; methods: ConnectionMethod[]
+  /** The parts that can be allowed by themselves. */
+  permissions?: Permission[]
   /** The service can only be read, so there is no access to choose. */
   readOnly?: boolean }
 export type ConnectionAccess = 'read' | 'ask' | 'write'
 export type Connection = {
   id: string; service: string; method: ConnectionMethod; name: string; account?: string; url?: string; values?: Record<string, string>
   access: ConnectionAccess; index: string[]; shell: boolean; error?: string; status: 'connected' | 'connecting' | 'signin' | 'failed'
+  permissions?: Permission[]
   syncing?: boolean; tools?: number; indexed?: { source: string; items: number; at?: string; error?: string }[]
 }
 export type Connections = { services: ConnectionService[]; redirect: string; connections: Connection[] }
-export type ConnectionInput = Partial<Pick<Connection, 'service' | 'method' | 'name' | 'url' | 'values' | 'access' | 'index' | 'shell'>>
+export type ConnectionInput = Partial<Pick<Connection, 'service' | 'method' | 'name' | 'url' | 'values' | 'access' | 'index' | 'shell'>> & { parts?: string[] }
 
 export type ChannelService = { id: string; name: string; tokens: { id: string; label: string; placeholder: string }[]; steps: string[]; help: string }
 export type ChannelConnection = {
@@ -56,7 +61,7 @@ export function refusal(message: string | undefined, fallback: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export const accessLabels: Record<ConnectionAccess, string> = { read: 'Only read', ask: 'Ask me before each change', write: 'Make changes without asking' }
+export const accessLabels: Record<ConnectionAccess, string> = { read: 'Only read', ask: "Ask before what can't be undone", write: 'Make changes without asking' }
 export const methodLabels: Record<ConnectionMethod, string> = { signin: 'Sign in with the browser', app: 'Your own app', token: 'Key or token' }
 export const replyLabels: Record<Channel['reply'], string> = { mentions: 'Anyone who mentions it', all: 'Anyone, whenever it can help', owner: 'Only me' }
 

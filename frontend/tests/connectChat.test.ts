@@ -28,6 +28,7 @@ test('connect flow uses authenticated transport, durable identity and Host-check
     const flow = connectChatCalls(send, 'chat/one', 'call/two')
     assert.equal((await flow.read()).step, 'project')
     await flow.start()
+    await flow.start(['mail', 'files'])
     await assert.rejects(flow.check('project', { invalid: 'yes' }))
     assert.equal((await flow.read()).step, 'project')
     assert.equal((await flow.check('project', {})).step, 'personal')
@@ -41,7 +42,8 @@ test('connect flow uses authenticated transport, durable identity and Host-check
     assert.ok(received.every(call => call.user === 'synthetic-owner'))
     assert.ok(received.every(call => call.path.startsWith('/v1/connectors/chat/chat%2Fone/call%2Ftwo')))
     assert.deepEqual(received[1].body, {}, 'the client cannot set access or submit its own continuation')
-    assert.deepEqual(received[2].body, { step: 'project', values: { invalid: 'yes' } })
+    assert.deepEqual(received[2].body, { permissions: ['mail', 'files'] })
+    assert.deepEqual(received[3].body, { step: 'project', values: { invalid: 'yes' } })
     assert.equal(received.filter(call => /messages|approvals/.test(call.path)).length, 0)
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })

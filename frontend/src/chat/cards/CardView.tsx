@@ -7,15 +7,21 @@ import { scheduleRule, scheduleTime, type Schedule } from '../../tasks/schedules
 import type { CardDay, CardEvent, ChatCard, ChoiceCard, DaysCard, ScheduleCard } from './card'
 import { chosenLabels, choiceText, dayLabel, eventReply, eventTime } from './replies'
 import { useCardReply, useScheduleCard } from './useCards'
+import { CardBoundary } from './CardBoundary'
 import './cards.css'
 
-export function CardView({ callId, card, userId }: { callId: string; card: ChatCard; userId: string }) {
+type Shown = { callId: string; card: ChatCard; userId: string }
+const plain = (text: string) => <div className="chat-card-text">{text}</div>
+
+export const CardView = (shown: Shown) => <CardBoundary fallback={plain(shown.card.text)}><Card {...shown} /></CardBoundary>
+
+function Card({ callId, card, userId }: Shown) {
   switch (card.component) {
     case 'Choice': return <Choice callId={callId} card={card} />
     case 'Days': return <Days callId={callId} card={card} />
     case 'Schedule': return <ScheduledTask card={card} userId={userId} />
     case 'Connect': return <Connect callId={callId} card={card} />
-    case 'Text': return <div className="chat-card-text">{card.text}</div>
+    case 'Text': return plain(card.text)
   }
 }
 

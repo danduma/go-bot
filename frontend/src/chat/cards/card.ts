@@ -14,7 +14,7 @@ export type CardDay = { date: string; events: CardEvent[] }
 export type ChoiceCard = { component: 'Choice'; text: string; title?: string; multiple: boolean; options: CardOption[] }
 export type DaysCard = { component: 'Days'; text: string; title?: string; timeZone?: string; days: CardDay[] }
 export type ScheduleCard = { component: 'Schedule'; text: string; scheduleId: string }
-export type ConnectCard = { component: 'Connect'; text: string; service: string; reason?: string }
+export type ConnectCard = { component: 'Connect'; text: string; service: string; reason?: string; permissions?: string[] }
 export type TextCard = { component: 'Text'; text: string }
 export type ChatCard = ChoiceCard | DaysCard | ScheduleCard | ConnectCard | TextCard
 
@@ -80,7 +80,8 @@ function readComponent(card: Fields, words: string): ChatCard | undefined {
     }
     case 'Connect': {
       const service = text(card.service)
-      return service ? present<ConnectCard>({ component: 'Connect', text: words, service, reason: text(card.reason) }) : undefined
+      return service ? present<ConnectCard>({ component: 'Connect', text: words, service, reason: text(card.reason),
+        permissions: Array.isArray(card.permissions) ? card.permissions.filter(item => typeof item === 'string') : undefined }) : undefined
     }
   }
 }

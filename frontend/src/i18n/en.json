@@ -1281,7 +1281,7 @@
   "Could not save the change. Try again.": "Could not save the change. Try again.",
   "Open the setup page": "Open the setup page",
   "Only read": "Only read",
-  "Ask me before each change": "Ask me before each change",
+  "Ask before what can't be undone": "Ask before what can't be undone",
   "Make changes without asking": "Make changes without asking",
   "Connections": "Connections",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.",

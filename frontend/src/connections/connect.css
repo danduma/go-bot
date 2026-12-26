@@ -1,0 +1,16 @@
+.connect-more { display: inline; min-height: 0; padding: 0; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.connect-permissions { display: grid; }
+.connect-permissions label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 2px; cursor: pointer; }
+.connect-permissions label + label { border-top: 1px solid var(--line); }
+.connect-permissions label:has(:disabled) { cursor: default; }
+.connect-permissions input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.connect-actions { display: grid; gap: 10px; }
+.connect-actions .primary-button { justify-content: center; width: 100%; min-height: 44px; text-align: center; }
+.connect-explanation { text-align: left; }
+.connect-explanation dl { display: grid; gap: 14px; margin: 0; font-size: 13px; line-height: 1.5; }
+.connect-explanation dt { font-weight: 600; }
+.connect-explanation dd { margin: 2px 0 0; color: var(--muted); }
+.connect-waiting { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.connect-waiting strong { display: block; font-weight: 600; color: var(--ink); }
+.chat-card > p[role='alert'], .connect-refused { margin: 0; }
+.chat-card > p[role='alert'] { color: var(--danger); }

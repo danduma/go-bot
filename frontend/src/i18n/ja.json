@@ -1281,7 +1281,7 @@
   "Could not save the change. Try again.": "変更を保存できませんでした。もう一度お試しください。",
   "Open the setup page": "設定ページを開く",
   "Only read": "読み取りのみ",
-  "Ask me before each change": "変更のたびに確認する",
+  "Ask before what can't be undone": "元に戻せない変更の前に確認する",
   "Make changes without asking": "確認せずに変更する",
   "Connections": "接続",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "メール、カレンダー、ファイル、タスク、コードを接続します。Kami は検索のためにこの Host に非公開のコピーを保存し、各アカウントをここで許可した範囲でのみ使用します。",

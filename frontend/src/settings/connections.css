@@ -9,6 +9,7 @@
 .model-form .connection-checks label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
 .model-form .connection-checks input { width: 16px; height: 16px; min-height: 16px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .connection-checks span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.connection-permission { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .connection-checks small:empty { display: none; }
 .model-form details summary { cursor: pointer; font-size: 12px; }
 .model-form details form { display: grid; gap: 15px; justify-items: start; margin-top: 15px; }

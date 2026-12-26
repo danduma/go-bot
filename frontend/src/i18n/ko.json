@@ -1281,7 +1281,7 @@
   "Could not save the change. Try again.": "변경 사항을 저장하지 못했습니다. 다시 시도해 주세요.",
   "Open the setup page": "설정 페이지 열기",
   "Only read": "읽기만",
-  "Ask me before each change": "변경할 때마다 나에게 묻기",
+  "Ask before what can't be undone": "되돌릴 수 없는 변경 전에 묻기",
   "Make changes without asking": "묻지 않고 변경하기",
   "Connections": "연결",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "메일, 캘린더, 파일, 작업, 코드를 연결하세요. Kami는 검색을 위해 이 Host에 비공개 사본을 보관하며, 여기에서 허용한 대로만 각 계정을 사용합니다.",

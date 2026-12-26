@@ -28,16 +28,16 @@ export function useConnectFlow(callId: string) {
     return calls.onConnectionChange(() => { void load() })
   }, [active, calls, load])
   async function change(work: () => Promise<ConnectFlow>) {
-    if (locked.current) return false
+    if (locked.current) return
     locked.current = true; setBusy(true); setActionFailed(false)
     request.current?.abort()
     const seen = ++revision.current
     try {
       const next = await work()
       if (alive.current && seen === revision.current) setFlow(next)
-      return true
-    } catch { if (alive.current && seen === revision.current) setActionFailed(true); return false }
+      return next
+    } catch { if (alive.current && seen === revision.current) setActionFailed(true) }
     finally { locked.current = false; if (alive.current) { setBusy(false); void load() } }
   }
-  return { flow, failed: failed || actionFailed, busy, load, start: () => change(start), check: (step: SetupStep, values: Record<string, string>) => change(() => check(step, values)) }
+  return { flow, failed: failed || actionFailed, unread: failed, busy, load, start: (permissions?: string[]) => change(() => start(permissions)), check: (step: SetupStep, values: Record<string, string>) => change(() => check(step, values)) }
 }

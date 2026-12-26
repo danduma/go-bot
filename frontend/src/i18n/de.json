@@ -1281,7 +1281,7 @@
   "Could not save the change. Try again.": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut.",
   "Open the setup page": "Einrichtungsseite öffnen",
   "Only read": "Nur lesen",
-  "Ask me before each change": "Vor jeder Änderung fragen",
+  "Ask before what can't be undone": "Vor allem fragen, was sich nicht rückgängig machen lässt",
   "Make changes without asking": "Ohne Rückfrage ändern",
   "Connections": "Verbindungen",
   "Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.": "Verbinde deine E-Mails, Kalender, Dateien, Aufgaben und deinen Code. Kami speichert auf diesem Host eine private Kopie, um darin zu suchen, und nutzt jedes Konto nur so, wie du es hier erlaubst.",
