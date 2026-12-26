@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-const settingsSavedHostApplyFailed = "settings_saved_host_apply_failed"
+const (
+	settingsSavedHostApplyFailed = "settings_saved_host_apply_failed"
+	pluginCatalogUnavailable     = "plugin_catalog_unavailable"
+)
 
 type hostPluginSettings struct {
 	store      *accountsettings.Store
@@ -77,8 +80,12 @@ func (m *hostPluginSettings) resolvePlugins(ctx context.Context, settings plugin
 			resolved.Packages[name] = wanted
 		} else if release != nil {
 			resolved.Packages[name] = plugin.RuntimePackage{Version: release.Version, CatalogID: release.ID, Source: release.Source, Builds: release.Builds}
+		} else if ctx.Err() != nil {
+			return resolved, ctx.Err()
 		} else if marketErr != nil {
-			return resolved, marketErr
+			// Its files are gone and only the catalog knows its source. It stays
+			// selected, and must not stop changes to the plugins that are here.
+			continue
 		} else {
 			return resolved, errors.New("selected_plugin_release_unavailable")
 		}
@@ -116,7 +123,7 @@ func (m *hostPluginSettings) pluginView(ctx context.Context, settings plugin.Set
 		}
 	}
 	status.Packages = packages
-	releases, _ := m.marketEntries(ctx)
+	releases, marketErr := m.marketEntries(ctx)
 	entries := make([]plugin.CatalogEntry, 0, len(releases))
 	for _, entry := range catalog.Latest(releases) {
 		display := entry.CatalogEntry
@@ -129,7 +136,11 @@ func (m *hostPluginSettings) pluginView(ctx context.Context, settings plugin.Set
 			}
 		}
 	}
-	return plugin.View{Catalog: entries, Settings: settings.Clone(), Status: status}
+	view := plugin.View{Catalog: entries, Settings: settings.Clone(), Status: status}
+	if marketErr != nil {
+		view.CatalogError = pluginCatalogUnavailable
+	}
+	return view
 }
 
 func (m *hostPluginSettings) savePlugins(w http.ResponseWriter, r *http.Request, settings plugin.Settings, operation, name string) {
@@ -153,8 +164,11 @@ func (m *hostPluginSettings) savePlugins(w http.ResponseWriter, r *http.Request,
 
 func (m *hostPluginSettings) pluginsHTTP(w http.ResponseWriter, r *http.Request) {
 	releases, marketErr := m.marketEntries(r.Context())
-	if marketErr != nil {
-		settingsError(w, 503, "plugin_catalog_unavailable")
+	// Installing and updating need the catalog. Installed plugins are managed
+	// from local state, and the view reports the missing catalog itself, even
+	// when nothing is installed.
+	if marketErr != nil && r.Method == http.MethodPost {
+		settingsError(w, 503, pluginCatalogUnavailable)
 		return
 	}
 
@@ -244,6 +258,12 @@ func (m *hostPluginSettings) pluginsHTTP(w http.ResponseWriter, r *http.Request)
 			if _, err := m.runtime.CheckPackage(r.Context(), name, selection.Version); err != nil {
 				if r.Context().Err() != nil {
 					m.pluginReply(w, r, r.Context().Err())
+					return
+				}
+				// A repair fetches the package again. Without the catalog it cannot
+				// succeed, so keep the selection for a later try.
+				if _, err = m.marketEntries(r.Context()); err != nil {
+					settingsError(w, 503, pluginCatalogUnavailable)
 					return
 				}
 				if err = m.invalidate(r.Context(), name); err == nil {

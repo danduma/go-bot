@@ -12,7 +12,9 @@ type Status struct {
 }
 
 type View struct {
-	Catalog  []CatalogEntry `json:"catalog"`
-	Settings Settings       `json:"settings"`
-	Status   Status         `json:"status"`
+	Catalog []CatalogEntry `json:"catalog"`
+	// CatalogError says why Catalog is empty when the directory was never fetched.
+	CatalogError string   `json:"catalogError,omitempty"`
+	Settings     Settings `json:"settings"`
+	Status       Status   `json:"status"`
 }

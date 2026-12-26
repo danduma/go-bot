@@ -54,11 +54,11 @@ export function Plugins(props: ScreenProps & PageChrome & { embedded?: boolean; 
    </> : <>
     <View style={s.row}><Text style={[s.hint,{flex:1}]}>{t('Extend your agent with plugins reviewed for this project.')}</Text><IconButton label={t('Refresh extensions')} onPress={m.refresh}><RefreshCw size={18} color={muted} /></IconButton></View>
     <View style={market.tabs}>{(['market','installed'] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab === value}} onPress={() => setTab(value)} style={[market.tab,tab === value && market.selected]}><Text style={[market.label,tab === value && market.selectedLabel]}>{t(value === 'market' ? 'Plugin market' : 'Installed')}{value === 'installed' ? ` · ${names.length}` : ''}</Text></Pressable>)}</View>
-    <Feedback error={m.error} notice={m.notice} />
+    <Feedback error={m.error || (tab === 'market' && view?.catalogError ? 'Could not load extensions. Try again.' : '')} notice={m.notice} />
     {m.busy && <View style={s.row}><ActivityIndicator size="small" color={accent} /><Text style={[s.hint,{flex:1}]}>{busyName ? busyName + ' · ' : ''}{t('Plugin changes continue while you use other features.')}</Text></View>}
     {!view && m.loading && <Loading />}
     {view && <>
-     {!(tab === 'market' ? view.catalog.length : names.length) && <Empty title={tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed'} text="Your built-in agent works without plugins. Add packages when you need more capabilities."><Puzzle size={30} color={muted} strokeWidth={1.4} /></Empty>}
+     {!(tab === 'market' ? view.catalog.length || view.catalogError : names.length) && <Empty title={tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed'} text="Your built-in agent works without plugins. Add packages when you need more capabilities."><Puzzle size={30} color={muted} strokeWidth={1.4} /></Empty>}
      <View style={{gap:8}}>{(tab === 'market' ? view.catalog.map(entry => entry.package) : names).map(name => {
       const release = view.catalog.find(row => row.package === name), saved = view.settings.packages[name], state = view.status.instances.find(row => row.package === name)
       const label = release ? release.name : view.status.packages.find(pkg => pkg.name === name)?.title || name

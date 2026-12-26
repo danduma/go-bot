@@ -320,8 +320,13 @@ shipped with the Host. Each Host fetches the directory immediately on startup an
 revalidates every five minutes with ETag. Controller only routes requests. Client
 refresh (including legacy `refresh=true`) reads the current Host snapshot and
 runtime state; it never fetches the upstream directory. A failed scheduled fetch
-retains the last valid snapshot; before the first successful fetch, the market
-returns `plugin_catalog_unavailable`. The market and its resources require a
+retains the last valid snapshot. Before the first successful fetch, installed
+plugins can still be listed, disabled, removed, and enabled when their local files
+are healthy. The view then has an empty `catalog` and
+`catalogError: "plugin_catalog_unavailable"`, also when nothing is installed.
+Installing, updating, and repairing a broken package on enable return 503
+`plugin_catalog_unavailable`. A repair that cannot start for this reason keeps the
+saved selection. The market and its resources require a
 running Host. New releases appear after a scheduled fetch and client reload.
 Reviewed sources may be exact npm versions, pinned Git commits or versioned HTTPS archives. Clients cannot submit source URLs, directories or arbitrary
 business config. The directory comes from the latest Release and contains current
@@ -336,7 +341,7 @@ completes installation. Activation only checks local readiness and registers
 capabilities. A failed setup requires explicit reinstall; no automatic background
 retry is scheduled. Enabled plugins are reloaded after a successful update.
 
-The response has catalog, settings and status. status.packages describes real
+The response has catalog, settings and status, plus catalogError while the catalog is unavailable. status.packages describes real
 package files; status.instances is diagnostic information from native Cordis
 entries, not user-editable instances. A package file being present alone does
 not certify successful dependency setup. A failure after saving returns

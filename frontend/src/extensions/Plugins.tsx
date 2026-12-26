@@ -74,11 +74,11 @@ export function Plugins({ userId, cache, selected, onSelect }: { userId: string;
   </> : <>
    <div className="plugin-market-intro"><p>{t('Extend your agent with plugins reviewed for this project.')}</p><button type="button" className="plugin-icon-button" aria-label={t('Refresh extensions')} onClick={managed.refresh}><RefreshCw size={17} /></button></div>
    <div className="extension-tabs" role="tablist" aria-label={t('Plugins')}>{(['market', 'installed'] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setMenu(undefined); setTab(value) }}>{t(value === 'market' ? 'Plugin market' : 'Installed')}{value === 'installed' && <span>{names.length}</span>}</button>)}</div>
-   <ExtensionFeedback error={managed.error} notice={managed.notice} />
+   <ExtensionFeedback error={managed.error || (tab === 'market' && view?.catalogError ? 'Could not load extensions. Try again.' : '')} notice={managed.notice} />
    {busy && <p className="plugin-progress" role="status"><LoaderCircle size={15} />{busyName ? busyName + ' · ' : ''}{t('Plugin changes continue while you use other features.')}</p>}
    {!view && managed.loading && <ExtensionLoading />}
    {view && <>
-    {!(tab === 'market' ? view.catalog.length : names.length) && <div className="extension-empty"><Puzzle size={30} strokeWidth={1.4} /><h3>{t(tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed')}</h3><p>{t('Your built-in agent works without plugins. Add packages when you need more capabilities.')}</p></div>}
+    {!(tab === 'market' ? view.catalog.length || view.catalogError : names.length) && <div className="extension-empty"><Puzzle size={30} strokeWidth={1.4} /><h3>{t(tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed')}</h3><p>{t('Your built-in agent works without plugins. Add packages when you need more capabilities.')}</p></div>}
     <div className="plugin-grid">{(tab === 'market' ? view.catalog.map(entry => entry.package) : names).map(name => {
      const entry = view.catalog.find(row => row.package === name), saved = view.settings.packages[name], state = view.status.instances.find(row => row.package === name)
      const label = entry ? entry.name : view.status.packages.find(row => row.name === name)?.title || name

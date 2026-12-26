@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"kami/extensions/catalog"
+	"kami/internal/accountsettings"
 	"kami/internal/plugins"
 	"kami/plugin"
 )
@@ -335,5 +336,116 @@ func TestInstalledPluginsStartWithoutTheCatalog(t *testing.T) {
 	}
 	if len(f.manager.store.Snapshot().Plugins.Packages) != 1 {
 		t.Fatal("the record was removed")
+	}
+}
+
+// offline is a Host that restarted and has not reached the catalog yet.
+func (f *lifecycleFixture) offline(t *testing.T) {
+	t.Helper()
+	if err := f.manager.runtime.Suspend(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.manager.entries, f.manager.market = nil, catalog.NewRemote("")
+}
+
+func TestInstalledPluginsAreManagedWithoutTheCatalog(t *testing.T) {
+	const name, unavailable = "@fixture/local", "plugin_catalog_unavailable"
+	f := newLifecycleFixture(t)
+	path := "/packages/" + url.PathEscape(name)
+	f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+	f.call(t, "PUT", path, `{"enabled":true}`, 200)
+	// A second selection whose files are gone must not block the first.
+	if err := f.manager.store.Update(t.Context(), func(d *accountsettings.Data) error {
+		d.Plugins.Packages["@fixture/gone"] = plugin.PackageSelection{CatalogID: "gone", Version: "1.0.0", Enabled: true}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.offline(t)
+	tools := func(want int) {
+		t.Helper()
+		if tools, err := f.manager.runtime.Tools(t.Context(), "session"); err != nil || len(tools) != want {
+			t.Fatalf("tools: %v %v", tools, err)
+		}
+	}
+
+	view := f.call(t, "GET", "", "", 200)
+	if len(view.Settings.Packages) != 2 || len(view.Status.Packages) != 1 || view.CatalogError != unavailable {
+		t.Fatalf("installed view: %+v", view)
+	}
+	f.call(t, "PUT", path, `{"enabled":true}`, 200)
+	tools(1)
+	view = f.call(t, "PUT", path, `{"enabled":false}`, 200)
+	if view.Settings.Packages[name].Enabled || view.CatalogError != unavailable {
+		t.Fatalf("disabled view: %+v", view)
+	}
+	tools(0)
+
+	// Fetching a package still needs the catalog.
+	for _, request := range [][3]string{
+		{"POST", "/packages", `{"pluginId":"other"}`},
+		{"POST", path + "/update", `{"pluginId":"local"}`},
+		{"PUT", "/packages/" + url.PathEscape("@fixture/gone"), `{"enabled":true}`},
+	} {
+		out := f.request(request[0], plugin.SettingsPath+request[1], request[2])
+		if out.Code != 503 || !strings.Contains(out.Body.String(), unavailable) {
+			t.Fatalf("%s %s: %d %s", request[0], request[1], out.Code, out.Body)
+		}
+	}
+	if len(f.manager.store.Snapshot().Plugins.Packages) != 2 {
+		t.Fatal("a refused repair removed the selection")
+	}
+
+	f.call(t, "DELETE", path, "", 200)
+	if installed, err := f.manager.runtime.InstalledPackages(t.Context()); err != nil || len(installed) != 0 {
+		t.Fatal("the package files remain", installed, err)
+	}
+	view = f.call(t, "PUT", "/packages/"+url.PathEscape("@fixture/gone"), `{"enabled":false}`, 200)
+	if len(view.Settings.Packages) != 1 || view.Settings.Packages["@fixture/gone"].Enabled {
+		t.Fatalf("saved selections: %+v", view.Settings)
+	}
+}
+
+func TestPluginWithMissingFilesIsRemovedWithoutTheCatalog(t *testing.T) {
+	f := newLifecycleFixture(t)
+	path := "/packages/" + url.PathEscape("@fixture/local")
+	f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+	f.offline(t)
+	if err := os.RemoveAll(filepath.Join(f.directory, "plugins", "profile", "node_modules", "@fixture", "local")); err != nil {
+		t.Fatal(err)
+	}
+	f.call(t, "PUT", path, `{"enabled":true}`, 503)
+	f.call(t, "DELETE", path, "", 200)
+	if len(f.manager.store.Snapshot().Plugins.Packages) != 0 {
+		t.Fatal("removal kept the record")
+	}
+	// The client reloads after a removal, so the empty view has to load too.
+	view := f.call(t, "GET", "", "", 200)
+	if len(view.Settings.Packages) != 0 || len(view.Catalog) != 0 || view.CatalogError != pluginCatalogUnavailable {
+		t.Fatalf("view after removing the last plugin: %+v", view)
+	}
+}
+
+func TestRestartWithoutTheCatalogKeepsABrokenPlugin(t *testing.T) {
+	f := newLifecycleFixture(t)
+	f.call(t, "POST", "/packages", `{"pluginId":"local"}`, 200)
+	f.call(t, "PUT", "/packages/"+url.PathEscape("@fixture/local"), `{"enabled":true}`, 200)
+	f.offline(t)
+	restart := func(want int) *httptest.ResponseRecorder {
+		t.Helper()
+		out := httptest.NewRecorder()
+		f.manager.restartPluginsHTTP(out, httptest.NewRequest("POST", "/restart", nil))
+		if out.Code != want {
+			t.Fatalf("restart: %d %s", out.Code, out.Body)
+		}
+		return out
+	}
+	restart(200)
+	_ = os.Remove(f.dependency)
+	if out := restart(502); !strings.Contains(out.Body.String(), "plugin_catalog_unavailable") {
+		t.Fatal(out.Body)
+	}
+	if saved := f.manager.store.Snapshot().Plugins.Packages["@fixture/local"]; !saved.Enabled {
+		t.Fatalf("a failed repair dropped the selection: %+v", saved)
 	}
 }

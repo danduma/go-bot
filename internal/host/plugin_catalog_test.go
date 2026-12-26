@@ -21,15 +21,16 @@ func TestClientRefreshAndInstallationReadsNeverFetchTheCatalog(t *testing.T) {
 	market := catalog.NewRemote(upstream.URL)
 	account, _ := hostTestAccount(t)
 	manager := &hostPluginSettings{store: account, market: market}
-	get := func(want int) {
+	get := func(catalogError string) {
 		t.Helper()
 		out := httptest.NewRecorder()
 		manager.pluginsHTTP(out, httptest.NewRequest("GET", plugin.SettingsPath+"?refresh=true", nil))
-		if out.Code != want {
-			t.Fatal(out.Code, out.Body)
+		var view plugin.View
+		if err := json.Unmarshal(out.Body.Bytes(), &view); err != nil || out.Code != 200 || view.CatalogError != catalogError {
+			t.Fatal(out.Code, out.Body, err)
 		}
 	}
-	get(503)
+	get(pluginCatalogUnavailable)
 	if calls.Load() != 0 {
 		t.Fatal("client initialized the catalog")
 	}
@@ -37,7 +38,7 @@ func TestClientRefreshAndInstallationReadsNeverFetchTheCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 5 {
-		get(200)
+		get("")
 		if _, err := manager.marketEntries(t.Context()); err != nil {
 			t.Fatal(err)
 		}

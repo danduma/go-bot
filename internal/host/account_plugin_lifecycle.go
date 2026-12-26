@@ -102,6 +102,7 @@ func (m *hostPluginSettings) restore(ctx context.Context, bootstrap ...bool) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var failures []error
+	unrepaired := []string{}
 	if len(bootstrap) > 0 && bootstrap[0] {
 		entries, err := m.marketEntries(ctx)
 		if err != nil {
@@ -129,6 +130,12 @@ func (m *hostPluginSettings) restore(ctx context.Context, bootstrap ...bool) err
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			// Without the catalog the repair cannot succeed: keep the record.
+			if _, err := m.marketEntries(ctx); err != nil {
+				failures = append(failures, err)
+				unrepaired = append(unrepaired, name)
+				continue
+			}
 			if err := m.invalidate(ctx, name); err != nil {
 				failures = append(failures, err)
 				continue
@@ -138,7 +145,11 @@ func (m *hostPluginSettings) restore(ctx context.Context, bootstrap ...bool) err
 			}
 		}
 	}
-	failures = append(failures, m.applySaved(ctx))
+	settings := m.store.Snapshot().Plugins.Clone()
+	for _, name := range unrepaired {
+		delete(settings.Packages, name)
+	}
+	failures = append(failures, m.applySettings(ctx, settings))
 	return errors.Join(failures...)
 }
 

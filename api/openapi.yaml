@@ -5851,6 +5851,7 @@ components:
       required: [catalog, settings, status]
       properties:
         catalog: {type: array, items: {$ref: '#/components/schemas/PluginCatalogEntry'}}
+        catalogError: {type: string, enum: [plugin_catalog_unavailable], description: The Host has not fetched the catalog yet. Installed plugins can still be managed.}
         settings: {$ref: '#/components/schemas/PluginSettings'}
         status:
           type: object
