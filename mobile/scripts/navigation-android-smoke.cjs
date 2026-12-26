@@ -1,162 +1,102 @@
+// The four tabs, the list of chats and the settings groups on a phone. Runs on the device in
+// ANDROID_SERIAL with a debug build and Metro on port 8093. Clears the app's data.
 const assert = require('node:assert/strict')
 const { execFileSync, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
-const root = path.resolve(__dirname, '../..'), out = process.env.NAVIGATION_OUTPUT || path.join(root, 'test-results/navigation-redesign')
-const serial = process.env.NAVIGATION_ANDROID_SERIAL || 'emulator-5580'
-const language = process.env.NAVIGATION_LANGUAGE || 'en'
-const suffix = language === 'zh-CN' ? '-zh' : ''
+const root = path.resolve(__dirname, '../..'), out = process.env.NAVIGATION_OUTPUT || path.join(root, 'test-results/navigation-android')
+const serial = process.env.ANDROID_SERIAL
+if (!serial) throw Error('Set ANDROID_SERIAL to the phone to use.')
 const adbPath = process.env.ADB || path.join(process.env.HOME, 'Library/Android/sdk/platform-tools/adb')
-const adb = (...args) => execFileSync(adbPath, ['-s', serial, ...args], { encoding: 'utf8', timeout: 20000 })
+const adb = (...args) => execFileSync(adbPath, ['-s', serial, ...args], { encoding: 'utf8', timeout: 30000 })
+// Shared storage holds the owner's media, so nothing goes there.
+const dump = '/data/local/tmp/kami-ui.xml'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const shot = name => fs.writeFileSync(path.join(out, name + '.png'), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }))
+let started = false
+/** Others may use this phone. Stops rather than touch their app. */
+function mine() {
+  const top = adb('shell', 'dumpsys', 'activity', 'activities').match(/topResumedActivity=.*/)?.[0] ?? ''
+  if (started && !top.includes('com.kami.mobile/')) throw Error('Another app is in front, so this run stops: ' + top.trim())
+}
+const input = (...args) => { mine(); adb('shell', 'input', ...args) }
+const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 function nodes() {
-  let output
-  try { output = adb('shell', 'uiautomator', 'dump', '/sdcard/navigation-ui.xml') }
-  catch (error) { if (!String(error.stdout).includes('UI hierchary dumped to:')) throw error; output = error.stdout }
-  if (!output.includes('UI hierchary dumped to:')) return []
-  const xml = adb('shell', 'cat', '/sdcard/navigation-ui.xml')
-  fs.writeFileSync(path.join(out, 'android-latest-ui.xml'), xml)
-  return [...xml.matchAll(/<node\b[^>]+>/g)].map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"')])))
+  try { adb('shell', 'uiautomator', 'dump', dump) } catch (error) { if (!String(error.stdout).includes('dumped to')) return [] }
+  return [...adb('shell', 'cat', dump).matchAll(/<node\b[^>]+>/g)].map(([tag]) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], decode(m[2])])))
 }
-async function find(labels, timeout = 30000, predicate = () => true) {
-  const end = Date.now() + timeout
-  while (Date.now() < end) {
-    const all = nodes()
-    const permission = all.find(n => n['resource-id']?.includes('permission_allow_button') && n.clickable === 'true')
-    if (permission) { const b=rect(permission); adb('shell','input','tap',String((b[0]+b[2])>>1),String((b[1]+b[3])>>1)); await wait(300); continue }
-    const matches = all.filter(n => (labels.includes(n.text) || labels.includes(n['content-desc']) || labels.includes(n['resource-id'])) && predicate(n))
-    const found = matches.find(n => n.clickable === 'true') || matches[0]
-    if (found) return found
-    await wait(300)
-  }
-  throw new Error('Native control not found: ' + labels.join(' / '))
-}
+const named = (list, label) => list.filter(n => [n.text, n['content-desc'], n['resource-id']].some(value => typeof label === 'string' ? value === label : label.test(value ?? '')))
 const rect = n => n.bounds.match(/\d+/g).map(Number)
-async function tap(...labels) { const b = rect(await find(labels, 30000, n => n.clickable === 'true')); adb('shell', 'input', 'tap', String((b[0] + b[2]) >> 1), String((b[1] + b[3]) >> 1)); await wait(400) }
-function screenshot(name) { fs.writeFileSync(path.join(out, name + suffix + '.png'), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'])) }
-async function startFixture() {
-  // ADB inspection is synchronous. Serve HTTP in another process so inspecting
-  // the native UI cannot stall its API requests and produce false timeouts.
-  const child = spawn(process.execPath, [path.join(root, 'desktop/scripts/navigation-fixture.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] })
-  const lines = createInterface({ input: child.stdout })
-  const origin = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { child.kill(); reject(Error('Navigation fixture did not start')) }, 10000)
-    lines.once('line', line => { clearTimeout(timer); resolve(line.trim()) })
-    child.once('error', error => { clearTimeout(timer); reject(error) })
-  })
-  return { origin, close: () => new Promise(resolve => { lines.close(); child.once('exit', resolve); child.kill('SIGTERM') }) }
+async function find(label, match = () => true, seconds = 30) {
+  const end = Date.now() + seconds * 1000
+  while (Date.now() < end) { mine(); const found = named(nodes(), label).find(match); if (found) return found; await wait(50) }
+  throw Error('Not on screen: ' + label)
 }
+async function press(node) { const [a, b, c, d] = rect(node); input('tap', String((a + c) >> 1), String((b + d) >> 1)); await wait(400) }
+const tap = async label => press(await find(label, n => n.clickable === 'true'))
+const back = async () => { input('keyevent', 'KEYCODE_BACK'); await wait(400) }
+async function scrollTo(label) {
+  for (let left = 6; left; left--) { const found = named(nodes(), label)[0]; if (found) return found; input('swipe', '500', '1500', '500', '700', '400'); await wait(400) }
+  throw Error('Not found by scrolling: ' + label)
+}
+const motion = 'transition_animation_scale'
+const setMotion = value => value === 'null' ? adb('shell', 'settings', 'delete', 'global', motion) : adb('shell', 'settings', 'put', 'global', motion, value)
+
 async function run() {
   fs.mkdirSync(out, { recursive: true })
-  const fixture = await startFixture(), checks = []
-  let recording
+  // Its own process, since waiting for adb would keep it from answering the phone.
+  const server = spawn(process.execPath, [path.join(root, 'desktop/scripts/navigation-fixture.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const origin = await new Promise(resolve => createInterface({ input: server.stdout }).once('line', line => resolve(line.trim())))
+  const port = new URL(origin).port, moving = adb('shell', 'settings', 'get', 'global', motion).trim(), checks = []
+  const post = (at, body) => fetch(origin + at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
-    for (const permission of ['android.permission.BLUETOOTH_CONNECT', 'android.permission.NEARBY_WIFI_DEVICES', 'android.permission.POST_NOTIFICATIONS']) {
-      try { adb('shell', 'pm', 'grant', 'com.kami.mobile', permission) } catch {}
+    await post('/v1/topics', { title: 'Travel' })
+    adb('shell', 'pm', 'clear', 'com.kami.mobile'); adb('logcat', '-c'); setMotion('0')
+    for (const permission of ['POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT', 'NEARBY_WIFI_DEVICES']) { try { adb('shell', 'pm', 'grant', 'com.kami.mobile', 'android.permission.' + permission) } catch {} }
+    adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:' + port, 'tcp:' + port)
+    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity'); await wait(2500); started = true
+    await find('Manual', undefined, 90); await tap('Manual')
+    for (const [label, text] of [['Server address', 'http://127.0.0.1:' + port], ['Account', 'marlo'], ['Password', 'fixture-password']]) {
+      await press(await find(label, n => n.class === 'android.widget.EditText')); input('text', text); await wait(200)
+      if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) await back()
     }
-    adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:8093', 'tcp:8093')
-    adb('shell', 'am', 'force-stop', 'com.kami.mobile')
-    adb('shell', 'run-as', 'com.kami.mobile', 'mkdir', '-p', 'files')
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/controller-profile.json'"], { input: JSON.stringify({ server: fixture.origin.replace('127.0.0.1', '10.0.2.2'), account: 'marlo', autoConnect: true }), timeout: 10000 })
-    execFileSync(adbPath, ['-s', serial, 'shell', 'run-as', 'com.kami.mobile', 'sh', '-c', "'cat > files/ui-language.txt'"], { input: language, timeout: 10000 })
-    adb('logcat', '-c')
-    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
-    await find(['Open chats', 'Open chat list', '打开会话列表'])
-    recording = spawn(adbPath, ['-s', serial, 'shell', 'screenrecord', '--bit-rate', '4000000', '/sdcard/navigation.mp4'], { stdio: 'ignore' })
-    const menuRect = () => {
-      const buttons = nodes().filter(n => n['resource-id'] === 'workspace-menu-button')
-      assert.equal(buttons.length, 1, 'exactly one foreground menu button is exposed')
-      return rect(buttons[0])
-    }
-    const closedMenu = menuRect()
-    const edgeX = Math.max(1, closedMenu[0] / 2)
-    const swipeOpen = y => adb('shell', 'input', 'swipe', String(edgeX), String(y), '350', String(y), '420')
-    const swipeClose = y => {
-      const exposedX = menuRect()[0] + 8
-      adb('shell', 'input', 'swipe', String(exposedX), String(y), '25', String(y), '420')
-    }
-    swipeOpen(570)
-    await find(['Family Dashboard'])
-    const openedMenu = menuRect()
-    assert.equal(openedMenu[2] - openedMenu[0], closedMenu[2] - closedMenu[0], 'button width stays fixed')
-    assert.equal(openedMenu[3] - openedMenu[1], closedMenu[3] - closedMenu[1], 'button height stays fixed')
-    assert.equal(openedMenu[1], closedMenu[1], 'button keeps its vertical position')
-    assert(openedMenu[0] > closedMenu[0] + 250, 'the same foreground control moves with the page')
-    screenshot('android-chat-swipe-open')
-    swipeClose(500)
-    await find(['Open chats', 'Open chat list', '打开会话列表'])
-    assert.deepEqual(menuRect(), closedMenu, 'left swipe restores the original menu bounds')
-    checks.push('A left-edge chat swipe opens the sidebar; a left swipe from the exposed page closes it; the menu button keeps its size')
-    await tap('Open chats', 'Open chat list', '打开会话列表')
-    await find(['Family Dashboard'])
-    screenshot('android-sidebar')
-    let all = nodes(), account = all.find(n => n.text === 'marlo'), apps = all.find(n => n.text === 'Apps' || n.text === 'APPS' || n.text === '应用')
-    assert(all.some(n => n.text === (language === 'zh-CN' ? '会话' : 'CHATS')), 'conversation caption follows the selected interface language')
-    assert.equal(apps.text, language === 'zh-CN' ? '应用' : 'APPS', 'Apps caption follows the selected interface language')
-    checks.push('Localized section labels preserve conversation and App titles verbatim')
-    const initial = { account: rect(account), apps: rect(apps) }
-    const scroll = all.find(n => n['resource-id'] === 'workspace-chats-scroll')
-    assert(scroll, 'actual independent conversation ScrollView is present')
-    const b = rect(scroll), x = (b[0] + b[2]) >> 1
-    adb('shell', 'input', 'swipe', String(x), String(b[3] - 20), String(x), String(b[1] + 20), '450')
-    await wait(400)
-    all = nodes(); account = all.find(n => n.text === 'marlo'); apps = all.find(n => n.text === 'Apps' || n.text === 'APPS' || n.text === '应用')
-    assert.deepEqual(rect(account), initial.account, 'scrolling conversations keeps the account heading fixed')
-    assert.deepEqual(rect(apps), initial.apps, 'scrolling conversations keeps the Apps section fixed')
-    const conversation = all.find(n => n['content-desc'] === 'Conversation 1')
-    assert(conversation && rect(conversation)[1] >= b[1] && rect(conversation)[3] > rect(conversation)[1] && rect(conversation)[3] <= b[3], 'a later conversation is visible inside the independent scroll viewport')
-    assert(!all.some(n => n['content-desc'] === 'Kami' && rect(n)[0] < b[2] && rect(n)[3] > rect(n)[1]), 'the first conversation has scrolled out of the sidebar viewport')
-    screenshot('android-chats-scrolled'); checks.push('Conversation list scrolls independently without moving account or Apps')
-    const row = rect(await find(['Scotland Trip Planner']))
-    adb('shell', 'input', 'swipe', '300', String(row[1] + 40), '300', String(Math.max(180, row[1] - 400)), '450')
-    await wait(400)
-    all = nodes(); account = all.find(n => n.text === 'marlo')
-    assert(!account || rect(account)[1] < initial.account[1], 'swiping outside conversations scrolls the entire sidebar')
-    screenshot('android-sidebar-scrolled'); checks.push('Outside the conversation region, the complete sidebar scrolls')
-    await tap('Close sidebar', '收起会话列表')
-    await tap('Open chats', 'Open chat list', '打开会话列表')
-    await tap('Family Dashboard')
-    await find(['Your ideas, plans and everyday notes.'])
-    screenshot('android-app-open'); checks.push('App opens its actual native WebView from the sidebar')
-    assert.deepEqual(menuRect(), closedMenu, 'App and chat use the same foreground menu geometry')
-    swipeOpen(500)
-    assert.deepEqual(menuRect(), closedMenu, 'right swipe on an App leaves the sidebar closed, including at the screen edge')
-    await tap('Open chats', 'Open chat list', '打开会话列表')
-    await find(['Family Dashboard'], 30000, n => n.clickable === 'true')
-    screenshot('android-app-swipe-open')
-    swipeClose(500)
-    await find(['Your ideas, plans and everyday notes.'])
-    assert.deepEqual(menuRect(), closedMenu, 'swiping the App peek closed restores the same control')
-    checks.push('App swipes never open the sidebar; the menu button opens it and an exposed-page left swipe closes it')
-    await tap('Open chats', 'Open chat list', '打开会话列表')
-    const selected = await find(['Family Dashboard'], 30000, n => n.clickable === 'true')
-    assert.equal(selected.selected, 'true', 'the current App remains selected when the sidebar reopens')
-    assert(!nodes().some(n => /^(Could not (load|open) apps?\.|无法(?:加载|打开)应用。)/.test(n.text)), 'native navigation shows no App loading errors')
-    screenshot('android-app-selected')
-    await tap('Kami')
-    await find(['Open chats', 'Open chat list', '打开会话列表'])
-    checks.push('Switching back to a conversation restores the chat page')
-    await tap('Open chats', 'Open chat list', '打开会话列表')
-    adb('shell', 'input', 'keyevent', '4')
-    await find(['Open chats', 'Open chat list', '打开会话列表'])
-    checks.push('Android Back closes the revealed sidebar')
-    await tap('Apps', '应用')
-    await tap('Family Dashboard')
-    await find(['Your ideas, plans and everyday notes.'])
-    adb('shell', 'input', 'keyevent', '4')
-    await find(['Family Dashboard'])
-    screenshot('android-apps-tab')
-    checks.push('The Apps tab lists every App, and Android Back returns from an App to the list')
+    await tap('Sign in')
+
+    await find('Plans', undefined, 45); shot('chat')
+    const bar = nodes().filter(n => ['Chats', 'Today', 'Plans', 'Apps', 'Feed', 'Ideas', 'Goals'].includes(n['content-desc']) && n.clickable === 'true')
+    assert.deepEqual(bar.sort((a, b) => rect(a)[0] - rect(b)[0]).map(n => n['content-desc']), ['Chats', 'Today', 'Plans', 'Apps'])
+    checks.push('Four tabs: Chats, Today, Plans, Apps')
+
+    await tap('workspace-menu-button'); await find('Side chats'); await wait(400); shot('list')
+    const list = nodes()
+    for (const gone of ['App market', 'Library', 'Family Dashboard', 'workspace-apps-toggle']) assert.equal(named(list, gone).length, 0, gone + ' is not in the list of chats')
+    assert.ok(named(list, 'New chat in Travel').length, 'a topic has its own button for a new chat')
+    await back(); checks.push('The list has chats and topics only, and Back closes it')
+
+    await tap('Today'); await find('Ideas'); await find('Feed'); shot('today'); checks.push('Today holds ideas and the feed')
+    await tap('Plans'); await find('Create a goal'); shot('goals')
+    await tap('Create a goal'); await find('What do you want to achieve?'); await wait(400)
+    assert.equal(named(nodes(), 'Relationships').length, 0, 'a goal has no category'); shot('new-goal')
+    if (/mInputShown=true/.test(adb('shell', 'dumpsys', 'input_method'))) await back()
+    await back(); await tap('Scheduled tasks'); await find('Upcoming'); shot('tasks')
+    await tap('Goals'); await find('Create a goal'); await back(); checks.push('Plans switches between goals and scheduled tasks')
+
+    await tap('Apps'); await find('Family Dashboard'); shot('apps'); await tap(/^Family Dashboard/); await find('Your ideas, plans and everyday notes.')
+    await back(); await find('Search apps'); await back(); checks.push('An app opens from Apps, and Back returns to the grid')
+
+    await tap('workspace-menu-button'); await tap('Settings'); await find('Assistant'); await wait(400); shot('settings')
+    for (const group of ['Accounts', 'AI', 'General']) await scrollTo(group)
+    shot('settings-end'); await press(await scrollTo('Devices')); await find('Back'); await find('This device').catch(() => {}); shot('devices')
+    await back(); await find(/^(Assistant|General)$/); checks.push('Settings has five groups, and Back returns from a page inside it')
+    for (let left = 4; left; left--) { input('swipe', '500', '800', '500', '1500', '300'); await wait(200) }
+    await press(await scrollTo('Plugins')); await find('Back'); shot('plugins'); await tap('Back'); await find(/^(Assistant|Accounts)$/)
+    await back(); await find('Plans')
+
     const errors = adb('logcat', '-d', '-s', 'ReactNativeJS:E', 'AndroidRuntime:E')
-    fs.writeFileSync(path.join(out, 'android-runtime.log'), errors)
     assert(!/FATAL EXCEPTION|ReactNativeJS.*(?:TypeError|ReferenceError|Error:)/.test(errors), errors)
-    fs.writeFileSync(path.join(out, 'android-checks' + suffix + '.json'), JSON.stringify({ checks, initial, language, cssViewport: { width: 390, height: 844 }, native: true, physicalDevice: false }, null, 2))
     console.log(checks)
-  } catch (error) { screenshot('android-failure'); throw error }
-  finally {
-    if (recording) { try { adb('shell', 'pkill', '-INT', 'screenrecord'); await wait(700); adb('pull', '/sdcard/navigation.mp4', path.join(out, 'android-navigation' + suffix + '.mp4')) } catch {} }
-    await fixture.close()
-  }
+  } catch (error) { try { shot('failure') } catch {} throw error }
+  finally { setMotion(moving); server.kill('SIGTERM') }
 }
 run().catch(error => { console.error(error); process.exitCode = 1 })
