@@ -1,14 +1,15 @@
 import type { WaitingList, WaitingSignIn } from '../../../frontend/src/agents/waiting.ts'
 
 /** Where a tapped notification leads. */
-export type NoticeTarget = { chat: string; signIn?: undefined } | { chat?: undefined; signIn: Pick<WaitingSignIn, 'kind' | 'id'> }
+export type NoticeTarget = { chat: string; /** The message that it announced. */ message?: string; signIn?: undefined } | { chat?: undefined; signIn: Pick<WaitingSignIn, 'kind' | 'id'> }
 
 export const chatNotice = (chat: string) => 'chat:' + chat
 export const signInNotice = ({ kind, id }: WaitingSignIn) => 'sign-in:' + kind + ':' + id
 
 export function noticeTarget(key?: string | null): NoticeTarget | undefined {
-  const [, chat] = /^chat:(.+)$/.exec(key ?? '') ?? []
-  if (chat) return { chat }
+  // A notice of the closed app names its newest message after the chat.
+  const [, chat, message] = /^chat:([^#]+)(?:#(.+))?$/.exec(key ?? '') ?? []
+  if (chat) return { chat, ...(message && { message }) }
   const [, kind, id] = /^sign-in:(\w+):(.+)$/.exec(key ?? '') ?? []
   return kind ? { signIn: { kind: kind as WaitingSignIn['kind'], id } } : undefined
 }

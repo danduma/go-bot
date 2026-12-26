@@ -14,8 +14,8 @@ const labels = { idle: 'Tap to talk', listening: 'Listening…', thinking: 'Thin
 const poses: Record<Phase, BotState> = { idle: 'idle', listening: 'waiting', thinking: 'thinking', speaking: 'working' }
 
 /** A spoken conversation in the open chat: listen, send, read the answer, repeat. */
-export function VoiceCall({ api, reply, busy, send, close }: {
-  api: Controller; reply: { id: string; text: string } | undefined; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void
+export function VoiceCall({ api, main, reply, busy, send, close }: {
+  api: Controller; /** In the main chat, where it takes other shapes. */ main: boolean; reply: { id: string; text: string } | undefined; busy: boolean; send: (text: string) => Promise<boolean>; close: () => void
 }) {
   const { t, language } = useLocale()
   const inset = useSafeAreaInsets()
@@ -47,7 +47,7 @@ export function VoiceCall({ api, reply, busy, send, close }: {
   function press() { if (phase === 'listening') listen.stop(); else if (phase !== 'thinking') talk() }
   return <Modal visible animationType="fade" onRequestClose={close}>
     <View style={[styles.page, { paddingTop: inset.top + 40, paddingBottom: inset.bottom + 28 }]}>
-      <ChiefBit state={poses[phase]} size={220} />
+      <ChiefBit state={poses[phase]} shifts={main} size={220} />
       <Text accessibilityLiveRegion="polite" style={styles.status}>{t(labels[phase])}</Text>
       <ScrollView style={{ flex: 1, alignSelf: 'stretch' }} contentContainerStyle={{ paddingHorizontal: 28 }}><Text style={styles.caption}>{problem ? t(problem) : caption}</Text></ScrollView>
       <View style={{ flexDirection: 'row', gap: 32 }}>

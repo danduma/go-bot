@@ -143,8 +143,8 @@ export class Controller {
       page = await this.request<Page>('/v1/sessions?limit=100&cursor=' + part(page.nextCursor), { signal })
     }
   }
-  createSession(workspaceSessionId?: string) { return this.request<{ sessionId: string }>('/v1/sessions', workspaceSessionId
-    ? json('POST', { workspaceSessionId }) : { method: 'POST' }) }
+  /** With `topic` the chat belongs to it from the start. */
+  createSession(topic?: string) { return this.request<{ sessionId: string }>('/v1/sessions', topic ? json('POST', { topic }) : { method: 'POST' }) }
   rename(id: string, title: string) { return this.request<{title: string}>(session(id) + '/title', json('PUT', {title})) }
   archive(id: string, stopActivity = false) { return this.request(session(id) + (stopActivity ? '?stopActivity=true' : ''), { method: 'DELETE' }) }
   transcript(id: string, before: number | null, signal?: AbortSignal) {

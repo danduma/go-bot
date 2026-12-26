@@ -1,7 +1,12 @@
 import { ChatComposer, DraftAttachments, AttachmentToolbarSheet, composerStyles } from './ChatComposer'
 import { MentionList, useMentions } from './MentionList'
+import { ChatEnd, nearEnd } from './topics/chatEnd'
+import { DraftTags } from './topics/DraftTags'
+import { TopicSheet } from './topics/TopicMenu'
+import { useReading } from './topics/useReading'
+import { useTopics } from '../../frontend/src/topics/useTopics'
 import { PinnedApps, pinnedHeight } from './PinnedApps'
-import { usePinnedApps } from '../../frontend/src/apps/placesContext'
+import { useKnownApps, usePinnedApps } from '../../frontend/src/apps/placesContext'
 import { chatThreadStyle } from './chatAppearance'
 import { useTransientFeedback } from '../../frontend/src/chat/useTransientFeedback'
 import { BrowserCard } from './BrowserCard'
@@ -15,8 +20,8 @@ import { useChiefState } from '../../frontend/src/bots/useChiefState'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
-import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, ShieldAlert, Square, X } from 'lucide-react-native'
+import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewProps } from 'react-native'
+import { ArrowUp, ChevronDown, Hash, MessageCircleQuestion, Mic, Phone, Plus, ShieldAlert, Square, X } from 'lucide-react-native'
 import type { AppRow } from '../../frontend/src/apps/bridge'
 import { attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
@@ -39,7 +44,7 @@ import { accent, Button, edge, glass, Hint, IconButton, ink, muted, s, Sheet, Sh
 import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionSheets'
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
 import { useTranscript } from './useTranscript'
-import { MessageActionsSheet, Quote, useScreenReader } from './MessageParts'
+import { MessageActionsSheet, Quote, useScreenReader, type MessageUpdate } from './MessageParts'
 import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageLink, type MessageQuote } from '../../frontend/src/chat/marks'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
@@ -63,8 +68,8 @@ import { AppChatBar } from './apps/AppHistory'
 import { chatTimingStore } from './appStorage'
 import { phoneTimings } from './timing'
 
-/** A request or task to bring into view, from the bell or a notification. */
-export type Reveal = { chat: string; id: string }
+/** A request, task or message to bring into view, from the bell, a link or a notification. With `seq` it is a message that can be on an older page. */
+export type Reveal = { chat: string; id: string; seq?: number }
 /** Text another page hands to a chat, as a draft or as a message. */
 export type Outgoing = { session: string; text: string; send: boolean }
 
@@ -81,7 +86,9 @@ type Props = {
   resolving: boolean; lookupError: boolean; retryLookup: () => void
   onOpenApp: (id: string) => void
   /** Shows a chat, and there a message, request or task. */
-  onShow: (chat: string, id?: string) => void
+  onShow: (chat: string, id?: string, seq?: number) => void
+  /** Shows the goals or tasks of a topic. */
+  onGoals: (topic: string) => void; onTasks: (topic: string) => void
   bottomInset: number; openPlugins: () => void
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void; openConnections: () => void
 }
@@ -89,11 +96,13 @@ const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElem
 // Unsent text and attachments stay with their chat until the app closes.
 const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: MessageQuote }>()
 const messageIds = new MessageIds()
-type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
+type Overlay = 'topic' | 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, onShow, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, onShow, onGoals, onTasks, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
   const { t, language } = useLocale()
   const { called } = useChief()
+  const topics = useTopics(), knownApps = useKnownApps(), main = id === api.mainSessionId
+  const slug = main || knownApps.some(app => app.chat === id) ? '' : topics.topicOf(id), topic = slug ? topics.topics.find(item => item.slug === slug) : undefined
   const inset = useSafeAreaInsets()
   const headerHeight = inset.top + 80
   const draftKey = api.profile.server + '/' + api.profile.account + '/' + id
@@ -165,6 +174,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     setNotice('')
     try {
       const { sessionId } = await api.createSession()
+      topics.added({ sessionId, createdAt: new Date().toISOString() })
       switchChat(sessionId)
     } catch (error) {
       setNotice(problem(error, '无法创建会话，请重试。'))
@@ -260,7 +270,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation reveal={reveal?.chat === id ? reveal.id : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} onShow={onShow} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation reveal={reveal?.chat === id ? reveal : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} onShow={onShow} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -271,6 +281,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         </View>}
         {replyTo && <View style={styles.composerQuote}><Quote quote={replyTo} onRemove={() => setReplyTo(undefined)} /></View>}
         <MentionList mentions={mentions} />
+        <DraftTags text={draft} />
         <ChatComposer {...mentions.field} accessibilityLabel={t('消息')} placeholder={t('问点什么，或交给我一项任务…')} value={draft}
           onChangeText={setDraft}>
             <IconButton label={t('工具栏')} disabled={picking || sending} style={composerStyles.toolButton} onPress={() => { Keyboard.dismiss(); show('tools') }}><Plus size={23} color={ink} /></IconButton>
@@ -294,7 +305,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         </HeaderMask>
       </View>
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>
-        {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId && activity.id === id ? activity.state : 'idle'} /></View>}
+        {!!id && <View style={styles.brandPosition} pointerEvents="box-none"><FloatingLogo active={active} main={main} topic={topic?.title} onTopic={() => { Keyboard.dismiss(); show('topic') }} state={activity.id === id ? activity.state : 'idle'} /></View>}
         <View style={{ width: 44, height: 44 }} />
         {headerStart}
         <View pointerEvents="none" style={{ flex: 1 }} />
@@ -307,6 +318,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       </View>
     </View>
     </View>
+    {overlay === 'topic' && topic && <TopicSheet api={api} topic={topic} chat={id} close={() => show('')} go={{ chat: onShow, goals: onGoals, tasks: onTasks, app: onOpenApp }} />}
     {overlay === 'permission' && permission?.id === id && <PermissionSheet mode={permission.mode} close={() => show('')}
       choose={async mode => { const state = await api.selectPermission(id, mode); if (scopedId.current === id) setPermission({ id, mode: state.mode }) }} />}
     {modelRequired && <Sheet title={t(modelRequired === 'selection' ? '选择模型' : '配置模型')} onClose={() => setModelRequired(undefined)}>{afterClose => <SheetScroll>
@@ -326,8 +338,9 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
   </>
 }
 
-function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
-  const { t } = useLocale()
+/** Kami above the chat, in the same look everywhere. In a topic's chats the plate names the topic and opens what belongs to it. */
+function FloatingLogo({ active, state, main, topic, onTopic }: { active: boolean; state: BotState; main: boolean; topic?: string; onTopic: () => void }) {
+  const { t } = useLocale(), { width } = useWindowDimensions()
   const { called } = useChief()
   const reduced = useReducedMotion()
   const offset = useRef(new Animated.Value(0)).current
@@ -352,20 +365,23 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
     animation.start()
     return () => animation.stop()
   }, [active, offset, reduced])
-  const label = state === 'idle' || state === 'done' ? called : t(stateNames[state]) + '…'
-  return <Animated.View accessible accessibilityLabel={label === called ? label : called + ' · ' + label} accessibilityLiveRegion="polite" testID={'floating-bit-' + state}
+  const label = state === 'idle' || state === 'done' ? topic ?? called : t(stateNames[state]) + '…'
+  const plate = <View style={styles.brandStatus}>
+    {busy ? <Animated.View style={[styles.workingDot, { opacity: pulse }]} /> : !!topic && <Hash size={13} color={ink} />}
+    <Text numberOfLines={1} style={styles.brandName}>{label}</Text>
+  </View>
+  return <Animated.View accessible={!topic} pointerEvents={topic ? 'box-none' : 'none'} accessibilityLabel={label === called ? label : called + ' · ' + label} accessibilityLiveRegion="polite" testID={'floating-bit-' + state}
     style={[styles.brandBadge, { transform: [{ translateY: offset }] }]}>
-    <View style={styles.brandAvatar}><ChiefBit state={state} still={!active} size={48} /></View>
-    <View style={styles.brandNamePlate}><View style={styles.brandStatus}>
-      {busy && <Animated.View style={[styles.workingDot, { opacity: pulse }]} />}
-      <Text style={styles.brandName}>{label}</Text>
-    </View></View>
+    <View pointerEvents="none" style={styles.brandAvatar}><ChiefBit state={state} shifts={main} still={!active} size={48} /></View>
+    {topic ? <Pressable testID="topic-button" accessibilityRole="button" accessibilityLabel={[t('Topic: {name}', { name: topic }), label !== topic && label].filter(Boolean).join(', ')} hitSlop={8} onPress={onTopic}
+      // The buttons of the header stand on both sides.
+      style={({ pressed }) => [styles.brandNamePlate, { maxWidth: Math.max(96, width - 228) }, pressed && s.pressed]}>{plate}</Pressable> : <View style={styles.brandNamePlate}>{plate}</View>}
   </Animated.View>
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
 function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, onShow, openConnections, say, quote, calling, endCall }: {
-  reveal?: string; revealTaken: () => void
+  reveal?: Reveal; revealTaken: () => void
   onNewcomer: () => void
   timings: ChatTimings
   openConnections: () => void
@@ -389,6 +405,8 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   const panel = useRef<ComponentRef<typeof View>>(null)
   const following = useRef(true)
   const [away, setAway] = useState(false), [readingBack, setReadingBack] = useState(false)
+  const end = useRef(new ChatEnd()).current, [atEnd, setAtEnd] = useState(true)
+  const lookAtEnd = () => setAtEnd(following.current || end.inView)
   // The keyboard and loading images also move the end of the chat. Only a drag
   // means that the reader wants to stop following it.
   const dragged = useRef(false)
@@ -420,7 +438,8 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
   const work = useChatWork(id, replies, state.toolResults, turn)
   const openApp = useStable(onOpenApp)
-  const openLink = useStable((link: MessageLink) => onShow(link.sessionId, link.messageId))
+  const openLink = useStable((link: MessageLink) => onShow(link.sessionId, link.messageId, link.seq))
+  const openUpdate = useStable((update: MessageUpdate) => onShow(id, update.messageId, update.seq))
   const sendReply = useStable((text: string, tapped: number) => say(text, tapped, true))
   const showConnections = useStable(openConnections)
   const cardCalls = useMemo(() => mobileCardCalls(api, cache, id), [api, cache, id])
@@ -461,9 +480,13 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   const opened = useOpened(api, id, panel, state.messages, places, inView && !loading && !error && !connecting)
 
   const above = topInset + 16 + (pinned.length ? pinnedHeight : 0)
-  const requests = useReveal(scroll, loading ? undefined : reveal, above, () => { following.current = false; setReadingBack(true); revealTaken() })
+  const requests = useReveal(scroll, loading ? undefined : reveal?.id, above, () => { following.current = false; setReadingBack(true); revealTaken() }, top => { end.jumped(top); lookAtEnd() })
+  // The message can be on an older page.
+  useEffect(() => { if (reveal?.seq !== undefined && active && !loading && !older && !error && before !== null && reveal.seq < before) void loadOlder() }, [reveal, active, loading, older, error, before])
+  // While a message is sought, the end of the chat is only passed by.
+  useReading(id, cache.get(id)?.cursor ?? -1, inView && atEnd && !reveal && !loading && !connecting && Boolean(cache.get(id)))
   // A question has a sheet of its own, which may have been put away.
-  useEffect(() => { if (reveal && active && state.questions.some(item => item.callId === reveal)) { hideQuestion(''); revealTaken() } }, [reveal, active, state.questions, revealTaken])
+  useEffect(() => { if (reveal && active && state.questions.some(item => item.callId === reveal.id)) { hideQuestion(''); revealTaken() } }, [reveal, active, state.questions, revealTaken])
 
   async function action(work: () => Promise<unknown>) {
     setFailed('')
@@ -471,7 +494,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   }
   function message(item: Message) {
     const place = places.get(item.id), offer = offers.get(item.id)
-    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} frame={opened.frame} react={react} act={act} choose={choose} openLink={openLink} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
+    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} frame={opened.frame} react={react} act={act} choose={choose} openLink={openLink} openUpdate={openUpdate} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.
@@ -488,15 +511,17 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
       onScroll={({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
         notifyVideoViewport()
         opened.check()
-        const below = contentSize.height - layoutMeasurement.height - contentOffset.y
-        if (below < 92) { following.current = true; dragged.current = false }
+        end.scrolled(contentSize.height, layoutMeasurement.height, contentOffset.y)
+        const { below } = end
+        if (below < nearEnd) { following.current = true; dragged.current = false }
         else if (dragged.current) following.current = false
         setAway(!following.current && below > 400)
         setReadingBack(!following.current)
+        lookAtEnd()
       }}
       onScrollBeginDrag={() => { dragged.current = true; requests.release() }}
-      onLayout={() => { if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
-      onContentSizeChange={() => { notifyVideoViewport(); opened.check(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
+      onLayout={({ nativeEvent }) => { end.sized(nativeEvent.layout.height); lookAtEnd(); if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
+      onContentSizeChange={(_width, height) => { end.grew(height); lookAtEnd(); notifyVideoViewport(); opened.check(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
       {lead}
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
@@ -520,7 +545,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
     </ScrollView></VideoViewport>
     {pinned.length > 0 && <PinnedApps apps={pinned} top={topInset} folded={readingBack} onOpen={openApp} />}
     {away && <IconButton label={t('回到最新消息')} style={styles.latestButton}
-      onPress={() => { following.current = true; dragged.current = false; setAway(false); setReadingBack(false); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
+      onPress={() => { following.current = true; dragged.current = false; setAway(false); setReadingBack(false); setAtEnd(true); scroll.current?.scrollToEnd({ animated: !reduced }) }}><ChevronDown size={21} color={ink} /></IconButton>}</View>
     {queue.length > 0 && <View style={styles.queue}>
       {queue.map(item => <View key={item.id} style={s.row}>
         <Text numberOfLines={1} style={[s.caption, { flex: 1 }]}>{t(item.placement === 'steering' ? '引导中' : '排队中') + ' · '}{messageText(item) || t('附件')}</Text>
@@ -540,7 +565,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
     {acting && <MessageActionsSheet message={acting.message} mark={state.marks?.[acting.place]} react={emoji => react(acting.place, emoji)}
       reply={() => quote(quoteOf(acting.message, acting.place))} close={() => setActing(undefined)} />}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
-    {calling && active && !question && <VoiceCall api={api} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
+    {calling && active && !question && <VoiceCall api={api} main={id === api.mainSessionId} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
   </>
 }
 

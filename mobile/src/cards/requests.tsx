@@ -13,9 +13,9 @@ export function useRequestPlace(id?: string) {
   return id && finder ? (event: LayoutChangeEvent) => finder.placed(id, event.nativeEvent.layout.y) : undefined
 }
 
-/** `above` is the height of what floats over the top of the chat. */
-export function useReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | null>, wanted: string | undefined, above: number, found: () => void) {
-  const show = useStable((y: number) => { requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, y - above), animated: false })) })
+/** `above` is the height of what floats over the top of the chat. `jumped` hears where the chat was moved to. */
+export function useReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | null>, wanted: string | undefined, above: number, found: () => void, jumped?: (y: number) => void) {
+  const show = useStable((y: number) => { requestAnimationFrame(() => { const top = Math.max(0, y - above); scroll.current?.scrollTo({ y: top, animated: false }); jumped?.(top) }) })
   const done = useStable(found), [finder] = useState(() => new RequestFinder(show, done))
   useEffect(() => { finder.want(wanted) }, [finder, wanted])
   return finder

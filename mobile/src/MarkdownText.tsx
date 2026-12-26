@@ -5,6 +5,8 @@ import * as Clipboard from 'expo-clipboard'
 import { Check, Copy } from 'lucide-react-native'
 import { useLocale } from './locale'
 import { keepSource, placeKeys } from './markdownSource'
+import type { Mention } from '../../frontend/src/chat/mentions'
+import { tagNodes } from './topics/mentionNodes'
 import { accent, ink, muted } from './messageTheme'
 
 const mono = Platform.OS === 'ios' ? 'Menlo' : 'monospace'
@@ -53,9 +55,13 @@ function columnWidths(table: ASTNode) {
   return result
 }
 
-export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
+/** `mentions` are the topics and apps to mark where the text names them. */
+export const MarkdownText = memo(function MarkdownText({ text, mentions }: { text: string; mentions?: Mention[] }) {
   const { t, language } = useLocale()
-  const nodes = useMemo(() => placeKeys(parseNodes(text, nodes => nodes, parser)), [text])
+  const nodes = useMemo(() => {
+    const parsed = parseNodes(text, nodes => nodes, parser)
+    return placeKeys(mentions ? tagNodes(parsed, mentions) : parsed)
+  }, [text, mentions])
   const rules = useMemo((): RenderRules => ({
     body: (_node, children, _parents, nodeStyles) => {
       const blocks = Children.toArray(children)
@@ -64,6 +70,7 @@ export const MarkdownText = memo(function MarkdownText({ text }: { text: string 
           index === 0 && styles.firstBlock, index === blocks.length - 1 && styles.lastBlock] }) : child,
       )}</View>
     },
+    mention: (node, _children, _parents, _styles, inherited = {}) => <Text key={node.key} testID="mention" style={[inherited, styles.mention]}>{node.content}</Text>,
     image: node => <Text key={node.key} selectable>{'![' + (node.attributes.alt ?? '') + '](' + node.attributes.src + ')'}</Text>,
     fence: node => <CodePanel key={node.key} node={node} />,
     code_block: node => <CodePanel key={node.key} node={node} />,
@@ -91,6 +98,7 @@ function openLink(url: string) {
 }
 
 const styles = StyleSheet.create({
+  mention: { color: ink, fontWeight: '600', backgroundColor: '#ffffffa6' },
   panel: { alignSelf: 'stretch', minWidth: 0, marginTop: 8, marginBottom: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: border, borderRadius: 10, backgroundColor: paper, overflow: 'hidden' },
   toolbar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 14, paddingRight: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: border, backgroundColor: '#f4f5f8' },
   firstBlock: { marginTop: 0 }, lastBlock: { marginBottom: 0 },

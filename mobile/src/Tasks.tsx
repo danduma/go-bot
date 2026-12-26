@@ -6,6 +6,8 @@ import { useLocale, type Language } from './locale'
 import { intervalLabel } from '../../frontend/src/i18n/format'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { dutyProblem, taskPlace, unscheduledDuties, type Duty, type PlacedDuty, type Topic } from '../../frontend/src/tasks/duties'
+import { byTopic } from '../../frontend/src/topics/filter'
+import { TopicFilter } from './topics/TopicFilter'
 import { ScheduleEditor, WeekdayLabels, scheduleError, targetLabels, timingLabels } from './ScheduleEditor'
 import { accent, Button, Hint, IconButton, ink, muted, Panel, s, success, Sheet, SheetScroll, TintIcon, type PageChrome } from './ui'
 
@@ -63,10 +65,11 @@ function taskIcon(kind: Schedule['record']['kind']) {
   }
 }
 
-export function Tasks({ api, cache, active, openChat, header, navigation, bottomInset = 0 }: PageChrome & { api: Controller; cache: TranscriptCache; active: boolean; openChat: (id: string) => void }) {
+export function Tasks({ api, cache, active, openChat, topic: wanted, onTopic, header, navigation, bottomInset = 0 }: PageChrome & { api: Controller; cache: TranscriptCache; active: boolean; openChat: (id: string) => void; topic?: string; onTopic: (slug?: string) => void }) {
   const { t, language } = useLocale()
 
-  const [tasks, setTasks] = useState<Schedule[]>([])
+  const [allTasks, setTasks] = useState<Schedule[]>([])
+  const tasks = byTopic(allTasks, wanted)
   const [topics, setTopics] = useState<Topic[]>([])
   const [tab, setTab] = useState<TaskTab>('upcoming')
   const [screen, setScreen] = useState<Screen>()
@@ -111,12 +114,12 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
   }, [api, active, cache])
 
   const selected = screen?.mode === 'detail' ? screen.id : ''
-  const task = tasks.find(item => item.record.id === selected)
+  const task = allTasks.find(item => item.record.id === selected)
   const shown = tasks.filter(item => (item.status === 'ended') === (tab === 'completed'))
     .sort((a, b) => tab === 'completed'
       ? (b.lastDelivery?.deliveredAt ?? b.record.scheduledAt).localeCompare(a.lastDelivery?.deliveredAt ?? a.record.scheduledAt)
       : Number(a.status === 'paused') - Number(b.status === 'paused') || a.record.scheduledAt.localeCompare(b.record.scheduledAt))
-  const allDuties = unscheduledDuties(topics, tasks), duties = tab === 'upcoming' ? allDuties : []
+  const allDuties = unscheduledDuties(topics, allTasks).filter(row => !wanted || row.topic.slug === wanted), duties = tab === 'upcoming' ? allDuties : []
   const groups = groupTasks(shown, tab, clock, language)
 
   function show(value?: Screen) {
@@ -160,12 +163,13 @@ export function Tasks({ api, cache, active, openChat, header, navigation, bottom
           <Text style={[styles.tabLabel, id === tab && styles.selectedLabel]}>{t(label)}</Text>
         </Pressable>)}</View>
       </View>
+      <TopicFilter topic={wanted} onTopic={onTopic} />
       <Hint error>{t(error || (!screen ? actionError : ''))}</Hint>
       {!screen && <Hint>{t(feedback)}</Hint>}
       {!shown.length && !duties.length && loaded && !error && <Panel style={styles.empty}>
         <CalendarDays color={accent} size={27} />
         <Text style={s.body}>{t(tab === 'completed' ? '暂无已完成任务' : '暂无待执行任务')}</Text>
-        {!tasks.length && !allDuties.length && tab === 'upcoming' && <Hint>{t('在会话中让助手安排任务后，任务会出现在这里。')}</Hint>}
+        {!tasks.length && !allDuties.length && tab === 'upcoming' && <Hint>{wanted ? t('Nothing is planned in this topic.') : t('在会话中让助手安排任务后，任务会出现在这里。')}</Hint>}
       </Panel>}
       {groups.map(group => <View key={group.key} style={styles.group}>
         {!!group.title && <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>}

@@ -40,7 +40,8 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
         // A chat has one notification, so it holds every message that was missed.
         (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy { it.getString("sessionId") }
           .forEach { (session, rows) ->
-            Notifications.missed(applicationContext, session, body.optString("name", "Kami"), rows.map { plain(it.getString("text")) }, rows.map { it.optString("messageId") }.filter { it.isNotEmpty() })
+            Notifications.missed(applicationContext, session, body.optString("name", "Kami"), rows.map { plain(it.getString("text")) }, rows.map { it.optString("messageId") }.filter { it.isNotEmpty() },
+              rows.last().optString("messageId").ifEmpty { null })
           }
       }
       remember(applicationContext, body.getLong("latest"))

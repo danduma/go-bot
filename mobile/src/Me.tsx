@@ -40,7 +40,9 @@ const pages = [
   { id: 'devices', label: '设备', Icon: MonitorSmartphone },
 ] as const
 
-export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami }: {
+export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami, topic, onTopic }: {
+  /** The topic whose tasks are shown. */
+  topic?: string; onTopic: (slug?: string) => void
   agentsFocus?: AgentsFocus
   meetKami: () => void
   api: Controller; cache: TranscriptCache; active: boolean; page: MePage; onPageChange: (page: MePage) => void
@@ -77,7 +79,7 @@ export function Me({ agentsFocus, api, cache, active, page, onPageChange, sectio
   const navigation = <ProfileTabs page={page} choose={next => leave(() => { close(); onPageChange(next) })} />
   const chrome = { header, navigation, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
-    <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} {...chrome} /></View>
+    <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} topic={topic} onTopic={onTopic} {...chrome} /></View>
     <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
     <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>

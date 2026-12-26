@@ -4,9 +4,10 @@ import { useLocale } from './locale'
 import { Fragment, memo, useState, type ComponentRef, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
+import { useMentionable } from './topics/DraftTags'
 import { activityLine } from '../../frontend/src/chat/activity'
 import type { ChatMark, MessageLink as Link, OfferedReplies } from '../../frontend/src/chat/marks'
-import { MessageLink, Quote, Reaction } from './MessageParts'
+import { MessageLink, Quote, Reaction, UpdatedLink, type MessageUpdate } from './MessageParts'
 import { useRequestPlace } from './cards/requests'
 import { Replies } from './Replies'
 import { splitReplies } from '../../frontend/src/chat/replies'
@@ -30,14 +31,16 @@ type MessageContentProps = { api: Controller; fileBase?: string; id: string; mes
 
 /** `place` is the saved ID of a message. One that is still arriving has none, and nothing can be put on it. */
 type MessageViewProps = MessageContentProps & {
-  place?: string; mark?: ChatMark; offer?: OfferedReplies; busy?: boolean; screenReader: boolean
+  place?: string; mark?: ChatMark & { updated?: MessageUpdate }; offer?: OfferedReplies; busy?: boolean; screenReader: boolean
   frame: (messageId: string, view: ComponentRef<typeof View> | null) => void
   react: (messageId: string, emoji: string) => void; act: (message: Item, messageId: string) => void; choose: (text: string, tapped: number) => void
   /** Opens the chat that a message is about. */
   openLink: (link: Link) => void
+  /** Shows the message that corrects this one. */
+  openUpdate: (update: MessageUpdate) => void
 }
 
-export const MessageView = memo(function MessageView({ place, mark, offer, busy, screenReader, frame, react, act, choose, openLink, ...props }: MessageViewProps) {
+export const MessageView = memo(function MessageView({ place, mark, offer, busy, screenReader, frame, react, act, choose, openLink, openUpdate, ...props }: MessageViewProps) {
   const { t } = useLocale(), placed = useRequestPlace(place)
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
@@ -50,6 +53,7 @@ export const MessageView = memo(function MessageView({ place, mark, offer, busy,
       {message.replyTo && <Quote quote={message.replyTo} />}
       <MessageContent {...props} />
     </MessageLayout>
+    {mark?.updated && <UpdatedLink update={mark.updated} open={openUpdate} />}
     {mark?.link && <MessageLink link={mark.link} open={openLink} />}
     {offer && <Replies offer={offer} disabled={busy} choose={text => choose(text, performance.now())} />}
     {(!!emoji || screenReader && open) && <View style={[styles.footer, user && { alignSelf: 'flex-end' }]}>
@@ -64,7 +68,7 @@ export function MessageContent({ api, id, message, results, openImage, onOpenApp
   return <>{groupDisplaySections(messageBlocksForDisplay(message), results, inlineAnchors).map(section => <Fragment key={section.key}>{section.blocks.map(block => {
         if (block.type === 'app') return <AppCard key={block.id} app={block.app} onOpen={onOpenApp} />
         if (block.type === 'card') return <CardView key={block.id} callId={block.callId} card={block.card} api={api} />
-        if (block.type === 'text') return <View key={block.id}><MarkdownText text={message.role === 'assistant' ? splitReplies(block.text).text : block.text} /></View>
+        if (block.type === 'text') return <View key={block.id}>{message.role === 'assistant' ? <MarkdownText text={splitReplies(block.text).text} /> : <OwnText text={block.text} />}</View>
         if (block.type === 'video') return block.file.source === 'presented' && <ChatVideo key={block.id} api={api} sessionId={id} fileBase={fileBase} path={block.file.path} name={block.name} description={block.description} />
         if (block.type === 'file') {
           const delivery = block.file.source === 'presented'
@@ -78,6 +82,12 @@ export function MessageContent({ api, id, message, results, openImage, onOpenApp
         return <Images fileBase={fileBase} key={block.id} images={block.images} api={api} sessionId={id} openImage={openImage} />
       })}{renderInline?.(section.after)}</Fragment>)}
   </>
+}
+
+/** What the owner wrote, with the topics and apps that it names marked. */
+function OwnText({ text }: { text: string }) {
+  const mentions = useMentionable()
+  return <MarkdownText text={text} mentions={text.includes('@') ? mentions : undefined} />
 }
 
 function Tools({ tools, results }: { tools: ToolBlock[]; results: Transcript['toolResults'] }) {

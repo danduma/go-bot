@@ -57,10 +57,11 @@ export function Bit({ look, state = 'idle', size = 36, still = false, shifts = f
   </View>
 }
 
-/** The main bot, as the user set it up. It rests unless it is given something to do. */
-export function ChiefBit({ state, still, ...props }: Omit<BitProps, 'look' | 'shifts'>) {
-  const { look, shifts } = useChief()
-  return <Bit {...props} look={look} shifts={shifts} state={state} still={still ?? !state} />
+/** The main bot, as the user set it up. It rests unless it is given something to do.
+ *  Only where `shifts` is given, in the main chat, may it take other shapes, if the user allows it. */
+export function ChiefBit({ state, still, shifts = false, ...props }: Omit<BitProps, 'look'>) {
+  const chief = useChief()
+  return <Bit {...props} look={chief.look} shifts={shifts && chief.shifts} state={state} still={still ?? !state} />
 }
 type Choose = { look: Character; onChange: (look: Character) => void; centered?: boolean }
 const middle = { justifyContent: 'center' } as const
