@@ -62,3 +62,23 @@ func TestSavedTopicBindingsUseTheSixMessageWindow(t *testing.T) {
 		t.Fatalf("saved empty tags rebound: %+v %v", result, err)
 	}
 }
+
+func TestTheAgentForAllTopicsHasTheirRules(t *testing.T) {
+	folder := memory.NewFolder(t.TempDir())
+	for _, note := range []memory.Note{
+		{Path: "topics/travel/topic.md", Type: "Topic", Title: "Travel", Description: "Trips", Body: "TRAVEL_BODY"},
+		{Path: "topics/travel/preferences.md", Type: "Preference", Body: "TRAVEL_RULE"},
+		{Path: "topics/old/topic.md", Type: "Topic", Title: "Old", State: "archived"},
+		{Path: "topics/old/preferences.md", Type: "Preference", Body: "OLD_RULE"},
+	} {
+		if _, _, err := folder.Save(t.Context(), note, memory.Source{By: "owner"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, all := range []bool{true, false} {
+		got, err := (Engine{Folder: folder}).Recall(t.Context(), "folder", Turn{Background: true, AllRules: all})
+		if err != nil || strings.Contains(got.AlwaysNotes, "TRAVEL_RULE") != all || strings.Contains(got.Always, "TRAVEL_BODY") || strings.Contains(got.Always, "OLD_RULE") {
+			t.Fatalf("%v: %+v %v", all, got, err)
+		}
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"kami/harness/attachments"
 	"kami/harness/clock"
 	"kami/harness/memory"
+	"kami/harness/recall"
 	sessionformat "kami/harness/session"
 	"kami/internal/board"
 	"kami/internal/durablefs"
@@ -228,6 +229,14 @@ func (b *backgroundService) prepareAgent(ctx context.Context, state proactive.St
 	factory.ResolveTurnModel = func(context.Context) (agent.TurnModel, error) { return b.models.backgroundRoute(state.MainSessionID) }
 	factory.MemoryChanged = nil // its own work does not wake it recursively
 	factory.MemoryPlace = func(string) string { return "Background work" }
+	place := factory.RecallTurn
+	factory.RecallTurn = func(ctx context.Context, id string, turn recall.Turn) recall.Turn {
+		if place != nil {
+			turn = place(ctx, id, turn)
+		}
+		turn.AllRules = true // It belongs to no topic and writes to the owner about all of them.
+		return turn
+	}
 	b.filePath = func(ref agent.NativeFileAttachmentRef) string {
 		return factory.FileAttachments.Path(attachments.FileRef{ID: ref.ID, Name: ref.Name, Bytes: ref.Bytes})
 	}

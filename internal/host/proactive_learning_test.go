@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -147,5 +148,19 @@ func TestLearningOwnerReplyCreditsItsTarget(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLearningShowsTheLatestMessages(t *testing.T) {
+	at := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	b := &backgroundService{learning: &proactive.LearningStore{Path: filepath.Join(t.TempDir(), "learning.json")}}
+	for i := range learningRows + 1 {
+		if err := b.learning.RecordMessage(t.Context(), proactive.LearningMessage{MessageID: fmt.Sprint("message-", i, "."), Kind: "schedule", SentAt: at.Add(time.Duration(i) * time.Hour), Sources: []proactive.LearningSource{{SessionID: "main", Seq: uint64(i + 1)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := b.learningSection(t.Context(), at.AddDate(1, 0, 0)).Text
+	if strings.Count(text, `"messageId"`) != learningRows || strings.Contains(text, `"message-0."`) || !strings.Contains(text, fmt.Sprintf(`"message-%d."`, learningRows)) {
+		t.Fatal(text)
 	}
 }

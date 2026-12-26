@@ -40,8 +40,11 @@ type Turn struct {
 	Audience   string    `json:"audience"`
 	Main       bool      `json:"main"`
 	Background bool      `json:"background"`
-	Oracle     []string  `json:"oracle,omitempty"`
-	Goals      []Goal    `json:"goals,omitempty"`
+	// AllRules adds the preferences of every active topic, for the Agent that decides
+	// what the owner hears of any of them.
+	AllRules bool     `json:"-"`
+	Oracle   []string `json:"oracle,omitempty"`
+	Goals    []Goal   `json:"goals,omitempty"`
 }
 type Goal struct{ Path, Topic, Text string }
 type Pick struct {
@@ -150,12 +153,18 @@ func (e Engine) Recall(ctx context.Context, policy string, turn Turn) (Result, e
 			}
 		}
 	}
+	rules := map[string]bool{}
+	for _, n := range notes {
+		if turn.AllRules && path.Base(n.Path) == "topic.md" && n.State != "archived" {
+			rules[path.Base(path.Dir(n.Path))] = true
+		}
+	}
 	all := map[string]memory.Note{}
 	always := map[string]bool{}
 	for _, n := range notes {
 		all[n.Path] = n
 		parts := strings.Split(n.Path, "/")
-		topicRule := len(parts) == 3 && parts[0] == "topics" && topics[parts[1]] && (parts[2] == "topic.md" || parts[2] == "preferences.md")
+		topicRule := len(parts) == 3 && parts[0] == "topics" && (topics[parts[1]] && parts[2] == "topic.md" || (topics[parts[1]] || rules[parts[1]]) && parts[2] == "preferences.md")
 		if n.Path == memory.CorePath || n.Path == memory.PreferencesPath || topicRule {
 			always[n.Path] = true
 			out.Always += render(n, "silent")
