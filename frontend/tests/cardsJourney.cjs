@@ -174,16 +174,19 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     await button(card('Evening plan'), 'Edit task').waitFor()
 
     // In-chat setup checks each step on the Host, with no Settings detour.
-    const connect = card('Connect Google')
-    await connect.getByText('New connections can only read. You can allow changes in Settings.').waitFor()
-    await button(connect, 'Connect').click()
+    const connect = card('Connect Gmail'), connected = card('Google')
+    await connect.getByText('Kami can read what you tick. It never sends or permanently deletes anything without your approval.').waitFor()
+    assert.deepEqual(await connect.getByRole('checkbox').evaluateAll(boxes => boxes.map(box => box.checked)), [true, false, false])
+    await button(connect, 'Continue with Google').click()
     await connect.getByText('Google project', { exact: true }).waitFor()
     assert.equal(await connect.getByRole('link', { name: 'Open the setup page' }).getAttribute('href'), 'https://console.cloud.google.com/apis/library')
     checkFails = true; expectedStepErrors++
     await button(connect, 'Check this step').click()
     await connect.getByRole('alert').waitFor()
-    await button(connect, 'Refresh').click()
-    await connect.getByRole('alert').waitFor()
+    // Reading the saved flow again keeps the step and what went wrong.
+    const again = page.waitForResponse(response => response.url().endsWith(`/chat/${chat}/c4`))
+    streams.forEach(stream => stream.write('event: host\ndata: ' + JSON.stringify({ type: 'extensions.changed', data: {} }) + '\n\n'))
+    await again; await connect.getByRole('alert').waitFor()
     await connect.getByText('Google project', { exact: true }).waitFor()
     checkFails = false
     await button(connect, 'Check this step').click()
@@ -206,15 +209,15 @@ createRoot(document.getElementById('root')).render(<Journey/>);`)
     await page.goto('about:blank')
     connectFlow = { service: 'google', status: 'resuming' }
     await open()
-    await connect.getByText('Continuing your task…').waitFor()
+    await connected.getByText('Connected', { exact: true }).waitFor()
     connectFlow = { service: 'google', status: 'completed', account: 'synthetic@example.invalid' }
     streams.forEach(stream => stream.write('event: host\ndata: ' + JSON.stringify({ type: 'extensions.changed', data: {} }) + '\n\n'))
-    await connect.getByText('Your task has continued. · synthetic@example.invalid').waitFor()
-    assert.equal(await button(connect, 'Connect').count(), 0)
+    await connected.getByText('synthetic@example.invalid · Connected', { exact: true }).waitFor()
+    assert.equal(await connected.locator('button').count(), 0)
     await open()
-    await connect.getByText('Your task has continued. · synthetic@example.invalid').waitFor()
+    await connected.getByText('synthetic@example.invalid · Connected', { exact: true }).waitFor()
     assert.deepEqual(sent(), [['Window', 'card'], ['Hat, scarf\nBook', 'card'], ['Accept “Dentist” on Monday, December 28, 9:00 AM – 9:30 AM.', 'card']])
-    assert.equal(calls.filter(call => call.path === `/v1/connectors/chat/${chat}/c4`).length, 1)
+    assert.deepEqual(calls.filter(call => call.path === `/v1/connectors/chat/${chat}/c4`).map(call => call.body), [{ permissions: ['mail'] }])
 
     // An unknown card and one that imitates an approval are words without buttons. A choice that does it sends a message.
     await page.getByText('Three songs: A, B and C.').waitFor()
