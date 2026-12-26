@@ -118,7 +118,7 @@ func reminderText(task Task, occurrenceAt string) string {
 		"occurrence_at: " + occurrenceAt + "\n" +
 		"reminder_prompt_json: " + encodeJSON(task.Record.Prompt)
 	if task.Duty != "" {
-		text += "\nduty_note: " + encodeJSON(task.Duty) + dutyInstruction
+		text += "\nduty_note: " + encodeJSON(task.Duty) + instructionFor(task.Duty)
 	}
 	return text
 }

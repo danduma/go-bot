@@ -53,16 +53,17 @@ const topicToolText = `List, create or rename the owner's topics. A topic is an 
 Save lasting facts in the memory tool under their subject, including facts learned in the main chat: place topics/<slug>. In a topic or one of its chats, use that topic's folder for facts about it. Facts about another subject go in that subject's folder; global preferences go in me. Use the listed slug rather than deriving it from the title. @ followed by a topic name brings its notes and rules into the current chat.`
 
 const dutyToolText = `
-A duty is work that you do in a topic without being asked each time, such as "draft three posts every Monday". Set, change, pause or remove one only when the owner says so. List shows each topic's duties with their next run, last result and any problem.
+A duty is work that you do in a topic or the main chat without being asked each time, such as "draft three posts every Monday". Set, change, pause or remove one only when the owner says so. List shows each topic's duties with their next run, last result and any problem.
 set_duty: a new duty needs slug, title, instructions and when. With when "schedule" also give rrule in the owner's time zone; it runs in the topic's chat and your reply there is its result. With when "news" it is done when mail, calendar or another source brings something that fits. Instructions say what to do and, in the owner's words, what needs their approval first. Set ask_first when anything outside Kami needs approval: then every change in an account that cannot be undone waits for the owner's button. To change a duty, give duty and only what changes.
 pause_duty: stops a duty; with paused false it goes on. remove_duty: deletes it.
+The main chat has duties too, with the slug main; list shows it last. A morning or an evening message is one: say in its instructions what the user wants in it. It waits while the user is writing with you, and leaves out what they muted or have dealt with. If they tire of it, change or pause it.
 A result with a problem means that the duty does not run; put it right or tell the owner.`
 
 func (t topicTool) Spec() agent.ToolSpec {
 	properties := map[string]any{
 		"action": map[string]any{"type": "string", "enum": t.actions()},
 		"name":   map[string]string{"type": "string", "description": "create or rename: topic name, including spaces."},
-		"slug":   map[string]string{"type": "string", "description": "Immutable slug returned by list or create. rename and all duty actions need it."},
+		"slug":   map[string]string{"type": "string", "description": "Immutable slug returned by list or create. rename and all duty actions need it. For duties, main is the main chat."},
 	}
 	text := topicToolText
 	if t.duties != nil {
@@ -142,7 +143,7 @@ func (t topicTool) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	switch args.Action {
 	case "list":
 		if t.duties != nil {
-			result, err = t.duties.Topics(false)
+			result, err = t.duties.All(false)
 		} else {
 			result, err = t.service.List(false)
 		}

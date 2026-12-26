@@ -790,6 +790,11 @@ func (s *Service) run(ctx context.Context, release func()) {
 			if floor := s.nextAdmissionAt(task); floor.After(target) {
 				target = floor
 			}
+			if !target.After(s.now()) {
+				if rests := s.waitsUntil(task); rests.After(target) {
+					target = rests
+				}
+			}
 			if failed[task.Record.ID] {
 				retry := retries[task.Record.ID]
 				if retry.at.After(s.now()) {
@@ -863,7 +868,7 @@ func (s *Service) dispatchDue(ctx context.Context, skip map[string]bool) map[str
 			continue
 		}
 		target, err := time.Parse("2006-01-02T15:04:05.000Z", task.Record.ScheduledAt)
-		if err == nil && !target.After(now) && !s.nextAdmissionAt(task).After(now) && !s.executionPending(ctx, task) {
+		if err == nil && !target.After(now) && !s.nextAdmissionAt(task).After(now) && !s.waitsUntil(task).After(now) && !s.executionPending(ctx, task) {
 			due = append(due, cloneTask(task))
 		}
 	}
@@ -998,8 +1003,8 @@ func (s *Service) deliverRecurringGroup(ctx context.Context, sessionID string, r
 			continue
 		}
 		items = append(items, reminder{task.Record.ID, occurrence.OccurrenceAt, task.Record.Prompt, task.Duty})
-		if task.Duty != "" {
-			instruction = dutyInstruction
+		if task.Duty != "" && len(instruction) < len(instructionFor(task.Duty)) {
+			instruction = instructionFor(task.Duty)
 		}
 		advances = append(advances, occurrence)
 	}

@@ -44,7 +44,7 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | GET /v1/topics/{slug} | One topic |
 | PATCH /v1/topics/{slug} | Rename with `{"title":"…"}`, or archive or restore with `{"archived":true}` or `false`. The slug never changes |
 | DELETE /v1/topics/{slug} | Archive: the topic and its chats leave the lists, the notes and messages stay |
-| PATCH /v1/topics/{slug}/duties/{duty} | Pause a duty with `{"paused":true}` or resume it with `false`. Its note and schedule follow |
+| PATCH /v1/topics/{slug}/duties/{duty} | Pause a duty with `{"paused":true}` or resume it with `false`. Its note and schedule follow. The slug `main` stands for the main chat |
 | DELETE /v1/topics/{slug}/duties/{duty} | Remove a duty: its note and schedule go, the chats stay |
 | PATCH /v1/sessions/{id} | Move a chat into a topic with `{"topic":"slug"}`, or out of it with an empty string |
 | GET /v1/sessions/{id} | Active session state |

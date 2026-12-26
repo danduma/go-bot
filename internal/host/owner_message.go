@@ -21,7 +21,7 @@ import (
 	"kami/internal/topics"
 )
 
-const topicDeliveryInstruction = "Write the user a message with the following information, in this topic's chat. Take account of what was said here before. Keep what they need: the facts, what it means for them, what was done, sources and doubts. Work described as completed need not be repeated.\n\n"
+const topicDeliveryInstruction = "Write the user a message with the following information, in this topic's chat. Take account of what was said here before. Keep what they need: the facts, what it means for them, what was done, sources and doubts. Work described as completed need not be repeated. " + settledInstruction + "\n\n"
 
 const (
 	refreshTimeout = 30 * time.Second
@@ -60,6 +60,9 @@ func (b *backgroundService) prepareOwnerMessage(ctx context.Context, m *proactiv
 		}
 		duty := b.newsDuties[i]
 		m.Duty, m.Topic = duty.Path, duty.Topic
+		if duty.Topic == topics.MainChat {
+			m.Topic = ""
+		}
 		approval.Add(b.approvals.now(approvalOf(duty)))
 	}
 	if m.Topic != "" {
@@ -174,7 +177,20 @@ func (b *backgroundService) deliverOwnerMessage(ctx context.Context, state proac
 		text = fmt.Sprintf("The following is already written to the user in the topic %q, and Kami links to it below your message. Tell them here in one short line what it is about, and nothing else: no details and no link of your own. If they answer here, act on it and save what they decide in the notes of topics/%s.\n\n%s", m.Reply.Title, m.Reply.Topic, m.Text)
 	}
 	id := m.RelayID()
-	err := b.native.DeliverRelay(ctx, chat, state.SessionID, id, text, m.Approval, delivery)
+	var rests time.Time
+	err := b.native.DeliverRelayInPause(ctx, chat, state.SessionID, id, text, m.Approval, delivery, func(events []sessionformat.Event) error {
+		// What is not urgent does not come between the owner's words either.
+		if rests = exchangeEnd(events).Add(b.lull); !m.Important && rests.After(clock.Now()) {
+			return hostruntime.ErrChatBusy
+		}
+		return nil
+	})
+	if errors.Is(err, hostruntime.ErrChatBusy) {
+		if rests.After(clock.Now()) {
+			m.RetryAt = rests.UnixMilli()
+		}
+		return m, proactive.DeliveryWaits, nil // Or until the turn ends.
+	}
 	if inTopic && (errors.Is(err, os.ErrNotExist) || errors.Is(err, hostruntime.ErrHostSessionArchived)) {
 		slog.Warn("the topic of a message is gone", "message", m.ID, "topic", m.Topic)
 		if !m.Important {
@@ -197,20 +213,20 @@ func (b *backgroundService) deliverOwnerMessage(ctx context.Context, state proac
 	if reply.text == "" { // The owner stopped it, or the chat saw no need to write.
 		slog.Info("message.unwritten", "message", m.ID, "topic", m.Topic)
 	}
+	if m.Duty != "" && m.Reply == nil && reply.text != "" {
+		result := topics.DutyResult{Outcome: "completed", At: clock.Now().UTC().Format(time.RFC3339), SessionID: chat, MessageID: reply.messageID, Seq: reply.seq, Text: reply.text}
+		if err := b.duties.Record(m.Duty, result); err != nil {
+			slog.Error("record the result of a duty", "duty", m.Duty, "error", err)
+		}
+	}
 	if !inTopic {
 		if m.Reply == nil {
 			slog.Info("message.routed", "topic", "", "important", m.Important, "chance", m.Chance, "reason", m.Reason)
 		}
 		return m, proactive.DeliveryDone, nil
 	}
-	if m.Duty != "" && reply.text != "" {
-		result := topics.DutyResult{Outcome: "completed", At: clock.Now().UTC().Format(time.RFC3339), SessionID: chat, MessageID: reply.messageID, Seq: reply.seq, Text: reply.text}
-		if err := b.duties.Record(m.Duty, result); err != nil {
-			slog.Error("record the result of a duty", "duty", m.Duty, "error", err)
-		}
-	}
 	slog.Info("message.routed", "topic", m.Topic, "important", m.Important, "chance", m.Chance, "reason", m.Reason)
-	if !m.Important {
+	if !m.Important || reply.text == "" { // Without a message there is nothing to point to.
 		return m, proactive.DeliveryDone, nil
 	}
 	m.Attempt = 0

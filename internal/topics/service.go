@@ -325,7 +325,7 @@ func (s *Service) create(ctx context.Context, title, sessionID, slug string) (To
 				return Topic{}, err
 			}
 			occupied := slices.ContainsFunc(notes, func(note memory.Note) bool { return strings.HasPrefix(note.Path, "topics/"+slug+"/") })
-			if !occupied {
+			if !occupied && slug != MainChat {
 				break
 			}
 			slug = fmt.Sprintf("%s-%d", base, n)

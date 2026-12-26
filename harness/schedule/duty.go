@@ -23,6 +23,33 @@ type DutyHooks struct {
 	Before func(context.Context)
 	// Edit makes a change of the owner on the Tasks page in the note.
 	Edit func(ctx context.Context, path string, request EditRequest) error
+	// Rests gives the time from which a duty may write in this chat, so that it does not
+	// come in the middle of an exchange. A time that has passed lets it begin.
+	Rests func(sessionID string) time.Time
+}
+
+// MainDuties is the folder with the notes of the main chat's duties.
+const MainDuties = "me/duties/"
+
+// ForMainChat reports whether a schedule message asks for a duty of the main chat.
+func ForMainChat(text string) bool {
+	return Delivered(text) != nil && strings.Contains(text, `"`+MainDuties)
+}
+
+// waitsUntil is the time until which a due duty holds back. It runs with mu held.
+func (s *Service) waitsUntil(task Task) time.Time {
+	if task.Duty == "" || s.duties.Rests == nil {
+		return time.Time{}
+	}
+	return s.duties.Rests(task.deliverySession())
+}
+
+// instructionFor says how to do a duty in the chat it runs in.
+func instructionFor(duty string) string {
+	if strings.HasPrefix(duty, MainDuties) {
+		return dutyInstruction + mainInstruction
+	}
+	return dutyInstruction
 }
 
 // SetTopics is called by the Host before Start.
@@ -241,7 +268,8 @@ const (
 	reminderBatch   = "[SCHEDULE REMINDER BATCH]\n"
 	reminderID      = "schedule_id_json: "
 	reminderList    = "reminders_json: "
-	dutyInstruction = "\nWhat has a duty_note is a standing duty of this topic, which the owner set up. Do it now; your reply is its result, so say what came of it. Ask before anything that the duty says needs approval. A change that has to wait for the owner's button is asked for by its tool."
+	dutyInstruction = "\nWhat has a duty_note is a standing duty of this chat, which the owner set up. Do it now; your reply is its result, so say what came of it. Ask before anything that the duty says needs approval. A change that has to wait for the owner's button is asked for by its tool."
+	mainInstruction = " It is a message that the user did not ask for just now. So follow their preferences, also those of the topic that a thing belongs to: leave out what they no longer want to hear of, what they have dealt with, and what you have told them here already. Look at the present state before you call something open. If their preferences rule this message out, or nothing that the duty asks for is left, finish without writing anything."
 )
 
 // Delivered names the tasks whose reminder a schedule message holds.

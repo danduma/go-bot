@@ -42,9 +42,11 @@ type Turn struct {
 	Background bool      `json:"background"`
 	// AllRules adds the preferences of every active topic, for the Agent that decides
 	// what the owner hears of any of them.
-	AllRules bool     `json:"-"`
-	Oracle   []string `json:"oracle,omitempty"`
-	Goals    []Goal   `json:"goals,omitempty"`
+	AllRules bool `json:"-"`
+	// Scheduled is the text of the schedule message that the present turn is for, if any.
+	Scheduled string   `json:"-"`
+	Oracle    []string `json:"oracle,omitempty"`
+	Goals     []Goal   `json:"goals,omitempty"`
 }
 type Goal struct{ Path, Topic, Text string }
 type Pick struct {

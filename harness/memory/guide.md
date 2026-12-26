@@ -18,6 +18,7 @@ work belongs to travel.
 | --- | --- |
 | `me/core.md` | Name, language, home, health and safety. Read in every conversation, so keep it short |
 | `me/preferences.md` | What to do and what not to do, everywhere. Read in every conversation |
+| `me/duties/<subject>.md` | What Kami does in the main chat without being asked each time, such as a morning message |
 | `me/<subject>.md` | Work history, hobbies, details about health |
 | `people/<name>.md` | One person |
 | `commitments/YYYY-MM-DD-<subject>.md` | Something with a date: a trip, a meeting, a deadline |

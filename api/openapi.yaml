@@ -3463,7 +3463,7 @@ paths:
     - {name: duty, in: path, required: true, schema: {type: string}, description: The duty's slug.}
     patch:
       summary: Pause or resume a duty
-      description: Changes the duty's note and brings its schedule in line. A duty of an archived topic rests either way.
+      description: Changes the duty's note and brings its schedule in line. A duty of an archived topic rests either way. The slug `main` stands for the main chat.
       operationId: pauseTopicDuty
       requestBody:
         required: true
@@ -5082,11 +5082,11 @@ components:
         lastMessageAt: {type: string, format: date-time}
     Duty:
       type: object
-      description: Work that Kami does in a topic without being asked each time. Its note is the truth.
+      description: Work that Kami does in a topic or the main chat without being asked each time. Its note is the truth.
       required: [path, topic, slug, title, when, instructions, paused, askFirst]
       properties:
         path: {type: string, description: Duty note path relative to the memory folder.}
-        topic: {type: string, description: Topic slug.}
+        topic: {type: string, description: 'Topic slug, or `main` for a duty of the main chat. Those are not in the list of topics; the ones with set times are in /v1/host/schedules.'}
         slug: {type: string, description: Name of the note, used in the duty's route.}
         title: {type: string}
         when: {type: string, description: '`schedule` runs at set times and `news` when something fitting comes in. Any other value is a mistake in the note, which problem explains.', example: schedule}

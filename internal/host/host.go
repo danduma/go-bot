@@ -728,6 +728,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	background.duties, background.approvals = duties, taskApproval
 	background.topics, background.copies = topicService, connectorService
 	background.memory = accountMemory
+	background.serveMainDuties()
 	if sim.checks() {
 		background.checker = &answerChecker{ctx: runCtx, b: background,
 			accounts: func(workspace string) []agent.Tool {

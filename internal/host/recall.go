@@ -9,6 +9,7 @@ import (
 
 	"kami/harness/memory"
 	"kami/harness/recall"
+	"kami/harness/schedule"
 	"kami/internal/board"
 	"kami/internal/topics"
 )
@@ -19,6 +20,8 @@ func recallPlace(folder *memory.Folder, id string, main bool, pages *board.Store
 	turn.Main = main
 	if main {
 		turn.Topic = ""
+		// A morning message tells of every topic, so what is muted in one is muted there.
+		turn.AllRules = turn.AllRules || schedule.ForMainChat(turn.Scheduled)
 	}
 	turn.Audience = "owner"
 	notes, _ := folder.Notes()

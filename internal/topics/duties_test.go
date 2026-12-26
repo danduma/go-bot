@@ -323,3 +323,42 @@ func TestEveryStarterCanBeTurnedOn(t *testing.T) {
 		}
 	}
 }
+
+// The main chat is no topic, but its duties are kept, changed and paused like any others.
+func TestTheMainChatHasDuties(t *testing.T) {
+	f := newDutyFixture(t)
+	if _, err := f.Set(t.Context(), MainChat, DutyChange{Title: "Morning", When: OnSchedule, Schedule: mondays, Instructions: "Say what today brings."}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a Host without a main chat took a duty for it", err)
+	}
+	const main = "11111111-1111-4111-8111-111111111111"
+	f.Main = func() string { return main }
+	duty, err := f.Set(t.Context(), MainChat, DutyChange{Title: "Morning", When: OnSchedule, Schedule: mondays, Instructions: "Say what today brings."})
+	if err != nil || duty.Path != "me/duties/morning.md" || duty.Topic != MainChat || duty.Problem != "" || duty.NextRun == "" {
+		t.Fatalf("%+v %v", duty, err)
+	}
+	if entry := f.entry(duty); entry.SessionID != main || entry.Topic != "" || entry.Duty != duty.Path {
+		t.Fatalf("%+v", entry)
+	}
+	off := false
+	if _, err := f.schedules.EditTask(t.Context(), "", schedule.EditRequest{ID: duty.ScheduleID, Action: "update", Patch: &schedule.Patch{Active: &off}}); err != nil {
+		t.Fatal(err)
+	}
+	f.stop()
+	f.open()
+	f.Main = func() string { return main }
+	if err := f.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := f.List(MainChat); err != nil || len(rows) != 1 || !rows[0].Paused || rows[0].Problem != "" || f.entry(duty).Status != "paused" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if topic, err := f.service.Create(t.Context(), "Main"); err != nil || topic.Slug != "main-2" {
+		t.Fatalf("%+v %v", topic, err)
+	}
+	if err := f.Remove(t.Context(), MainChat, "morning"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.schedules.ViewTask(duty.ScheduleID); !errors.Is(err, schedule.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

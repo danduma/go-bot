@@ -81,6 +81,6 @@ func newsDuties(duties *topics.Duties) (agent.RuntimeContextSection, []topics.Du
 		return section, nil
 	}
 	data, _ := json.Marshal(rows)
-	section.Text = "Standing duties that the owner set up in their topics, to be done when news fits them. This list replaces earlier ones. For each new mail, event or other item in this run, decide whether it fits a duty; if so do what its instructions say, now, and tell the user what came of it with message_owner, giving the path of the duty as duty. Do nothing for a duty that nothing fits. Whatever its instructions say needs approval must not be done without it. lastResult is what came of it before: " + string(data)
+	section.Text = "Standing duties that the owner set up in their topics or, with the topic main, in the main chat, to be done when news fits them. This list replaces earlier ones. For each new mail, event or other item in this run, decide whether it fits a duty; if so do what its instructions say, now, and tell the user what came of it with message_owner, giving the path of the duty as duty. Do nothing for a duty that nothing fits. Whatever its instructions say needs approval must not be done without it. lastResult is what came of it before: " + string(data)
 	return section, rows
 }

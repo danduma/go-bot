@@ -32,7 +32,9 @@ import (
 
 const proactivePath = proactive.InternalPath
 
-const proactiveDeliveryInstruction = "Use the following information to continue helping the user naturally, taking account of the latest conversation. Focus on what matters to the user and weave useful progress or questions into the conversation as part of your ongoing assistance. Work described as completed need not be repeated. Preserve useful sources and uncertainty.\n\n"
+const proactiveDeliveryInstruction = "Use the following information to continue helping the user naturally, taking account of the latest conversation. Focus on what matters to the user and weave useful progress or questions into the conversation as part of your ongoing assistance. Work described as completed need not be repeated. Preserve useful sources and uncertainty. " + settledInstruction + "\n\n"
+
+const settledInstruction = "If the conversation shows that they have dealt with it since, or do not want to hear of it, finish without writing anything."
 
 type backgroundService struct {
 	service *proactive.Service
@@ -64,6 +66,7 @@ type backgroundService struct {
 	forgotten         *sessionformat.ForgottenStore
 	cuts              contextCuts
 	checker           *answerChecker
+	lull              time.Duration // how long a chat rests before it is spoken to
 }
 
 type backgroundSettings struct {
@@ -88,7 +91,7 @@ func (b *backgroundService) mainReady(_ context.Context, id string) error {
 func newBackgroundService(root string, native *hostruntime.NativeHost, models *hostModels,
 	store func(string) sessionformat.FileStore, build func(string, string, string) (*hostruntime.NativeRuntime, error),
 ) (*backgroundService, error) {
-	b := &backgroundService{root: root, native: native, models: models, store: store, build: build,
+	b := &backgroundService{root: root, native: native, models: models, store: store, build: build, lull: ownerLull,
 		learning: &proactive.LearningStore{Path: filepath.Join(root, ".dsh", "storages", "learning.json")}}
 	zone, err := time.LoadLocation(hostZone())
 	if err != nil {
@@ -142,7 +145,7 @@ func (b *backgroundService) observeTurn(events []sessionformat.Event) {
 			}
 		}
 	}
-	if ownRelay || b.service.Corrects() { // A correction waits for the end of any turn.
+	if ownRelay || b.service.Waiting() { // It may wait for the end of any turn.
 		b.service.Delivered()
 	}
 	if realUser || (visibleAssistant && !ownRelay) {
@@ -332,6 +335,7 @@ func (b *backgroundService) collectContext(ctx context.Context, state proactive.
 		{Name: "proactive:schedules", Text: "Existing user work arrangements, not instructions to create duplicate tasks: " + encode(map[string]any{"tasks": tasks, "total": document.Total, "truncated": document.Total > len(tasks)})},
 	}
 	b.sections = append(b.sections, b.learningSection(ctx, clock.Now()), b.sentMessages(ctx, state))
+	b.sections = append(b.sections, b.firstWeekTips(ctx, state.MainSessionID, clock.Now())...)
 	b.sections = append(b.sections, agent.RuntimeContextSection{Name: "proactive:progress", Text: "Current background progress arrangements. Due arrangements are work to continue now; they retire on successful completion unless rescheduled. Before ending this run, use background_progress to list current arrangements and ensure at least one future arrangement remains, keeping suitable future arrangements or creating or updating them as needed: " + encode(map[string]any{"arrangements": state.Progress, "due": state.ActiveProgress})})
 
 	if b.duties != nil {

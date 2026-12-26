@@ -120,10 +120,18 @@ other content. It finishes normally; ordinary output stays in its own history.
 `message_owner` delivers a message through the durable inbox of a topic's chat or the main
 chat. An important message in a topic also gets one line in the main chat. Before it is
 sent, the connected accounts that the run used are read again, and the Agent gets what is
-new instead of sending. `stay_quiet` records what it looked at and left out. `background_progress` creates, lists, updates, or cancels multiple future
+new instead of sending. No message joins a chat while an answer is being written there, and one
+that is not important also waits until two minutes after the user's last exchange. `stay_quiet` records what it looked at and left out. `background_progress` creates, lists, updates, or cancels multiple future
 arrangements for this same Agent. Each has a time and a purpose, and tool changes
 persist even if later work fails. A successful run retires its due arrangements
 unless rescheduled. With no arrangements it waits for external information.
+
+The main chat can have duties, such as a morning message, as topics do. Their notes are in
+`me/duties/` of the memory folder. They need no background work to be on. When one is due, it
+waits for the same pause, the connected accounts are read again, and the turn gets the
+preferences of every topic, so a muted subject stays out. With nothing left to say it ends
+without a message. In the first week, the background Agent also gets a list of what the user has not
+used yet, for at most one tip a day; there is none with fewer check-ins.
 
 New dialogue, memory and authorization changes use a 10-minute quiet window and a
 30-minute minimum interval from the latest run. Plugin events and AI-arranged

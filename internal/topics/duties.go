@@ -29,6 +29,10 @@ const (
 
 	OnSchedule = "schedule"
 	OnNews     = "news"
+
+	// MainChat stands where a duty names its topic, for the duties of the main chat, such
+	// as a morning message. No topic gets this slug.
+	MainChat = "main"
 )
 
 // Duty is work that Kami does in a topic without being asked each time. Its note in the
@@ -76,6 +80,13 @@ type Duties struct {
 	statePath string
 	publish   func(Topic)
 
+	// The Host sets these before the schedules start; without Main there are no duties of
+	// the main chat. Main gives that chat, Refresh brings the connected accounts up to date
+	// before one of its duties runs, and Rests is as in schedule.DutyHooks.
+	Main    func() string
+	Refresh func(context.Context)
+	Rests   func(sessionID string) time.Time
+
 	syncing sync.Mutex // one comparison of notes and schedules at a time
 	wake    chan func()
 
@@ -107,10 +118,38 @@ func NewDuties(service *Service, schedules *schedule.Service, statePath string, 
 			if err := d.Sync(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("bring the duties in line with their notes", "error", err)
 			}
+			d.refreshForMain(ctx)
 		},
-		Edit: d.editSchedule,
+		Edit:  d.editSchedule,
+		Rests: d.rests,
 	})
 	return d, nil
+}
+
+func (d *Duties) rests(sessionID string) time.Time {
+	if d.Rests == nil {
+		return time.Time{}
+	}
+	return d.Rests(sessionID)
+}
+
+// refreshForMain runs before what is due is delivered. A message in the main chat must not
+// tell of something that the owner has dealt with since the last look at their accounts.
+func (d *Duties) refreshForMain(ctx context.Context) {
+	if d.Refresh == nil {
+		return
+	}
+	catalog, err := d.schedules.Catalog()
+	if err != nil {
+		return // The delivery finds the same.
+	}
+	now := clock.Now()
+	if slices.ContainsFunc(catalog, func(entry schedule.Entry) bool {
+		at, err := time.Parse(time.RFC3339Nano, entry.Record.ScheduledAt)
+		return strings.HasPrefix(entry.Duty, schedule.MainDuties) && entry.Status == "active" && err == nil && !at.After(now) && !d.rests(entry.SessionID).After(now)
+	}) {
+		d.Refresh(ctx)
+	}
 }
 
 // changed runs while the memory folder is locked. Simulated time waits for the work.
@@ -146,6 +185,9 @@ func (d *Duties) Run(ctx context.Context) {
 }
 
 func dutyPath(name string) (topic, slug string, ok bool) {
+	if name, ok := strings.CutPrefix(name, schedule.MainDuties); ok {
+		return MainChat, strings.TrimSuffix(name, ".md"), name != "" && !strings.Contains(name, "/")
+	}
 	parts := strings.Split(name, "/")
 	if len(parts) != 4 || parts[0] != "topics" || parts[2] != "duties" {
 		return "", "", false
@@ -195,6 +237,9 @@ func (d *Duties) read() (duties []Duty, topics map[string]Topic, complete bool, 
 	for _, topic := range all {
 		topics[topic.Slug] = topic
 	}
+	if d.Main != nil {
+		topics[MainChat] = d.mainChat()
+	}
 	for _, note := range notes {
 		duty, ok := dutyOf(note)
 		if !ok {
@@ -202,10 +247,24 @@ func (d *Duties) read() (duties []Duty, topics map[string]Topic, complete bool, 
 		}
 		if _, known := topics[duty.Topic]; !known && duty.Problem == "" {
 			duty.Problem = "Its topic has no note that can be read."
+		} else if duty.Topic == MainChat && topics[MainChat].SessionID == "" && duty.Problem == "" {
+			duty.Problem = "The main chat has not started yet."
 		}
 		duties = append(duties, duty)
 	}
 	return duties, topics, complete, nil
+}
+
+func (d *Duties) mainChat() Topic {
+	return Topic{Slug: MainChat, Title: "Main chat", SessionID: d.Main()}
+}
+
+// home is the topic that a duty is in, or the main chat.
+func (d *Duties) home(slug string) (Topic, error) {
+	if slug == MainChat && d.Main != nil {
+		return d.mainChat(), nil
+	}
+	return d.topics.Get(slug)
 }
 
 // Sync creates, changes, pauses or removes the schedule of each duty to match its note.
@@ -245,8 +304,11 @@ func (d *Duties) Sync(ctx context.Context) error {
 			}
 			continue
 		}
-		topic := topics[duty.Topic]
-		entry, err := d.schedules.PutDuty(ctx, schedule.DutyTask{ID: id, Path: duty.Path, Topic: duty.Topic, SessionID: topic.SessionID,
+		topic, label := topics[duty.Topic], duty.Topic
+		if label == MainChat {
+			label = "" // As other tasks of the main chat.
+		}
+		entry, err := d.schedules.PutDuty(ctx, schedule.DutyTask{ID: id, Path: duty.Path, Topic: label, SessionID: topic.SessionID,
 			Title: duty.Title, Prompt: duty.Instructions, RRule: duty.Schedule, Active: !duty.Paused && !topic.Archived})
 		switch {
 		case errors.Is(err, schedule.ErrUnavailable), ctx.Err() != nil:
@@ -317,7 +379,7 @@ func (d *Duties) Sync(ctx context.Context) error {
 }
 
 func (d *Duties) published(topic Topic) {
-	if d.publish != nil {
+	if d.publish != nil && topic.Slug != MainChat { // Clients would take it for a topic.
 		d.publish(topic)
 	}
 }
@@ -335,8 +397,14 @@ func (d *Duties) saveResults(results map[string]DutyResult) error {
 	return nil
 }
 
-// Topics lists the topics with their duties.
+// Topics lists the topics with their duties, without those of the main chat.
 func (d *Duties) Topics(includeArchived bool) ([]TopicDuties, error) {
+	rows, err := d.All(includeArchived)
+	return slices.DeleteFunc(rows, func(row TopicDuties) bool { return row.Slug == MainChat }), err
+}
+
+// All is Topics with the main chat among them.
+func (d *Duties) All(includeArchived bool) ([]TopicDuties, error) {
 	duties, topics, _, err := d.read()
 	if err != nil {
 		return nil, err
@@ -387,7 +455,7 @@ func (d *Duties) complete(duties []Duty) error {
 
 // List gives the duties of one topic, also of an archived one.
 func (d *Duties) List(slug string) ([]Duty, error) {
-	rows, err := d.Topics(true)
+	rows, err := d.All(true)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +469,7 @@ func (d *Duties) List(slug string) ([]Duty, error) {
 
 // News lists the duties that the background Agent does when something comes in.
 func (d *Duties) News() ([]Duty, error) {
-	rows, err := d.Topics(false)
+	rows, err := d.All(false)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +515,7 @@ type DutyChange struct {
 
 // Set writes the note of a duty and then makes its schedule.
 func (d *Duties) Set(ctx context.Context, slug string, change DutyChange) (Duty, error) {
-	topic, err := d.topics.Get(slug)
+	topic, err := d.home(slug)
 	if err != nil {
 		return Duty{}, err
 	}
@@ -484,6 +552,9 @@ func (d *Duties) Set(ctx context.Context, slug string, change DutyChange) (Duty,
 	note := memory.Note{Path: current.Path, Type: "Duty", Title: change.Title, Body: change.Instructions}
 	if current.Path == "" {
 		note.Place, note.State = "topics/"+slug, "active"
+		if slug == MainChat {
+			note.Place = strings.TrimSuffix(schedule.MainDuties, "/")
+		}
 	}
 	if change.Paused != nil {
 		note.State = map[bool]string{true: "paused", false: "active"}[*change.Paused]

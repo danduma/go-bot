@@ -65,8 +65,10 @@ func (m OwnerMessage) RelayID() string {
 type Delivery int
 
 const (
-	DeliveryWaits Delivery = iota // for a turn of its chat; Delivered is called when it ends
-	DeliveryMoved                 // it can go on at once
+	// DeliveryWaits is for a turn of its chat; Delivered is called when it ends. A RetryAt
+	// that the step sets is another time to look again.
+	DeliveryWaits Delivery = iota
+	DeliveryMoved          // it can go on at once
 	DeliveryDone
 )
 
@@ -179,6 +181,9 @@ func (s *Service) deliverOnce(ctx context.Context) (again time.Time) {
 				return time.Time{}
 			}
 			if err == nil && how == DeliveryWaits {
+				if at := time.UnixMilli(next.RetryAt); at.After(s.now()) {
+					later(at) // The chat should rest a little longer.
+				}
 				break
 			}
 			if err != nil {
@@ -206,11 +211,11 @@ func (s *Service) deliverOnce(ctx context.Context) (again time.Time) {
 	return again
 }
 
-// Corrects tells whether something waits to correct or add to one of Kami's answers.
-func (s *Service) Corrects() bool {
+// Waiting tells whether a message is still on its way to the owner.
+func (s *Service) Waiting() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.state.Messages, func(m OwnerMessage) bool { return m.Answer != nil })
+	return len(s.state.Messages) > 0
 }
 
 // Enabled tells whether background work is on and knows the main chat.

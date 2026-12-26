@@ -285,7 +285,16 @@ func (a *NativeLoop) RecallHistoryTurn() recall.Turn {
 			}
 			Content []struct{ Type, Text string }
 		}
-		if json.Unmarshal(event.Data, &message) != nil || !recallOwnerMessage(message.Source.Kind) {
+		if json.Unmarshal(event.Data, &message) != nil {
+			continue
+		}
+		if recallStartsMessage(message.Source.Kind) {
+			turn.Scheduled = ""
+			if message.Source.Kind == "schedule" {
+				turn.Scheduled = recallText(message.Content)
+			}
+		}
+		if !recallOwnerMessage(message.Source.Kind) {
 			continue
 		}
 		turn.History = append(turn.History, recallText(message.Content))
