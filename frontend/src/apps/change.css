@@ -22,11 +22,6 @@
 .message-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-link > svg { flex: none; }
 
-.sidebar-app-row { display: flex; align-items: center; }
-.sidebar-app-row .sidebar-app { flex: 1; min-width: 0; }
-.sidebar-app-row > .icon-button { position: relative; flex: none; }
-.sidebar-app-row > .icon-button[aria-current] { background: var(--accent-soft); }
-.sidebar-app-asks { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
 /* The app's chat beside the running app, or over it where there is no room for both. */
 .app-talking > .workspace { justify-self: end; width: min(420px, 100%); border-left: 1px solid var(--line); z-index: 12; }

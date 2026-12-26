@@ -21,7 +21,7 @@ import { TopicsContext } from './topics/useTopics'
 import type { Topic } from './tasks/duties'
 import { useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocale } from './locale'
-import { Bot, ArrowLeft, FolderOpen, Globe, Image, Languages, MessagesSquare, Plug, SlidersHorizontal, Smartphone, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
+import { ArrowLeft, FolderOpen, X } from 'lucide-react'
 import { request, APIError, archiveSession, renameSession, createSession, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
@@ -43,14 +43,16 @@ import { agentsAPI } from './api/agents'
 import { memoryApi } from './memory/memory'
 import { MemoryManager } from './memory/MemoryManager'
 import { fetchPagesWhenIdle, Page, separate } from './layout/Page'
-import { NavigationRail } from './layout/NavigationRail'
-import { ThemeToggle } from './layout/Theme'
+import { NavigationRail, type RailPage } from './layout/NavigationRail'
+import { PlansTabs } from './layout/PlansTabs'
+import { SettingsNav } from './settings/SettingsNav'
+import { settingsPage, type SettingsPage } from './settings/groups'
 import { WorkspaceHeader } from './layout/WorkspaceHeader'
 
 const BoardView = separate(() => import('./board/Pages').then(module => module.BoardView))
 const Personality = separate(() => import('./board/Personality').then(module => module.Personality))
 const Apps = separate(() => import('./apps/Apps').then(module => module.Apps))
-const Language = separate(() => import('./settings/Language').then(module => module.Language))
+const General = separate(() => import('./settings/General').then(module => module.General))
 const Speech = separate(() => import('./settings/Speech').then(module => module.Speech))
 const Proactive = separate(() => import('./settings/Proactive').then(module => module.Proactive))
 const Models = separate(() => import('./settings/Models').then(module => module.Models))
@@ -58,7 +60,6 @@ const ToolProviders = separate(() => import('./settings/ToolProviders').then(mod
 const Connections = separate(() => import('./settings/Connections').then(module => module.Connections))
 const Agents = separate(() => import('./settings/Agents').then(module => module.Agents))
 const Channels = separate(() => import('./settings/Channels').then(module => module.Channels))
-const PhonePairing = separate(() => import('./settings/PhonePairing').then(module => module.PhonePairing))
 const Plugins = separate(() => import('./extensions/Plugins').then(module => module.Plugins))
 const MemoryPage = separate(() => import('./memory/MemoryPage').then(module => module.MemoryPage))
 const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
@@ -107,7 +108,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const [appCache] = useState(() => new AppCache(appRequest, browserAppStorage(platform.origin() + '/' + userId), new BrowserAppMedia(platform.origin() + '/' + userId, userId, appAccess, appRequest)))
   const [topics] = useState(() => new TopicsManager(appRequest))
   const [memory] = useState(() => new MemoryManager(memoryApi(appRequest)))
-  const anyUnread = useSyncExternalStore(topics.subscribe, topics.anyUnread)
+  const chatsUnread = useSyncExternalStore(topics.subscribe, topics.chatsUnread), appsUnread = useSyncExternalStore(topics.subscribe, topics.appsUnread)
   const board = useMemo(() => boardClient(userId), [userId])
   if (appCache.media) appCache.media.translate = t
   const [browserEvents] = useState(() => new BrowserEvents(input => request('/v1/host/plugins/streams/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, userId)))
@@ -125,6 +126,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const [route, setRoute] = useState(currentRoute)
   const section = route.section
   const settingsTab = route.section === 'settings' ? route.tab : undefined
+  /** The page of the settings on the screen. Memory and the plugins are among them. */
+  const settings = settingsPage(route)
   const mailOnly = route.section === 'settings' && Boolean(route.mail)
   const appId = route.section === 'apps' ? route.id : undefined
 
@@ -180,23 +183,6 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
-  const settingsNav = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    const nav = settingsNav.current
-    if (!nav) return
-    const revealCurrent = () => {
-      const current = nav.querySelector<HTMLElement>('[aria-current="page"]')
-      if (!current) return
-      const row = nav.getBoundingClientRect(), tab = current.getBoundingClientRect()
-      const left = tab.left < row.left ? tab.left - row.left : tab.right > row.right ? tab.right - row.right : 0
-      if (left) nav.scrollBy({ left, behavior: 'auto' })
-    }
-    revealCurrent()
-    const resize = new ResizeObserver(revealCurrent)
-    resize.observe(nav)
-    return () => resize.disconnect()
-  }, [settingsTab, language])
 
   async function exitHost() {
     setStoppingHost(true)
@@ -289,7 +275,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
 
   function closeFiles() {
     setFilesOpen(false)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.navigation-rail [aria-controls="host-files"]')?.focus())
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.header-files')?.focus())
   }
 
   function toggleFiles() {
@@ -329,8 +315,10 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   const showSettings = () => openSettings('models')
+  /** Where the settings were opened from. */
+  function returnTo(): string { return typeof window.history.state?.returnTo === 'string' ? window.history.state.returnTo : '/' }
   function openSettings(tab: SettingsTab, mail?: true) {
-    if (section === 'settings') { setDrawerOpen(false); return }
+    if (settings) { selectSettings(tab); setDrawerOpen(false); return }
     const complete = () => {
       const next: AppRoute = { section: 'settings', tab, ...(mail && { mail }) }
       window.history.pushState({ returnTo: address() }, '', routePath(next))
@@ -340,7 +328,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     if (settingsNavigationAllowed(complete)) complete()
   }
 
-  const openTab = (tab: SettingsTab) => section === 'settings' ? selectSettings(tab) : openSettings(tab)
+  const openTab = (tab: SettingsTab) => settings ? selectSettings(tab) : openSettings(tab)
   function showRequest(chat: string, id?: string, seq?: number) { setReveal(id ? { chat, id, seq } : undefined); if (chat !== talking && (workspaceOpen || selected !== chat)) choose(chat) }
   function openWaiting({ chat, request, signIn }: WaitingItem) {
     if (!signIn) { showRequest(chat, request); return }
@@ -352,8 +340,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
 
   function showPlugins() {
     const complete = () => {
-      const returnTo = window.location.pathname
-      window.history.pushState({ returnTo }, '', '/plugins')
+      window.history.pushState({ returnTo: settings ? returnTo() : address() }, '', '/plugins')
       setRoute({ section: 'plugins' })
       setDrawerOpen(false)
     }
@@ -373,7 +360,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   function showMemory(note?: string) {
     const complete = () => {
       const next: AppRoute = { section: 'memory', ...(note && { note }) }
-      if (address() !== routePath(next)) window.history.pushState({ returnTo: address() }, '', routePath(next))
+      if (address() !== routePath(next)) window.history.pushState({ returnTo: settings ? returnTo() : address() }, '', routePath(next))
       setRoute(next); setDrawerOpen(false)
     }
     if (settingsNavigationAllowed(complete)) complete()
@@ -433,10 +420,11 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     else setDrawerOpen(value => !value)
   }
 
-  function selectSettings(tab: SettingsTab) {
-    if (section === 'settings' && tab === settingsTab && !mailOnly) return
+  function selectSettings(page: SettingsPage) {
+    if (page === settings && !mailOnly) return
     const complete = () => {
-      const next: AppRoute = { section: 'settings', tab }
+      const next: AppRoute = page === 'memory' || page === 'plugins' ? { section: page } : { section: 'settings', tab: page }
+      setSelectedPlugin(undefined)
       window.history.replaceState(window.history.state, '', routePath(next))
       setRoute(next)
     }
@@ -446,7 +434,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   function closeSettings() {
     if (section === 'plugins' && selectedPlugin) { setSelectedPlugin(undefined); return }
     const complete = () => {
-      const target = typeof window.history.state?.returnTo === 'string' ? window.history.state.returnTo : '/'
+      const target = returnTo()
       window.history.replaceState(null, '', target)
       setNeedsModel(false)
       if (needsModel) setError('')
@@ -541,16 +529,19 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
   const topicChat = (slug?: string) => topics.active().find(topic => topic.slug === slug)?.sessionId
 
-  const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /></>
+  const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button></>
+  const railPage: RailPage | undefined = section === 'chats' || section === 'apps' ? section : boardPage === 'goals' || section === 'tasks' ? 'plans' : boardPage === 'feed' ? 'today' : undefined
+  const openPage = (page: RailPage) => page === 'chats' ? toggleChats() : page === 'apps' ? showApps() : showBoard(page === 'today' ? 'feed' : 'goals')
+  const plansTabs = (value: 'goals' | 'tasks', topic?: string) => <PlansTabs value={value} onChange={next => { if (next !== value) next === 'goals' ? showBoard('goals', topic) : showTasks(topic) }} />
   return (
     <AppCacheContext.Provider value={appCache}><TopicsContext.Provider value={topics}><PlacesContext.Provider value={topics}><AgentsContext.Provider value={agents}>
     <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '') + (talking ? ' app-talking' : '')}>
-      <NavigationRail userId={userId} section={section} page={boardPage} onBoard={page => showBoard(page)} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} unread={anyUnread} stopping={stoppingHost} error={stopHostError}
-        onChats={toggleChats} onTasks={() => showTasks()} onMemory={() => showMemory()} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
+      <NavigationRail userId={userId} page={railPage} settingsOpen={settings !== undefined} chatsOpen={drawerOpen} ready={hostReady} unread={{ chats: chatsUnread, apps: appsUnread }} stopping={stoppingHost} error={stopHostError}
+        onOpen={openPage} onFiles={toggleFiles} onSettings={() => openSettings('companion')} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
       <Sidebar waiting={waiting} cache={transcriptCache} mainChat={mainSessionId} selected={selected} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
-        error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={topic => { void start(topic).catch(() => {}) }} onChoose={id => choose(id)} onOpenApp={showApps}
+        error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={topic => { void start(topic).catch(() => {}) }} onChoose={id => choose(id)}
         onDelete={remove} onRename={async (row, title) => {
           const updated = await renameSession(userId, row.sessionId, title)
           topics.titled(row.sessionId, updated.title)
@@ -558,50 +549,29 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
         onRetry={() => { setError(''); if (!hostReady) setHostAttempt(attempt => attempt + 1) }} />
       </div>
       {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen || talking !== undefined) && small || filesOverlay}>
-        {section !== 'apps' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'memory' ? 'Memory' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} topic={route.section === 'board' ? route.topic : undefined} onTopic={filter} ask={(text, send, topic) => ask(text, send, topicChat(topic))} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={text => void askForApp(text)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} topic={route.section === 'tasks' ? route.topic : undefined} onTopic={filter} onChat={id => choose(id)} /> : section === 'memory' ? hostReady && <MemoryPage manager={memory} path={route.section === 'memory' ? route.note : undefined} onOpen={showMemory} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {section !== 'apps' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Plans' : 'Settings'} actions={headerActions} />}
+        {!settings ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} tabs={boardPage === 'goals' && plansTabs('goals', route.section === 'board' ? route.topic : undefined)} topic={route.section === 'board' ? route.topic : undefined} onTopic={filter} ask={(text, send, topic) => ask(text, send, topicChat(topic))} />
+          : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={text => void askForApp(text)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} />
+          : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} tabs={plansTabs('tasks', route.section === 'tasks' ? route.topic : undefined)} topic={route.section === 'tasks' ? route.topic : undefined} onTopic={filter} onChat={id => choose(id)} /> : null}</Page>
+        : <div key="settings" className={'model-settings-panel page-enter' + (section === 'memory' ? ' memory-settings-panel' : '')}>
           <header className="settings-header">
             <div className="settings-header-actions">
-              <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
+              <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugins' : parseRoute(returnTo()).section !== 'chats' ? 'Back' : 'Back to chats')}</button>
             </div>
-            {!(section === 'plugins' && selectedPlugin) && <h1>{t(section === 'plugins' ? 'Plugin market' : 'Settings')}</h1>}
+            {!(section === 'plugins' && selectedPlugin) && <h1>{t('Settings')}</h1>}
           </header>
-          {section === 'settings' && <nav ref={settingsNav} className="settings-nav" aria-label={t('Settings')}>
-            <button type="button" aria-current={settingsTab === 'models' ? 'page' : undefined}
-              onClick={() => selectSettings('models')}><SlidersHorizontal size={16} /> {t('Models')}</button>
-            <button type="button" aria-current={settingsTab === 'language' ? 'page' : undefined}
-              onClick={() => selectSettings('language')}><Languages size={16} /> {t('Language')}</button>
-            <button type="button" aria-current={settingsTab === 'phone' ? 'page' : undefined}
-              onClick={() => selectSettings('phone')}><Smartphone size={16} /> {t('Connect phone')}</button>
-            <button type="button" aria-current={settingsTab === 'speech' ? 'page' : undefined} onClick={() => selectSettings('speech')}>{t('Speech')}</button>
-            <button type="button" aria-current={settingsTab === 'web-search' ? 'page' : undefined}
-              onClick={() => selectSettings('web-search')}><Globe size={16} /> {t('Web search')}</button>
-            <button type="button" aria-current={settingsTab === 'connections' ? 'page' : undefined}
-              onClick={() => selectSettings('connections')}><Plug size={16} /> {t('Connections')}</button>
-            <button type="button" aria-current={settingsTab === 'agents' ? 'page' : undefined}
-              onClick={() => selectSettings('agents')}><SquareTerminal size={16} /> {t('Agents')}</button>
-            <button type="button" aria-current={settingsTab === 'channels' ? 'page' : undefined}
-              onClick={() => selectSettings('channels')}><MessagesSquare size={16} /> {t('Channels')}</button>
-            <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
-              onClick={() => selectSettings('proactive')}><Sparkles size={16} /> {t('Proactive assistance')}</button>
-            <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
-              onClick={() => selectSettings('personality')}><UserRoundPen size={16} /> {t('Personality')}</button>
-            <button type="button" aria-current={settingsTab === 'companion' ? 'page' : undefined}
-              onClick={() => selectSettings('companion')}><Bot size={16} /> {t('Design your Kami')}</button>
-            {imageGenerationSettingsEnabled && <button type="button" aria-current={settingsTab === 'image-generation' ? 'page' : undefined}
-              onClick={() => selectSettings('image-generation')}><Image size={16} /> {t('Image generation')}</button>}
-          </nav>}
+          {!(section === 'plugins' && selectedPlugin) && <SettingsNav page={settings} onOpen={selectSettings} />}
           <div className="settings-content">
-            <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
+            <Page name={settingsTab === 'phone' ? 'language' : settings}>{section === 'memory' ? hostReady && <MemoryPage manager={memory} path={route.section === 'memory' ? route.note : undefined} onOpen={showMemory} />
+              : settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
               : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting('again')} />
-              : settingsTab === 'language' ? <Language />
+              : settingsTab === 'language' || settingsTab === 'phone' ? <General userId={userId} phone={settingsTab === 'phone'} account={{ ready: hostReady, stopping: stoppingHost, error: stopHostError, onSignOut, onStop: () => void exitHost() }} />
               : settingsTab === 'speech' ? <Speech userId={userId} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
               : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} mail={mailOnly} onAll={() => selectSettings('connections')} />
               : settingsTab === 'agents' ? hostReady && <Agents focus={agentAccount} />
               : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />
-              : settingsTab === 'phone' ? <PhonePairing userId={userId} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>
         </div>}

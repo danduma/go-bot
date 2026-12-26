@@ -26,7 +26,7 @@ export function HeaderMenu({ icon, label, title, count, children }: { icon: Reac
 export function WorkingMenu({ chatTitle, onOpen }: { chatTitle: (id: string) => string; onOpen: (chat: string, task: string) => void }) {
   const { t } = useLocale(), running = useTasks().rows.filter(row => row.active)
   if (!running.length) return null
-  return <HeaderMenu icon={<Workflow size={18} />} label={t('Tasks running: {count}', { count: running.length })} title={t('Running tasks')} count={running.length}>{close =>
+  return <HeaderMenu icon={<Workflow size={18} />} label={t('Working now: {count}', { count: running.length })} title={t('Working now')} count={running.length}>{close =>
     <ul>{running.map(row => <Running key={row.id} id={row.id} place={chatTitle(row.chats[0] ?? '')} onOpen={row.chats[0] ? () => { close(); onOpen(row.chats[0], row.id) } : undefined} />)}</ul>}
   </HeaderMenu>
 }

@@ -449,7 +449,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
 
   return (
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
-      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} name={app?.title ?? (topic && (topics.titleOf(id ?? '') || t('New chat')))} actions={!onClosePanel && headerActions} start={<>
+      <WorkspaceHeader title="New chat" name={isMain ? called : app?.title ?? (topics.titleOf(id ?? '') || undefined)} actions={!onClosePanel && headerActions} start={<>
         {onClosePanel ? <button className="icon-button" type="button" onClick={onClosePanel} aria-label={changeText(language, 'close')} title={changeText(language, 'close')}><X size={18} /></button>
         : <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>}
         {topic && id && <TopicMenu key={topic.slug} userId={userId} topic={topic} chat={id} go={{ chat: showChat, goals: onGoals, tasks: onTasks, app: openApp }} />}

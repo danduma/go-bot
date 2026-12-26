@@ -28,6 +28,7 @@ export function Plugins({ userId, cache, selected, onSelect }: { userId: string;
   return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
  }, [menu])
  useEffect(() => { if (selected) detailHeading.current?.focus(); else setTab('market') }, [selected])
+ const market = view ? offered(view.catalog, view.settings.packages) : []
  const open = (name: string) => { setMenu(undefined); onSelect(name) }
  const selection = selected ? view?.settings.packages[selected] : undefined
  const release = view?.catalog.find(row => row.package === selected)
@@ -78,8 +79,8 @@ export function Plugins({ userId, cache, selected, onSelect }: { userId: string;
    {busy && <p className="plugin-progress" role="status"><LoaderCircle size={15} />{busyName ? busyName + ' · ' : ''}{t('Plugin changes continue while you use other features.')}</p>}
    {!view && managed.loading && <ExtensionLoading />}
    {view && <>
-    {!(tab === 'market' ? view.catalog.length || view.catalogError : names.length) && <div className="extension-empty"><Puzzle size={30} strokeWidth={1.4} /><h3>{t(tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed')}</h3><p>{t('Your built-in agent works without plugins. Add packages when you need more capabilities.')}</p></div>}
-    <div className="plugin-grid">{(tab === 'market' ? view.catalog.map(entry => entry.package) : names).map(name => {
+    {!(tab === 'market' ? market.length || view.catalogError : names.length) && <div className="extension-empty"><Puzzle size={30} strokeWidth={1.4} /><h3>{t(tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed')}</h3><p>{t('Your built-in agent works without plugins. Add packages when you need more capabilities.')}</p></div>}
+    <div className="plugin-grid">{(tab === 'market' ? market.map(entry => entry.package) : names).map(name => {
      const entry = view.catalog.find(row => row.package === name), saved = view.settings.packages[name], state = view.status.instances.find(row => row.package === name)
      const label = entry ? entry.name : view.status.packages.find(row => row.name === name)?.title || name
      return <article className="plugin-tile" key={name}>

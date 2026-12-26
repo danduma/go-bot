@@ -70,7 +70,12 @@ export class TopicsManager implements PlacesView {
   side() { return this.listed('') }
   /** What is new in a chat. The chat that is being read has nothing new. */
   unread(chat: string) { return this.seen.chat === chat ? 0 : this.counts.get(chat) ?? 0 }
-  anyUnread = () => [...this.counts.keys()].some(chat => this.unread(chat) > 0 && !this.putAway(chat))
+  anyUnread = () => this.hasUnread(() => true)
+  /** The chats of apps are opened from the apps, so the web marks them there. */
+  chatsUnread = () => this.hasUnread(chat => !this.ofApp(chat))
+  appsUnread = () => this.hasUnread(chat => this.ofApp(chat))
+  private hasUnread(among: (chat: string) => boolean) { return [...this.counts.keys()].some(chat => this.unread(chat) > 0 && among(chat) && !this.putAway(chat)) }
+  private ofApp(chat: string) { return Boolean(this.rows.find(row => row.sessionId === chat)?.app) }
   /** An archived topic and its chats are out of sight. The Host leaves those chats out of its list, but their counts can still be known here. */
   private putAway(chat: string) {
     const own = this.topicOfChat(chat), row = this.rows.find(row => row.sessionId === chat)

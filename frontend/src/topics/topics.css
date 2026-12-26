@@ -12,8 +12,6 @@
 .topic-fold[aria-expanded=true] svg { transform: rotate(90deg); }
 .topic-chats { margin-left: 23px; padding-left: 6px; border-left: 1px solid var(--line); }
 .topic-chats .chat-link { padding: 8px; }
-.topic-new-chat { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: 12px; text-align: left; }
-.topic-new-chat:hover { background: var(--surface-2); color: var(--ink); }
 .archived-topics { margin: 6px 9px 0; color: var(--muted); font-size: 12px; }
 .archived-topics summary { padding: 6px 0; cursor: pointer; }
 .archived-topics ul, .topic-choices { margin: 0; padding: 0; list-style: none; }
@@ -46,11 +44,11 @@
 .mention-chip .app-icon { color: inherit; }
 .draft-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 0 4px; list-style: none; font-size: 12px; line-height: 22px; }
 
-.rail-button .rail-unread { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.rail-button .rail-unread { position: absolute; top: 5px; right: 16px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 @media (max-width: 760px) {
   .topic-fold { width: 36px; }
   .topic-chats { margin-left: 30px; }
-  .topic-new-chat, .archived-topics .text-button { min-height: 44px; font-size: 14px; }
+  .archived-topics .text-button { min-height: 44px; font-size: 14px; }
   .section-heading .icon-button { width: 44px; height: 44px; margin: -14px 0; }
   .topic-filter button { min-height: 44px; border-radius: 22px; }
   .workspace-header .header-menu > .icon-button:has(.topic-menu-name) { max-width: 116px; }

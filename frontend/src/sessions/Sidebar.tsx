@@ -4,7 +4,6 @@ import { SidebarResize } from './SidebarResize'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { Archive, FolderInput, Hash, LogOut, MessageSquare, Pencil, Pin, Plus, Trash2, X } from 'lucide-react'
-import { AppsGroup } from '../apps/AppsGroup'
 import type { SessionRow } from '../api/controller'
 import type { TranscriptCache } from '../chat/transcriptCache'
 import type { Topic } from '../tasks/duties'
@@ -28,7 +27,6 @@ type Props = {
   /** Starts a chat in a topic, or without one a side chat. */
   onCreate: (topic?: string) => void
   onChoose: (id: string) => void
-  onOpenApp: (id: string) => void
   onDelete: (session: SessionRow) => Promise<boolean>
   onRename: (session: SessionRow, title: string) => Promise<void>
   onArchive: (topic: Topic) => Promise<void>
@@ -139,7 +137,6 @@ export function Sidebar(props: Props) {
           </>}
           {topics.hasMore && <LoadMore key={topics.rows.length} more={topics.more} />}
         </div>
-        <AppsGroup selected={props.selected} asks={asks} unread={id => topics.unread(id)} onOpen={props.onOpenApp} onChat={props.onChoose} />
         <SidebarResize active={props.drawerOpen && !props.filesOverlay} />
       </aside>
       {menu && (

@@ -12,9 +12,9 @@ export function UnreadMark({ count }: { count: number }) {
 }
 
 /** One line in the list of chats. With `menu` it has a menu, also on a right click and from the keyboard. */
-export function ChatRow({ id, title, icon, note, selected, asking, unread, mark, before, menu, onChoose }: {
+export function ChatRow({ id, title, icon, note, selected, asking, unread, mark, before, action, menu, onChoose }: {
   id: string; title: string; icon?: ReactNode; note?: string; selected: boolean; asking?: 'approval' | 'question' | null; unread: number
-  mark?: ReactNode; before?: ReactNode; menu?: OpenMenu; onChoose: (id: string) => void
+  mark?: ReactNode; before?: ReactNode; /** A button beside the menu. */ action?: ReactNode; menu?: OpenMenu; onChoose: (id: string) => void
 }) {
   const { t } = useLocale()
   return <div className={'chat-row' + (selected ? ' selected' : '') + (unread ? ' is-unread' : '')} onContextMenu={menu && (event => {
@@ -37,6 +37,7 @@ export function ChatRow({ id, title, icon, note, selected, asking, unread, mark,
       <UnreadMark count={unread} />
       {mark}
     </button>
+    {action}
     {menu && <button type="button" className="icon-button row-actions" aria-label={t('Actions for {name}', { name: title })} aria-haspopup="menu" onClick={event => {
       const box = event.currentTarget.getBoundingClientRect()
       menu(event.currentTarget, box.right - 190, box.bottom)

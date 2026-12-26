@@ -10,7 +10,7 @@ import { DutyDetail, DutyNews, TaskFact, TopicFact } from './DutyDetail'
 import { ScheduleEditor } from './ScheduleEditor'
 import { scheduleGroup, scheduleProblem, scheduleRule, scheduleSession, scheduleTime, type Schedule } from './schedules'
 
-export function Tasks({ userId, cache, topic, onTopic, onChat }: { userId: string; cache: TranscriptCache; topic?: string; onTopic: (slug?: string) => void; onChat: (id: string) => void }) {
+export function Tasks({ userId, cache, tabs, topic, onTopic, onChat }: { userId: string; cache: TranscriptCache; tabs: ReactNode; topic?: string; onTopic: (slug?: string) => void; onChat: (id: string) => void }) {
   const { t, language } = useLocale()
   const [allTasks, setTasks] = useState<Schedule[]>([])
   const [topics, setTopics] = useState<Topic[]>([])
@@ -70,7 +70,8 @@ export function Tasks({ userId, cache, topic, onTopic, onChat }: { userId: strin
   }
   const status = { active: 'Active', paused: 'Paused', ended: 'Completed' }
   return <section className={'tasks-page page-enter' + (selected ? ' task-detail-open' : '')}>
-    <div className="page-intro"><div><h1>{t('Tasks')}</h1><p>{t('Scheduled work, all in one place.')}</p></div><button className="icon-button" title={t('Refresh tasks')} aria-label={t('Refresh tasks')} disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spinner' : ''} /></button></div>
+    <div className="page-intro"><div><h1>{t('Plans')}</h1></div><button className="icon-button" title={t('Refresh tasks')} aria-label={t('Refresh tasks')} disabled={busy} onClick={() => void load()}><RefreshCw size={18} className={busy ? 'spinner' : ''} /></button></div>
+    {tabs}
     <TopicFilter topic={topic} onTopic={slug => { select(undefined); onTopic(slug) }} />
     <div className="task-tabs" role="tablist" aria-label={t('Tasks')}>{(['upcoming', 'completed'] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setTab(value); select(undefined) }}>
       {value === 'upcoming' ? <CalendarClock size={16} /> : <CheckCheck size={16} />}{t(value === 'upcoming' ? 'Upcoming' : 'Completed')}<span>{tasks.filter(task => scheduleGroup(task) === value).length + (value === 'upcoming' ? allDuties.length : 0)}</span>

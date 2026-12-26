@@ -3,7 +3,7 @@
 .pinned-apps::-webkit-scrollbar { display: none; }
 .pinned-apps.is-folded { transform: translateY(-100%); opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 220ms; }
 .pinned-app { display: flex; align-items: center; gap: 9px; flex: none; min-height: 48px; max-width: 220px; padding: 6px 14px 6px 7px; border: 1px solid var(--line); border-radius: 14px; background: var(--canvas); text-align: left; }
-.pinned-app:hover, .sidebar-app:hover, .sidebar-apps-toggle:hover { background: var(--surface-hover); }
+.pinned-app:hover { background: var(--surface-hover); }
 .pinned-app .app-icon { width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--app-tint) 16%, var(--canvas)); }
 .pinned-app > span:last-child { min-width: 0; }
 .pinned-app strong, .pinned-app small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.45; }
@@ -12,18 +12,6 @@
 /* The row lies over the chat, so folding it moves no message. */
 .conversation.has-pinned-apps .transcript { padding-top: 88px; }
 
-.sidebar-apps { flex: none; margin-top: 16px; }
-.sidebar-apps-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0 9px; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
-.sidebar-apps-toggle span { flex: 1; }
-.sidebar-apps-toggle small { font-size: 11px; }
-.sidebar-apps-toggle svg { transition: transform 160ms var(--ease); }
-.sidebar-apps-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
-.sidebar-apps-list { max-height: 34vh; overflow: auto; scrollbar-width: thin; }
-.sidebar-app { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; padding: 0 9px; border-radius: 8px; font-size: 12px; text-align: left; }
-.sidebar-app .app-icon { color: var(--muted); }
-.sidebar-app > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-app small { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
-.sidebar-apps + .section-heading { margin-top: 14px; }
 
 .app-topic label { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12px; }
 .app-topic select { flex: 1; min-width: 0; min-height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); font: inherit; }
@@ -72,8 +60,7 @@
   .apps-home .apps-heading { padding: 0 14px 0 18px; }
   .apps-home .workspace-header-actions { display: none; }
   .apps-home .apps-list { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-  .sidebar-app, .sidebar-apps-toggle { min-height: 44px; font-size: 14px; }
   .apps-topics button { min-height: 44px; border-radius: 22px; }
   .mention-list { max-width: none; }
 }
-@media (prefers-reduced-motion: reduce) { .pinned-apps, .sidebar-apps-toggle svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pinned-apps { transition: none; } }

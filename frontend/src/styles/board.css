@@ -3,7 +3,6 @@
 .board h1 { font-size: 27px; font-weight: 600; letter-spacing: -.02em; }
 .board h2 { font-size: 18px; font-weight: 600; margin: 10px 0 2px; }
 .board section { display: grid; gap: 10px; }
-.board-avatar { width: 84px; height: 84px; justify-self: center; object-fit: contain; }
 .board-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
 .board-meta { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 7px; white-space: pre-wrap; }
 .board-empty { color: var(--muted); padding: 8px 0; line-height: 1.6; }
@@ -28,11 +27,6 @@
 .board-menu button { text-align: left; padding: 10px 12px; border-radius: 8px; }
 .board-menu button:hover { background: var(--surface-2); }
 .board-menu .danger { color: var(--danger, #b04a4a); }
-.board-categories { display: grid; }
-.board-categories button { display: flex; align-items: center; gap: 14px; min-height: 48px; text-align: left; border-radius: 10px; padding: 0 8px; margin: 0 -8px; color: var(--ink); }
-.board-categories button:hover { background: var(--surface-2); }
-.board-categories span { flex: 1; }
-.board-categories svg { color: var(--muted); }
 .board-done summary { cursor: pointer; color: var(--muted); padding: 10px 0; }
 .board-brief { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 0 16px; border-radius: 24px; background: var(--surface-2); color: var(--muted); }
 .board-brief input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); }
@@ -76,9 +70,8 @@
 .voice-buttons button { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--ink); }
 .voice-buttons .live { background: #3e6a52; color: #fff; }
 .voice-buttons .end { background: #a54343; color: #fff; }
-.rail-more { display: none; }
+.rail-files { display: none !important; }
 @media (max-width: 760px) {
-  .rail-button.rail-minor { display: none; }
-  .rail-more { display: contents; }
+  .rail-files { display: flex !important; }
   .board { padding: 18px 18px 40px; }
 }

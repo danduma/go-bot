@@ -125,6 +125,7 @@ export function Apps({ userId, language, waiting, onRequest, onTalk, request, on
       <div className="apps-list" aria-busy={loading}>
         {visible.map(row => <div className="app-entry-row" key={row.id}><button type="button" className="app-entry" aria-current={selected === row.id ? 'page' : undefined} onClick={() => setSelected(row.id)}>
             <AppIcon app={row} /><span className="app-entry-text"><span className="app-entry-label">{row.title}</span>{row.tile && <span className="app-entry-tile">{row.tile}</span>}</span>
+            {row.chat && <UnreadMark count={chats.unread(row.chat)} />}
             {row.pinned ? <Pin size={12} className="app-entry-status" aria-label={t('Pinned')} /> : !row.published ? <span className="app-entry-status">{t('Draft')}</span> : null}
           </button><button type="button" data-app-menu={row.id} className="icon-button app-entry-more" aria-label={t('App actions') + ': ' + row.title} aria-expanded={rowMenu?.row.id === row.id} onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect()

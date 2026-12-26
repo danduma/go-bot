@@ -49,7 +49,7 @@ export function goalMessage(goal: Goal) {
   return 'Let’s work on my goal “' + goal.title + '”.' + (goal.progress ? ' Last status: ' + goal.progress : '')
 }
 export const mediaPath = (id: string, thumbnail = false) => '/v1/board/media/' + encodeURIComponent(id) + (thumbnail ? '?size=thumb' : '')
-export const boardTitles = { feed: 'Feed', ideas: 'Ideas', goals: 'Goals', library: 'Library' } as const
+export const boardTitles = { feed: 'Today', ideas: 'Ideas', goals: 'Plans', library: 'Library' } as const
 
 export function validDue(value: string) {
   if (!value) return true

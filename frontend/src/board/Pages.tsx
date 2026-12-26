@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Briefcase, CalendarDays, CircleDollarSign, Compass, EllipsisVertical, Gauge, Hash, Heart, LoaderCircle, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react'
+import { CalendarDays, EllipsisVertical, Hash, LoaderCircle, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { MarkdownText } from '../chat/MarkdownText'
-import { HarnessAvatar } from '../HarnessAvatar'
 import { useLocale } from '../locale'
-import { boardTitles, goalCategories, goalMessage, ideaSections, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
+import { boardTitles, goalMessage, postMessage, validDue, type Board, type BoardPage, type Goal, type GoalInput, type Media, type Post } from './board'
 import type { BoardCalls, ProactiveSwitch } from './boardState'
 import { useBoardState, type BoardPageState } from './useBoardState'
 import { byTopic } from '../topics/filter'
 import { TopicFilter } from '../topics/TopicFilter'
 import { useTopics } from '../topics/useTopics'
 
-const categoryIcons = { health: Heart, relationships: Users, finance: CircleDollarSign, career: Briefcase, interests: Compass, productivity: Gauge, other: Sparkles }
 /** With `topic` it is asked in the chat of that topic. */
 type Ask = (text: string, send?: boolean, topic?: string) => void
 
@@ -19,21 +17,21 @@ export type BoardClient = { calls: BoardCalls; proactive: ProactiveSwitch; media
 const awake = () => !document.hidden
 type PageProps = { state: BoardPageState & { board: Board }; ask: Ask }
 
-export function BoardView({ client, page, ask, topic, onTopic }: { client: BoardClient; page: BoardPage; ask: Ask; topic?: string; onTopic: (slug?: string) => void }) {
+export function BoardView({ client, page, tabs, ask, topic, onTopic }: { client: BoardClient; page: BoardPage; /** Leads to the other half of the page. */ tabs?: ReactNode; ask: Ask; topic?: string; onTopic: (slug?: string) => void }) {
   const { t } = useLocale()
   const state = useBoardState(client.calls, client.proactive, awake)
   const { board, error, off } = state
-  const written = page === 'feed' || page === 'ideas'
+  const written = page === 'feed'
   const loaded = board && { ...state, board }
   return <div className="board page-enter">
-    <HarnessAvatar className="board-avatar" size={84} state={board?.running ? 'working' : 'idle'} />
     <header className="board-head"><h1>{t(boardTitles[page])}</h1>
       {written && !off && board && (board.running ? <span className="board-meta" role="status"><LoaderCircle size={15} className="spinner" /> {t('Updating…')}</span>
         : <button type="button" className="icon-button" aria-label={t('Update now')} title={t('Update now')} onClick={() => void state.refresh()}><RefreshCw size={17} /></button>)}
     </header>
+    {tabs}
     {error && <p className="feedback" role="alert">{t(error)}</p>}
     {written && off && <div className="board-notice"><p>{t('Kami writes this page while proactive assistance is on.')}</p><button type="button" className="primary-button" onClick={() => void state.turnOn()}>{t('Turn on')}</button></div>}
-    {!loaded ? !error && <LoaderCircle className="spinner board-loading" /> : page === 'feed' ? <Feed state={loaded} ask={ask} /> : page === 'ideas' ? <Ideas state={loaded} ask={ask} />
+    {!loaded ? !error && <LoaderCircle className="spinner board-loading" /> : page === 'feed' ? <><Ideas state={loaded} ask={ask} /><Feed state={loaded} ask={ask} /></>
       : page === 'goals' ? <Goals state={loaded} ask={ask} topic={topic} onTopic={onTopic} /> : <Library source={client.media} media={loaded.board.media} />}
   </div>
 }
@@ -55,6 +53,7 @@ function Feed({ state: { board, calls, change, refresh }, ask }: PageProps) {
     void change(old => ({ ...old, feed: old.feed.map(row => row.id === post.id ? { ...row, feedback: next || undefined } : row) }), () => calls.rate(post.id, next))
   }
   return <>
+    <h2>{t('Feed')}</h2>
     <form className="board-brief" onSubmit={event => { event.preventDefault(); void change(old => ({ ...old, feedBrief: brief.trim() }), () => calls.configure({ feedBrief: brief })).then(saved => { if (saved) void refresh() }) }}>
       <Sparkles size={17} aria-hidden="true" /><input aria-label={t('What do you want in your feed?')} placeholder={t('What do you want in your feed?')} value={brief} maxLength={2000} onChange={event => setBrief(event.target.value)} />
       {brief.trim() !== board.feedBrief && <button type="submit" className="text-button">{t('Save')}</button>}
@@ -77,17 +76,20 @@ function Feed({ state: { board, calls, change, refresh }, ask }: PageProps) {
 
 function Ideas({ state: { board, calls, change }, ask }: PageProps) {
   const { t } = useLocale()
-  if (!board.ideas.length) return <p className="board-empty">{t('No ideas yet. Kami suggests things based on your chats and goals.')}</p>
-  return <>{ideaSections(board.ideas).map(section => <section key={section.title}><h2>{section.title}</h2>
-    <ul className="board-list">{section.items.map(idea => <li key={idea.id}>
+  const [all, setAll] = useState(false), shown = all ? board.ideas : board.ideas.slice(0, 3)
+  if (!shown.length) return null
+  return <section><h2>{t('Ideas')}</h2>
+    <ul className="board-list">{shown.map(idea => <li key={idea.id}>
       <button type="button" className="board-idea" title={t('Do it')} onClick={() => ask(idea.prompt, true)}><span className="board-emoji" aria-hidden="true">{idea.emoji || '💡'}</span><span><strong>{idea.title}</strong><small>{idea.detail}</small></span></button>
       <button type="button" className="icon-button" aria-label={t('Not interested') + ': ' + idea.title} title={t('Not interested')} onClick={() => void change(old => ({ ...old, ideas: old.ideas.filter(row => row.id !== idea.id) }), () => calls.remove('ideas', idea.id))}><X size={16} /></button>
-    </li>)}</ul></section>)}</>
+    </li>)}</ul>
+    {board.ideas.length > 3 && <button type="button" className="text-button" onClick={() => setAll(!all)}>{t(all ? 'Show less' : 'Show more')}</button>}
+  </section>
 }
 
 function Goals({ state: { board, calls, change, load }, ask, topic, onTopic }: PageProps & { topic?: string; onTopic: (slug?: string) => void }) {
   const { t, language } = useLocale(), topics = useTopics()
-  const [all, setAll] = useState(false), [editing, setEditing] = useState<Goal | { category: string; topic?: string }>(), [menu, setMenu] = useState('')
+  const [all, setAll] = useState(false), [editing, setEditing] = useState<Goal | { topic?: string }>(), [menu, setMenu] = useState('')
   useEffect(() => {
     if (!menu) return
     const outside = (event: Event) => { if (!(event.target as Element).closest?.('.board-menu-anchor')) setMenu('') }
@@ -113,25 +115,24 @@ function Goals({ state: { board, calls, change, load }, ask, topic, onTopic }: P
   </li>
   return <>
     <TopicFilter topic={topic} onTopic={onTopic} />
-    <h2 className="board-tracking"><span aria-hidden="true" />{t('Tracking')}</h2>
-    {open.length ? <ul className="board-list">{(all ? open : open.slice(0, 5)).map(row)}</ul> : <p className="board-empty">{t(topic ? 'No goals in this topic yet.' : 'No goals yet. Pick a category or tell Kami in chat.')}</p>}
+    <div className="board-head"><h2 className="board-tracking"><span aria-hidden="true" />{t('Tracking')}</h2>
+      <button type="button" className="model-secondary" onClick={() => setEditing({ topic })}><Plus size={16} />{t('Create a goal')}</button></div>
+    {open.length ? <ul className="board-list">{(all ? open : open.slice(0, 5)).map(row)}</ul> : <p className="board-empty">{t(topic ? 'No goals in this topic yet.' : 'No goals yet. Create one or ask for it in chat.')}</p>}
     {open.length > 5 && <button type="button" className="text-button" onClick={() => setAll(!all)}>{t(all ? 'Show less' : 'Show more')}</button>}
-    <h2>{t('Create a goal')}</h2>
-    <div className="board-categories">{goalCategories.map(({ id, label }) => { const Icon = categoryIcons[id]; return <button key={id} type="button" onClick={() => setEditing({ category: id, topic })}><Icon size={20} strokeWidth={1.7} /><span>{t(label)}</span><Plus size={17} /></button> })}</div>
     {done.length > 0 && <details className="board-done"><summary>{t('Completed')} ({done.length})</summary><ul className="board-list">{done.map(row)}</ul></details>}
     {editing && <GoalDialog goal={editing} close={() => setEditing(undefined)} save={async input => { await ('id' in editing ? calls.updateGoal(editing.id, input) : calls.createGoal(input)); await load() }} />}
   </>
 }
 
-function GoalDialog({ goal, close, save }: { goal: Goal | { category: string; topic?: string }; close: () => void; save: (input: GoalInput) => Promise<void> }) {
+function GoalDialog({ goal, close, save }: { goal: Goal | { topic?: string }; close: () => void; save: (input: GoalInput) => Promise<void> }) {
   const { t } = useLocale(), topics = useTopics()
   const existing = 'id' in goal ? goal : undefined
   const [topic, setTopic] = useState(goal.topic ?? '')
   const [title, setTitle] = useState(existing?.title ?? ''), [detail, setDetail] = useState(existing?.detail ?? ''), [due, setDue] = useState(existing?.due ?? '')
-  const [category, setCategory] = useState(goal.category), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
   return <Dialog title={t(existing ? 'Edit goal' : 'Create a goal')} close={close}><form onSubmit={event => {
     event.preventDefault(); setBusy(true); setError('')
-    save({ title: title.trim(), detail: detail.trim(), due, category, ...(topic !== (existing?.topic ?? '') && { topic }) }).then(close, () => { setBusy(false); setError('Could not save. Try again.') })
+    save({ title: title.trim(), detail: detail.trim(), due, ...(topic !== (existing?.topic ?? '') && { topic }) }).then(close, () => { setBusy(false); setError('Could not save. Try again.') })
   }}>
     <label>{t('What do you want to achieve?')}<input value={title} maxLength={120} required autoFocus onChange={event => setTitle(event.target.value)} /></label>
     <label>{t('Details')}<textarea rows={3} value={detail} maxLength={2000} onChange={event => setDetail(event.target.value)} /></label>
@@ -141,7 +142,6 @@ function GoalDialog({ goal, close, save }: { goal: Goal | { category: string; to
       {topic && !topics.active().some(item => item.slug === topic) && <option value={topic}>{topics.title(topic)}</option>}
       {topics.active().map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
     </select></label>}
-    <div className="board-chips" role="radiogroup">{goalCategories.map(({ id, label }) => <button key={id} type="button" role="radio" aria-checked={category === id} onClick={() => setCategory(id)}>{t(label)}</button>)}</div>
     {error && <p className="feedback" role="alert">{t(error)}</p>}
     <button type="submit" className="primary-button" disabled={busy || !title.trim() || !validDue(due)}>{t('Save')}</button>
   </form></Dialog>

@@ -28,6 +28,8 @@ export function parseRoute(address: string, imageGenerationEnabled = true): AppR
     return { section: 'settings', tab: tab === 'image-generation' && !imageGenerationEnabled ? 'models' : tab as SettingsTab,
       ...(tab === 'connections' && new URLSearchParams(query).get('for') === 'mail' && { mail: true as const }) }
   }
+  // Ideas are part of Today, which has the address of the feed.
+  if (path === '/ideas') return { section: 'board', page: 'feed' }
   if (boardPages.includes(path.slice(1))) return { section: 'board', page: path.slice(1) as BoardPage, ...(topic && path === '/goals' && { topic }) }
   if (path === '/memory') return { section: 'memory', ...(note && { note }) }
   if (path === '/plugins') return { section: 'plugins' }
