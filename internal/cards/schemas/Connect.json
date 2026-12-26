@@ -6,6 +6,8 @@
     "component": {"const": "Connect"},
     "text": {"type": "string", "pattern": "\\S", "description": "The whole card in words, for apps that cannot draw it."},
     "service": {"type": "string", "pattern": "\\S", "description": "Connect, required: the ID of the service."},
+    "permissions": {"type": "array", "items": {"type": "string", "enum": ["mail", "calendar", "files"]}, "description": "Connect, required for google and microsoft: only what this request needs. The user can tick more."},
+    "changes": {"type": "boolean", "description": "Connect: true if you were told that you may only read there and the request needs a change."},
     "reason": {"type": "string", "description": "Connect: what you need it for."}
   }
 }

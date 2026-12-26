@@ -153,8 +153,9 @@ func (s *Service) syncDue(ctx context.Context, id string, due map[string]time.Ti
 	if err != nil {
 		return err
 	}
+	var g accounts.Grant
 	if c.Method == App {
-		if g, err := s.grant(id); err != nil || g.Refresh == "" && !usable(g, "") {
+		if g, err = s.grant(id); err != nil || g.Refresh == "" && !usable(g, "") {
 			return err // It waits for the user to sign in.
 		}
 	}
@@ -164,7 +165,7 @@ func (s *Service) syncDue(ctx context.Context, id string, due map[string]time.Ti
 	}
 	var all error
 	for _, source := range client.Service.Sources {
-		if !slices.Contains(c.Index, source.ID) {
+		if !slices.Contains(c.Index, source.ID) || c.Method == App && !readable(client.Service, c, g, source.ID) {
 			continue
 		}
 		if !force && !s.syncAtArrival() && clock.Now().Before(due[source.ID]) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,10 +46,10 @@ func TestChatGoogleSetupChecksPersistAndReachSignIn(t *testing.T) {
 	f.web.mu.Lock()
 	calls := append([]string{}, f.web.calls...)
 	f.web.mu.Unlock()
-	if len(calls) != 7 {
+	if len(calls) != 2 { // The card asks for mail only.
 		t.Fatalf("project checks: %v", calls)
 	}
-	for _, api := range googleSetupAPIs {
+	for _, api := range googleSetupAPIs["mail"] {
 		found := false
 		for _, call := range calls {
 			if call == "GET serviceusage.googleapis.com/v1/projects/123/services/"+api {
@@ -95,7 +96,7 @@ func TestChatGoogleSetupChecksPersistAndReachSignIn(t *testing.T) {
 		}
 	}
 	list, err := f.store.connections()
-	if err != nil || len(list) != 1 || list[0].Access != ReadOnly || list[0].Shell {
+	if err != nil || len(list) != 1 || list[0].Access != Ask || len(list[0].Changes) != 0 || !slices.Equal(list[0].Parts, []string{"mail"}) || list[0].Shell {
 		t.Fatalf("connections: %+v %v", list, err)
 	}
 	var project string
@@ -166,7 +167,7 @@ func TestChatGoogleAcceptsExistingDesktopClient(t *testing.T) {
 				}
 			}
 			list, err := f.store.connections()
-			if err != nil || len(list) != 1 || list[0].Access != ReadOnly || list[0].Shell {
+			if err != nil || len(list) != 1 || list[0].Access != Ask || list[0].Shell {
 				t.Fatalf("connections: %+v %v", list, err)
 			}
 			service, _ := accounts.Find("google")

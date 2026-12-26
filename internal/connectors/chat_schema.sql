@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS connector_chat (
     connection TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     error TEXT NOT NULL DEFAULT '',
+    -- What the owner ticked, whether Kami asked to make changes, and when the
+    -- owner tapped, in Unix nanoseconds.
+    parts TEXT NOT NULL DEFAULT '',
+    changes INTEGER NOT NULL DEFAULT 0,
+    started INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (session, call)
 );
 

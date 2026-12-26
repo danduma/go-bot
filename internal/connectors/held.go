@@ -108,6 +108,9 @@ func (s *Service) sendHeld(ctx context.Context, r approvals.Request) (string, er
 	if err != nil {
 		return "", notMade(err)
 	}
+	if err := s.reachable(c, client.Service, held.Request.URL, true); err != nil {
+		return "", notMade(err)
+	}
 	if c.Method == App { // A sign-in that cannot be renewed shows before anything is sent.
 		if _, err := s.token(ctx, c.ID, ""); err != nil {
 			return "", notMade(err)

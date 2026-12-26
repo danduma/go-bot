@@ -339,6 +339,9 @@ func (t apiTool) Spec() agent.ToolSpec {
 		} else if t.scope.AskAlways && c.Access != ReadOnly {
 			access = "every change is put to the user"
 		}
+		if parts := service.Parts(); len(parts) > 0 && len(c.chosen(service)) < len(parts) {
+			access += ", only " + names(service, c.chosen(service))
+		}
 		site := c.Values["site"]
 		if site == "" && len(service.Fields) > 0 {
 			site = service.Fields[0].Default
@@ -420,6 +423,13 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	if !client.Allowed(in.URL) {
 		return "", fmt.Errorf("%s reaches only %s", c.ID, strings.Join(client.Hosts(), ", "))
 	}
+	change := !client.Service.ReadsOnly(in)
+	if err := t.service.reachable(c, client.Service, in.URL, change && !t.scope.ReadOnly); err != nil {
+		if change {
+			t.service.refused(ctx, c, a, in)
+		}
+		return "", err
+	}
 	if a.SaveAs != "" {
 		in.Limit = maxSaved
 	}
@@ -431,7 +441,7 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 			in.Header.Set("Content-Type", fileType(a.BodyFile))
 		}
 	}
-	if !client.Service.ReadsOnly(in) {
+	if change {
 		ask, err := permit(c, t.scope, client.Service.Reversible(in))
 		if err == nil && ask {
 			if t.service.holds(t.scope) {

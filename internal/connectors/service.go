@@ -75,6 +75,11 @@ type Connection struct {
 	URL    string            `json:"url,omitempty"`
 	Values map[string]string `json:"values,omitempty"`
 	Access string            `json:"access,omitempty"`
+	// Parts are what the owner lets Kami use of an account that has parts. Empty
+	// means all, for connections from before the choice existed.
+	Parts []string `json:"parts,omitempty"`
+	// Changes are the parts for which the sign-in also asks to make changes.
+	Changes []string `json:"changes,omitempty"`
 	// Index lists the sources that are kept searchable.
 	Index []string `json:"index"`
 	// Shell gives command-line tools the token through the environment.
@@ -89,6 +94,8 @@ type Connection struct {
 	Syncing bool      `json:"syncing,omitempty"`
 	Tools   int       `json:"tools,omitempty"`
 	Indexed []Indexed `json:"indexed,omitempty"`
+	// Permissions compares Parts with what the service allows.
+	Permissions []Permission `json:"permissions,omitempty"`
 }
 
 // MCP is the part of the tool-server client that connections need.
@@ -181,6 +188,10 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	if _, err := store.db.Exec(chatSchema + `
 CREATE TABLE IF NOT EXISTS removed_connections (id TEXT PRIMARY KEY);
 `); err != nil {
+		store.db.Close()
+		return nil, err
+	}
+	if err := store.addChatColumns(); err != nil {
 		store.db.Close()
 		return nil, err
 	}
@@ -516,9 +527,10 @@ func (s *Service) signIn(session *authorization.Session, id string) error {
 	}
 	state, verifier := randomValue(), randomValue()
 	digest := sha256.Sum256([]byte(verifier))
-	write := c.Access != ReadOnly
+	write, parts := c.Access != ReadOnly, len(service.Parts()) > 0
+	scopes := service.Scopes(write, c.chosen(service), c.Changes)
 	redirect := service.RedirectURI()
-	address := service.SignIn(values, redirect, state, base64.RawURLEncoding.EncodeToString(digest[:]), write)
+	address := service.SignIn(values, redirect, state, base64.RawURLEncoding.EncodeToString(digest[:]), scopes)
 	answer, err := session.Prompt(ctx, authorization.Prompt{Kind: "text", Message: "Sign in with your browser, then enter the complete address it ends on.", Placeholder: redirect + "?code=…&state=…", Loopback: &authorization.Loopback{AuthorizationURL: address, RedirectURI: redirect, State: state}})
 	if err != nil {
 		return err
@@ -534,7 +546,16 @@ func (s *Service) signIn(session *authorization.Session, id string) error {
 	if grant.Refresh == "" && !grant.Expires.IsZero() {
 		return errors.New("the service gave no lasting access. Check the application's settings and sign in again")
 	}
-	grant.Write = write
+	grant.Write, grant.SignedAt = write && !parts, time.Now().UTC()
+	if parts {
+		if len(grant.Scopes) == 0 { // It gave exactly what was asked for.
+			grant.Scopes = scopes
+		}
+		// The owner can refuse single permissions on the service's page. The rest works.
+		if !slices.ContainsFunc(c.chosen(service), func(id string) bool { return readable(service, c, grant, id) }) {
+			return errors.New("nothing that you chose was allowed there. Sign in again and leave it ticked")
+		}
+	}
 	client := &accounts.Client{Service: service, Values: values, Transport: s.options.Transport, Token: func(context.Context, string) (string, error) { return grant.Access, nil }}
 	if grant.Label, err = service.Whoami(ctx, client); err != nil {
 		return err
@@ -591,6 +612,10 @@ type Input struct {
 	Access  *string           `json:"access"`
 	Index   *[]string         `json:"index"`
 	Shell   *bool             `json:"shell"`
+	Parts   *[]string         `json:"parts"`
+	// changes asks the service to let Kami make changes in these parts. Without it,
+	// a choice of Access asks for all of them.
+	changes *[]string
 }
 
 func invalid(text string) error { return fmt.Errorf("%w: %s", ErrInvalid, text) }
@@ -723,8 +748,11 @@ func (s *Service) Add(ctx context.Context, in Input) (Connection, error) {
 		}
 	} else {
 		if in.Index == nil {
+			chosen := c.chosen(service)
 			for _, source := range service.Sources {
-				c.Index = append(c.Index, source.ID)
+				if len(chosen) == 0 || slices.Contains(chosen, source.ID) {
+					c.Index = append(c.Index, source.ID)
+				}
 			}
 		}
 		if secrets, err = enter(service, &c, in.Values); err != nil {
@@ -787,11 +815,30 @@ func apply(service accounts.Service, c *Connection, in Input) error {
 		}
 		c.Access = *in.Access
 	}
+	if in.Parts != nil {
+		if c.Method != App || len(service.Parts()) == 0 {
+			return invalid(service.Name + " is allowed only as a whole")
+		}
+		if err := c.choose(service, *in.Parts); err != nil {
+			return err
+		}
+	}
+	switch {
+	case in.changes != nil:
+		c.Changes = *in.changes
+	case in.Access != nil && c.Access == ReadOnly:
+		c.Changes = nil
+	case in.Access != nil:
+		c.Changes = c.chosen(service)
+	}
 	if in.Index != nil {
 		c.Index = []string{}
 		for _, id := range *in.Index {
 			if !slices.ContainsFunc(service.Sources, func(s accounts.Source) bool { return s.ID == id }) {
 				return invalid("unknown source " + id)
+			}
+			if chosen := c.chosen(service); len(chosen) > 0 && !slices.Contains(chosen, id) {
+				return invalid("allow " + service.PartName(id) + " first")
 			}
 			if !slices.Contains(c.Index, id) {
 				c.Index = append(c.Index, id)
@@ -844,6 +891,12 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (Connection, 
 	changedAccount := old.Method == Token && old.Account != next.Account
 	for field, value := range secrets {
 		if err := s.options.Credentials.Set(ctx, reference(id, field), value); err != nil {
+			return old, err
+		}
+	}
+	// A sign-in that is open asks for the old permissions.
+	if old.Method == App && (!slices.Equal(old.chosen(service), next.chosen(service)) || !slices.Equal(old.Changes, next.Changes)) {
+		if _, err := s.options.Authorization.CancelAndWait(ctx, record(id)); err != nil {
 			return old, err
 		}
 	}
@@ -967,8 +1020,20 @@ func (s *Service) view(c Connection) (Connection, error) {
 		if err != nil {
 			return c, err
 		}
-		if g.Refresh == "" && !usable(g, "") {
-			c.Status = NeedsSignIn
+		service, _ := accounts.Find(c.Service)
+		signedIn := g.Refresh != "" || usable(g, "")
+		if !signedIn {
+			c.Status, g = NeedsSignIn, accounts.Grant{}
+		}
+		c.Permissions = permissions(service, c, g)
+		if !signedIn {
+			break
+		}
+		if len(c.Permissions) > 0 {
+			// One missing part does not stop the others.
+			if !slices.ContainsFunc(c.Permissions, func(p Permission) bool { return p.Chosen && p.Allowed }) {
+				c.Status, c.Error = NeedsSignIn, "Sign in again to allow what you chose."
+			}
 		} else if c.Access != ReadOnly && !g.Write {
 			c.Status, c.Error = NeedsSignIn, "Sign in again to let Kami make changes."
 		}

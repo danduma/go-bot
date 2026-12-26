@@ -17,9 +17,12 @@ type OAuth struct {
 	Authorize, Token string
 	// Redirect overrides the default loopback URI when a provider requires it.
 	Redirect string
-	// Read and Write are the permissions for looking and for making changes.
+	// Read and Write are the permissions for looking and for making changes. With
+	// Parts, Read has only what every sign-in needs.
 	Read, Write []string
-	Extra       map[string]string
+	// Parts lets the owner allow some of the account only.
+	Parts []Part
+	Extra map[string]string
 	// SecretOptional is for services that accept applications without a secret.
 	SecretOptional bool
 }
@@ -40,6 +43,10 @@ type Grant struct {
 	// Write records which set of permissions was granted.
 	Write bool   `json:"write"`
 	Label string `json:"label"`
+	// Scopes are the permissions that the service gave, for an account with Parts.
+	Scopes []string `json:"scopes,omitempty"`
+	// SignedAt is when the owner last signed in.
+	SignedAt time.Time `json:"signedAt,omitzero"`
 }
 
 // Rejected reports that the grant itself is no longer valid.
@@ -55,12 +62,8 @@ func (s Service) fill(address string, values map[string]string) string {
 	return strings.ReplaceAll(address, "{tenant}", url.PathEscape(tenant))
 }
 
-// SignIn returns the page where the user approves access.
-func (s Service) SignIn(values map[string]string, redirect, state, challenge string, write bool) string {
-	scopes := s.OAuth.Read
-	if write {
-		scopes = s.OAuth.Write
-	}
+// SignIn returns the page where the user approves scopes.
+func (s Service) SignIn(values map[string]string, redirect, state, challenge string, scopes []string) string {
 	query := url.Values{"client_id": {values["clientId"]}, "response_type": {"code"}, "redirect_uri": {redirect}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}}
 	if len(scopes) > 0 {
 		query.Set("scope", strings.Join(scopes, " "))
@@ -82,7 +85,11 @@ func (s Service) Renew(ctx context.Context, transport http.RoundTripper, values 
 	if err != nil {
 		return old, err
 	}
-	next.Write, next.Label = old.Write, old.Label
+	next.Write, next.Label, next.SignedAt = old.Write, old.Label, old.SignedAt
+	// The owner may have taken back a permission at the service.
+	if len(next.Scopes) == 0 {
+		next.Scopes = old.Scopes
+	}
 	if next.Refresh == "" {
 		next.Refresh = old.Refresh
 	}
@@ -114,6 +121,7 @@ func (s Service) token(ctx context.Context, transport http.RoundTripper, values 
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
 		Expires int64  `json:"expires_in"`
+		Scope   string `json:"scope"`
 		Error   any    `json:"error"`
 	}
 	_ = json.Unmarshal(body, &answer)
@@ -124,6 +132,9 @@ func (s Service) token(ctx context.Context, transport http.RoundTripper, values 
 		return Grant{}, &Error{Service: s.Name, Status: res.StatusCode, Detail: detail(body)}
 	}
 	grant := Grant{Access: answer.Access, Refresh: answer.Refresh}
+	if len(s.OAuth.Parts) > 0 {
+		grant.Scopes = strings.Fields(answer.Scope)
+	}
 	if answer.Expires > 0 {
 		grant.Expires = time.Now().UTC().Add(time.Duration(answer.Expires) * time.Second)
 	}

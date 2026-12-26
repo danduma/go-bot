@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,7 +95,7 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 				in.Values, err = googleDesktopValues("", in.Values)
 				break
 			}
-			project, err = s.checkGoogleProject(ctx, in.Values)
+			project, err = s.checkGoogleProject(ctx, in.Values, p.parts)
 			next = "personal"
 		case "personal":
 			if in.Values["confirmation"] != "true" {
@@ -127,7 +128,17 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 			return ChatFlow{}, err
 		}
 		if p.ConnectionID == "" {
-			c, addErr := s.Add(ctx, Input{Service: p.Service, Method: App, Values: in.Values})
+			add := Input{Service: p.Service, Method: App, Values: in.Values}
+			if len(p.parts) > 0 {
+				// The sign-in asks for reading only, unless the card asks for changes.
+				// Kami then needs the owner's approval for what cannot be undone.
+				ask, changes := Ask, []string{}
+				if p.Changes {
+					changes = p.parts
+				}
+				add.Parts, add.Access, add.changes = &p.parts, &ask, &changes
+			}
+			c, addErr := s.Add(ctx, add)
 			if addErr != nil {
 				return ChatFlow{}, addErr
 			}
@@ -140,9 +151,13 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 	return s.chatView(p)
 }
 
-var googleSetupAPIs = []string{"gmail.googleapis.com", "calendar-json.googleapis.com", "drive.googleapis.com", "docs.googleapis.com", "sheets.googleapis.com", "slides.googleapis.com"}
+// The project needs only the APIs of what the owner ticked.
+var googleSetupAPIs = map[string][]string{
+	"mail": {"gmail.googleapis.com"}, "calendar": {"calendar-json.googleapis.com"},
+	"files": {"drive.googleapis.com", "docs.googleapis.com", "sheets.googleapis.com", "slides.googleapis.com"},
+}
 
-func (s *Service) checkGoogleProject(ctx context.Context, values map[string]string) (string, error) {
+func (s *Service) checkGoogleProject(ctx context.Context, values map[string]string, parts []string) (string, error) {
 	project, token := strings.TrimSpace(values["projectId"]), strings.TrimSpace(values["cloudAccessToken"])
 	if project == "" || token == "" {
 		return "", invalid("enter the project ID and a temporary Cloud access token from Google Cloud Shell (gcloud auth print-access-token)")
@@ -158,7 +173,13 @@ func (s *Service) checkGoogleProject(ctx context.Context, values map[string]stri
 	if detail.State != "ACTIVE" || detail.ID == "" || !strings.HasPrefix(detail.Name, "projects/") {
 		return "", invalid("Google did not return an active project")
 	}
-	for _, api := range googleSetupAPIs {
+	apis := []string{}
+	for _, part := range []string{"mail", "calendar", "files"} {
+		if len(parts) == 0 || slices.Contains(parts, part) {
+			apis = append(apis, googleSetupAPIs[part]...)
+		}
+	}
+	for _, api := range apis {
 		var service struct {
 			State string `json:"state"`
 		}

@@ -14,12 +14,17 @@ const Path = "/v1/connectors"
 type serviceView struct {
 	accounts.Service
 	Methods []string `json:"methods"`
+	// Permissions are the parts that the owner can allow by themselves.
+	Permissions []Permission `json:"permissions,omitempty"`
 }
 
 func services() []serviceView {
 	out := []serviceView{}
 	for _, s := range accounts.Catalog {
 		view := serviceView{Service: s, Methods: []string{Token}}
+		for _, part := range s.Parts() {
+			view.Permissions = append(view.Permissions, Permission{ID: part.ID, Name: s.PartName(part.ID)})
+		}
 		if s.OAuth != nil {
 			view.Methods = []string{App}
 		}
@@ -45,9 +50,11 @@ func (s *Service) Handler() http.Handler {
 		}
 	})
 	mux.HandleFunc("POST "+Path+"/chat/{session}/{call}", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{}
+		var in struct {
+			Permissions []string `json:"permissions"`
+		}
 		if decode(w, r, &in) {
-			flow, err := s.StartChat(r.Context(), r.PathValue("session"), r.PathValue("call"))
+			flow, err := s.StartChat(r.Context(), r.PathValue("session"), r.PathValue("call"), in.Permissions...)
 			respond(w, 200, flow, err)
 		}
 	})

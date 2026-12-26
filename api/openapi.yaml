@@ -1720,7 +1720,7 @@ paths:
       description: |
         Saves the original work and a stable delivery ID before authorization.
         Repeated calls reuse the flow. Selects an existing connection, preserving
-        its access and shell settings, or creates a read-only MCP connection when
+        its access and shell settings and adding the ticked parts, or creates a read-only MCP connection when
         the service offers browser sign-in without setup. Other services remain
         in setup. This endpoint never approves an action.
         For signin with method app, clients start or reopen connector/{connectionId}
@@ -1733,7 +1733,11 @@ paths:
         required: true
         content:
           application/json:
-            schema: {type: object, additionalProperties: false, maxProperties: 0}
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                permissions: {type: array, items: {type: string, enum: [mail, calendar, files]}, description: Parts that the owner ticked. Without it the parts that the card asks for.}
       responses:
         '200':
           description: Current flow; changes publish ordinary extensions.changed events
@@ -1754,7 +1758,7 @@ paths:
         Requires an already started, owner-scoped saved card. Google project takes
         values.projectId and values.cloudAccessToken (temporary Google Cloud Shell
         access token). Resource Manager checks the active project; Service Usage
-        checks Gmail, Calendar, Drive, Docs, Sheets and Slides are enabled.
+        checks that the APIs of the ticked parts are enabled.
         With an existing Desktop client, project takes only values.desktopJSON and
         goes straight to sign-in without those checks.
         Personal takes values.confirmation equal to "true": explicit owner
@@ -5445,6 +5449,20 @@ components:
         redirect: {type: string, description: Exact existing Host OAuth redirect}
         fields: {type: array, items: {type: object, additionalProperties: true}}
         error: {type: string}
+        permissions: {type: array, items: {$ref: '#/components/schemas/ConnectorPermission'}}
+        changes: {type: boolean, description: The card asks to allow changes, not only reading}
+        access: {type: string, enum: [read, ask, write]}
+    ConnectorPermission:
+      type: object
+      description: One part of an account. Kami uses only what is both chosen and allowed.
+      required: [id, name, chosen, allowed, changes]
+      properties:
+        id: {type: string, enum: [mail, calendar, files]}
+        name: {type: string}
+        chosen: {type: boolean, description: The owner lets Kami use it}
+        allowed: {type: boolean, description: The service allowed reading it at the last sign-in}
+        changes: {type: boolean, description: The service also allows changes there}
+        missing: {type: boolean, description: What was chosen needs a new sign-in}
     ConnectorService:
       type: object
       description: A service that can be connected, and what the owner enters for it.
@@ -5471,6 +5489,7 @@ components:
         steps: {type: array, items: {type: string}}
         help: {type: string, description: Address of the service's own setup page, if it has one}
         sources: {type: array, items: {type: object, required: [id, name], properties: {id: {type: string}, name: {type: string}}}}
+        permissions: {type: array, description: Parts that the owner can allow by themselves, items: {$ref: '#/components/schemas/ConnectorPermission'}}
         readOnly: {type: boolean, description: 'Mail over IMAP or POP3. Access other than read and sharing with command-line tools are refused'}
     Connector:
       type: object
@@ -5492,6 +5511,7 @@ components:
         syncing: {type: boolean}
         tools: {type: integer}
         indexed: {type: array, items: {type: object, additionalProperties: true}}
+        permissions: {type: array, items: {$ref: '#/components/schemas/ConnectorPermission'}}
     ConnectorInput:
       type: object
       additionalProperties: false
@@ -5502,6 +5522,7 @@ components:
         url: {type: string}
         values: {type: object, writeOnly: true, additionalProperties: {type: string}}
         access: {type: string, enum: [read, ask, write]}
+        parts: {type: array, minItems: 1, items: {type: string, enum: [mail, calendar, files]}, description: Replaces the parts of the account that Kami may use}
         index: {type: array, items: {type: string}}
         shell: {type: boolean}
     AppAsset:

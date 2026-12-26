@@ -16,10 +16,10 @@ func TestSavedConnectRequestUsesStoredCardAndOriginalWork(t *testing.T) {
 		{Type: "user/message", Data: json.RawMessage(`{"id":"m2","role":"user","content":[{"type":"text","text":"The time now"}],"source":{"kind":"time-context","form":"snapshot"}}`)},
 		{Type: "tool/call", Data: json.RawMessage(`{"callId":"connect-call","name":"show_card"}`)},
 		{Type: "user/message", Data: json.RawMessage(`{"id":"m3","role":"user","content":[{"type":"text","text":"A later message"}],"source":{"kind":"user"}}`)},
-		{Type: "tool/result", Data: json.RawMessage(`{"message":{"toolCallId":"connect-call","isError":false},"meta":{"card":{"version":1,"component":"Connect","service":"google","text":"Connect Google"}}}`)},
+		{Type: "tool/result", Data: json.RawMessage(`{"message":{"toolCallId":"connect-call","isError":false},"meta":{"card":{"version":1,"component":"Connect","service":"google","text":"Connect Google","permissions":["mail"],"changes":true}}}`)},
 	}
 	request, err := savedConnectRequest(events, "connect-call")
-	if err != nil || request.Service != "google" || !strings.Contains(request.Continuation, "Find the synthetic meeting") || strings.Contains(request.Continuation, "A later message") || strings.Contains(request.Continuation, "The time now") {
+	if err != nil || request.Service != "google" || len(request.Permissions) != 1 || !request.Changes || !strings.Contains(request.Continuation, "Find the synthetic meeting") || strings.Contains(request.Continuation, "A later message") || strings.Contains(request.Continuation, "The time now") {
 		t.Fatalf("%+v %v", request, err)
 	}
 	for _, call := range []string{"", "unknown"} {

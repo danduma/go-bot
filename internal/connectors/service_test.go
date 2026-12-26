@@ -472,7 +472,8 @@ func TestAppSignInRenewsAndReportsRevocation(t *testing.T) {
 
 	// Only the user's choice and a new sign-in let Kami make changes.
 	read, ask := ReadOnly, Ask
-	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != NeedsSignIn {
+	// Reading goes on while the wider permission is missing.
+	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != Connected || !permission(c, "mail").Missing {
 		t.Fatalf("%+v %v", c, err)
 	}
 	if _, scope, err := signIn(nil); err != nil || !strings.Contains(scope, "gmail.modify") {
@@ -484,7 +485,8 @@ func TestAppSignInRenewsAndReportsRevocation(t *testing.T) {
 	if _, scope, err := signIn(nil); err != nil || strings.Contains(scope, "modify") {
 		t.Fatal(scope, err)
 	}
-	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != NeedsSignIn {
+	// Reading goes on while the wider permission is missing.
+	if c, err = f.Update(t.Context(), "google", Input{Access: &ask}); err != nil || c.Status != Connected || !permission(c, "mail").Missing {
 		t.Fatalf("%+v %v", c, err)
 	}
 

@@ -25,7 +25,7 @@ func (ShowCard) Spec() agent.ToolSpec {
 		Name: "show_card",
 		Description: "Show a card in the chat where tapping or looking is easier than reading. Choice: options to pick from, when you do not need the answer to continue this turn. " +
 			"Days: the events of a day or a week. Schedule: an existing scheduled task, which the user can pause or run from the card. " +
-			"Connect: a service the user has to connect before you can go on. Its ID is one of: " + strings.Join(serviceIDs(), ", ") + ". " +
+			"Connect: a service the user has to connect before you can go on. Its ID is one of: " + strings.Join(serviceIDs(), ", ") + ". It explains itself and you go on by yourself once the user has connected, so end your turn without explaining it and do not ask them to tell you. " +
 			"Do not repeat the card in your reply. A tap reaches you as a message from the user. " +
 			"A card cannot give or ask for approval; Kami shows its own card when a change needs one.",
 		Parameters: cards.Parameters(),

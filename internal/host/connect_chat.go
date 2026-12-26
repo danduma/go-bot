@@ -65,6 +65,8 @@ func savedConnectRequest(events []sessionformat.Event, call string) (connectors.
 				Card struct {
 					Version                  int
 					Component, Service, Text string
+					Permissions              []string
+					Changes                  bool
 				} `json:"card"`
 			} `json:"meta"`
 		}
@@ -99,7 +101,7 @@ func savedConnectRequest(events []sessionformat.Event, call string) (connectors.
 		case "tool/result":
 			card := data.Meta.Card
 			if data.Message.ToolCallID == call && started && !data.Message.IsError && card.Version == 1 && card.Component == "Connect" && request != "" && strings.TrimSpace(card.Text) != "" {
-				return connectors.ChatRequest{Service: card.Service, Continuation: request}, nil
+				return connectors.ChatRequest{Service: card.Service, Continuation: request, Permissions: card.Permissions, Changes: card.Changes}, nil
 			}
 		}
 	}

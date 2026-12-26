@@ -25,7 +25,7 @@ func TestSpotifyPKCE(t *testing.T) {
 		t.Fatal(redirect)
 	}
 	for _, write := range []bool{false, true} {
-		u, err := url.Parse(s.SignIn(values, redirect, "state", "challenge", write))
+		u, err := url.Parse(s.SignIn(values, redirect, "state", "challenge", s.Scopes(write, nil, nil)))
 		if err != nil {
 			t.Fatal(err)
 		}

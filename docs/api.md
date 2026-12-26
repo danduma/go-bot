@@ -237,14 +237,24 @@ tokens or other secrets.
 | DELETE /v1/channels/{id} | Delete one chat's messages, instructions and files |
 | GET /v1/channels/{id}/messages?before= | Up to 50 stored messages before a sequence number |
 | GET /v1/connectors | Available services, the OAuth redirect address and connected accounts |
-| POST /v1/connectors | Connect an account with `{service, method, values, access}`; `service: "custom"` takes `name` and `url` of an MCP server |
-| PATCH /v1/connectors/{id} | Change `name`, `values`, `access`, `index` or `shell` |
+| POST /v1/connectors | Connect an account with `{service, method, values, access, parts}`; `service: "custom"` takes `name` and `url` of an MCP server |
+| PATCH /v1/connectors/{id} | Change `name`, `values`, `access`, `parts`, `index` or `shell` |
 | DELETE /v1/connectors/{id} | Remove the sign-in and the searchable copy |
 | POST /v1/connectors/{id}/sync | Start reading the account now |
 
 Connect cards use `GET /v1/connectors/chat/{sessionId}/{callId}` to read the
-owner's saved flow and `POST` with `{}` to start it. `POST` to the same path plus
+owner's saved flow and `POST` to start it. For Google and Microsoft 365 the body can
+be `{permissions: ["mail", "calendar", "files"]}` with the parts that the owner
+ticked; `{}` takes what the card asks for. `POST` to the same path plus
 `/check` takes `{step, values}`. No client prompt or access setting is accepted.
+
+The flow, a connection and a service list `permissions` as
+`{id, name, chosen, allowed, changes, missing}`: `chosen` in Kami, `allowed` by the
+service at the last sign-in, `changes` when the service also allows changes there,
+and `missing` when a new sign-in is needed for what was chosen. Kami uses only what
+is both chosen and allowed. `parts` replaces the choice; it needs at least one
+known part. Leaving `parts` out keeps the present choice.
+
 Google setup checks run in order and survive Host restart. An owner who already has
 a Desktop client sends only its downloaded `desktopJSON` in the `project` step and
 goes straight to sign-in, without a Cloud token or project checks. Otherwise:
@@ -252,7 +262,7 @@ goes straight to sign-in, without a Cloud token or project checks. Otherwise:
 - `project`: `projectId` and a temporary `cloudAccessToken` from Google Cloud Shell
   (`gcloud auth print-access-token`). The Host checks an active project using
   [Resource Manager](https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get)
-  and six enabled APIs using
+  and, for the ticked parts only, their enabled APIs using
   [Service Usage](https://docs.cloud.google.com/service-usage/docs/reference/rest/v1/services/get).
 - `personal`: `confirmation: "true"` records the owner's explicit confirmation
   after the [Personal-mode Console setup](https://support.google.com/cloud/answer/15544987).
@@ -266,8 +276,8 @@ goes straight to sign-in, without a Cloud token or project checks. Otherwise:
 The Cloud token and JSON document are discarded. Only the project and next step
 are saved, plus the ordinary connector credentials when setup succeeds. A failed
 check returns 400 with a readable message and keeps the current step. Both clients
-clear submitted values after success. New connections remain read-only with shell
-sharing off. Authorization resumes the saved original work through the Host's
+clear submitted values after success. The first sign-in can only read, and shell
+sharing is off. Authorization resumes the saved original work through the Host's
 existing durable delivery; `completed` means delivered, not merely signed in.
 State changes publish `extensions.changed`; clients reread after reconnect or
 Refresh. No approval is granted by setup or sign-in.
