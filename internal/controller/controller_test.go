@@ -279,6 +279,53 @@ func TestRedisEndpointServesAfterRestartAndReopensAfterTransportFailure(t *testi
 	}
 }
 
+func TestOpenClientsReachAHostThatReturnedOnAnotherPort(t *testing.T) {
+	driver := &fakeDriver{}
+	manager := newTestManager(t, "docker", driver, func(w http.ResponseWriter, r *http.Request) {
+		if !controlReply(w, r) {
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	ctx := t.Context()
+	if err := manager.CreateAccount(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Ensure(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	record, _ := manager.Store.Get(ctx, "alice")
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	record.HostEndpoint = gone.URL
+	if err := manager.Store.Save(ctx, "alice", record); err != nil {
+		t.Fatal(err)
+	}
+	// The first request finds the old port closed. The next one works without a start.
+	for _, want := range []int{http.StatusBadGateway, http.StatusOK} {
+		if out := controllerCall(manager, http.MethodGet, "/v1/sessions", "alice", ""); out.Code != want {
+			t.Fatalf("status = %d, want %d: %s", out.Code, want, out.Body)
+		}
+	}
+	if got, _ := manager.Store.Get(ctx, "alice"); got.HostEndpoint != driver.endpoint || got.HostID != record.HostID {
+		t.Fatal("the route of the running Host was not saved")
+	}
+
+	// A Host that does not run stays as it is.
+	instance := driver.instances[record.HostID]
+	instance.State = stopped
+	driver.instances[record.HostID] = instance
+	record.HostEndpoint = ""
+	if err := manager.Store.Save(ctx, "alice", record); err != nil {
+		t.Fatal(err)
+	}
+	if out := controllerCall(manager, http.MethodGet, "/v1/sessions", "alice", ""); out.Code != http.StatusServiceUnavailable {
+		t.Fatalf("stopped Host returned %d", out.Code)
+	}
+	if driver.instances[record.HostID].State != stopped || len(driver.specs) != 1 {
+		t.Fatal("a request started compute")
+	}
+}
+
 func TestManualDockerStopDoesNotResumeFailedStopOnOpen(t *testing.T) {
 	driver := &fakeDriver{}
 	manager := newTestManager(t, "docker", driver, func(w http.ResponseWriter, r *http.Request) { controlReply(w, r) })

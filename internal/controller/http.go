@@ -288,6 +288,9 @@ func (m *Manager) forward(w http.ResponseWriter, r *http.Request, id string) {
 	if err == nil {
 		err = m.Store.CheckHostStart(r.Context(), id)
 	}
+	if err == nil && record.DesiredState == running && record.HostEndpoint == "" && record.HostID != "" {
+		record = m.rediscover(r.Context(), id, record)
+	}
 	if err == nil && (record.DesiredState != running || record.HostEndpoint == "" || record.HostID == "") {
 		err = errHostUnavailable
 	}

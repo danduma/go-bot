@@ -144,6 +144,25 @@ func (m *Manager) find(ctx context.Context, id string, record Account) (runtime.
 	return instance, err
 }
 
+// rediscover finds the endpoint of a Host that runs but lost its route, because
+// a restarted container can return on another port. Open clients only retry their
+// requests, so they would stay disconnected until the account is opened again.
+// It never creates or starts a Host. The caller holds the account's lock.
+func (m *Manager) rediscover(ctx context.Context, id string, record Account) Account {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	instance, err := m.find(ctx, id, record)
+	if err != nil || instance.State != running || m.probe(ctx, instance.Endpoint, record.HostToken) != nil {
+		return record
+	}
+	found := record
+	found.HostEndpoint = instance.Endpoint
+	if m.Store.Save(ctx, id, found) != nil {
+		return record
+	}
+	return found
+}
+
 func (m *Manager) Ensure(ctx context.Context, id string) error {
 	unlock, err := m.accountLocks.lock(ctx, id)
 	if err != nil {
