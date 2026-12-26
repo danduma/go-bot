@@ -78,13 +78,19 @@ func savedConnectRequest(events []sessionformat.Event, call string) (connectors.
 			if started {
 				continue
 			}
-			var envelope struct {
-				Message json.RawMessage `json:"message"`
+			var message struct {
+				Source struct{ Kind string }
 			}
-			if json.Unmarshal(event.Data, &envelope) == nil && len(envelope.Message) > 0 {
+			if json.Unmarshal(event.Data, &message) != nil {
+				continue
+			}
+			// Recalled notes, the time and other context are saved as user messages
+			// too. Only these kinds ask for something.
+			switch message.Source.Kind {
+			case "user", "user-question-reply", "agent-message", "schedule", "goal", "job":
 				// Keep attachment references too: the original task can be a
 				// photograph or a file with no accompanying text.
-				request = string(envelope.Message)
+				request = string(event.Data)
 			}
 		case "tool/call":
 			if data.CallID == call {
