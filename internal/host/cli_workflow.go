@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"kami/harness/tools"
 	"kami/harness/workflow"
@@ -38,12 +39,12 @@ func (d taskDesk) RunWorkflowChildObserved(ctx context.Context, _, prompt string
 
 // stepName fits a label, which a script can make as long as it likes, into a task's name.
 func stepName(label string) string {
-	const most = 120 // bytes, as for every task
+	const most = 120 // characters, as for every task
 	if label = strings.TrimSpace(label); label == "" {
 		return "Workflow step"
 	}
-	if len(label) > most {
-		label = strings.ToValidUTF8(label[:most-len("…")], "") + "…"
+	if utf8.RuneCountInString(label) > most {
+		label = string([]rune(label)[:most-1]) + "…"
 	}
 	return label
 }

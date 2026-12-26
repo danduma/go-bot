@@ -193,8 +193,9 @@ func TestAStepWorksInItsOwnWorktree(t *testing.T) {
 }
 
 func TestAStepsNameFits(t *testing.T) {
-	for label, want := range map[string]string{" ": "Workflow step", " Tidy ": "Tidy", strings.Repeat("列", 48): strings.Repeat("列", 39) + "…"} {
-		if name := stepName(label); name != want || len(name) > 120 || !utf8.ValidString(name) {
+	for label, want := range map[string]string{" ": "Workflow step", " Tidy ": "Tidy", strings.Repeat("列", 41): strings.Repeat("列", 41), strings.Repeat("ж", 61): strings.Repeat("ж", 61),
+		strings.Repeat("列", 120): strings.Repeat("列", 120), strings.Repeat("列", 121): strings.Repeat("列", 119) + "…"} {
+		if name := stepName(label); name != want || utf8.RuneCountInString(name) > 120 {
 			t.Errorf("%q is called %q", label, name)
 		}
 	}

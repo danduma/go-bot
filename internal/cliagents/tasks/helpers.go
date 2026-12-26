@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -59,9 +60,9 @@ func (s *Service) StartHelper(ctx context.Context, lead string, in HelperStart) 
 		return Started{}, invalid("a helper cannot start helpers; ask your orchestrator with send_message")
 	case leader.OneOff:
 		return Started{}, invalid("a step of a workflow cannot start helpers; the workflow divides the work")
-	case in.Name == "" || len(in.Name) > maxTitle:
+	case in.Name == "" || utf8.RuneCountInString(in.Name) > maxTitle:
 		return Started{}, invalid("name needs 1 to %d characters", maxTitle)
-	case len(in.Job) > maxTitle:
+	case utf8.RuneCountInString(in.Job) > maxTitle:
 		return Started{}, invalid("job must be a short title")
 	case strings.TrimSpace(in.Prompt) == "" || len(in.Prompt) > maxPrompt:
 		return Started{}, invalid("prompt needs 1 to %d characters", maxPrompt)

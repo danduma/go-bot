@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"kami/harness/agent"
 )
@@ -153,8 +154,8 @@ func callStart(raw json.RawMessage) (func(context.Context, AgentDesk) (any, erro
 		return nil, errors.New("description and prompt are required")
 	case task.Job == "":
 		return nil, errors.New("job is required: one of the listed jobs or a short title")
-	case len(task.Description) > maxTaskLabel || len(task.Job) > maxTaskLabel:
-		return nil, errors.New("description and job can have at most 120 bytes")
+	case utf8.RuneCountInString(task.Description) > maxTaskLabel || utf8.RuneCountInString(task.Job) > maxTaskLabel:
+		return nil, errors.New("description and job can have at most 120 characters")
 	case len(task.Prompt) > maxTaskPrompt:
 		return nil, errors.New("prompt is too long; put the material in a file and name it")
 	}

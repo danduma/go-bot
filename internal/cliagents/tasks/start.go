@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -53,7 +54,7 @@ type Started struct {
 }
 
 const (
-	maxTitle  = 120
+	maxTitle  = 120 // characters
 	maxPrompt = 100000
 	cleanup   = time.Minute // for what is left to tidy up after a start
 
@@ -71,9 +72,9 @@ func (s *Service) Start(ctx context.Context, in Start) (Started, error) {
 	switch {
 	case in.Asker == "":
 		return Started{}, invalid("the chat that asks is missing")
-	case in.Description == "" || len(in.Description) > maxTitle:
+	case in.Description == "" || utf8.RuneCountInString(in.Description) > maxTitle:
 		return Started{}, invalid("description needs 1 to %d characters", maxTitle)
-	case len(in.Job) > maxTitle:
+	case utf8.RuneCountInString(in.Job) > maxTitle:
 		return Started{}, invalid("job must be a short title")
 	case strings.TrimSpace(in.Prompt) == "" || len(in.Prompt) > maxPrompt:
 		return Started{}, invalid("prompt needs 1 to %d characters", maxPrompt)

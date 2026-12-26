@@ -181,6 +181,39 @@ func TestAnOrchestratorWorksWithHelpersOnTwoCLIs(t *testing.T) {
 	}
 }
 
+// A name or job in any script may have as many characters as one in English.
+func TestTheNamesOfTasksAndHelpersAreCountedInCharacters(t *testing.T) {
+	tape, _ := gate(t)
+	h := start(t, t.TempDir(), &accounts{recordings: map[string][]string{
+		"first": {session(t, begin(3), tape, end(3, "Done."))}, "claude": {claudeSays(t), claudeSays(t), claudeSays(t)}}})
+	long := strings.Repeat("列", 121)
+	for _, change := range []func(*Start){func(in *Start) { in.Description = long }, func(in *Start) { in.Job = long }} {
+		task := in(t.TempDir(), "first")
+		change(&task)
+		if _, err := h.Start(t.Context(), task); enginebridge.Code(err) != "invalid_input" {
+			t.Errorf("a task with 121 characters: %v", err)
+		}
+	}
+	task := in(t.TempDir(), "first")
+	task.Description, task.Job = strings.Repeat("列", 120), strings.Repeat("ж", 120)
+	lead := h.begin(task).Task
+	if lead.Description != task.Description || lead.Job != task.Job {
+		t.Fatalf("%+v", lead)
+	}
+	h.running(lead.ID)
+	claude := enginebridge.AgentChoice{CLI: "claude"}
+	for _, wrong := range []HelperStart{{Name: long, Prompt: "Go.", Agent: claude}, {Name: "Part", Job: long, Prompt: "Go.", Agent: claude}} {
+		if _, err := h.StartHelper(t.Context(), lead.ID, wrong); enginebridge.Code(err) != "invalid_input" {
+			t.Errorf("a helper with 121 characters: %v", err)
+		}
+	}
+	for _, label := range []string{strings.Repeat("列", 41), strings.Repeat("ж", 61), strings.Repeat("列", 120)} {
+		if helper := h.helps(lead.ID, HelperStart{Name: label, Job: label, Agent: claude}); helper.Name != label || helper.Job != label {
+			t.Fatalf("%+v", helper)
+		}
+	}
+}
+
 func TestAnOrchestratorCorrectsAHelperInItsTurnAndWakesIt(t *testing.T) {
 	leads, leadGoesOn := gate(t)
 	h := start(t, t.TempDir(), &accounts{recordings: map[string][]string{

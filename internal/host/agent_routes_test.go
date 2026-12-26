@@ -183,6 +183,19 @@ func TestTheOwnerDirectsTasks(t *testing.T) {
 	}
 }
 
+func TestTheOwnerNamesTasksInAnyScript(t *testing.T) {
+	b := newAgentBench(t, codexTurns(t, "Done."))
+	for label, status := range map[string]int{strings.Repeat("列", 41): 201, strings.Repeat("ж", 61): 201, strings.Repeat("列", 120): 201, strings.Repeat("列", 121): 400} {
+		answer := b.ask("POST", "/tasks", `{"description":"`+label+`","job":"`+label+`","prompt":"Go."}`, status)
+		if status != 201 {
+			continue
+		}
+		if task := answer["task"].(map[string]any); task["description"] != label || task["job"] != label {
+			t.Fatal(task)
+		}
+	}
+}
+
 func TestStoppingATaskOfTheOwner(t *testing.T) {
 	tape, _ := heldTurn(t, "start", "Done.")
 	b := newAgentBench(t, tape)

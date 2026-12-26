@@ -54,6 +54,13 @@ func TestAgentToolsPassTheirArguments(t *testing.T) {
 	if err := call("agent_account", `{"action":"note","account":"a","note":""}`); err != nil || desk.change.Note == nil || *desk.change.Note != "" {
 		t.Fatalf("%+v %v", desk.change, err)
 	}
+	for label, fits := range map[string]bool{strings.Repeat("列", 41): true, strings.Repeat("ж", 61): true, strings.Repeat("列", 120): true, strings.Repeat("列", 121): false, strings.Repeat("a", 121): false} {
+		for _, arguments := range []string{`{"description":"` + label + `","job":"Researcher","prompt":"Go."}`, `{"description":"Look","job":"` + label + `","prompt":"Go."}`} {
+			if err := call("subagent", arguments); (err == nil) != fits {
+				t.Errorf("%s: %v", arguments, err)
+			}
+		}
+	}
 	for name, wrong := range map[string]string{
 		"subagent":        `{"description":"Look","job":"Researcher"}`,
 		"send_message":    `{"agent_id":"one"}`,
