@@ -12,6 +12,12 @@ import (
 	"kami/harness/recall"
 )
 
+// simChecker is "on" for a run that also measures the checker. Otherwise a simulation pays
+// for no answers but those it asked for.
+const simChecker = "KAMI_SIM_CHECKER"
+
+func (s *simulation) checks() bool { return s == nil || os.Getenv(simChecker) == "on" }
+
 func (s *simulation) recallPolicy() string {
 	if s == nil {
 		return "folder"

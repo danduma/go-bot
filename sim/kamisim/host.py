@@ -116,10 +116,13 @@ class Asked:
 
     @property
     def kind(self) -> str:
-        """title, summary, recall, app, compaction, background or chat. The Host's own record knows it better."""
+        """title, summary, recall, app, check, compaction, background or chat. The Host's own record knows it better."""
         # Before anything that looks for words: what an app asks about can quote all of them.
         if any(t.startswith("You answer a request that comes from a small app") for t in self._texts("system")):
             return "app"
+        # The checker reads whole answers, so it too comes before the words.
+        if any(t.startswith("You check an answer that Kami") for t in self._texts("system")):
+            return "check"
         text = json.dumps(self.body, ensure_ascii=False)
         if "Create a concise title for an AI coding-assistant session" in text:
             return "title"
@@ -175,6 +178,7 @@ def plain_answer(asked: Asked):
         "recall": '{"notes": [], "dates": []}',
         "compaction": "Earlier, the owner and Kami talked.",
         "background": "Nothing to do.",
+        "check": "ok",
     }.get(asked.kind) or f"You wrote: {asked.said}"
 
 
@@ -425,7 +429,7 @@ def _despite(error, step):
 class Host:
     """One Host with its folder. Make it with `start`, `open` or `copy`."""
 
-    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False, inbox: Inbox | None = None, present=False):
+    def __init__(self, folder: Path, binary: Path, model=None, *, zone="UTC", keep=False, inbox: Inbox | None = None, present=False, checker=False):
         self.folder = Path(folder).resolve()
         if inbox and not (self.folder.is_relative_to(inbox.runs) and self.folder != inbox.runs):
             raise ValueError(f"a run on the owner's mail must stay in {inbox.runs}")
@@ -436,6 +440,7 @@ class Host:
         self.state = self.folder / "state"
         self.binary, self.zone, self.keep = binary, zone, keep
         self.inbox, self.present = inbox, present and not inbox
+        self.checker = checker  # Its answers are looked at again, which takes more calls to the model.
         self.door: Door | None = None
         self._own_model = model is None
         self.model = model or ScriptedModel()
@@ -450,13 +455,14 @@ class Host:
     # -- starting and stopping
 
     @classmethod
-    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None, present=False) -> Host:
+    def start(cls, at: datetime, model=None, *, main=(), zone="UTC", binary: Path | None = None, folder: Path | None = None, present=False, checker=False) -> Host:
         """A new account at the time `at`. A folder of your own is kept; a temporary one is deleted.
 
         `main` are the messages of the main chat so far, as for `write_chat`. Without them it starts
         with Kami's welcome. `present=True` lets it use today's internet.
+        `checker=True` lets Kami check its answers while `background` is on.
         """
-        host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None, present=present)
+        host = cls(folder or tempfile.mkdtemp(prefix="kami-sim-"), binary or build(), model, zone=zone, keep=folder is not None, present=present, checker=checker)
         return host._started(at, main)
 
     @classmethod
@@ -543,6 +549,8 @@ class Host:
             # Nobody answers there. The catalogues would differ from day to day.
             "KAMI_PLUGIN_CATALOG_URL": "http://127.0.0.1:9/", "KAMI_APP_CATALOG_URL": "http://127.0.0.1:9/",
         }
+        if self.checker:
+            environment["KAMI_SIM_CHECKER"] = "on"
         if at:
             environment["KAMI_SIM_TIME"] = _stamp(at)
         ports = None
@@ -725,7 +733,7 @@ class Host:
 
     def _copy(self, folder, model) -> Host:
         folder_or_temporary = folder or tempfile.mkdtemp(prefix="kami-sim-", dir=self.inbox.runs if self.inbox else None)
-        new = Host(folder_or_temporary, self.binary, model, zone=self.zone, keep=folder is not None, inbox=self.inbox, present=self.present)
+        new = Host(folder_or_temporary, self.binary, model, zone=self.zone, keep=folder is not None, inbox=self.inbox, present=self.present, checker=self.checker)
         try:
             new.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             new.folder.chmod(0o700)

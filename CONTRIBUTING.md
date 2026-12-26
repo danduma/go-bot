@@ -116,6 +116,10 @@ Real models in `sim/` are the signed-in `claude` and `codex` programs, as in
 They use the subscription; API keys, model addresses and paid credits are not supported
 (`sim/kamisim/cli.py`). `--practice` needs neither.
 
+`uv run python -m kamisim.front --cli claude:NAME` says what it takes to measure a model at
+answering and at checking answers; `--go` does it. The Host chooses from the rows in
+`internal/host/model_scores.json`, which must come from real models.
+
 For bundled Skill Creator helper changes, also run
 `python3 -m unittest discover -s tests/skills -v` with PyYAML installed (the Host
 image includes it). The Docker conversation integration covers initialization,

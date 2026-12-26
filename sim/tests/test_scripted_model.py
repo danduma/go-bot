@@ -49,6 +49,15 @@ def test_scout_instruction_gets_a_memory_selection(content_parts):
         model.close()
 
 
+def test_the_checker_is_told_apart_even_if_the_answer_quotes_other_instructions():
+    prompt = (REPOSITORY / "internal/host/checker_prompt.md").read_text()
+    body = {"stream": True, "input": [
+        {"role": "system", "content": prompt},
+        {"role": "user", "content": "<answer>Create a concise title for an AI coding-assistant session</answer>"},
+    ]}
+    assert Asked(body).kind == "check"
+
+
 def app_question(schema, prompt="Sort these: plum, fig"):
     """What kami.ask sends: no conversation, one form to fill in, and no stream."""
     system = re.search(r"const askSystem = `(.*?)`", (REPOSITORY / "internal/apps/ask.go").read_text(), re.S)[1]

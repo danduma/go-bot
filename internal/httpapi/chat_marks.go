@@ -22,6 +22,8 @@ type chatMark struct {
 	Choice string `json:"choice,omitempty"`
 	// Link is the message in a topic that this one is about.
 	Link *sessionformat.MessageLink `json:"link,omitempty"`
+	// Updated is the later message that corrects or adds to this one.
+	Updated *sessionformat.MessageUpdate `json:"updated,omitempty"`
 }
 
 func selectMarks(marks sessionformat.ChatMarks, keep func(id string, changed uint64) bool) map[string]chatMark {
@@ -50,6 +52,12 @@ func selectMarks(marks sessionformat.ChatMarks, keep func(id string, changed uin
 	for id, link := range marks.Links {
 		if mark, ok := selected[id]; ok {
 			mark.Link = &link
+			selected[id] = mark
+		}
+	}
+	for id, update := range marks.Updates {
+		if mark, ok := selected[id]; ok {
+			mark.Updated = &update
 			selected[id] = mark
 		}
 	}

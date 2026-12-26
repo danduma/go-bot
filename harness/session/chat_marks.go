@@ -67,6 +67,13 @@ type MessageLink struct {
 	Seq       uint64 `json:"seq"`
 }
 
+// MessageUpdate is the later message in the same chat that corrects or adds to an
+// answer. The Host names that answer in source.delivery.corrects.
+type MessageUpdate struct {
+	MessageID string `json:"messageId"`
+	Seq       uint64 `json:"seq"`
+}
+
 // ChatMarks is what a chat draws on its messages. An answer of several steps is
 // one bubble in every client, named after its first visible step; marks use that
 // name.
@@ -75,6 +82,8 @@ type ChatMarks struct {
 	Choices   []MessageChoice   `json:"choices"`
 	// Links are by the message that has the link.
 	Links map[string]MessageLink `json:"links"`
+	// Updates are by the message that a later one corrects or adds to.
+	Updates map[string]MessageUpdate `json:"updates"`
 	// Changed gives the event that last changed the marks of a message, also
 	// when that took the last one away. A client that was gone asks for later ones.
 	Changed map[string]uint64 `json:"changed"`
@@ -106,16 +115,17 @@ type chatNote struct {
 }
 
 type chatMarksState struct {
-	marks   ChatMarks           // Asked stays empty here
-	bubble  string              // the answer being written
-	asked   string              // the owner's message it answers
-	link    *MessageLink        // what the answer being written is about
-	replied string              // the answer that the last of marks.Replies is about
-	offer   string              // the latest answer, whose options the next message can pick
-	bubbles map[string]string   // each step of an answer, to its bubble
-	options map[string][]string // by bubble
-	notes   []chatNote
-	told    map[string]string // the reactions the model knows, by message
+	marks    ChatMarks           // Asked stays empty here
+	bubble   string              // the answer being written
+	asked    string              // the owner's message it answers
+	link     *MessageLink        // what the answer being written is about
+	corrects string              // the earlier answer that it corrects
+	replied  string              // the answer that the last of marks.Replies is about
+	offer    string              // the latest answer, whose options the next message can pick
+	bubbles  map[string]string   // each step of an answer, to its bubble
+	options  map[string][]string // by bubble
+	notes    []chatNote
+	told     map[string]string // the reactions the model knows, by message
 }
 
 type chatContent []struct{ Type, Text, Name string }
@@ -159,7 +169,10 @@ type chatInput struct {
 		Kind       string
 		ReplyTo    *MessageQuote
 		ThroughSeq uint64
-		Delivery   struct{ Link *MessageLink }
+		Delivery   struct {
+			Link     *MessageLink
+			Corrects string
+		}
 	}
 	Content chatContent
 }
@@ -173,7 +186,7 @@ type chatAnswer struct {
 
 var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksView, Version: 1,
 	Init: func(Header, uint64) chatMarksState {
-		return chatMarksState{marks: ChatMarks{Changed: make(map[string]uint64), Links: make(map[string]MessageLink)},
+		return chatMarksState{marks: ChatMarks{Changed: make(map[string]uint64), Links: make(map[string]MessageLink), Updates: make(map[string]MessageUpdate)},
 			bubbles: make(map[string]string), options: make(map[string][]string), told: make(map[string]string)}
 	},
 	Apply: func(s chatMarksState, e Event) (chatMarksState, error) {
@@ -183,7 +196,7 @@ var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksVie
 		}
 		switch e.Type {
 		case "turn/start":
-			s.bubble, s.asked, s.link = "", "", nil
+			s.bubble, s.asked, s.link, s.corrects = "", "", nil, ""
 		case "user/message":
 			var input chatInput
 			if json.Unmarshal(e.Data, &input) == nil {
@@ -209,7 +222,7 @@ var chatMarksDefinition = ProjectionDefinition[chatMarksState]{Key: ChatMarksVie
 // view is detached from the state.
 func (s chatMarksState) view() ChatMarks {
 	return ChatMarks{Reactions: append([]MessageReaction{}, s.marks.Reactions...), Choices: append([]MessageChoice{}, s.marks.Choices...),
-		Changed: maps.Clone(s.marks.Changed), Links: maps.Clone(s.marks.Links), Asked: s.asked,
+		Changed: maps.Clone(s.marks.Changed), Links: maps.Clone(s.marks.Links), Updates: maps.Clone(s.marks.Updates), Asked: s.asked,
 		Replies: append([]uint64{}, s.marks.Replies...), LastMessageAt: s.marks.LastMessageAt}
 }
 
@@ -219,6 +232,9 @@ func (s *chatMarksState) input(e Event, input chatInput) {
 	case "agent-message":
 		if link := input.Source.Delivery.Link; link != nil {
 			s.link = link
+		}
+		if corrects := input.Source.Delivery.Corrects; corrects != "" {
+			s.corrects = corrects
 		}
 		return
 	case "schedule", "goal":
@@ -263,6 +279,9 @@ func (s *chatMarksState) answer(e Event, answer chatAnswer) {
 		s.replied, s.marks.Replies[len(s.marks.Replies)-1], s.marks.LastMessageAt = s.bubble, e.Seq, e.Time
 		if s.link != nil {
 			s.marks.Links[s.bubble], s.marks.Changed[s.bubble], s.link = *s.link, e.Seq, nil
+		}
+		if s.corrects != "" {
+			s.marks.Updates[s.corrects], s.marks.Changed[s.corrects], s.corrects = MessageUpdate{MessageID: s.bubble, Seq: e.Seq}, e.Seq, ""
 		}
 	}
 	if strings.TrimSpace(text) == "" {

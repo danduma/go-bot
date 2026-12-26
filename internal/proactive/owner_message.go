@@ -32,10 +32,25 @@ type OwnerMessage struct {
 	TopicTitle string                     `json:"topicTitle,omitempty"`
 	Approval   json.RawMessage            `json:"approval,omitempty"`
 	Reply      *sessionformat.MessageLink `json:"reply,omitempty"`
+	// Answer is set for what a check of one of Kami's answers found. It goes to Chat, where
+	// that answer is, and the background Agent has no part in it.
+	Answer *CheckedAnswer `json:"answer,omitempty"`
 	// Attempt counts the turns that ended without an answer where the message goes now.
 	Attempt int   `json:"attempt,omitempty"`
 	Tries   int   `json:"tries,omitempty"`
 	RetryAt int64 `json:"retryAt,omitempty"`
+}
+
+// CheckedAnswer is the answer that a message corrects or adds to.
+type CheckedAnswer struct {
+	MessageID string `json:"messageId"` // as clients name it
+	// EndSeq is where the turn of the answer ended.
+	EndSeq uint64 `json:"endSeq"`
+	Kind   string `json:"kind"` // correction or addition
+	// Costly is worth telling also after the owner has gone on to something else.
+	Costly bool `json:"costly,omitempty"`
+	// Text is the start of the answer, so that the chat knows which one is meant.
+	Text string `json:"text"`
 }
 
 // RelayID is the ID under which the present attempt enters a chat.
@@ -73,10 +88,10 @@ func (s *Service) MessageOwner(ctx context.Context, m OwnerMessage) (news string
 	if !enabled || state.MainSessionID == "" || s.hooks.Deliver == nil {
 		return "", errors.New("messages to the user are unavailable while background work is off")
 	}
-	if slices.Contains(state.Sent, m.ID) {
+	if slices.Contains(state.Sent, m.ID) || slices.ContainsFunc(state.Messages, func(each OwnerMessage) bool { return each.ID == m.ID }) {
 		return "", nil // The same call again.
 	}
-	if s.hooks.PrepareMessage != nil {
+	if s.hooks.PrepareMessage != nil && m.Answer == nil {
 		if news, err = s.hooks.PrepareMessage(ctx, &m); err != nil || news != "" {
 			return news, err
 		}
@@ -85,8 +100,10 @@ func (s *Service) MessageOwner(ctx context.Context, m OwnerMessage) (news string
 	defer s.mu.Unlock()
 	next := s.snapshotLocked()
 	next.Messages = append(next.Messages, m)
-	next.Sent = append(next.Sent, m.ID)
-	next.Sent = next.Sent[max(0, len(next.Sent)-SentKept):]
+	if m.Answer == nil {
+		next.Sent = append(next.Sent, m.ID)
+		next.Sent = next.Sent[max(0, len(next.Sent)-SentKept):]
+	}
 	if err := s.saveLocked(next); err != nil {
 		return "", err
 	}
@@ -188,6 +205,16 @@ func (s *Service) deliverOnce(ctx context.Context) (again time.Time) {
 	}
 	return again
 }
+
+// Corrects tells whether something waits to correct or add to one of Kami's answers.
+func (s *Service) Corrects() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.state.Messages, func(m OwnerMessage) bool { return m.Answer != nil })
+}
+
+// Enabled tells whether background work is on and knows the main chat.
+func (s *Service) Enabled() bool { return s.isEnabled() && s.Snapshot().MainSessionID != "" }
 
 func (s *Service) isEnabled() bool {
 	s.mu.Lock()

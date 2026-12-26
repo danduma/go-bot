@@ -177,7 +177,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	// The agent deliberately uses the deployment's configured HTTP(S) proxy.
 	defer transport.CloseIdleConnections()
 	model := mainmodel.Model{Images: requestImages, ImageAccessPath: images.ImageHostPath, Transport: sim.record(transport)}
-	models := &hostModels{base: model, account: account}
+	models := &hostModels{base: model, account: account, scores: measuredModels()}
 	models.refresh()
 	builder.WebFetcher, builder.WebSearcher = sim.web(fetch, search)
 	builder.ImageAttachments = images
@@ -629,6 +629,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					background.observeTurn(events)
 					topic, _ := topicService.ChatTopic(sid)
 					background.observeLearningTurn(sid, topic, events)
+					if !unattended {
+						background.checker.observe(sid, events)
+					}
 				}
 				if personal {
 					recordDuties(duties, sid, events)
@@ -725,6 +728,14 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	background.duties, background.approvals = duties, taskApproval
 	background.topics, background.copies = topicService, connectorService
 	background.memory = accountMemory
+	if sim.checks() {
+		background.checker = &answerChecker{ctx: runCtx, b: background,
+			accounts: func(workspace string) []agent.Tool {
+				return connectorService.Tools(connectors.Scope{All: true, ReadOnly: true, Unattended: true, Workspace: workspace})
+			},
+			approval: func(events []sessionformat.Event) json.RawMessage { return carried(taskApproval.ofTurn(events)) }}
+		defer func() { cancel(); background.checker.wait() }()
+	}
 	backgroundRef.Store(background)
 	background.pages = pages
 	background.capabilityContext = func() ([]agent.RuntimeContextSection, error) {
@@ -800,7 +811,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 		}
 	}()
 	native.BuildInWorkspace = func(sid string, create schedule.TargetCreate) (*hostruntime.NativeRuntime, error) {
-		if create.AgentPreset == proactive.PresetID {
+		if internalPreset(create.AgentPreset) {
 			return nil, errors.New("internal Agent composition cannot be selected by a public Session")
 		}
 		workspace := create.CWD
@@ -823,7 +834,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 			if err != nil {
 				return nil, err
 			}
-			if header.AgentPreset == proactive.PresetID {
+			if internalPreset(header.AgentPreset) {
 				return nil, errors.New("internal Agent composition cannot be selected by a public Session")
 			}
 			return buildRuntime(sid, header.CWD, header.AgentPreset)

@@ -42,7 +42,7 @@ func (h *NativeHost) DeliverTaskOutcome(ctx context.Context, sessionID, task, id
 	if err != nil {
 		return err
 	}
-	return runtime.acceptRelayOnce(ctx, id, message, quiet)
+	return runtime.acceptRelayOnce(ctx, id, message, quiet, nil)
 }
 
 // OpenTurn is the turn that is running, or 0. It takes no runtime lock: the turn itself asks

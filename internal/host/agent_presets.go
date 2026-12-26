@@ -10,7 +10,9 @@ func standardPresetDefinition() agentpreset.Definition {
 	return agentpreset.Definition{
 		ID: agentpreset.Standard, Name: "Standard",
 		LocalTools: []string{"app"},
-		Persona:    agentpreset.PersonaSpec{Suffix: `For App work, load app-builder. Create an App and work with its records yourself, with the app tool. Give its design and code, for a new App and for every change, to subagent with the App's projectPath as cwd: that agent builds, checks and publishes it. Do this work yourself only if no agent is available. Show the published result with show_app; do not substitute an HTML file delivery.`},
+		Persona: agentpreset.PersonaSpec{Suffix: `When you give a price, time or other figure that you have not looked up in this conversation, say that it is an estimate.
+
+For App work, load app-builder. Create an App and work with its records yourself, with the app tool. Give its design and code, for a new App and for every change, to subagent with the App's projectPath as cwd: that agent builds, checks and publishes it. Do this work yourself only if no agent is available. Show the published result with show_app; do not substitute an HTML file delivery.`},
 	}
 }
 
@@ -37,7 +39,7 @@ func newHostPresetRegistry(extras ...func() agentpreset.Catalog) *agentpreset.Re
 	background := proactive.PresetDefinition()
 	// Preserve the background personal Agent's existing App access.
 	background.LocalTools = append(background.LocalTools, "app")
-	for _, definition := range []agentpreset.Definition{standardPresetDefinition(), background} {
+	for _, definition := range []agentpreset.Definition{standardPresetDefinition(), background, checkerPresetDefinition()} {
 		if _, err := r.Register(definition); err != nil {
 			panic(err)
 		}

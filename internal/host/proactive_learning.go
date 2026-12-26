@@ -59,6 +59,9 @@ func (b *backgroundService) observeLearningTurn(sessionID, topic string, events 
 				}
 			case "schedule", "agent-message":
 				// Another attempt at the same message has an ID of its own.
+				if message.Source.Delivery.Corrects != "" {
+					continue // It says nothing about which news the owner wants.
+				}
 				deliveryID, kind = cmp.Or(message.Source.Delivery.ID, message.ID), message.Source.Kind
 			}
 		case "assistant/message":

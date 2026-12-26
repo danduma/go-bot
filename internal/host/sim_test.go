@@ -59,7 +59,8 @@ func TestRequestRecordIsCompleteAndInOrder(t *testing.T) {
 	}
 	child := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "child", ParentSession: "chat"})
 	background := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "own", AgentPreset: proactive.PresetID})
-	for i, ctx := range []context.Context{chat, purpose(chat, "session-title"), purpose(chat, "compaction"), child, background, purpose(background, "compaction"), purpose(chat, "app-ask")} {
+	checker := agent.WithModelCaller(t.Context(), sessionformat.Header{ID: "own", ParentSession: "chat", AgentPreset: checkerPresetID})
+	for i, ctx := range []context.Context{chat, purpose(chat, "session-title"), purpose(chat, "compaction"), child, background, purpose(background, "compaction"), purpose(chat, "app-ask"), checker} {
 		if err := send(ctx, `{"text":"<`+string(rune('a'+i))+`>"}`); err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +83,7 @@ func TestRequestRecordIsCompleteAndInOrder(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")[1:]
 	want := []recordedRequest{{Purpose: "chat", Chat: "chat"}, {Purpose: "title", Chat: "chat"}, {Purpose: "compaction", Chat: "chat"},
-		{Purpose: "chat", Chat: "child", Parent: "chat"}, {Purpose: "background", Chat: "own"}, {Purpose: "compaction", Chat: "own"}, {Purpose: "app", Chat: "chat"}}
+		{Purpose: "chat", Chat: "child", Parent: "chat"}, {Purpose: "background", Chat: "own"}, {Purpose: "compaction", Chat: "own"}, {Purpose: "app", Chat: "chat"}, {Purpose: "check", Chat: "chat"}}
 	if len(lines) != len(want) || len(received) != len(want) {
 		t.Fatalf("%d lines and %d requests, want %d", len(lines), len(received), len(want))
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -72,6 +73,7 @@ type NativeRuntime struct {
 	activeCancel          context.CancelCauseFunc
 	compactDone           chan struct{}
 	compactCancel         context.CancelFunc
+	restCancel            atomic.Pointer[context.CancelFunc] // of work that a message interrupts
 	stopping              bool
 	lastErr               error
 	fatalErr              error
@@ -383,6 +385,9 @@ func nativeBoundContextSummary(summary string) string {
 
 func (r *NativeRuntime) kick() {
 	r.kicked.Add(1)
+	if cancel := r.restCancel.Load(); cancel != nil {
+		(*cancel)()
+	}
 	select {
 	case r.wake <- struct{}{}:
 	default:
@@ -801,6 +806,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 		rested = service.ExecutionEnded
 	}
 	defer rested()
+	prepared := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -818,6 +824,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 		}
 		// Input is accepted before its wake, so this pass sees all of it.
 		pass := r.kicked.Load()
+		answered := false
 		for ctx.Err() == nil {
 			r.mu.Lock()
 			compactDone := r.compactDone
@@ -866,6 +873,7 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 			}
 			fatal := r.fatalErr != nil
 			r.mu.Unlock()
+			answered = answered || ran && err == nil
 			if ran && r.TurnCommitted != nil {
 				if events, readErr := r.live.Session.DurableEventsFrom(cursor); readErr == nil {
 					r.TurnCommitted(events)
@@ -891,12 +899,56 @@ func (r *NativeRuntime) drive(ctx context.Context) {
 				break
 			}
 		}
+		if !draining {
+			if answered {
+				r.compactAfterReply(ctx)
+			} else if !prepared { // The first pass comes with the start, when a chat is opened.
+				r.whileResting(ctx, r.live.Agent.PrepareAhead)
+			}
+			prepared = true
+		}
 		rested()
 		r.served.Store(pass)
 		if draining {
 			return
 		}
 	}
+}
+
+// whileResting runs work of the driver that nobody waits for. A message cancels it.
+func (r *NativeRuntime) whileResting(ctx context.Context, work func(context.Context)) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	r.restCancel.Store(&cancel)
+	defer r.restCancel.Store(nil)
+	// A message is in the inbox before its kick. One that came before cancel could be
+	// found is seen by the work itself.
+	work(ctx)
+}
+
+func (r *NativeRuntime) compactAfterReply(ctx context.Context) {
+	r.whileResting(ctx, func(ctx context.Context) {
+		done := make(chan struct{})
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		r.mu.Lock()
+		if r.stopping || r.compactDone != nil {
+			r.mu.Unlock()
+			return
+		}
+		r.compactDone, r.compactCancel = done, cancel // It counts as work, and nothing else compacts meanwhile.
+		r.mu.Unlock()
+		_, err := r.live.Agent.CompactAfterReply(ctx)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.compactDone, r.compactCancel = nil, nil
+		close(done)
+		if errors.Is(err, sessionformat.ErrV4UncertainWrite) {
+			r.failLocked(err)
+		} else if err != nil && ctx.Err() == nil {
+			slog.Warn("compact a chat after a reply", "error", err)
+		}
+	})
 }
 
 // queueGoalContinuation runs only after the preceding turn and its log are

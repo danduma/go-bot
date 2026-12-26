@@ -36,6 +36,8 @@ type relayDelivery struct {
 	Quiet bool `json:"quiet,omitempty"`
 	// Link leads to the message itself.
 	Link *sessionformat.MessageLink `json:"link,omitempty"`
+	// Corrects is the earlier answer in the same chat that gets marked as updated.
+	Corrects string `json:"corrects,omitempty"`
 }
 
 // connectionCopies are the local copies of the connected accounts.
@@ -160,6 +162,9 @@ func (b *backgroundService) usedConnections() (ids []string, used bool) {
 // main chat. The chat writes the reply that the owner reads, so each half is done when its
 // turn has one. Repeating a step finds what is there already.
 func (b *backgroundService) deliverOwnerMessage(ctx context.Context, state proactive.State, m proactive.OwnerMessage) (proactive.OwnerMessage, proactive.Delivery, error) {
+	if m.Answer != nil {
+		return b.deliverChecked(ctx, state, m)
+	}
 	inTopic := m.Chat != "" && m.Reply == nil
 	chat, text, delivery := state.MainSessionID, proactiveDeliveryInstruction+m.Text, relayDelivery{ID: m.ID, Link: m.Reply}
 	switch {
@@ -182,24 +187,12 @@ func (b *backgroundService) deliverOwnerMessage(ctx context.Context, state proac
 		failure.Report(ctx, err, "bringing a message into chat %s", chat)
 		return m, proactive.DeliveryWaits, err
 	}
-	runtime, ok := b.native.Session(chat)
-	if !ok {
-		return m, proactive.DeliveryWaits, errors.New("the chat was closed")
-	}
-	events, err := runtime.DurableSessionEvents()
+	reply, err := b.replyTo(chat, id)
 	if err != nil {
 		return m, proactive.DeliveryWaits, err
 	}
-	reply := answerToRelay(events, id)
-	switch {
-	case !reply.ended:
-		return m, proactive.DeliveryWaits, nil
-	case reply.text == "" && reply.failed:
-		m.Attempt++
-		if reply.interrupted { // By a stop of the Host, so there is nothing to wait for.
-			return m, proactive.DeliveryMoved, nil
-		}
-		return m, proactive.DeliveryWaits, errors.New("the chat's turn failed")
+	if next, how, err := reply.again(m); how != proactive.DeliveryDone || err != nil {
+		return next, how, err
 	}
 	if reply.text == "" { // The owner stopped it, or the chat saw no need to write.
 		slog.Info("message.unwritten", "message", m.ID, "topic", m.Topic)
@@ -231,6 +224,33 @@ type relayAnswer struct {
 	text      string // the last one that the owner can read
 	messageID string
 	seq       uint64 // of the message, or of the relay while there is none
+}
+
+func (b *backgroundService) replyTo(chat, id string) (relayAnswer, error) {
+	runtime, ok := b.native.Session(chat)
+	if !ok {
+		return relayAnswer{}, errors.New("the chat was closed")
+	}
+	events, err := runtime.DurableSessionEvents()
+	if err != nil {
+		return relayAnswer{}, err
+	}
+	return answerToRelay(events, id), nil
+}
+
+// again says whether the chat still has to answer the message, or has to be asked once more.
+func (a relayAnswer) again(m proactive.OwnerMessage) (proactive.OwnerMessage, proactive.Delivery, error) {
+	switch {
+	case !a.ended:
+		return m, proactive.DeliveryWaits, nil
+	case a.text == "" && a.failed:
+		m.Attempt++
+		if a.interrupted { // By a stop of the Host, so there is nothing to wait for.
+			return m, proactive.DeliveryMoved, nil
+		}
+		return m, proactive.DeliveryWaits, errors.New("the chat's turn failed")
+	}
+	return m, proactive.DeliveryDone, nil
 }
 
 // answerToRelay reads what a chat wrote in the turn that took this message.

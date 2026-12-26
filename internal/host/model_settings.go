@@ -24,6 +24,7 @@ type hostModels struct {
 	base     mainmodel.Model
 	account  *accountsettings.Store
 	oauth    *modelauth.Manager
+	scores   modelScores
 }
 
 func (m *hostModels) defaultModel() string {
@@ -52,8 +53,19 @@ func (m *hostModels) backgroundRoute(mainID string) (agent.TurnModel, error) {
 	defer m.mu.RUnlock()
 	choice, exists := m.snapshot.Sessions[mainID]
 	if !exists {
-		choice = m.snapshot.Catalog.Default()
+		choice = m.frontChoice(m.snapshot.Catalog)
 	}
+	return m.turnModelLocked(choice)
+}
+
+// checkerRoute is the model that checks the answers of a chat.
+func (m *hostModels) checkerRoute(chat string) (agent.TurnModel, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.turnModelLocked(m.checkerChoice(chat))
+}
+
+func (m *hostModels) turnModelLocked(choice modelsettings.Selection) (agent.TurnModel, error) {
 	route := agent.ModelRoute{Provider: choice.EndpointID, Model: choice.ModelID, ReasoningEffort: m.snapshot.Catalog.Effort(choice)}
 	model, err := m.selectedLocked(route)
 	return agent.TurnModel{Model: model, Route: route}, err
@@ -107,7 +119,7 @@ func (m *hostModels) reserve(sessionID string) error {
 	return m.account.ChangeModels(context.Background(), func(state *modelsettings.Snapshot) error {
 		choice, exists := state.Sessions[sessionID]
 		if !exists {
-			choice = state.Catalog.Default()
+			choice = m.frontChoice(state.Catalog)
 		}
 		if _, err := state.Catalog.Resolve(choice); err != nil {
 			return err

@@ -57,6 +57,9 @@ func summarizing(ctx context.Context, _ *backgroundService, _ sessionformat.Head
 	return ctx
 }
 
+// checks says whether answers are checked after they are sent.
+func (*simulation) checks() bool { return true }
+
 func (*simulation) recallPolicy() string { return "folder" }
 
 func (*simulation) recallTurn(_ string, turn recall.Turn) recall.Turn { return turn }

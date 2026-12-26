@@ -62,6 +62,7 @@ type backgroundService struct {
 	told              map[string]uint64 // events shown before a message was sent, by the step
 	forgotten         *sessionformat.ForgottenStore
 	cuts              contextCuts
+	checker           *answerChecker
 }
 
 type backgroundSettings struct {
@@ -140,7 +141,7 @@ func (b *backgroundService) observeTurn(events []sessionformat.Event) {
 			}
 		}
 	}
-	if ownRelay {
+	if ownRelay || b.service.Corrects() { // A correction waits for the end of any turn.
 		b.service.Delivered()
 	}
 	if realUser || (visibleAssistant && !ownRelay) {

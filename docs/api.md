@@ -625,6 +625,10 @@ a durable `user/message` with source `agent-message` is admitted to the next-tur
 Inbox of a chat and hidden by the public projection. That chat's
 ordinary assistant reply then streams through the existing protocol.
 
+While background work is on, Kami also checks its answers after they are sent. It writes only
+if one has to be corrected, in the chat of that answer and in a pause. The answer's mark then
+has `updated`, with the `messageId` and `seq` of the correction.
+
 | Message | Goes to | Phone notices |
 | --- | --- | --- |
 | Without a topic | Main chat | One |

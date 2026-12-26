@@ -28,6 +28,7 @@ const (
 	forCompaction = "compaction"
 	forRecall     = "recall"
 	forBackground = "background"
+	forCheck      = "check"
 	forApp        = "app" // kami.ask; the chat is then the ID of the app.
 )
 
@@ -130,8 +131,12 @@ func describeRequest(ctx context.Context) (recordedRequest, error) {
 	switch purpose := agent.ModelCallOptionsFromContext(ctx).Purpose; purpose {
 	case "":
 		request.Purpose = forChat
-		if caller.AgentPreset == proactive.PresetID {
+		switch caller.AgentPreset {
+		case proactive.PresetID:
 			request.Purpose = forBackground
+		case checkerPresetID:
+			// The checker's own session is not kept, so the chat is the one it reads.
+			request.Purpose, request.Chat, request.Parent = forCheck, caller.ParentSession, ""
 		}
 	case "session-title":
 		request.Purpose = forTitle

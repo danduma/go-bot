@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"kami/harness/session"
-	"kami/internal/proactive"
 	"kami/internal/sessionmeta"
 
 	"github.com/google/uuid"
@@ -25,7 +24,7 @@ func topLevelSession(header sessionformat.Header) bool {
 }
 
 func readableHostSession(header sessionformat.Header) bool {
-	return header.ParentSession == "" && header.Origin != "subagent" && header.AgentPreset != proactive.PresetID
+	return header.ParentSession == "" && header.Origin != "subagent" && !internalPreset(header.AgentPreset)
 }
 
 // findHostSession locates a journal by Session ID independently of its cwd.
