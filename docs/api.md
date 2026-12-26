@@ -30,7 +30,7 @@ account gets a new password. The new device sends `{"code":"…"}` to
 from `POST /v1/session`, with a session of its own. A malformed request returns `400`;
 a wrong, used or expired code returns `410 pairing_code_invalid`.
 
-**Settings → Connect phone** shows the code as a QR code and as text. Both contain
+**Settings → General → Connect phone** shows the code as a QR code and as text. Both contain
 `kami-pair:v1:` followed by the unpadded base64url form of the UTF-8 JSON
 `{"server":"https://kami.example.com","code":"…"}`. `server` is an origin that the phone
 can reach. [Test vectors](../api/pairing-vectors.json) are shared by the clients. Whoever
@@ -432,7 +432,7 @@ The self-owned Web/Mobile plugin pages expose this management surface:
 | DELETE /v1/host/extensions/authorization | Cancel `{key}` |
 | POST /v1/host/extensions/authorization/disconnect | Disconnect the native account for `{key}`; available when `canDisconnect` is true |
 
-Open the plugin market from the Web sidebar or the mobile Chat workspace menu.
+Open the plugin market from **Settings → Accounts → Plugins** on the Web or the mobile Chat workspace menu.
 Each installed plugin shows only its registered authorization methods. A single
 method has a direct entry; multiple methods offer a choice. A plugin without
 authentication has no authorization entry. Ordinary flows and declared MCP

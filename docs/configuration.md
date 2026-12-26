@@ -91,7 +91,7 @@ during the lifetime of its Host. Coding agents have
 their own accounts and models; see [agents](agents.md).
 The Host uses a 1,000,000-token context budget.
 
-In **Settings → Web search**, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave, Firecrawl or SpecStream,
+In **Settings → AI → Web search**, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave, Firecrawl or SpecStream,
 then choose **Use provider** on your preferred service. Keenable needs no key. Chat and page fetching
 work without a search key. For image generation, install and enable **Gemini API CLI**
 in the plugin market and configure its API key in **Accounts and authorization**.
@@ -102,7 +102,7 @@ See the [provider guide](providers.md) for account and key requirements.
 ### Proactive assistance
 
 Proactive assistance is off by default for new accounts and accounts without a
-saved preference. Enable it in **Settings → Proactive assistance** on the Web,
+saved preference. Enable it in **Settings → Assistant → Proactive assistance** on the Web,
 or **Me → Proactive assistance** on mobile. Enabling requires a usable model
 configuration; otherwise the switch stays off and the client offers to open
 model settings. This configuration check does not call the model service.

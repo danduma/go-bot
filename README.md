@@ -191,13 +191,13 @@ AMD64 and ARM64, selected automatically by Docker. [Source development](docs/dep
    opens your main chat, with a welcome message.
 2. In **Model settings**, choose **OpenAI Responses** or **Anthropic Messages** in the protocol dropdown, then add the endpoint URL, API key,
    and at least one model ID. Return to the main chat and send a message; **New chat** creates a separate conversation.
-3. For web search, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave Search, Firecrawl, or SpecStream under **Settings → Web search**, then choose **Use provider**. Keenable needs no key: choose **Use provider** directly. For image generation and other Gemini media capabilities, install and enable **Gemini API CLI** in the plugin market and configure its API key. [Provider setup](docs/providers.md) · [Plugin connection](docs/plugin-account-setup.md#gemini-api-cli)
+3. For web search, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave Search, Firecrawl, or SpecStream under **Settings → AI → Web search**, then choose **Use provider**. Keenable needs no key: choose **Use provider** directly. For image generation and other Gemini media capabilities, install and enable **Gemini API CLI** in the plugin market and configure its API key. [Provider setup](docs/providers.md) · [Plugin connection](docs/plugin-account-setup.md#gemini-api-cli)
 
-Choose English, Simplified or Traditional Chinese, Spanish, Japanese, Brazilian Portuguese, French, German or Korean on the account page or in **Settings**. Web, desktop and mobile share these languages and remember your choice. On first launch, the interface follows the first supported system/browser language, falling back to English.
+Choose English, Simplified or Traditional Chinese, Spanish, Japanese, Brazilian Portuguese, French, German or Korean on the account page or in **Settings → General**. Web, desktop and mobile share these languages and remember your choice. On first launch, the interface follows the first supported system/browser language, falling back to English.
 
-New accounts automatically install and enable **agent-browser** and **OfficeCLI**. First installation downloads their official CLI dependencies while you can configure your model. Later logins reuse the installation and respect plugins you disable or uninstall. Manage them from the sidebar **Plugin market**. Plugin packages, original Skills, icons and tutorials are published in the independent [plugin repository](https://github.com/danduma/kami-plugins). Refresh the market to discover newly published releases without rebuilding the Host image.
+New accounts automatically install and enable **agent-browser** and **OfficeCLI**. First installation downloads their official CLI dependencies while you can configure your model. Later logins reuse the installation and respect plugins you disable or uninstall. Manage them in **Settings → Accounts → Plugins** (on the phone, **Plugin market** in the chat menu). Plugin packages, original Skills, icons and tutorials are published in the independent [plugin repository](https://github.com/danduma/kami-plugins). Refresh the market to discover newly published releases without rebuilding the Host image.
 
-Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Proactive assistance**. It follows conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat, using your model and connected service credits. The settings page also shows its next background progress time. [How it works](docs/configuration.md#proactive-assistance)
+Proactive assistance is off by default. After configuring a usable model, turn it on in **Settings → Assistant → Proactive assistance**. It follows conversations and external events, advances useful work, maintains apps and other content, and shares important updates in your main chat, using your model and connected service credits. The settings page also shows its next background progress time. [How it works](docs/configuration.md#proactive-assistance)
 
 ## Phone via Tailscale
 
@@ -245,7 +245,7 @@ software. The model discovers Skill names/descriptions and loads instructions on
 
 Bigger work goes to [coding agents](docs/agents.md): Codex, Claude Code, Antigravity
 and OpenCode, on your own accounts. Kami installs and updates them. Add an account in
-**Settings → Agents**.
+**Settings → AI → Agents**.
 
 Kami creates pictures through a signed-in Codex CLI when you run its
 [image bridge](docs/providers.md#with-the-codex-cli).
@@ -253,7 +253,7 @@ Kami creates pictures through a signed-in Codex CLI when you run its
 Kami can also join [Telegram, Slack and Discord chats](docs/channels.md) as your
 assistant, and [connect to your accounts](docs/connections.md) such as Google,
 Microsoft 365, Dropbox, GitHub, Linear, Trello and Notion. Set up both in
-**Settings**.
+**Settings → Accounts**.
 
 **Gemini API CLI** is also available in the plugin market. Install and enable it,
 then choose **Accounts and authorization → Configure API Key** and enter a key from

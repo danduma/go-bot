@@ -95,7 +95,7 @@ Host uses that registry to resolve the provider.
 | `keenable` | Keenable Search | Optional. Works without a key; a key from the [Keenable console](https://keenable.ai/console) raises rate limits. [Official API](https://docs.keenable.ai/api-reference) |
 | `specstream` | SpecStream Web Search, fast tier | SpecStream API key from [specstream.ai](https://specstream.ai) |
 
-In **Settings → Web search**, set up a service, save its API key, then choose
+In **Settings → AI → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
 **Use provider** right away. Mobile uses **Me → Web search**, with **Save settings** and
 **Save and use**. Saving does not make a search request. The same account catalog

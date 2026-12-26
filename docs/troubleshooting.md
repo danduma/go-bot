@@ -8,7 +8,7 @@
 | Host configuration changed | Use explicit host delete, then start; use external storage if data must survive |
 | Account setting was saved but the running Host did not apply it | Retry the settings request or reopen the account to apply the saved settings |
 | ECI Running but controller never ready | Check private-IP reachability, TCP 8080, Host logs, the filesystem and the internal Host token |
-| Web search is unconfigured | Save a DeepSeek search API key in **Settings → Web search** |
+| Web search is unconfigured | Save a DeepSeek search API key in **Settings → AI → Web search** |
 | Browser frontend CORS blocked | Open the UI from the Controller URL, or add the page's origin to [`CONTROLLER_ALLOWED_ORIGINS`](configuration.md#browser-origins). Behind a gateway, preserve the original `Host` header. For Vite, check that the `/v1` proxy targets the Controller port |
 | POST failed after a disconnect | Read history/events before deciding to submit again; controller intentionally does not replay uncertain sends |
 | Stop Host could not confirm ECI release | Check the reported cloud error and retry Stop Host. ECI instance storage lasts until release |

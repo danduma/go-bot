@@ -1,7 +1,7 @@
 # Connections
 
 Connections give Kami access to your accounts on other services. Add them under
-**Settings → Connections**. Kami keeps a searchable copy of what you choose, and
+**Settings → Accounts → Connections**. Kami keeps a searchable copy of what you choose, and
 can use the service's API within the access you set. IMAP and POP3 mail can only be
 read.
 

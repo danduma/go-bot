@@ -8,8 +8,8 @@ will use the same drawings; see [the shared model](conversations-and-agents.md).
 | --- | --- | --- |
 | Kami | `bit:square.dot.sort.amethyst` | In the account (`/v1/board/settings`), with a copy on each device (`kami.chief`, `chief.txt` on mobile) |
 
-Users change its name, colour, shape, antenna tip and signature move in **Settings → Design your
-Kami**. A saved value that is not a known `bit:` look gives the default.
+Users change its name, colour, shape, antenna tip and signature move in **Settings → Assistant →
+Name and look**. A saved value that is not a known `bit:` look gives the default.
 
 `CAST` in `bits.ts` has 32 designed looks for kinds of work, and `makeBot` makes one
 from a job title. The introduction uses them now.
@@ -67,10 +67,10 @@ this off. This is to happen in the main chat only (Tasks 13 and 15 of the
 pick its color and shape, and choose how it talks. Then Kami shows what it can do: it keeps
 its colour and takes the shape of each job. Skipping keeps the defaults. It opens once per
 account (`introduced`), when the main chat has nothing but its greeting, and again
-from Design your Kami.
+from Name and look.
 
 The ways to talk (`manners`) are ready-made texts for the personality in **Settings →
-Personality**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
+Assistant → Personality**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
 On the web and desktop a request for an app is drafted in the Development topic, also from the
 first actions and from Apps; other requests are drafted in the main chat.
 

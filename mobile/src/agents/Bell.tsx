@@ -55,7 +55,7 @@ function BellSheet({ api, list, onOpen, onTask, running, onClose }: Waiting & { 
       return <Row key={item.key} onPress={() => afterClose(() => onOpen(item))}><View style={styles.icon}><Icon size={20} color={accent} /></View>
         <View style={x.identity}><Text style={x.title}>{item.title}</Text><Text style={s.meta}>{[t(kinds[item.kind]), item.chat ? place(item.chat) : item.signIn?.account].filter(Boolean).join(' · ')}</Text></View></Row>
     })}
-    {running > 0 && <><Text accessibilityRole="header" style={s.sheetTitle}>{t('Running tasks')}</Text>
+    {running > 0 && <><Text accessibilityRole="header" style={s.sheetTitle}>{t('Working now')}</Text>
       {rows.filter(row => row.active).map(row => <Running key={row.id} id={row.id} place={place(row.chats[0])} onPress={row.chats[0] ? () => afterClose(() => onTask(row.chats[0], row.id)) : undefined} />)}</>}
   </SheetScroll>}</Sheet>
 }

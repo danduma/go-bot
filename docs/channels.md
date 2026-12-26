@@ -2,7 +2,7 @@
 
 Kami can take part in Telegram, Slack and Discord chats as the assistant of the
 account owner. It has a private chat with you, and it can join groups with other
-people. Set it up under **Settings → Channels**.
+people. Set it up under **Settings → Accounts → Channels**.
 
 ## Connect a bot
 

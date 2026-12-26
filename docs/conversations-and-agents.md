@@ -39,10 +39,11 @@ time. That is what "a marketing team" or "someone in charge of support" becomes.
 - **Topics organise, they do not wall off.** Kami can look anywhere when leaving
   something out would make the answer wrong. The memory plan defines that test.
 - **An app may belong to one topic.** A trip budget made in Travel belongs to
-  Travel. Goals and schedules carry the same label, so a topic's header shows its
+  Travel. Goals and schedules carry the same label, and goals have no
+  other category, so a topic's header shows its
   apps, goals and tasks together.
-- **App conversations stay out of the way.** They open from the app, and sit in
-  one folded "Apps" group in the chat list. An app is not a topic.
+- **App conversations stay out of the way.** They open from the app and are not in
+  the chat list; unread messages show on the app. An app is not a topic.
 - **An app's chat holds its whole history.** Every change to an app is worked on and reported in
   that app's chat, with its Undo, wherever it was asked for. In the chat where you asked, Kami
   answers in one line with a link to the app's chat.
@@ -248,14 +249,17 @@ Settings says so beside each of these.
 
 ## Screens
 
-**Phone tabs:** Chat, Apps, Feed, Ideas, Goals. Apps takes the place of Bots, so
-nothing has to be merged.
+**Four places, on every device:** Chats, Today, Plans, Apps. Today holds ideas and the
+feed. Plans holds goals and scheduled tasks. Everything else is in Settings, in five
+groups: Assistant, Memory, Accounts, AI and General. The Web and desktop have this; the
+phone app still has the older tabs.
 
 - **Chat** opens on the main chat. Pinned apps sit in one row at its top, as
   icons with a short live line such as "€420 left" or "3 due". The row folds away
   while scrolling. A topic shows its own pinned apps the same way.
-- **Chat list:** Kami, then Topics, then Side chats, then the folded Apps group.
-  Unread marks on each. A topic's chats are listed under it, with "New chat" for one more.
+- **Chat list:** the main chat under the name the owner gave the bot, then Topics, then
+  Side chats. Unread marks on each. A topic's chats are listed under it, with "+" on the
+  topic for one more.
 - **Running work:** a bot in the chat that asked, and one "2 working" button in the
   header that lists everything running, from any place.
 - **Bell:** in the header of every screen, with the number of things waiting.
@@ -310,7 +314,7 @@ plan already has.
 | Memory folder | No folder per app; its rules are in its source. An app's topic decides which notes its chat starts with |
 | Recall | `Turn` also carries the app, so its chat gets the topic's rules |
 | Tasks 8, 9 | `topic` on chats and channels as well as goals and schedules; the Apps plan adds it to apps. Duties and topic starters. `@` brings in a topic |
-| Tasks 13, 15 | Sidebar is Kami, Topics with their chats, Side chats, Apps. "New chat", "Move to a topic" and "Make this a topic". No chat leaves the list by itself |
+| Tasks 13, 15 | Sidebar is the main chat, Topics with their chats, Side chats. "New chat", "Move to a topic" and "Make this a topic". No chat leaves the list by itself |
 | Tasks 4, 22 | No migration: the owner has never used Kami |
 | Task 21 | There are no real Kami chats to test on. Gmail still works; chats need another source |
 

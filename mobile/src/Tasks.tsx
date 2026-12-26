@@ -147,7 +147,7 @@ export function Tasks({ api, cache, active, openChat, topic: wanted, onTopic, he
 
   return <>
     <ScrollView stickyHeaderIndices={navigation ? [1] : undefined} contentContainerStyle={{ paddingBottom: bottomInset + 24 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} />}>
-      <View>{header}</View>
+      <View style={styles.top}>{header}</View>
       {navigation && <View style={{ backgroundColor: '#fff' }}>{navigation}</View>}
       <View style={styles.page}>
       <View>
@@ -331,6 +331,7 @@ function TaskBadge({ status, list }: { status: ScheduleState; list?: boolean }) 
 }
 
 const styles = StyleSheet.create({
+  top: { paddingHorizontal: 20, maxWidth: 620, width: '100%', alignSelf: 'center' },
   page: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8, gap: 14, maxWidth: 620, width: '100%', alignSelf: 'center' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 18, fontWeight: '500', color: ink, letterSpacing: -.3 },

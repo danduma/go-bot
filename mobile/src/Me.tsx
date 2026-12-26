@@ -5,12 +5,11 @@ import { ProtocolDropdown } from './ProtocolDropdown'
 import { imageGenerationSettingsEnabled } from '../../frontend/src/features'
 import { changeProtocolURL, modelProtocol, modelRequestURL, protocolNames, protocolURLs, type ModelProtocol } from '../../frontend/src/settings/modelProtocol'
 import { languages, useLocale } from './locale'
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, Animated, Easing } from 'react-native'
-import { Bot, ArrowLeft, Brain, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MessagesSquare, MonitorSmartphone, Moon, Pencil, Plug, Power, Puzzle, Search, Server, Settings2, Sparkles, SquareTerminal, UserRoundPen } from 'lucide-react-native'
+import { useEffect, useState, type RefObject } from 'react'
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { AudioLines, Bot, ArrowLeft, Brain, Camera, ChevronRight, Images, Image as Drawing, Languages, Layers2, LogOut, MessagesSquare, MonitorSmartphone, Moon, Pencil, Plug, Power, Puzzle, Search, Server, Sparkles, SquareTerminal, UserRoundPen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
-import { Tasks } from './Tasks'
 import { Devices } from './Devices'
 import { Channels } from './connections/Channels'
 import { Connections } from './connections/Connections'
@@ -24,30 +23,30 @@ import { getAvatar, pickAvatar } from './library'
 import { LanguageSheet } from './LanguageSheet'
 import { Choices, Personality } from './board/Personality'
 import { chooseTheme, themeChoice } from './theme'
-import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, muted, Panel, s, Sheet, SheetScroll, useReducedMotion, wash, type PageChrome } from './ui'
+import { accent, Button, danger, Field, Hint, IconButton, edge, glass, ink, muted, Panel, s, Sheet, SheetScroll, wash, type PageChrome } from './ui'
 
 const userPicture = require('../../frontend/src/assets/companions/headphone-fluff/original.png')
 const providerLabels = { 'web-search': '网页搜索', 'image-generation': '图片生成' }
 const themes = { system: 'System', light: 'Light', dark: 'Dark' } as const
 export type Section = 'models' | ProviderPage | 'proactive' | 'connections' | 'agents' | 'channels' | 'speech'
 
-export type MePage = 'tasks' | 'settings' | 'plugins' | 'devices'
+export type MePage = 'settings' | 'plugins' | 'devices'
 export type LeaveGuard = (proceed: () => void) => void
-const pages = [
-  { id: 'tasks', label: 'Scheduled tasks', Icon: Clock3 },
-  { id: 'settings', label: '设置', Icon: Settings2 },
-  { id: 'plugins', label: 'Plugin market', Icon: Puzzle },
-  { id: 'devices', label: '设备', Icon: MonitorSmartphone },
+/** The same five groups as on the Web. */
+const groups = [
+  { title: 'Assistant', items: [['companion', 'Name and look', Bot], ['personality', 'Personality', UserRoundPen], ['proactive', 'Proactive assistance', Sparkles]] },
+  { title: 'Memory', items: [['memory', 'Memory', Brain]] },
+  { title: 'Accounts', items: [['connections', 'Connections', Plug], ['channels', 'Channels', MessagesSquare], ['plugins', 'Plugins', Puzzle]] },
+  { title: 'AI', items: [['models', '模型', Layers2], ['agents', 'Agents', SquareTerminal], ['web-search', '网页搜索', Search], ['image-generation', '图片生成', Drawing], ['speech', 'Speech', AudioLines]] },
+  { title: 'General', items: [['language', '语言', Languages], ['appearance', 'Appearance', Moon], ['devices', '设备', MonitorSmartphone], ['server', '服务器地址', Server]] },
 ] as const
 
-export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami, showMemory, topic, onTopic }: {
-  /** The topic whose tasks are shown. */
-  topic?: string; onTopic: (slug?: string) => void
+export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, leaveGuard, meetKami, showMemory }: {
   agentsFocus?: AgentsFocus
   meetKami: () => void; showMemory: () => void
   api: Controller; cache: TranscriptCache; active: boolean; page: MePage; onPageChange: (page: MePage) => void
   section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
-  bottomInset: number; openChat: (id: string) => void; returnToChat?: () => void; backToChat: () => void; leaveGuard: RefObject<LeaveGuard | undefined>
+  bottomInset: number; openChat: (id: string) => void; returnToChat?: () => void; leaveGuard: RefObject<LeaveGuard | undefined>
 }) {
   const { t } = useLocale(), inset = useSafeAreaInsets(), account = api.profile.account
   const [avatar, setAvatar] = useState<string | undefined>(() => getAvatar(account))
@@ -76,13 +75,13 @@ export function Me({ agentsFocus, api, cache, active, page, onPageChange, sectio
     <Text accessibilityRole="header" numberOfLines={2} style={me.account}>{account}</Text>
     {!!avatarError && <Hint error>{t(avatarError)}</Hint>}
   </View>
-  const navigation = <ProfileTabs page={page} choose={next => leave(() => { close(); onPageChange(next) })} />
-  const chrome = { header, navigation, bottomInset }
+  const chrome = { header, bottomInset }
+  const show = (next: MePage) => leave(() => { close(); onPageChange(next) })
+  const inside = { header: <View style={me.back}><IconButton label={t('返回')} onPress={() => show('settings')}><ArrowLeft size={21} color={ink} /></IconButton></View>, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
-    <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} topic={topic} onTopic={onTopic} {...chrome} /></View>
-    <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} showMemory={showMemory} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} chrome={chrome} /></View>
-    <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
-    <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>
+    <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} showMemory={showMemory} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} show={show} chrome={chrome} /></View>
+    <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...inside} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={() => show('settings')} /></View>
+    <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...inside} /></View>
     {avatarMenu && <Sheet title={t('更换头像')} onClose={() => setAvatarMenu(false)}>{afterClose => <SheetScroll>
       <Button label={t('从图库选择')} onPress={() => afterClose(() => changeAvatar(false))}><Images size={20} color={ink} /></Button>
       <Button label={t('拍照')} onPress={() => afterClose(() => changeAvatar(true))}><Camera size={20} color={ink} /></Button>
@@ -91,19 +90,6 @@ export function Me({ agentsFocus, api, cache, active, page, onPageChange, sectio
 }
 function ignoreBusy(_busy: boolean) {}
 
-function ProfileTabs({ page, choose }: { page: MePage; choose: (page: MePage) => void }) {
-  const { t } = useLocale(), reduced = useReducedMotion()
-  const [width, setWidth] = useState(0), position = useRef(new Animated.Value(pages.findIndex(item => item.id === page))).current
-  useEffect(() => { const animation = Animated.timing(position, { toValue: pages.findIndex(item => item.id === page), duration: reduced ? 0 : 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }); animation.start(); return () => animation.stop() }, [page, reduced, position])
-  const itemWidth = (width - 6) / pages.length
-  return <View style={me.navigation}><View accessibilityRole="tablist" style={me.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {width > 0 && <Animated.View pointerEvents="none" style={[me.selected, { width: itemWidth, transform: [{ translateX: Animated.multiply(position, itemWidth) }] }]} />}
-    {pages.map(({ id, label, Icon }, index) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: id === page }} accessibilityLabel={t(label)} onPress={() => choose(id)} style={({ pressed }) => [me.tab, pressed && s.pressed]}>
-      <Icon size={20} color={id === page ? ink : muted} strokeWidth={1.55} />
-      {index < pages.length - 1 && page !== id && page !== pages[index + 1].id && <View pointerEvents="none" style={me.separator} />}
-    </Pressable>)}
-  </View></View>
-}
 const me = StyleSheet.create({
   page: { flex: 1 }, hidden: { display: 'none' },
   profile: { alignItems: 'center', paddingTop: 29, paddingBottom: 35, paddingHorizontal: 24, gap: 16 },
@@ -112,14 +98,12 @@ const me = StyleSheet.create({
   edit: { position: 'absolute', right: -5, bottom: -3, width: 32, height: 32, borderRadius: 16, backgroundColor: '#f5f5f6', borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   account: { color: ink, fontSize: 24, lineHeight: 30, fontWeight: '500', letterSpacing: -.5, textAlign: 'center' },
   return: { position: 'absolute', top: 8, left: 12 }, bell: { position: 'absolute', top: 8, right: 12 },
-  navigation: { paddingHorizontal: 20, paddingVertical: 8, width: '100%', maxWidth: 620, alignSelf: 'center', backgroundColor: '#fff' },
-  track: { flexDirection: 'row', padding: 3, borderRadius: 24, backgroundColor: '#f3f4f5' },
-  selected: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: 21, backgroundColor: '#fff', boxShadow: '0 2px 9px rgba(23,25,28,0.07)' },
-  separator: { position: 'absolute', right: 0, height: 18, width: StyleSheet.hairlineWidth, backgroundColor: '#dadddf' },
-  tab: { flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  back: { paddingTop: 8, paddingHorizontal: 12, alignItems: 'flex-start' },
 })
 
-function Settings({ agentsFocus, api, cache, section, open, close, signOut, onStopped, chrome, meetKami, showMemory }: {
+function Settings({ agentsFocus, api, cache, section, open, close, signOut, onStopped, chrome, meetKami, showMemory, show }: {
+  /** Opens a page that is not a sheet. */
+  show: (page: MePage) => void
   agentsFocus?: AgentsFocus
   meetKami: () => void; showMemory: () => void
   chrome: PageChrome; api: Controller; cache: TranscriptCache; section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
@@ -141,37 +125,22 @@ function Settings({ agentsFocus, api, cache, section, open, close, signOut, onSt
 
   return <>
     <SheetScroll embedded {...chrome}>
-      <Panel style={{ gap: 0, paddingVertical: 4 }}>
-        {([
-          ['models', '模型', Layers2],
-          ['web-search', '网页搜索', Search],
-          ['connections', 'Connections', Plug],
-          ['agents', 'Agents', SquareTerminal],
-          ['channels', 'Channels', MessagesSquare],
-          ['speech', 'Speech', MessagesSquare],
-          ['proactive', 'Proactive assistance', Sparkles],
-          ['personality', 'Personality', UserRoundPen],
-          ['memory', 'Memory', Brain],
-          ['image-generation', '图片生成', Drawing],
-          ['companion', 'Name and look', Bot],
-          ['appearance', 'Appearance', Moon],
-          ['language', '语言', Languages],
-        ] as const).filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
-          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setChiefOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : id === 'memory' ? showMemory() : open(id)}
-          style={[s.row, { minHeight: 60, gap: 14 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
-          <Icon size={20} color={muted} strokeWidth={1.7} />
-          <Text style={[s.body, { flex: 1 }]}>{t(label)}</Text>
-          {id === 'language' && <Text style={s.caption}>{languages.find(item => item.id === language)?.name}</Text>}
-          {id === 'appearance' && <Text style={s.caption}>{t(themes[themeChoice])}</Text>}
-          <ChevronRight size={15} color={muted} />
-        </Pressable>)}
-      </Panel>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('服务器地址')} onPress={() => setServerOpen(true)}>
-        <Panel style={[s.row, { paddingVertical: 15, gap: 12 }]}><Server size={20} color={muted} strokeWidth={1.7} />
-          <Text style={s.body}>{t('服务器地址')}</Text><Text numberOfLines={1} style={[s.caption, { flex: 1, textAlign: 'right' }]}>{api.profile.server}</Text>
-          <ChevronRight size={15} color={muted} />
+      {groups.map(group => <View key={group.title} style={{ gap: 8 }}>
+        {group.items.length > 1 && <Text accessibilityRole="header" style={s.caption}>{t(group.title)}</Text>}
+        <Panel style={{ gap: 0, paddingVertical: 4 }}>
+          {group.items.filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
+            onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setChiefOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true)
+              : id === 'memory' ? showMemory() : id === 'server' ? setServerOpen(true) : id === 'plugins' || id === 'devices' ? show(id) : open(id)}
+            style={[s.row, { minHeight: 56, gap: 14 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
+            <Icon size={20} color={muted} strokeWidth={1.7} />
+            <Text style={[s.body, { flex: id === 'server' ? undefined : 1 }]}>{t(label)}</Text>
+            {id === 'language' && <Text style={s.caption}>{languages.find(item => item.id === language)?.name}</Text>}
+            {id === 'appearance' && <Text style={s.caption}>{t(themes[themeChoice])}</Text>}
+            {id === 'server' && <Text numberOfLines={1} style={[s.caption, { flex: 1, textAlign: 'right' }]}>{api.profile.server}</Text>}
+            <ChevronRight size={15} color={muted} />
+          </Pressable>)}
         </Panel>
-      </Pressable>
+      </View>)}
       <Pressable accessibilityRole="button" disabled={stopping} onPress={signOut}>
         <Panel style={[s.row, { paddingVertical: 15, gap: 12 }]}>
           <LogOut size={20} color={muted} strokeWidth={1.7} />
