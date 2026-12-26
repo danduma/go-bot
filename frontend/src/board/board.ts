@@ -31,6 +31,7 @@ export function boardApi(request: Request) {
     rate: (id: string, feedback: '' | 'up' | 'down') => send<void>('PATCH', at('feed', id), { feedback }),
     settings: () => request<AssistantSettings>('/v1/board/settings'),
     configure: (settings: Partial<Pick<Board, 'feedBrief' | 'personality' | 'checkIns'> & AssistantSettings>) => send<void>('PATCH', '/settings', settings),
+    reminder: (signal?: AbortSignal) => request<{ due: boolean }>('/v1/board/reminder', { signal }),
     latestNotice: () => request<{ latest: number }>('/v1/board/notices'),
   }
 }

@@ -19,7 +19,7 @@ or changed. The initial welcome message uses the chosen language when a main cha
 created. It is stored in chat history and is not rewritten by later language
 changes. Server welcome text lives in `internal/clientlocale/welcome.json`. The Web
 and Desktop show their own translation of the same sentence in its place, with the
-name the user chose; keep the two equal.
+name the user chose; keep the two equal. The same holds for the first reminder in `reminder.json`.
 Plugin-provided names, descriptions and tutorials use an exact language match
 when available, otherwise English.
 

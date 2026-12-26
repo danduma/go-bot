@@ -874,6 +874,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	dutiesDone := make(chan struct{})
 	go func() { defer close(dutiesDone); duties.Run(runCtx) }()
 	defer func() { cancel(); <-dutiesDone }()
+	reminder := firstReminder{background: background, connections: connectorService.List, channels: channelService.Overview}
+	reminderDone := make(chan struct{})
+	go func() {
+		defer close(reminderDone)
+		reminder.run(runCtx)
+	}()
+	defer func() { cancel(); <-reminderDone }()
 	toolSource := &cliToolSource{root: root, channels: channelService, connectors: connectorService,
 		apps: appStore, memory: accountMemory, forget: forget.ask, history: history, schedule: native.Schedule, presets: presets,
 		plugins: extensions.Tools, mcp: mcpManager, search: builder.WebSearcher, fetch: builder.WebFetcher,
@@ -960,7 +967,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	jobs := jobHost.service(account, appFetch, appAsk)
 	appHTTP := withAppJobs(jobs, withAppAsk(appAsk, withAppFetch(appFetch, appStore.Handler())))
 	appMarketHTTP := appMarket.Handler()
-	boardHTTP := board.NewHandler(board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
+	boardHTTP := board.NewHandler(board.Handler{Store: pages, Reminder: reminder.due, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
 		return image.Data, err
 	}, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {

@@ -213,6 +213,7 @@ func (s *Service) syncSource(ctx context.Context, client *accounts.Client, id st
 func (s *Service) syncListing(ctx context.Context, client *accounts.Client, id string, source accounts.Source, run int64) (bool, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	defer client.Close()
 	jobs := make(chan accounts.Item)
 	var workers sync.WaitGroup
 	var mu sync.Mutex

@@ -79,6 +79,18 @@ paths:
       summary: Read messages that the assistant sent on its own
       responses:
         '200': {description: 'notices, latest and the name the user gave the assistant. A notice about a chat message has its messageId and its place in the chat as messageSeq'}
+  /v1/board/reminder:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    get:
+      summary: Whether the main chat should show the first reminder in place of its greeting
+      responses:
+        '200':
+          description: due is true once an unused account was reminded, until it is used or asks for fewer check-ins
+          content:
+            application/json:
+              schema: {type: object, required: [due], properties: {due: {type: boolean}}}
+        '503': {description: The Host could not tell}
   /v1/board/goals:
     parameters:
     - $ref: '#/components/parameters/AccountName'
@@ -1637,7 +1649,7 @@ paths:
           description: Services, OAuth redirect address and accounts
           content:
             application/json:
-              schema: {type: object, required: [services, redirect, connections], properties: {services: {type: array, items: {type: object, additionalProperties: true}}, redirect: {type: string}, connections: {type: array, items: {$ref: '#/components/schemas/Connector'}}}}
+              schema: {type: object, required: [services, redirect, connections], properties: {services: {type: array, items: {$ref: '#/components/schemas/ConnectorService'}}, redirect: {type: string}, connections: {type: array, items: {$ref: '#/components/schemas/Connector'}}}}
     post:
       summary: Connect an account
       operationId: addConnector
@@ -5403,6 +5415,33 @@ components:
         redirect: {type: string, description: Exact existing Host OAuth redirect}
         fields: {type: array, items: {type: object, additionalProperties: true}}
         error: {type: string}
+    ConnectorService:
+      type: object
+      description: A service that can be connected, and what the owner enters for it.
+      required: [id, name, category, about, methods]
+      additionalProperties: true
+      properties:
+        id: {type: string}
+        name: {type: string}
+        category: {type: string}
+        about: {type: string}
+        methods: {type: array, items: {type: string, enum: [signin, app, token]}}
+        fields:
+          type: array
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: {type: string, description: Key in ConnectorInput values}
+              label: {type: string}
+              secret: {type: boolean, description: Stored with the credentials and never returned}
+              optional: {type: boolean}
+              default: {type: string, description: Used when the value is empty}
+              placeholder: {type: string}
+        steps: {type: array, items: {type: string}}
+        help: {type: string, description: Address of the service's own setup page, if it has one}
+        sources: {type: array, items: {type: object, required: [id, name], properties: {id: {type: string}, name: {type: string}}}}
+        readOnly: {type: boolean, description: 'Mail over IMAP or POP3. Access other than read and sharing with command-line tools are refused'}
     Connector:
       type: object
       description: One connected account. Secrets are never returned.

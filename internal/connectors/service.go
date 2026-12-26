@@ -8,11 +8,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -28,6 +30,8 @@ import (
 	"kami/internal/credentials"
 	mcpconfig "kami/mcp"
 	"kami/thirdparty/accounts"
+
+	"golang.org/x/net/idna"
 )
 
 const (
@@ -101,7 +105,9 @@ type Options struct {
 	Authorization *authorization.Service
 	MCP           MCP
 	Transport     http.RoundTripper
-	Log           *slog.Logger
+	// TLS replaces the ordinary checks of mail servers in tests.
+	TLS *tls.Config
+	Log *slog.Logger
 	// Approvals holds changes for the owner. Open registers what it needs there, so
 	// call its Start afterwards.
 	Approvals *approvals.Service
@@ -342,7 +348,7 @@ func (s *Service) client(c Connection) (*accounts.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &accounts.Client{Service: service, Values: values, Transport: s.options.Transport, Token: func(ctx context.Context, refused string) (string, error) {
+	return &accounts.Client{Service: service, Values: values, Transport: s.options.Transport, TLS: s.options.TLS, Token: func(ctx context.Context, refused string) (string, error) {
 		return s.token(ctx, c.ID, refused)
 	}}, nil
 }
@@ -600,6 +606,18 @@ func enter(service accounts.Service, c *Connection, in map[string]string) (map[s
 				return nil, invalid("enter the site as a name such as example.com")
 			}
 		}
+		if id == "host" && value != "" && net.ParseIP(value) == nil {
+			ascii, err := idna.Lookup.ToASCII(value)
+			if err != nil {
+				return nil, invalid("enter the mail server as a name such as " + service.Fields[i].Placeholder)
+			}
+			value = ascii
+		}
+		if id == "port" && value != "" {
+			if n, err := strconv.ParseUint(value, 10, 16); err != nil || n == 0 {
+				return nil, invalid("enter the port as a number such as " + service.Fields[i].Default)
+			}
+		}
 		if service.Fields[i].Secret {
 			if value != "" { // An empty secret keeps the saved one.
 				secrets[id] = value
@@ -727,7 +745,7 @@ func (s *Service) verify(ctx context.Context, service accounts.Service, c Connec
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	account, err := service.Whoami(ctx, &accounts.Client{Service: service, Values: values, Transport: s.options.Transport})
+	account, err := service.Whoami(ctx, &accounts.Client{Service: service, Values: values, Transport: s.options.Transport, TLS: s.options.TLS})
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
@@ -741,6 +759,9 @@ func apply(service accounts.Service, c *Connection, in Input) error {
 	if in.Access != nil {
 		if !slices.Contains([]string{ReadOnly, Ask, Write}, *in.Access) {
 			return invalid("unknown access")
+		}
+		if service.ReadOnly && *in.Access != ReadOnly {
+			return invalid(service.Name + " can only be read")
 		}
 		c.Access = *in.Access
 	}
@@ -758,6 +779,9 @@ func apply(service accounts.Service, c *Connection, in Input) error {
 	if in.Shell != nil {
 		if *in.Shell && c.Method != Token {
 			return invalid("only a token can be shared with command-line tools")
+		}
+		if *in.Shell && service.ReadOnly {
+			return invalid("a mail password is not shared with command-line tools")
 		}
 		c.Shell = *in.Shell
 	}

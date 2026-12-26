@@ -2,7 +2,8 @@
 
 Connections give Kami access to your accounts on other services. Add them under
 **Settings → Connections**. Kami keeps a searchable copy of what you choose, and
-can use the service's API within the access you set.
+can use the service's API within the access you set. IMAP and POP3 mail can only be
+read.
 
 ## Services
 
@@ -10,6 +11,8 @@ can use the service's API within the access you set.
 | --- | --- | --- |
 | Google | Your own OAuth app | Gmail, Calendar, Drive (with the text of Docs, Sheets and Slides) |
 | Microsoft 365 | Your own Entra app | Outlook mail, Outlook calendar, OneDrive |
+| IMAP mail | Mail server, username and password | Mail of the last year, from all folders except spam, trash and drafts |
+| POP3 mail | Mail server, username and password | Mail in the inbox |
 | Dropbox, Box | Your own app | Files |
 | GitHub | Token | Issues, pull requests, repositories |
 | GitLab | Token or browser | Projects, issues, merge requests |
@@ -46,6 +49,29 @@ into Kami.
 A Google app whose publishing status is **Testing** loses its sign-in after
 seven days. Sign in again, or change the status.
 
+### Mail from other providers
+
+For mail that is not at Google or Microsoft, choose **IMAP mail**. Use **POP3
+mail** only if your provider has no IMAP, because POP3 shows only the inbox.
+
+| Field | Enter |
+| --- | --- |
+| Mail server | The IMAP or POP3 server from your provider's help pages, such as `imap.example.com` |
+| Port | 993 for IMAP or 995 for POP3, unless your provider says otherwise |
+| Username | Often your full address |
+| Password | Your mail password, or an app password if your provider uses two-step sign-in |
+
+The connection is encrypted with TLS from the start, and the server needs a valid
+certificate. STARTTLS is not supported. Kami only reads: with IMAP your mail stays
+unread, and with POP3 it stays on the server. Kami cannot send, move or delete mail
+through these connections.
+
+Kami stores the password with its other credentials and sends it only to the mail
+server you entered. Commands and other tools never get it.
+
+Of a message larger than 20 MB, Kami reads the first 20 MB. Attachments are listed
+by name.
+
 ## Access
 
 | Setting | Effect |
@@ -77,7 +103,7 @@ account's Host data. Removing the connection deletes it.
 
 The agent gets three tools: `connected_search`, `connected_read` and
 `connected_api`. The last one calls the service's own API, so Kami can also reach
-what is not in the copy.
+what is not in the copy. IMAP and POP3 mail have only the copy.
 
 ## Skills from OpenClaw and Hermes
 
@@ -99,5 +125,6 @@ starts, so open a new chat after changing this switch.
 and text extraction. `internal/connectors` holds storage, token renewal, the
 index, the tools and approvals. To add a service, add an entry to the catalogue
 in `thirdparty/accounts/catalog.go`; a service without a lister still gets
-`connected_api`. The HTTP interface is in
+`connected_api`. IMAP and POP3 are in `mail.go`, `imap.go` and `pop3.go` there;
+`internal/testsupport/mailserver` runs local servers for their tests. The HTTP interface is in
 [the API reference](api.md#channels-and-connections).

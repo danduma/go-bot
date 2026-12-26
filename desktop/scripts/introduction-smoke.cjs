@@ -5,15 +5,16 @@ const path = require('node:path')
 const { chromium } = require('playwright')
 const { startFixture } = require('./controller-fixture.cjs')
 const { signIn } = require('./sign-in.cjs')
+const languages = require('../../frontend/src/i18n/languages.json')
 
 async function run() {
   const root = path.resolve(__dirname, '../..'), out = path.join(root, 'test-results/introduction')
   await fs.mkdir(out, { recursive: true })
   const field = (id, label, more) => ({ id, label, ...more })
-  const mailbox = (id, name, port) => ({ id, name, category: 'Mail, calendar and files', about: 'Mail', methods: ['token'], readOnly: true, steps: [], sources: [{ id: 'mail', name: 'Mail' }],
+  const mailbox = (id, name, port) => ({ id, name, category: 'Mail, calendar and files', about: 'Incoming mail from any provider that offers IMAP', methods: ['token'], readOnly: true, steps: ['Enter your username, which is often your full address. If your provider uses two-step sign-in, create an app password and enter that one.'], sources: [{ id: 'mail', name: 'Mail' }],
     fields: [field('host', 'Mail server', { placeholder: id + '.example.com' }), field('port', 'Port', { default: port, placeholder: port }), field('username', 'Username', { placeholder: 'you@example.com' }), field('password', 'Password or app password', { secret: true })] })
   const app = (id, name) => ({ id, name, category: 'Mail, calendar and files', about: 'Files and folders', methods: ['app'], fields: [field('clientId', 'Client ID')], steps: [], sources: [] })
-  const services = [app('google', 'Google'), app('microsoft', 'Microsoft 365'), app('dropbox', 'Dropbox'), mailbox('imap', 'Other mail (IMAP)', '993'), mailbox('pop3', 'Other mail (POP3)', '995')]
+  const services = [app('google', 'Google'), app('microsoft', 'Microsoft 365'), app('dropbox', 'Dropbox'), mailbox('imap', 'IMAP mail', '993'), mailbox('pop3', 'POP3 mail', '995')]
   const connections = [], changes = []
   // Answers like the Host: a mailbox takes no access or shell, and a wrong password is refused.
   function connectors(method, at, input) {
@@ -98,17 +99,17 @@ async function run() {
     await act('Connect email').click(); await page.getByRole('heading', { name: 'Connect your email', exact: true }).waitFor()
     assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, '/settings/connections?for=mail')
     await page.getByRole('button', { name: 'Set up Gmail', exact: true }).waitFor()
-    assert.deepEqual(await page.locator('.provider-row h3').allInnerTexts(), ['Gmail', 'Outlook', 'Other mail (IMAP)', 'Other mail (POP3)'])
+    assert.deepEqual(await page.locator('.provider-row h3').allInnerTexts(), ['Gmail', 'Outlook', 'IMAP mail', 'POP3 mail'])
     await page.waitForTimeout(300); await shot('mail')
-    await page.getByRole('button', { name: 'Set up Other mail (POP3)', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '995')
-    await page.getByRole('button', { name: 'Set up Other mail (IMAP)', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '993')
+    await page.getByRole('button', { name: 'Set up POP3 mail', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '995')
+    await page.getByRole('button', { name: 'Set up IMAP mail', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '993')
     await page.getByText('Kami can only read this mail. It cannot send, change or delete any.', { exact: true }).waitFor(); assert.equal(await page.getByLabel('What Kami may do').count(), 0)
     await page.getByLabel('Mail server', { exact: true }).fill('imap.example.com'); await page.getByLabel('Username', { exact: true }).fill('me@example.com'); await page.getByLabel('Password or app password', { exact: true }).fill('wrong')
     await shot('mail-form'); await page.getByRole('button', { name: 'Connect', exact: true }).click(); await page.getByText(/mail server refused the sign-in/i).waitFor()
     await page.getByLabel('Password or app password', { exact: true }).fill('right'); await page.getByRole('button', { name: 'Connect', exact: true }).click()
     await page.getByText(/me@example\.com on imap\.example\.com/).waitFor()
     assert.deepEqual(changes.at(-1), { service: 'imap', method: 'token', values: { host: 'imap.example.com', username: 'me@example.com', password: 'right' } })
-    await page.getByRole('button', { name: 'Edit Other mail (IMAP)', exact: true }).click(); await page.getByText('Keep searchable', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Edit IMAP mail', exact: true }).click(); await page.getByText('Keep searchable', { exact: true }).waitFor()
     assert.equal(await page.getByText('Share with command-line tools').count() + await page.getByLabel('What Kami may do').count(), 0); await shot('mail-connected')
     await page.getByRole('button', { name: 'Show all connections', exact: true }).click(); await page.getByRole('button', { name: 'Set up Dropbox', exact: true }).waitFor(); assert.equal(new URL(page.url()).search, '')
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click(); await actions().waitFor()
@@ -139,6 +140,25 @@ async function run() {
     await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent')); assert.deepEqual([fixture.assistant.name, fixture.assistant.look, fixture.assistant.personality, fixture.assistant.introduced], ['', '', 'Talk like a pirate.', true])
     await act('Connect email').waitFor(); await page.waitForTimeout(300); await shot('narrow-first-chat')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.first-actions button')].every(item => item.scrollWidth <= item.clientWidth)), 'the actions fit a phone')
+    // Every language says it in one line of its own, and its actions fit.
+    const said = new Set()
+    for (const { id } of languages) {
+      await page.locator('.language-picker select').evaluateAll((all, id) => { const pick = all[0]; pick.value = id; pick.dispatchEvent(new Event('change', { bubbles: true })) }, id)
+      await page.waitForFunction(id => document.documentElement.lang === id, id); await page.waitForTimeout(80)
+      said.add(await page.locator('.assistant-message .message-blocks').innerText())
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.first-actions button')].every(item => item.scrollWidth <= item.clientWidth)), id + ': the actions fit a phone')
+      await shot('narrow-first-chat-' + id)
+    }
+    assert.equal(said.size, languages.length)
+    await page.locator('.language-picker select').evaluateAll(all => { all[0].value = 'en'; all[0].dispatchEvent(new Event('change', { bubbles: true })) }); await page.waitForFunction(() => document.documentElement.lang === 'en')
+    // Whoever comes back to the unused chat reads the reminder once, with the same actions, until they used Kami.
+    const greeted = () => page.getByText('Hi, I\'m Kami, and it\'s lovely to meet you!', { exact: true }), reminded = () => page.getByText(/^Whenever you're ready, just say hello\./)
+    const back = () => page.evaluate(() => { for (const hidden of [true, false]) { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); document.dispatchEvent(new Event('visibilitychange')) } })
+    await greeted().waitFor(); fixture.assistant.reminder = true; await back(); await reminded().waitFor()
+    assert.equal(await page.locator('.assistant-message').count(), 1); assert.equal(await greeted().count(), 0); assert.equal(await actions().getByRole('button').count(), 4)
+    await page.reload(); await reminded().waitFor(); assert.equal(await page.locator('.assistant-message').count(), 1); await shot('narrow-reminder')
+    fixture.assistant.reminder = false; await page.reload(); await greeted().waitFor(); await page.waitForTimeout(300); assert.equal(await reminded().count(), 0)
+    fixture.assistant.reminder = true; await page.reload(); await reminded().waitFor()
     // The conversation takes the place of the actions.
     await act('Get to know me').click(); await box().press('Enter'); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); assert.equal(await actions().count(), 0)
     await page.getByText('Hi, I\'m Kami, and it\'s lovely to meet you!', { exact: true }).waitFor(); await page.context().close()

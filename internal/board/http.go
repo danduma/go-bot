@@ -20,7 +20,9 @@ type Handler struct {
 	Refresh func() error
 	Running func() bool
 	Image   func(ctx context.Context, id string) ([]byte, error)
-	thumbs  *thumbnails
+	// Reminder says whether the main chat should show the first reminder in place of its greeting.
+	Reminder func(ctx context.Context) (bool, error)
+	thumbs   *thumbnails
 }
 
 func NewHandler(h Handler) Handler { h.thumbs = &thumbnails{}; return h }
@@ -66,7 +68,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch route {
 	case "GET ":
 		state := h.Store.Snapshot()
-		state.Notices = nil
+		state.Notices, state.FirstReminderSettled = nil, false // not for the pages
 		reply(w, 200, struct {
 			State
 			Running bool `json:"running"`
@@ -78,6 +80,17 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rows, latest := h.Store.NoticesAfter(after)
 		reply(w, 200, map[string]any{"notices": rows, "latest": latest, "name": h.Store.CalledName()})
+	case "GET reminder":
+		due := false
+		if h.Reminder != nil {
+			var err error
+			if due, err = h.Reminder(r.Context()); err != nil {
+				slog.Warn("look whether the first reminder is due", "error", err)
+				reply(w, 503, map[string]string{"error": "reminder_unavailable"})
+				return
+			}
+		}
+		reply(w, 200, map[string]bool{"due": due})
 	case "GET settings":
 		state := h.Store.Snapshot()
 		reply(w, 200, struct {

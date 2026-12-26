@@ -238,7 +238,8 @@ func TestListings(t *testing.T) {
 	}
 	for _, s := range Catalog {
 		for _, source := range s.Sources {
-			if !covered[s.ID+"/"+source.ID] {
+			// Mail servers do not speak HTTP; mail_test.go covers them.
+			if !covered[s.ID+"/"+source.ID] && s.ID != "imap" && s.ID != "pop3" {
 				t.Errorf("%s/%s has no test", s.ID, source.ID)
 			}
 		}
@@ -295,10 +296,14 @@ func TestCalendarEntriesKnowTheirEnd(t *testing.T) {
 func TestCatalogIsComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range Catalog {
-		if seen[s.ID] || s.Name == "" || s.Category == "" || s.About == "" || s.Guide == "" || s.Whoami == nil || len(s.Hosts) == 0 || len(s.Fields) == 0 || len(s.Steps) == 0 || !strings.HasPrefix(s.Help, "https://") {
+		if seen[s.ID] || s.Name == "" || s.Category == "" || s.About == "" || s.Whoami == nil || len(s.Fields) == 0 || len(s.Steps) == 0 {
 			t.Errorf("%s is incomplete or repeated", s.ID)
 		}
 		seen[s.ID] = true
+		// Mail servers of any provider have no web API and no single help page.
+		if !s.ReadOnly && (s.Guide == "" || len(s.Hosts) == 0 || !strings.HasPrefix(s.Help, "https://")) {
+			t.Errorf("%s has no complete web API", s.ID)
+		}
 		if s.MCP != "" && !strings.HasPrefix(s.MCP, "https://") {
 			t.Error(s.ID, s.MCP)
 		}

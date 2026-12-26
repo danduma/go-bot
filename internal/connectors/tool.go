@@ -61,7 +61,10 @@ func (s *Service) Tools(scope Scope) []agent.Tool {
 	base := tool{service: s, scope: scope}
 	out := []agent.Tool{}
 	if len(list) > 0 {
-		out = append(out, searchTool{base}, readTool{base}, apiTool{base})
+		out = append(out, searchTool{base}, readTool{base})
+		if len(withAPI(list)) > 0 {
+			out = append(out, apiTool{base})
+		}
 	} else if scope.All {
 		out = append(out, helpTool{})
 	}
@@ -74,6 +77,14 @@ func (s *Service) reach(scope Scope) ([]Connection, error) {
 	return slices.DeleteFunc(list, func(c Connection) bool {
 		return c.Method == SignIn || !scope.All && !slices.Contains(scope.Connections, c.ID)
 	}), err
+}
+
+// withAPI leaves out mail servers, which only have the searchable copy.
+func withAPI(list []Connection) []Connection {
+	return slices.DeleteFunc(slices.Clone(list), func(c Connection) bool {
+		service, _ := accounts.Find(c.Service)
+		return len(service.Hosts) == 0
+	})
 }
 
 // Calendar gives the synced calendar entries of the connections that a scope includes,
@@ -166,7 +177,11 @@ func (t searchTool) Spec() agent.ToolSpec {
 			about = append(about, c.ID+" ("+strings.TrimSpace(c.Name+" "+c.Account)+"): "+strings.Join(sources, ", "))
 		}
 	}
-	return agent.ToolSpec{Name: "connected_search", Description: "Search a local copy of the owner's connected accounts, refreshed every five minutes for mail and calendar and every half hour for the rest. Finds words in titles, people and text; quote a phrase to keep it together. Without a query it lists the newest. Follow up with connected_read for the full text, or connected_api for what is older, newer or not covered here.\nSearchable: " + strings.Join(about, "; "),
+	older := ""
+	if len(withAPI(list)) > 0 {
+		older = ", or connected_api for what is older, newer or not covered here"
+	}
+	return agent.ToolSpec{Name: "connected_search", Description: "Search a local copy of the owner's connected accounts, refreshed every five minutes for mail and calendar and every half hour for the rest. Finds words in titles, people and text; quote a phrase to keep it together. Without a query it lists the newest. Follow up with connected_read for the full text" + older + ".\nSearchable: " + strings.Join(about, "; "),
 		Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"},"connection":{"type":"string","description":"Search only this connection"},"source":{"type":"string","description":"Search only this source, such as mail or files"},"after":{"type":"string","description":"Earliest date, YYYY-MM-DD"},"before":{"type":"string","description":"First date to leave out, YYYY-MM-DD"},"limit":{"type":"integer","minimum":1,"maximum":50}}}`)}
 }
 
@@ -313,7 +328,7 @@ type apiArgs struct {
 func (t apiTool) Spec() agent.ToolSpec {
 	list, _ := t.service.reach(t.scope)
 	about := []string{}
-	for _, c := range list {
+	for _, c := range withAPI(list) {
 		service, _ := accounts.Find(c.Service)
 		access := map[string]string{ReadOnly: "read only", Ask: "changes that cannot be undone are put to the user", Write: "changes allowed"}[c.Access]
 		if t.scope.ReadOnly {
@@ -393,6 +408,9 @@ func (t apiTool) Execute(ctx context.Context, raw json.RawMessage) (string, erro
 	client, err := t.service.client(c)
 	if err != nil {
 		return "", err
+	}
+	if len(client.Hosts()) == 0 {
+		return "", fmt.Errorf("%s has no web API; use connected_search and connected_read", c.ID)
 	}
 	if !client.Allowed(in.URL) {
 		return "", fmt.Errorf("%s reaches only %s", c.ID, strings.Join(client.Hosts(), ", "))

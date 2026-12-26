@@ -180,6 +180,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
       if (req.method !== 'PATCH') return send(assistant)
       Object.assign(assistant, JSON.parse(body)); res.writeHead(204); res.end(); return
     }
+    if (url.pathname === '/v1/board/reminder') return send({ due: Boolean(assistant.reminder) })
     if (url.pathname === '/v1/settings/proactive') return send({ enabled: false, phase: 'disabled' })
     if (url.pathname === '/v1/settings/web-search') return send({ provider: 'brave', defaultProvider: 'brave', providers: [{ id: 'brave', name: 'Brave Search' }], entries: { brave: { hasApiKey: false } } })
     send({ error: 'Unknown fixture endpoint: ' + url.pathname }, 404)

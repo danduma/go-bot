@@ -4,6 +4,9 @@ go 1.26.0
 
 require (
 	github.com/dop251/goja v0.0.0-20261009133625-a4bedf5f6000
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
+	github.com/emersion/go-message v0.18.2
+	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/evanw/esbuild v0.28.2
 	github.com/gen2brain/webp v0.6.4
 	github.com/gin-gonic/gin v1.10.1

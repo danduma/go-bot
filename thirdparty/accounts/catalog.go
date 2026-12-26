@@ -69,7 +69,10 @@ type Service struct {
 	// MCP is the service's own tool server, where signing in needs no setup.
 	MCP     string   `json:"-"`
 	Sources []Source `json:"sources,omitempty"`
+	// ReadOnly says that Kami can change nothing here, whatever the owner allows.
+	ReadOnly bool `json:"readOnly,omitempty"`
 
+	// Hosts take requests to the service's web API. Mail servers have none.
 	Hosts  []string          `json:"-"`
 	Header map[string]string `json:"-"`
 	// Guide tells the agent which API it is calling.
@@ -152,6 +155,12 @@ const Redirect = "http://localhost:47215/callback"
 
 var appFields = []Field{{ID: "clientId", Label: "Client ID"}, {ID: "clientSecret", Label: "Client secret", Secret: true}}
 
+// mailFields describe a mail server that is reached over TLS from the first byte.
+func mailFields(host, port string) []Field {
+	return []Field{{ID: "host", Label: "Mail server", Placeholder: host}, {ID: "port", Label: "Port", Default: port, Placeholder: port},
+		{ID: "username", Label: "Username", Placeholder: "you@example.com"}, {ID: "password", Label: "Password or app password", Secret: true}}
+}
+
 // Catalog lists the services in the order clients show them.
 var Catalog = []Service{
 	{ID: "spotify", Name: "Spotify", Category: "Music", About: "Saved tracks, top tracks, search and private playlists",
@@ -205,6 +214,22 @@ var Catalog = []Service{
 		Sources: []Source{{"mail", "Outlook mail", listOutlook}, {"calendar", "Outlook calendar", listOutlookCalendar}, {"files", "OneDrive", listOneDrive}},
 		Undo:    microsoftChanges,
 		Whoami:  whoami(graph+"/me", "mail", "userPrincipalName")},
+	{ID: "imap", Name: "IMAP mail", Category: "Mail, calendar and files", About: "Incoming mail from any provider that offers IMAP", Fields: mailFields("imap.example.com", "993"),
+		Steps: []string{
+			"Find the IMAP server in your mail provider's help pages. Some providers need IMAP turned on in their settings first.",
+			"Enter your username, which is often your full address. If your provider uses two-step sign-in, create an app password and enter that one.",
+		},
+		ReadOnly: true,
+		Sources:  []Source{{"mail", "Mail", listIMAP}},
+		Whoami:   whoamiIMAP},
+	{ID: "pop3", Name: "POP3 mail", Category: "Mail, calendar and files", About: "Incoming mail from a provider without IMAP", Fields: mailFields("pop.example.com", "995"),
+		Steps: []string{
+			"Use this only if your provider has no IMAP. POP3 shows the inbox and no other folders. Find the POP3 server in your mail provider's help pages.",
+			"Enter your username, which is often your full address. If your provider uses two-step sign-in, create an app password and enter that one.",
+		},
+		ReadOnly: true,
+		Sources:  []Source{{"mail", "Mail", listPOP3}},
+		Whoami:   whoamiPOP3},
 	{ID: "dropbox", Name: "Dropbox", Category: "Files", About: "Files and folders",
 		Fields: []Field{{ID: "clientId", Label: "App key"}, {ID: "clientSecret", Label: "App secret", Secret: true, Optional: true}},
 		Help:   "https://www.dropbox.com/developers/apps",

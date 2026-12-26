@@ -15,6 +15,9 @@ import (
 	"kami/internal/durablefs"
 )
 
+// welcomeKind marks the first message of the main chat, which keeps the locale it was written in.
+const welcomeKind = "kami/welcome"
+
 func mainWelcome(locale string) string {
 	return clientlocale.Welcome(locale)
 }
@@ -32,7 +35,7 @@ func ensureMainJournal(ctx context.Context, root, id, locale string, claim sessi
 	store := sessionformat.FileStore{Root: sessionLogRoot(root), ProjectCWD: workspace, Claim: claim}
 	now := clock.Now().UnixMilli()
 	message, err := json.Marshal(map[string]any{"stream": []any{}, "message": map[string]any{
-		"id": uuid.NewString(), "role": "assistant", "source": map[string]string{"kind": "kami/welcome"}, "content": []map[string]string{{"type": "text", "text": mainWelcome(locale)}},
+		"id": uuid.NewString(), "role": "assistant", "source": map[string]string{"kind": welcomeKind, "locale": locale}, "content": []map[string]string{{"type": "text", "text": mainWelcome(locale)}},
 	}})
 	if err != nil {
 		return err

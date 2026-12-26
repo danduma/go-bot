@@ -33,6 +33,7 @@ import { TypingBubble } from './TypingBubble'
 import { WhyThis } from '../memory/WhyThis'
 import { currentSign } from './sign'
 import { useAwaited } from './useAwaited'
+import { useFirstReminder } from './useFirstReminder'
 import { useOpened } from './useOpened'
 import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
@@ -220,10 +221,15 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const browserCards = useBrowserCards(browserEvents, Boolean(id) && !hidden && !drawerOpen && !filesOverlay && pageVisible, browserAnchor(playback.messages.at(-1)), id ?? '')
   const { called } = useChief()
   const grouped = groupAssistantReplies(playback.messages)
-  const replies = isMain && before === null ? greetedBy(grouped, called, t('Hi, I\'m {name}, and it\'s lovely to meet you!', { name: called })) : grouped
+  const activeTurn = transcript.activeTurn
+  const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
+  const starters = newcomer && transcript.messages.length === 1 && isGreeting(transcript.messages[0])
+  const reminded = useFirstReminder(userId, starters && pageVisible) && starters
+  const welcome = t("Hi, I'm {name}, and it's lovely to meet you!", { name: called })
+  const reminder = t("Whenever you're ready, just say hello. Tell me about a goal, or ask me to remember something or make you a small app.")
+  const replies = isMain && before === null ? greetedBy(grouped, called, reminded ? reminder : welcome) : grouped
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} t={t} />), [cards, browsers, dismissBrowser, t])
-  const activeTurn = transcript.activeTurn
   const agentCards = useAgentCards(id ?? '', replies, transcript.toolResults, activeTurn)
   const hasReply = activeTurn !== null && replies.some(message => message.role === 'assistant' && message.turn === activeTurn)
   const awaiting = useAwaited(transcript, awaitingMessage, connecting)
@@ -231,8 +237,6 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     : awaiting
   const chiefState = useChiefState(id ?? '', transcript, waiting)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
-  const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
-  const starters = newcomer && transcript.messages.length === 1 && isGreeting(transcript.messages[0])
   useEffect(() => { if (newcomer) onNewcomer?.(starters) }, [newcomer, starters, onNewcomer])
   const showWelcome = browserCards.cards.length === 0 && !agentCards.last.length && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0

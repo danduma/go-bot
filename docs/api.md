@@ -702,6 +702,10 @@ mean that the user has seen it. A client says that with `PUT
 screen, or `dismissed`, when its notification was swiped away. Kami learns from this which
 messages are welcome. Fields and responses are in [OpenAPI](../api/openapi.yaml).
 
+`GET /v1/board/reminder` returns `{"due": true}` while an account that got the
+[first reminder](configuration.md) is still unused. The web then shows the reminder in place
+of the greeting in the main chat.
+
 ## Model endpoint protocols
 
 `POST /v1/settings/models/endpoints` and `PATCH /v1/settings/models/endpoints/{endpointId}`

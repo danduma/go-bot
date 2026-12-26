@@ -62,13 +62,13 @@ function Account({ api, calls, data, connection, open, onToggle, reload, signing
     {connection.status === 'signin' && !link && <Button label={t('Sign in')} busy={busy || signingIn} onPress={connection.method === 'app' ? onSignIn : () => { void browse() }} />}
     {link && <Link label="Continue in browser" url={link} />}
   </>}>
-    <Choice label="What Kami may do" value={connection.access} options={accessOptions} disabled={busy} onChange={access => { void update({ access }) }} />
+    {service?.readOnly ? <ReadOnlyNote /> : <Choice label="What Kami may do" value={connection.access} options={accessOptions} disabled={busy} onChange={access => { void update({ access }) }} />}
     {connection.method !== 'signin' && !!service?.sources?.length && <View><Text style={s.caption}>{t('Keep searchable')}</Text>{service.sources.map(source => {
       const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
       return <View key={source.id}><Toggle label={source.name} checked={on} disabled={busy} onChange={() => { void update({ index: on ? connection.index.filter(id => id !== source.id) : [...connection.index, source.id] }) }} />
         {on && <Text style={s.meta}>{row?.error ? row.error : row?.at ? t('{count} items, updated {time}', { count: number(row.items), time: new Date(row.at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Waiting to be read')}</Text>}</View>
     })}</View>}
-    {connection.method === 'token' && <View><Toggle label="Share with command-line tools" checked={connection.shell} disabled={busy} onChange={shell => { void update({ shell }) }} /><Text style={s.meta}>{t('Gives the token to commands Kami runs, so skills made for OpenClaw or Hermes work. Commands can then use it without asking you.')}</Text></View>}
+    {connection.method === 'token' && !service?.readOnly && <View><Toggle label="Share with command-line tools" checked={connection.shell} disabled={busy} onChange={shell => { void update({ shell }) }} /><Text style={s.meta}>{t('Gives the token to commands Kami runs, so skills made for OpenClaw or Hermes work. Commands can then use it without asking you.')}</Text></View>}
     {service && connection.method !== 'signin' && <Fold label="Replace the credentials">
       <Fields fields={(service.fields ?? []).map(field => field.secret ? { ...field, placeholder: t('Leave blank to keep the saved key') } : { ...field, default: connection.values?.[field.id] || field.default })} values={values} onChange={setValues} />
       <Button label={t('Save')} busy={busy} disabled={!Object.values(values).some(value => value.trim())} onPress={() => { void update({ values }).then(saved => { if (saved) setValues({}) }) }} />
@@ -77,6 +77,11 @@ function Account({ api, calls, data, connection, open, onToggle, reload, signing
     {connection.method === 'app' && connection.status !== 'signin' && <TextAction label="Sign in again" disabled={signingIn} onPress={onSignIn} />}
     <Remove busy={busy} warning="This deletes the sign-in and the searchable copy from Kami. Nothing changes in the account itself." onRemove={() => { void change(() => calls.remove(connection.id)) }} />
   </Card>
+}
+
+function ReadOnlyNote() {
+  const { t } = useLocale()
+  return <Hint>{t('Kami can only read this mail. It cannot send, change or delete any.')}</Hint>
 }
 
 function Fields({ fields, values, onChange }: { fields: ConnectionField[]; values: Record<string, string>; onChange: (values: Record<string, string>) => void }) {
@@ -98,10 +103,10 @@ function AddService({ calls, service, redirect, reload, onAdded }: { calls: Call
       {method === 'app' && <Text selectable style={s.meta}>{t('Redirect address')}: {service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</Text>}
       {service.id === 'spotify' && <Hint>{t('Spotify uses PKCE; only your client ID is needed.')}</Hint>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
-      <Choice label="What Kami may do" value={access} options={accessOptions} disabled={busy} onChange={setAccess} />
+      {service.readOnly ? <ReadOnlyNote /> : <Choice label="What Kami may do" value={access} options={accessOptions} disabled={busy} onChange={setAccess} />}
     </>}
     <Hint error>{error}</Hint>
-    <Button primary label={t(busy ? 'Connecting…' : 'Connect')} busy={busy} disabled={missing} onPress={() => { void change(async () => onAdded(await calls.add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, access, values }))) }} />
+    <Button primary label={t(busy ? 'Connecting…' : 'Connect')} busy={busy} disabled={missing} onPress={() => { void change(async () => onAdded(await calls.add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }) }))) }} />
   </>
 }
 

@@ -6,6 +6,7 @@ package accounts
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +30,19 @@ type Client struct {
 	Transport http.RoundTripper
 	// Wait overrides the pause between attempts in tests.
 	Wait func(context.Context, time.Duration) error
+	// TLS is how mail servers are checked. Tests trust their own server with it.
+	TLS *tls.Config
+
+	mail *mailSession
+}
+
+// Close ends the connection that a listing of mail keeps for reading its messages.
+// Call it when the last Fetch has returned.
+func (c *Client) Close() {
+	if c.mail != nil {
+		c.mail.close()
+		c.mail = nil
+	}
 }
 
 type Request struct {

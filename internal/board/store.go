@@ -109,6 +109,8 @@ type State struct {
 	Persona
 	Notices   []Notice `json:"notices,omitempty"`
 	NoticeSeq int64    `json:"noticeSeq"`
+	// FirstReminderSettled is set once an unused account was reminded, or needs no reminder.
+	FirstReminderSettled bool `json:"firstReminderSettled,omitempty"`
 }
 
 // Persona is who the user talks to: its name and look. The app stays Kami.
@@ -492,9 +494,26 @@ func (s *Store) AddMessageNotice(sessionID, messageID string, messageSeq uint64,
 		return nil
 	}
 	return s.change(func(state *State) error {
-		state.NoticeSeq++
-		state.Notices = append(state.Notices, Notice{Seq: state.NoticeSeq, SessionID: sessionID, MessageID: messageID, MessageSeq: messageSeq, Text: text, CreatedAt: s.now().UnixMilli()})
-		state.Notices = state.Notices[max(0, len(state.Notices)-maxNotices):]
+		state.addNotice(Notice{SessionID: sessionID, MessageID: messageID, MessageSeq: messageSeq, Text: text, CreatedAt: s.now().UnixMilli()})
+		return nil
+	})
+}
+
+func (state *State) addNotice(notice Notice) {
+	state.NoticeSeq++
+	notice.Seq = state.NoticeSeq
+	state.Notices = append(state.Notices, notice)
+	state.Notices = state.Notices[max(0, len(state.Notices)-maxNotices):]
+}
+
+// SettleFirstReminder adds the reminder, unless text is empty, and saves in the same write
+// that there will be no other.
+func (s *Store) SettleFirstReminder(sessionID, text string) error {
+	return s.change(func(state *State) error {
+		if !state.FirstReminderSettled && text != "" {
+			state.addNotice(Notice{SessionID: sessionID, Text: text, CreatedAt: s.now().UnixMilli()})
+		}
+		state.FirstReminderSettled = true
 		return nil
 	})
 }

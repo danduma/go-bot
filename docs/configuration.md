@@ -133,6 +133,16 @@ preferences of every topic, so a muted subject stays out. With nothing left to s
 without a message. In the first week, the background Agent also gets a list of what the user has not
 used yet, for at most one tip a day; there is none with fewer check-ins.
 
+An account that nobody has used gets one phone notice, in the language of its welcome, 24 hours
+after its main chat was made. No model is called and background work need not be on. An account
+counts as used once its owner wrote in any chat or connected an account or a messaging service.
+With fewer check-ins there is no notice. This is decided once, and saved in `board.json`. A Host that
+was off at that time decides at its next start; while the Host is off, no notice can be fetched.
+Only the Android app announces notices while it is closed. The web and desktop show the same text in
+the main chat, in the language of the app and in place of the greeting, with the first actions below
+it. They look when the empty main chat is opened or returned to. The greeting is back once the account
+is used or fewer check-ins are chosen.
+
 New dialogue, memory and authorization changes use a 10-minute quiet window and a
 30-minute minimum interval from the latest run. Plugin events and AI-arranged
 progress bypass these gates. A successful collection consumes earlier change markers;
