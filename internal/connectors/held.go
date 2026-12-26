@@ -12,6 +12,7 @@ import (
 
 	"kami/internal/approvals"
 	"kami/internal/mcpclient"
+	mcpconfig "kami/mcp"
 	"kami/thirdparty/accounts"
 )
 
@@ -199,6 +200,9 @@ func (s *Service) Guard(scope Scope) mcpclient.Guard {
 		if err != nil || !ask {
 			return err
 		}
+		if s.holds(scope) && !scope.AskAlways && s.addedByHand(server) {
+			return nil // The tool client holds it, and its approval reaches this server.
+		}
 		body := readableBody(args)
 		detail := tool.RawName + "\n\n" + shown(body, 12000, len(body))
 		if s.holds(scope) {
@@ -209,4 +213,14 @@ func (s *Service) Guard(scope Scope) mcpclient.Guard {
 		}
 		return approve(ctx, c, scope, "", detail)
 	}
+}
+
+// addedByHand reports whether a server that the owner added has the name of a
+// connection, which then cannot register its own. One that is just being released
+// is not configured, so its last calls still wait for the connection's approval.
+func (s *Service) addedByHand(server string) bool {
+	servers, ok := s.options.MCP.(interface{ RegisteredBy(name, owner string) bool })
+	return ok && !servers.RegisteredBy(server, owner) && slices.ContainsFunc(s.options.MCP.ListViews(), func(view mcpconfig.ManagedServerView) bool {
+		return view.Name == server && view.Configured
+	})
 }
