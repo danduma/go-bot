@@ -150,6 +150,12 @@ export function signOut() {
   return request<void>('/v1/session', { method: 'DELETE' })
 }
 
+/** A code that signs in one more client within a few minutes. */
+export type Pairing = { code: string; expiresAt: string }
+export function createPairing(userId: string) {
+  return request<Pairing>('/v1/pairings', write('POST', {}), userId)
+}
+
 const modelSettingsPath = '/v1/settings/models'
 
 export function getModelSettings(userId: string, signal?: AbortSignal) {

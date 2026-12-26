@@ -1700,5 +1700,20 @@
   "Found while answering": "Found while answering",
   "Chosen for this message": "Chosen for this message",
   "Updated": "Updated",
-  "Show what changed": "Show what changed"
+  "Show what changed": "Show what changed",
+  "Connect phone": "Connect phone",
+  "Sign in to the Kami app on your phone without typing your password. Scan the code with the app, or copy it there as text.": "Sign in to the Kami app on your phone without typing your password. Scan the code with the app, or copy it there as text.",
+  "Your phone will connect to {address}.": "Your phone will connect to {address}.",
+  "Enter an address such as https://kami.example.com or 192.168.1.20:8080.": "Enter an address such as https://kami.example.com or 192.168.1.20:8080.",
+  "You opened Kami at an address that only works on this computer. Enter one that your phone can reach, such as this computer’s Tailscale name or its address in your Wi-Fi network.": "You opened Kami at an address that only works on this computer. Enter one that your phone can reach, such as this computer’s Tailscale name or its address in your Wi-Fi network.",
+  "This address is not encrypted. Use it only over Tailscale or in a network you trust.": "This address is not encrypted. Use it only over Tailscale or in a network you trust.",
+  "Anyone who uses this code gets full access to your account. Show it only to your own phone. It works once and expires after five minutes.": "Anyone who uses this code gets full access to your account. Show it only to your own phone. It works once and expires after five minutes.",
+  "Create code": "Create code",
+  "Create new code": "Create new code",
+  "Creating code…": "Creating code…",
+  "Could not create a code. Try again.": "Could not create a code. Try again.",
+  "This code has expired. Create a new one.": "This code has expired. Create a new one.",
+  "Code to scan with your phone": "Code to scan with your phone",
+  "Expires in {time}": "Expires in {time}",
+  "Code as text": "Code as text"
 }

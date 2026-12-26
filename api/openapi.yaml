@@ -2505,6 +2505,58 @@ paths:
       operationId: delete__v1_session
       responses:
         '204': {description: Signed out}
+  /v1/pairings:
+    post:
+      summary: Create a code that signs in one more client
+      description: The code works once, for five minutes. It ends early when the issuing client signs out or the account gets a new password.
+      operationId: post__v1_pairings
+      parameters:
+      - $ref: '#/components/parameters/AccountName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: The new code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, expiresAt]
+                properties:
+                  code: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        '400': {description: Malformed request}
+        '401': {description: sign_in_required}
+        '503': {description: Account store unavailable}
+  /v1/pairings/redeem:
+    post:
+      summary: Sign in with a pairing code
+      operationId: post__v1_pairings_redeem
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/SessionToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignIn'
+        '400': {description: Malformed request}
+        '410': {description: pairing_code_invalid; the code is wrong, used or expired}
+        '503': {description: Account store unavailable}
   /v1/settings/models:
     parameters:
     - $ref: "#/components/parameters/AccountName"

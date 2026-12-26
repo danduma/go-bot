@@ -1,6 +1,6 @@
 import type { BoardPage } from '../board/board'
 
-export type SettingsTab = 'speech' | 'personality' | 'models' | 'web-search' | 'image-generation' | 'proactive' | 'companion' | 'connections' | 'channels' | 'agents'
+export type SettingsTab = 'speech' | 'personality' | 'models' | 'web-search' | 'image-generation' | 'proactive' | 'companion' | 'connections' | 'channels' | 'agents' | 'phone'
 
 // Only the settings section has a settings tab. Workspace IDs and chat IDs
 // belong to their own sections, so navigation cannot mistake them for settings.
@@ -15,7 +15,7 @@ export type AppRoute =
   | { section: 'plugins' }
   | { section: 'settings'; tab: SettingsTab }
 
-const settingsTabs: readonly string[] = ['speech', 'models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality', 'connections', 'channels', 'agents']
+const settingsTabs: readonly string[] = ['speech', 'models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality', 'connections', 'channels', 'agents', 'phone']
 const boardPages: readonly string[] = ['feed', 'ideas', 'goals', 'library']
 const workspacePath = /^\/(chat|apps)(?:\/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}))?$/i
 

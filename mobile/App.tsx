@@ -17,9 +17,13 @@ import { StatusBar } from 'expo-status-bar'
 import { File, Paths } from 'expo-file-system'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Eye, EyeOff, LogIn, MessageCircle, Newspaper, Server } from 'lucide-react-native'
-import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
+import { Controller, ApiError, askServer, problem, normalizeProfile, normalizeServer, type Profile } from './src/api'
 import { clearSession, loadSession, saveSession, type Session } from './src/session'
 import { signInError } from '../frontend/src/signInError'
+import { reachServer } from './src/signIn/address'
+import type { Pairing } from './src/signIn/pairing'
+import { ScanForm, SignInTabs, StringForm, type SignInMethod } from './src/signIn/SignInMethods'
+import { isSignInText, signInText, SignInProblem } from './src/signIn/strings'
 import { Chat, type Outgoing, type Reveal } from './src/Chat'
 import { BoardScreen } from './src/board/Board'
 import { MemorySheet } from './src/memory/Memory'
@@ -66,6 +70,7 @@ function saveProfile(profile: Profile, autoConnect: boolean) {
 
 
 function connectionError(error: unknown) {
+  if (error instanceof SignInProblem) return error.message
   if (error instanceof ApiError && error.code === 'legacy_account_settings') return problem(error)
   const message = error instanceof Error ? error.message : ''
   if (/[\u4e00-\u9fff]/.test(message)) return message
@@ -84,6 +89,11 @@ export default function App() {
   return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} /><LocaleProvider><ChiefProvider><Main /></ChiefProvider></LocaleProvider></SafeAreaProvider>
 }
 
+/** The address in full, or nothing while it is empty or incomplete. */
+function completeServer(draft: string) {
+  try { return normalizeServer(draft) } catch { return '' }
+}
+
 function Main() {
   const { language, t } = useLocale()
   const inset = useSafeAreaInsets()
@@ -97,8 +107,12 @@ function Main() {
   const [restoring, setRestoring] = useState(true)
   const [error, setError] = useState('')
   const [languageOpen, setLanguageOpen] = useState(false)
-  // A server used before is shown by name, with its address out of the way.
-  const [knownServer, setKnownServer] = useState('')
+  // Android password managers may guess that the address is the user name, even
+  // with autofill off. So its field is only there until the account or password
+  // is focused, whatever it holds; a tap on the address shown instead reopens it.
+  const [serverView, setServerView] = useState<'new' | 'editing' | 'shown'>('new')
+  // A phone that was signed in before goes on with its account.
+  const [method, setMethod] = useState<SignInMethod>(() => profileFile.exists ? 'manual' : 'scan')
   const { look } = useChief()
 
   useEffect(() => {
@@ -112,7 +126,7 @@ function Main() {
         const profile = normalizeProfile(saved)
         if (!active) return
         setFields(profile)
-        setKnownServer(profile.server)
+        setServerView('shown')
         if (saved.autoConnect === false || known?.userId !== profile.account) return
         try { await open(profile, known, () => active) }
         catch (error) { if (active) failed(error) }
@@ -140,7 +154,7 @@ function Main() {
     }
     saveProfile(profile, true)
     setFields(profile)
-    setKnownServer(profile.server)
+    setServerView('shown')
     setLanguageOpen(false)
     setPassword('')
     setCreate(false)
@@ -153,20 +167,40 @@ function Main() {
     setError('')
     setBusy(true)
     try {
-      const profile = normalizeProfile(fields)
+      const profile = normalizeProfile({ ...fields, server: await reachServer(fields.server, askServer) })
       let current = known
       if (!current) {
         current = await Controller.signIn(profile, password, create)
-        // Keep it even if the Host then fails to start.
-        await saveSession(current).catch(() => {})
-        saveProfile(profile, true)
-        setSession(current)
-        setCreate(false)
+        await keep(profile, current)
       }
       await open(profile, current)
     } catch (error) {
       failed(error)
     } finally { setBusy(false) }
+  }
+  async function pair({ server: address, code }: Pairing) {
+    setError('')
+    setBusy(true)
+    try {
+      const server = normalizeServer(await reachServer(address, askServer))
+      const current = await Controller.redeem(server, code)
+      const profile = normalizeProfile({ server, account: current.userId })
+      await keep(profile, current)
+      // The code is used up. If the Host fails to start, the account can still continue.
+      setFields(profile)
+      setServerView('shown')
+      setMethod('manual')
+      await open(profile, current)
+    } catch (error) {
+      failed(error)
+    } finally { setBusy(false) }
+  }
+  /** Keeps a new session, even if the Host then fails to start. */
+  async function keep(profile: Profile, current: Session) {
+    await saveSession(current).catch(() => {})
+    saveProfile(profile, true)
+    setSession(current)
+    setCreate(false)
   }
   function leave(controller: Controller) {
     controller.onSignedOut = undefined
@@ -199,33 +233,42 @@ function Main() {
         <View style={{ flex: 1 }} />
         <ChiefBit state={mood} size={170} style={styles.greeter} />
         <Panel style={styles.connectCard}>
-          <Text accessibilityRole="header" style={styles.connectHeading}>{create ? t('Create an account') : t('Sign in to Kami')}</Text>
-          {knownServer ? <View style={styles.server}>
-            <Server size={16} color={muted} />
-            <Text style={styles.serverName} numberOfLines={2}>{knownServer.replace(/^https?:\/\//, '')}</Text>
-            <Pressable accessibilityRole="button" disabled={connecting} hitSlop={8} onPress={() => setKnownServer('')}><Text style={styles.serverChange}>{t('Change server')}</Text></Pressable>
-          </View> : <View style={{ gap: 6 }}>
-            <Field label={t('服务器地址')} keyboardType="url" autoCorrect={false} autoComplete="url" editable={!connecting} value={fields.server}
-              placeholder="http://192.168.1.10:8080" onChangeText={server => edit({ server })} />
-            <Text style={s.meta}>{t('The address of the computer that runs Kami')}</Text>
-          </View>}
-          <Field label={t('账号')} autoComplete="username" textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account}
-            onChangeText={account => edit({ account })} />
-          {!known && !restoring && <View>
-            <Field key={create ? 'new' : 'current'} label={t('Password')} secureTextEntry={!passwordShown} autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
-              importantForAutofill="yes" autoCorrect={false} maxLength={256} editable={!busy} value={password} style={{ paddingRight: 52 }}
-              placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={value => { setPassword(value); setError('') }} />
-            <Pressable accessibilityRole="button" accessibilityLabel={t(passwordShown ? 'Hide password' : 'Show password')} onPress={() => setPasswordShown(!passwordShown)} style={styles.reveal}>
-              {passwordShown ? <EyeOff size={19} color={muted} /> : <Eye size={19} color={muted} />}
-            </Pressable>
-          </View>}
-          <Button label={connecting ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
-            busy={connecting} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
-          {!known && <Pressable accessibilityRole="button" onPress={() => { setCreate(!create); setError('') }} disabled={restoring || busy}
-            style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}>
-            <Text style={s.caption}>{create ? t('I already have an account') : t('Create an account')}</Text>
-          </Pressable>}
-          <Hint error>{t(error, { name: fields.account.trim() })}</Hint>
+          <Text accessibilityRole="header" style={styles.connectHeading}>{create && method === 'manual' ? t('Create an account') : t('Sign in to Kami')}</Text>
+          <SignInTabs value={method} disabled={connecting} onChange={next => { Keyboard.dismiss(); setMethod(next); setError('') }} />
+          {method === 'scan' ? <ScanForm busy={connecting} onPairing={pairing => void pair(pairing)} onEdit={() => setError('')} />
+            : method === 'string' ? <StringForm busy={connecting} onPairing={pairing => void pair(pairing)} onEdit={() => setError('')} />
+            : <View style={styles.manualForm}>
+              {serverView === 'shown' ? <View style={styles.server}>
+                <Server size={16} color={muted} />
+                {completeServer(fields.server) ? <>
+                  <Text style={styles.serverName} numberOfLines={2}>{completeServer(fields.server).replace(/^https?:\/\//, '')}</Text>
+                  <Pressable accessibilityRole="button" disabled={connecting} hitSlop={8} onPress={() => setServerView('editing')}><Text style={styles.serverChange}>{t('Change server')}</Text></Pressable>
+                </> : <Pressable accessibilityRole="button" accessibilityLabel={t('服务器地址')} accessibilityValue={{ text: fields.server }} disabled={connecting} hitSlop={8} style={{ flexShrink: 1 }} onPress={() => setServerView('editing')}>
+                  <Text style={styles.serverChange} numberOfLines={2}>{fields.server.trim() || t('服务器地址')}</Text>
+                </Pressable>}
+              </View> : <View style={{ gap: 6 }}>
+                <Field label={t('服务器地址')} keyboardType="url" autoCorrect={false} autoComplete="off" textContentType="none" importantForAutofill="no" autoFocus={serverView === 'editing'} editable={!connecting} value={fields.server}
+                  placeholder="http://192.168.1.10:8080" onChangeText={server => edit({ server })} />
+                <Text style={s.meta}>{t('The address of the computer that runs Kami')}</Text>
+              </View>}
+              <Field label={t('账号')} autoComplete={create ? 'username-new' : 'username'} textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account} onFocus={() => setServerView('shown')}
+                onChangeText={account => edit({ account })} />
+              {!known && !restoring && <View>
+                <Field key={create ? 'new' : 'current'} label={t('Password')} secureTextEntry={!passwordShown} autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
+                  importantForAutofill="yes" autoCorrect={false} maxLength={256} editable={!busy} value={password} onFocus={() => setServerView('shown')} style={{ paddingRight: 52 }}
+                  placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={value => { setPassword(value); setError('') }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={t(passwordShown ? 'Hide password' : 'Show password')} onPress={() => setPasswordShown(!passwordShown)} style={styles.reveal}>
+                  {passwordShown ? <EyeOff size={19} color={muted} /> : <Eye size={19} color={muted} />}
+                </Pressable>
+              </View>}
+              <Button label={connecting ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
+                busy={connecting} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
+              {!known && <Pressable accessibilityRole="button" onPress={() => { setCreate(!create); setError('') }} disabled={restoring || busy}
+                style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}>
+                <Text style={s.caption}>{create ? t('I already have an account') : t('Create an account')}</Text>
+              </Pressable>}
+            </View>}
+          <Hint error>{isSignInText(error) ? signInText(language, error) : t(error, { name: fields.account.trim() })}</Hint>
         </Panel>
         <View style={{ flex: 1.4 }} />
       </ScrollView>
@@ -506,6 +549,7 @@ const styles = StyleSheet.create({
   // Kami stands on the top edge of the card.
   greeter: { alignSelf: 'center', marginBottom: -24, zIndex: 1 },
   connectCard: { gap: 16, paddingHorizontal: 22, paddingTop: 30, paddingBottom: 12, borderRadius: 28, borderWidth: 0, backgroundColor: '#fff' },
+  manualForm: { gap: 16 },
   connectHeading: { color: ink, fontSize: 26, lineHeight: 33, fontWeight: '700', letterSpacing: -0.4, textAlign: 'center' },
   server: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 8, rowGap: 4, minHeight: 32 },
   serverName: { flexShrink: 1, color: ink, fontSize: 14, fontWeight: '600' },

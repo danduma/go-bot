@@ -50,8 +50,16 @@
         "expo-image-picker",
         {
           "photosPermission": "Import photos to your Kami image library.",
-          "cameraPermission": "Take a photo to update your Kami avatar.",
+          "cameraPermission": "Take a photo for your Kami avatar or scan a code to sign in.",
           "microphonePermission": "Talk to Kami instead of typing."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Take a photo for your Kami avatar or scan a code to sign in.",
+          "microphonePermission": "Talk to Kami instead of typing.",
+          "recordAudioAndroid": false
         }
       ],
       [

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"kami/internal/accountsettings"
 
@@ -38,6 +39,9 @@ type AccountStore interface {
 	// CountSignIn records an attempt and returns how many were made recently.
 	CountSignIn(ctx context.Context, id string) (int64, error)
 	ClearSignIns(ctx context.Context, id string) error
+	SavePairing(ctx context.Context, key string, pairing Pairing, lifetime time.Duration) error
+	// TakePairing removes the pairing it returns, so a code works once.
+	TakePairing(ctx context.Context, key string) (Pairing, error)
 }
 
 const accountPrefix = "user:"

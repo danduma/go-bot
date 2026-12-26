@@ -90,6 +90,10 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 			m.sessionHTTP(w, r)
 			return
 		}
+		if r.URL.Path == pairingsPath || r.URL.Path == redeemPairingPath {
+			m.pairingsHTTP(w, r)
+			return
+		}
 		isHost := r.URL.Path == "/v1/host" || strings.HasPrefix(r.URL.Path, "/v1/host/") || strings.HasPrefix(r.URL.Path, "/v1/hosts/")
 		isSession := r.URL.Path == "/v1/attachments" || strings.HasPrefix(r.URL.Path, "/v1/attachments/") || r.URL.Path == "/v1/apps" || strings.HasPrefix(r.URL.Path, "/v1/apps/") || r.URL.Path == "/v1/board" || strings.HasPrefix(r.URL.Path, "/v1/board/") || r.URL.Path == "/v1/capabilities" || r.URL.Path == "/v1/sessions" || strings.HasPrefix(r.URL.Path, "/v1/sessions/")
 		isSession = isSession || r.URL.Path == "/v1/waiting"

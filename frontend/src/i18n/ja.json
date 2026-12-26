@@ -1700,5 +1700,20 @@
   "Found while answering": "返信中に見つけたメモ",
   "Chosen for this message": "このメッセージのために選択",
   "Updated": "更新あり",
-  "Show what changed": "変更点を表示"
+  "Show what changed": "変更点を表示",
+  "Connect phone": "スマートフォンを接続",
+  "Sign in to the Kami app on your phone without typing your password. Scan the code with the app, or copy it there as text.": "パスワードを入力せずに、スマートフォンの Kami アプリにサインインできます。アプリでコードを読み取るか、テキストとしてアプリにコピーしてください。",
+  "Your phone will connect to {address}.": "スマートフォンは {address} に接続します。",
+  "Enter an address such as https://kami.example.com or 192.168.1.20:8080.": "https://kami.example.com や 192.168.1.20:8080 のようなアドレスを入力してください。",
+  "You opened Kami at an address that only works on this computer. Enter one that your phone can reach, such as this computer’s Tailscale name or its address in your Wi-Fi network.": "現在 Kami を開いているアドレスは、このコンピューターでしか使えません。このコンピューターの Tailscale 名や Wi-Fi ネットワーク内のアドレスなど、スマートフォンから接続できるアドレスを入力してください。",
+  "This address is not encrypted. Use it only over Tailscale or in a network you trust.": "このアドレスは暗号化されていません。Tailscale 経由か、信頼できるネットワークでのみ使用してください。",
+  "Anyone who uses this code gets full access to your account. Show it only to your own phone. It works once and expires after five minutes.": "このコードを使った人は、あなたのアカウントに完全にアクセスできます。自分のスマートフォン以外には見せないでください。使えるのは 1 回だけで、5 分後に期限が切れます。",
+  "Create code": "コードを作成",
+  "Create new code": "新しいコードを作成",
+  "Creating code…": "コードを作成中…",
+  "Could not create a code. Try again.": "コードを作成できませんでした。もう一度お試しください。",
+  "This code has expired. Create a new one.": "このコードは期限切れです。新しいコードを作成してください。",
+  "Code to scan with your phone": "スマートフォンで読み取るコード",
+  "Expires in {time}": "残り {time}",
+  "Code as text": "テキスト形式のコード"
 }

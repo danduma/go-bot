@@ -19,7 +19,7 @@ import { TopicsContext } from './topics/useTopics'
 import type { Topic } from './tasks/duties'
 import { useCallback, useMemo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LanguagePicker, useLocale } from './locale'
-import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
+import { Bot, ArrowLeft, FolderOpen, Globe, Image, MessagesSquare, Plug, SlidersHorizontal, Smartphone, Sparkles, SquareTerminal, UserRoundPen, X } from 'lucide-react'
 import { request, APIError, archiveSession, renameSession, createSession, openAccount, readWaiting, accountStartError, readHostStream, stopHost, onSignedOut, signOut, type SessionRow } from './api/controller'
 import { AccountEntry } from './AccountEntry'
 import { saveAccount, savedAccount, type SavedAccount } from './savedAccount'
@@ -55,6 +55,7 @@ const ToolProviders = separate(() => import('./settings/ToolProviders').then(mod
 const Connections = separate(() => import('./settings/Connections').then(module => module.Connections))
 const Agents = separate(() => import('./settings/Agents').then(module => module.Agents))
 const Channels = separate(() => import('./settings/Channels').then(module => module.Channels))
+const PhonePairing = separate(() => import('./settings/PhonePairing').then(module => module.PhonePairing))
 const Plugins = separate(() => import('./extensions/Plugins').then(module => module.Plugins))
 const MemoryPage = separate(() => import('./memory/MemoryPage').then(module => module.MemoryPage))
 const Tasks = separate(() => import('./tasks/Tasks').then(module => module.Tasks))
@@ -560,6 +561,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
               onClick={() => selectSettings('agents')}><SquareTerminal size={16} /> {t('Agents')}</button>
             <button type="button" aria-current={settingsTab === 'channels' ? 'page' : undefined}
               onClick={() => selectSettings('channels')}><MessagesSquare size={16} /> {t('Channels')}</button>
+            <button type="button" aria-current={settingsTab === 'phone' ? 'page' : undefined}
+              onClick={() => selectSettings('phone')}><Smartphone size={16} /> {t('Connect phone')}</button>
             <button type="button" aria-current={settingsTab === 'proactive' ? 'page' : undefined}
               onClick={() => selectSettings('proactive')}><Sparkles size={16} /> {t('Proactive assistance')}</button>
             <button type="button" aria-current={settingsTab === 'personality' ? 'page' : undefined}
@@ -578,6 +581,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
               : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} />
               : settingsTab === 'agents' ? hostReady && <Agents focus={agentAccount} />
               : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />
+              : settingsTab === 'phone' ? <PhonePairing userId={userId} />
               : settingsTab === 'web-search' || settingsTab === 'image-generation' ? <ToolProviders key={settingsTab} userId={userId} page={settingsTab} /> : null}</Page>
           </div>
         </div>}

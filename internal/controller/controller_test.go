@@ -23,6 +23,7 @@ type memoryStore struct {
 	startErrors map[string]error
 	sessions    map[string]Session
 	signIns     map[string]int64
+	pairings    map[string]Pairing
 }
 
 func (s *memoryStore) CheckHostStart(_ context.Context, id string) error {

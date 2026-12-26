@@ -65,7 +65,8 @@ async function run() {
     adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:' + port, 'tcp:' + port)
     adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity')
     await wait(2500); started = true
-    await find('Server address', undefined, 90)
+    await find('Manual', undefined, 90); await tap('Manual')
+    await find('Server address')
     // The keyboard covers the lower fields, so it is closed after each one.
     for (const [label, text] of [['Server address', 'http://127.0.0.1:' + port], ['Account', 'desktop-fixture'], ['Password', 'fixture-password']]) { await type(label, text); await hideKeyboard() }
     shot('filled'); await tap('Sign in')

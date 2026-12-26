@@ -110,9 +110,13 @@ func OpenSession(ctx context.Context, store AccountStore, user string) (SignIn, 
 	if err != nil {
 		return SignIn{}, err
 	}
+	return openSession(ctx, store, user, hashToken(account.PasswordHash))
+}
+
+func openSession(ctx context.Context, store AccountStore, user, credential string) (SignIn, error) {
 	token := rand.Text()
 	access := appAccess(token)
-	session := Session{User: user, Credential: hashToken(account.PasswordHash), AppAccess: hashToken(access)}
+	session := Session{User: user, Credential: credential, AppAccess: hashToken(access)}
 	if err := store.SaveSession(ctx, hashToken(token), session); err != nil {
 		return SignIn{}, err
 	}

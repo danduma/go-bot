@@ -1,0 +1,37 @@
+{
+  "valid": [
+    {
+      "name": "https address with a port",
+      "text": "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwczovL2thbWkuZXhhbXBsZS50cy5uZXQ6NDI2MjQiLCJjb2RlIjoic3ludGhldGljLWNvZGUtMDAwMSJ9",
+      "server": "https://kami.example.ts.net:42624",
+      "code": "synthetic-code-0001"
+    },
+    {
+      "name": "plain http on a home network",
+      "text": "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwOi8vMTkyLjE2OC4xLjEwOjgwODAiLCJjb2RlIjoiQWJDXy0xMjMifQ",
+      "server": "http://192.168.1.10:8080",
+      "code": "AbC_-123"
+    },
+    {
+      "name": "address with a path and characters outside ASCII",
+      "text": "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwczovL2vDpG1pLmV4YW1wbGUvZ3LDtsOfZSIsImNvZGUiOiLRgdC40L3RgtC10YLQuNC60LAt4pyTIn0",
+      "server": "https://kämi.example/größe",
+      "code": "синтетика-✓"
+    }
+  ],
+  "invalid": [
+    "",
+    "kami-pair:v1:",
+    "kami-pair:v2:eyJzZXJ2ZXIiOiJodHRwczovL2thbWkuZXhhbXBsZS50cy5uZXQ6NDI2MjQiLCJjb2RlIjoic3ludGhldGljLWNvZGUtMDAwMSJ9",
+    "https://kami.example",
+    "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwczovL2thbWkuZXhhbXBsZS50cy5uZXQ6NDI2MjQiLCJjb2RlIjoic3ludGhldGljLWNvZGUtMDAwMSJ9=",
+    "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwczovL2thbWkuZXhhbXBsZSJ9",
+    "kami-pair:v1:eyJjb2RlIjoic3ludGhldGljIn0",
+    "kami-pair:v1:eyJzZXJ2ZXIiOiIiLCJjb2RlIjoic3ludGhldGljIn0",
+    "kami-pair:v1:eyJzZXJ2ZXIiOiJodHRwczovL2thbWkuZXhhbXBsZSIsImNvZGUiOjd9",
+    "kami-pair:v1:bnVsbA",
+    "kami-pair:v1:W10",
+    "kami-pair:v1:bm90IGpzb24",
+    "kami-pair:v1:_w"
+  ]
+}

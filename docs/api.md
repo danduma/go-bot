@@ -18,6 +18,20 @@ gets a new password. Stopping the Host or restarting the server keeps them. The
 server stores only a hash of each token. After ten failed attempts, an account
 refuses sign-ins for 15 minutes.
 
+A signed-in client can let one more device in without the password.
+`POST /v1/pairings` with `{}` returns `{"code":"…","expiresAt":"…"}`. The code works
+once, for five minutes, and ends early when the client that made it signs out or the
+account gets a new password. The new device sends `{"code":"…"}` to
+`POST /v1/pairings/redeem` with `X-Kami-Session: token` and receives the same reply as
+from `POST /v1/session`, with a session of its own. A malformed request returns `400`;
+a wrong, used or expired code returns `410 pairing_code_invalid`.
+
+**Settings → Connect phone** shows the code as a QR code and as text. Both contain
+`kami-pair:v1:` followed by the unpadded base64url form of the UTF-8 JSON
+`{"server":"https://kami.example.com","code":"…"}`. `server` is an origin that the phone
+can reach. [Test vectors](../api/pairing-vectors.json) are shared by the clients. Whoever
+has the text can sign in, so do not log it or put it in a URL.
+
 Requests without a valid session return `401 sign_in_required`. Clients may name
 the account they show in `X-User-ID`; a mismatch returns the same error.
 

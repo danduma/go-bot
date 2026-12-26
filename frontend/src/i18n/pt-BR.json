@@ -1700,5 +1700,20 @@
   "Found while answering": "Encontrada ao responder",
   "Chosen for this message": "Escolhida para esta mensagem",
   "Updated": "Atualizado",
-  "Show what changed": "Mostrar o que mudou"
+  "Show what changed": "Mostrar o que mudou",
+  "Connect phone": "Conectar celular",
+  "Sign in to the Kami app on your phone without typing your password. Scan the code with the app, or copy it there as text.": "Entre no app do Kami no celular sem digitar a senha. Escaneie o código com o app ou copie-o para lá como texto.",
+  "Your phone will connect to {address}.": "Seu celular vai se conectar a {address}.",
+  "Enter an address such as https://kami.example.com or 192.168.1.20:8080.": "Digite um endereço como https://kami.example.com ou 192.168.1.20:8080.",
+  "You opened Kami at an address that only works on this computer. Enter one that your phone can reach, such as this computer’s Tailscale name or its address in your Wi-Fi network.": "Você abriu o Kami em um endereço que só funciona neste computador. Digite um que seu celular consiga acessar, como o nome deste computador no Tailscale ou o endereço dele na sua rede Wi-Fi.",
+  "This address is not encrypted. Use it only over Tailscale or in a network you trust.": "Este endereço não é criptografado. Use-o somente pelo Tailscale ou em uma rede em que você confia.",
+  "Anyone who uses this code gets full access to your account. Show it only to your own phone. It works once and expires after five minutes.": "Qualquer pessoa que usar este código terá acesso total à sua conta. Mostre-o somente ao seu próprio celular. Ele funciona uma vez e expira em cinco minutos.",
+  "Create code": "Criar código",
+  "Create new code": "Criar novo código",
+  "Creating code…": "Criando código…",
+  "Could not create a code. Try again.": "Não foi possível criar o código. Tente novamente.",
+  "This code has expired. Create a new one.": "Este código expirou. Crie um novo.",
+  "Code to scan with your phone": "Código para escanear com o celular",
+  "Expires in {time}": "Expira em {time}",
+  "Code as text": "Código como texto"
 }

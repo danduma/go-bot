@@ -1700,5 +1700,20 @@
   "Found while answering": "답변하면서 찾음",
   "Chosen for this message": "이 메시지를 위해 선택",
   "Updated": "업데이트됨",
-  "Show what changed": "바뀐 내용 보기"
+  "Show what changed": "바뀐 내용 보기",
+  "Connect phone": "휴대폰 연결",
+  "Sign in to the Kami app on your phone without typing your password. Scan the code with the app, or copy it there as text.": "비밀번호를 입력하지 않고 휴대폰의 Kami 앱에 로그인하세요. 앱으로 코드를 스캔하거나 텍스트로 복사해 앱에 붙여 넣으세요.",
+  "Your phone will connect to {address}.": "휴대폰이 {address}에 연결됩니다.",
+  "Enter an address such as https://kami.example.com or 192.168.1.20:8080.": "https://kami.example.com 또는 192.168.1.20:8080과 같은 주소를 입력하세요.",
+  "You opened Kami at an address that only works on this computer. Enter one that your phone can reach, such as this computer’s Tailscale name or its address in your Wi-Fi network.": "지금 Kami를 연 주소는 이 컴퓨터에서만 작동합니다. 이 컴퓨터의 Tailscale 이름이나 Wi-Fi 네트워크 주소처럼 휴대폰에서 접속할 수 있는 주소를 입력하세요.",
+  "This address is not encrypted. Use it only over Tailscale or in a network you trust.": "이 주소는 암호화되지 않습니다. Tailscale을 통해서나 신뢰하는 네트워크에서만 사용하세요.",
+  "Anyone who uses this code gets full access to your account. Show it only to your own phone. It works once and expires after five minutes.": "이 코드를 사용하는 사람은 누구나 내 계정에 대한 전체 접근 권한을 얻습니다. 본인의 휴대폰에만 보여 주세요. 한 번만 사용할 수 있으며 5분 후 만료됩니다.",
+  "Create code": "코드 만들기",
+  "Create new code": "새 코드 만들기",
+  "Creating code…": "코드 만드는 중…",
+  "Could not create a code. Try again.": "코드를 만들 수 없습니다. 다시 시도하세요.",
+  "This code has expired. Create a new one.": "이 코드는 만료되었습니다. 새 코드를 만드세요.",
+  "Code to scan with your phone": "휴대폰으로 스캔할 코드",
+  "Expires in {time}": "{time} 후 만료",
+  "Code as text": "텍스트 코드"
 }

@@ -119,3 +119,8 @@
 .model-action-menu .danger { color: var(--danger); }
 .model-connection-form { margin-top: 16px; padding: 0; border: 0; background: transparent; }
 .model-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.phone-warning { margin: 14px 0; font-size: 13px; line-height: 1.6; }.phone-warning strong { font-weight: 550; }
+.phone-code { display: grid; justify-items: start; gap: 12px; margin-top: 22px; max-width: 700px; }.phone-code p { margin: 0; }
+.phone-qr { width: min(100%, 300px); height: auto; border: 1px solid var(--line); border-radius: 11px; }
+.phone-code label { display: grid; gap: 8px; width: 100%; font-size: 12px; font-weight: 500; }
+.phone-code textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); color: var(--ink); font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; resize: none; }

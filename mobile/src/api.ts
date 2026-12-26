@@ -4,6 +4,7 @@ import { clientIdentityHeader, encodeClientIdentity, type ClientDevice } from '.
 import type { PermissionMode, SessionPermission } from '../../frontend/src/chat/permissions'
 import { fetch } from 'expo/fetch'
 import { File } from 'expo-file-system'
+import { Platform } from 'react-native'
 import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
@@ -15,6 +16,8 @@ import type { Outcome } from '../../frontend/src/chat/opened'
 import type { Timing } from '../../frontend/src/chat/timing'
 import type { LibraryEntry } from './library'
 import type { Session } from './session'
+import { certificateProblem, type Reply } from './signIn/address'
+import { SignInProblem } from './signIn/strings'
 import type { ProactiveStatus } from '../../frontend/src/settings/proactiveState'
 
 export type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionRow }
@@ -33,12 +36,29 @@ export class ApiError extends Error {
 export function normalizeProfile(profile: Profile): Profile {
   const account = profile.account.trim()
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(account)) throw new Error('账号使用 1–64 位小写字母、数字、下划线或连字符，以字母或数字开头。')
-  const raw = profile.server.trim()
+  return { account, server: normalizeServer(profile.server) }
+}
+
+export function normalizeServer(server: string): string {
+  const raw = server.trim()
   if (!/^https?:\/\//i.test(raw) || /[\s\\]/.test(raw)) throw new Error('请输入完整的 HTTP 或 HTTPS 地址。')
   let url: URL
   try { url = new URL(raw) } catch { throw new Error('服务器地址格式有误。') }
   if (!url.hostname || url.username || url.password || url.search || url.hash) throw new Error('服务器地址格式有误。')
-  return { account, server: url.href.replace(/\/+$/, '') }
+  return url.href.replace(/\/+$/, '')
+}
+
+/** Asks whether a server is there, with nothing in the request about the user. */
+export async function askServer(server: string): Promise<Reply> {
+  const deadline = new AbortController(), timer = setTimeout(() => deadline.abort(), 5000)
+  try {
+    const { status } = await fetch(normalizeServer(server) + '/readyz', { credentials: 'omit', redirect: 'error', signal: deadline.signal })
+    return status === 200 ? 'ready' : 'other'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (/redirect is not allowed/i.test(message)) return 'other'
+    return certificateProblem(message, new URL(server).hostname, Platform.OS) ? 'certificate' : 'none'
+  } finally { clearTimeout(timer) }
 }
 
 export function problem(error: unknown, fallback = '操作未完成，请重试。') {
@@ -77,6 +97,19 @@ export class Controller {
     const init = json('POST', { userId: profile.account, password })
     const session = await signedOut.request<Session>(create ? '/v1/accounts' : '/v1/session', { ...init, headers: { ...init.headers, 'X-Kami-Session': 'token' } })
     if (!session.token) throw new Error('这个地址未返回 Kami 账号数据。')
+    return session
+  }
+  /** Signs in with the code of a QR code or connection string, which works once. */
+  static async redeem(server: string, code: string): Promise<Session> {
+    const signedOut = new Controller({ server, account: '' }, { userId: '', token: '', appAccess: '' })
+    await signedOut.response('/readyz', undefined, 8000)
+    const init = json('POST', { code })
+    const session = await signedOut.request<Session>('/v1/pairings/redeem', { ...init, headers: { ...init.headers, 'X-Kami-Session': 'token' } }).catch(error => {
+      if (error instanceof ApiError && (error.status === 400 || error.status === 410)) throw new SignInProblem('codeExpired')
+      if (error instanceof ApiError && error.status === 404) throw new SignInProblem('serverTooOld')
+      throw error
+    })
+    if (!session.token || !session.userId) throw new Error('这个地址未返回 Kami 账号数据。')
     return session
   }
   signOut() { return this.request<void>('/v1/session', { method: 'DELETE' }, 8000) }
