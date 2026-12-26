@@ -209,4 +209,4 @@
 
 .extension-auth-file { display: grid; justify-items: start; gap: 12px; padding: 22px; border: 1px dashed var(--line); border-radius: 15px; background: var(--canvas); color: var(--muted); }
 .extension-auth-file p { margin: 0; font-size: 13px; line-height: 1.65; }
-.extension-auth-file .extension-file-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; overflow: hidden; }
+.model-form .extension-file-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; overflow: hidden; }

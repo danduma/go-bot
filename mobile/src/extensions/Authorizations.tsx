@@ -12,6 +12,7 @@ import { loopbackReceiver } from './loopbackReceiver'
 import { useMCPAuthorization } from '../../../frontend/src/extensions/useMCPAuthorization'
 import { authorizationEntryLabels, connectionLabel, connectionTitle, mcpAuthorizationLabel, mcpAuthorizationRunning } from '../../../frontend/src/extensions/connections'
 import { Choice } from './Choice'
+import { JSONFile } from './JSONFile'
 import { Bell } from '../agents/Bell'
 import { Feedback, TextAction, Toolbar, type ScreenProps, x } from './shared'
 
@@ -90,6 +91,7 @@ export function MCPDetails({ state }: { state: ReturnType<typeof useMCPAuthoriza
 }
 function Question({ prompt, busy, onAnswer }: { prompt: AuthorizationPrompt; busy: boolean; onAnswer: (answer?: string, decline?: boolean) => void }) {
   const { t } = useLocale(), [answer, setAnswer] = useState('')
+  const jsonFile = prompt.kind !== 'select' && prompt.webInput === 'json-file'
   return <Panel style={a.panel}>
     {prompt.kind === 'text' && prompt.loopback && authorizationURL(prompt.loopback.authorizationUrl) && <Pressable accessibilityRole="link" style={a.link} onPress={() => { void Linking.openURL(authorizationURL(prompt.loopback!.authorizationUrl)!).catch(() => {}) }}><Text style={a.linkText}>{t('Continue in browser')}</Text><ExternalLink size={15} color={accent} /></Pressable>}
     {prompt.kind === 'select' ? <>
@@ -97,8 +99,9 @@ function Question({ prompt, busy, onAnswer }: { prompt: AuthorizationPrompt; bus
       {prompt.options.map(option => <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: answer === option.id, disabled: busy }} disabled={busy} onPress={() => setAnswer(option.id)} style={({ pressed }) => [a.option, answer === option.id && a.selected, pressed && s.pressed]}>
         <View style={[a.radio, answer === option.id && { borderColor: accent }]}>{answer === option.id && <View style={a.dot} />}</View><View style={{ flex: 1, gap: 5 }}><Text style={s.body}>{t(option.label)}</Text>{option.description && <Text style={s.meta}>{t(option.description)}</Text>}</View>
       </Pressable>)}
-    </> : <Field label={t(prompt.message)} value={answer} onChangeText={setAnswer} placeholder={prompt.placeholder} editable={!busy} secureTextEntry={prompt.kind === 'secret'} autoCapitalize="none" autoCorrect={false} maxLength={16384} />}
-    <Button primary label={t('Continue')} busy={busy} disabled={prompt.kind === 'select' && !answer} onPress={() => { onAnswer(answer); setAnswer('') }} />
+    </> : jsonFile ? <><Text style={a.question}>{t('Select a JSON configuration file.')}</Text><Text style={s.meta}>{t('Choose the client JSON downloaded from your provider. It will be parsed and submitted automatically.')}</Text><JSONFile busy={busy} onChoose={onAnswer} /></>
+      : <Field label={t(prompt.message)} value={answer} onChangeText={setAnswer} placeholder={prompt.placeholder} editable={!busy} secureTextEntry={prompt.kind === 'secret'} autoCapitalize="none" autoCorrect={false} maxLength={16384} />}
+    {!jsonFile && <Button primary label={t('Continue')} busy={busy} disabled={prompt.kind === 'select' && !answer} onPress={() => { onAnswer(answer); setAnswer('') }} />}
     <TextAction label="Not now" disabled={busy} onPress={() => onAnswer(undefined, true)} />
   </Panel>
 }

@@ -94,8 +94,8 @@ plugin's default permission request.
    a **Desktop app** OAuth client JSON. While testing, add your Google email as
    a test user. This is not the Kami account name.
 2. Install and enable Google Workspace. Open **Accounts and authorization → Connect
-   Google account**. On Web, select the downloaded JSON file; it is parsed and submitted automatically.
-   On mobile, paste the JSON in the protected input. It is saved
+   Google account**. Select the downloaded JSON file; it is parsed and submitted automatically.
+   On a phone, first save the file there, for example from a message to yourself. It is saved
    only in your native Host directory; later connections reuse it.
 3. Choose read-only or read-and-write permissions. Open the link in your own
    browser, sign in to Google and approve access.

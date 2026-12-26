@@ -3,7 +3,7 @@ import { Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native
 import { CalendarDays, Check, Folder, Mail, Plug } from 'lucide-react-native'
 import type { ConnectCard as Card } from '../../../frontend/src/chat/cards/card'
 import type { ConnectionField } from '../../../frontend/src/api/connectionCalls'
-import { googleSetup, setupInput, signInAddress, type ConnectFlow } from '../../../frontend/src/connections/connectChat'
+import { clientFile, googleSetup, setupInput, setupPath, signInAddress, type ConnectFlow } from '../../../frontend/src/connections/connectChat'
 import { connectText } from '../../../frontend/src/connections/text'
 import { permissionText, type PermissionText } from '../../../frontend/src/connections/permissionText'
 import { connectView, explanation, permissionHints } from '../../../frontend/src/connections/permissions'
@@ -12,6 +12,7 @@ import { connectSetupText, setupNotes } from '../../../frontend/src/connections/
 import { useConnectFlow } from '../../../frontend/src/connections/useConnectFlow'
 import { useConnectAuthorization } from '../../../frontend/src/connections/useConnectAuthorization'
 import { AuthorizationProgress, MCPDetails } from '../extensions/Authorizations'
+import { JSONFile } from '../extensions/JSONFile'
 import { CardFrame } from '../cards/CardView'
 import { useLocale } from '../locale'
 import { accent, Button, Field, Hint, ink, muted, s, Sheet, SheetScroll } from '../ui'
@@ -96,23 +97,28 @@ function Setup({ card, flow, busy, open, check }: { card: Card; flow: ConnectFlo
   const { t, language } = useLocale(), [values, setValues] = useState<Record<string, string>>({})
   const st = (key: string) => connectSetupText(language, key), ct = (key: Parameters<typeof connectText>[1]) => connectText(language, key)
   const step = flow.step!, guide = card.service === 'google' ? googleSetup[step] : undefined, input = setupInput(flow, values)
-  // Offered before the guided steps, for someone who already has a client.
-  const existing = step === 'project' ? flow.fields?.find(field => field.id === 'desktopJSON') : undefined
+  const [path, setPath] = useState(() => setupPath(flow))
+  const file = path === 'have' || !path && flow.fields?.some(field => field.id === clientFile)
   const change = (id: string, value: string) => setValues(before => ({ ...before, [id]: value }))
   const field = (field: ConnectionField) => field.id === 'confirmation'
     ? <View key={field.id} style={{ gap: 6 }}><Text style={s.body}>{st(field.label)}</Text><Switch accessibilityLabel={st(field.label)} disabled={busy} value={values[field.id] === 'true'} onValueChange={value => change(field.id, String(value))} /></View>
-    : <Field key={field.id} label={st(t(field.label))} placeholder={field.placeholder} secureTextEntry={field.secret && field.id !== 'desktopJSON'} multiline={field.id === 'desktopJSON'} autoCorrect={false} autoCapitalize="none" maxLength={8192}
+    : <Field key={field.id} label={st(t(field.label))} placeholder={field.placeholder} secureTextEntry={field.secret} autoCorrect={false} autoCapitalize="none" maxLength={8192}
       editable={!busy} value={values[field.id] ?? (field.secret ? '' : field.default ?? '')} onChangeText={value => change(field.id, value)} />
   return <View style={{ gap: 10 }}>
-    {existing && <><Text style={s.body}>{st(setupNotes.existing)}</Text>{field(existing)}</>}
-    {guide && <><Text accessibilityRole="header" style={styles.name}>{ct(guide.title)}</Text><Text style={s.body}>{ct(guide.text)}</Text><Button label={t('Open the setup page')} onPress={() => void open(guide.url)} /><Text style={s.body}>{st(setupNotes[step])}</Text></>}
-    {!!flow.redirect && <Text selectable style={s.meta}>{t('Redirect address')}: {flow.redirect}</Text>}
-    {flow.fields?.filter(item => item !== existing).map(field)}
-    <Button primary label={ct('Check this step')} busy={busy} disabled={input.missing} onPress={() => { void check(input.values).then(saved => { if (saved) setValues({}) }) }} />
+    {path && <View accessibilityRole="tablist" style={styles.paths}>{([['have', 'Have credentials'], ['create', 'Create new']] as const).map(([id, label]) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: path === id, disabled: busy }} disabled={busy}
+      onPress={() => setPath(id)} style={[styles.path, path === id && styles.pathOn]}><Text numberOfLines={1} style={[s.caption, path === id && { color: ink, fontWeight: '600' }]}>{st(label)}</Text></Pressable>)}</View>}
+    {path === 'have' ? <Text style={s.body}>{st(setupNotes.existing)}</Text>
+      : guide && <><Text accessibilityRole="header" style={styles.name}>{ct(guide.title)}</Text><Text style={s.body}>{ct(guide.text)}</Text><Button label={t('Open the setup page')} onPress={() => void open(guide.url)} /><Text style={s.body}>{st(setupNotes[step])}</Text></>}
+    {!!flow.redirect && path !== 'have' && <Text selectable style={s.meta}>{t('Redirect address')}: {flow.redirect}</Text>}
+    {file ? <JSONFile busy={busy} onChoose={json => void check({ [clientFile]: json })} />
+      : <>{input.fields.map(field)}<Button primary label={ct('Check this step')} busy={busy} disabled={input.missing} onPress={() => { void check(values).then(saved => { if (saved) setValues({}) }) }} /></>}
   </View>
 }
 
 const styles = StyleSheet.create({
+  paths: { flexDirection: 'row', padding: 3, borderRadius: 24, backgroundColor: '#f3f4f5' },
+  path: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: 21 },
+  pathOn: { backgroundColor: '#fff', boxShadow: '0 2px 9px rgba(23,25,28,0.07)' },
   promise: { color: muted, fontSize: 15, lineHeight: 21 },
   more: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   moreText: { color: ink, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },

@@ -19,11 +19,12 @@ async function main() {
   const errors = [], requests = []
   const attempt = { id: 'attempt-1', key: 'connector/google', method: 'browser', status: 'running', prompts: [], notices: [], createdAt: 1, updatedAt: 1 }
   const adapters = {
-    native: `import React from 'react'; export const View=({children})=><div>{children}</div>; export const Pressable=({children,onPress})=><button onClick={onPress}>{children}</button>; export const StyleSheet={create:x=>x,hairlineWidth:1}; export const Text=({children})=><span>{children}</span>; export const Switch=()=>{throw Error('Unexpected confirmation')}; export const Linking={openURL:()=>{throw Error('Unexpected external link')}};`,
+    native: `import React from 'react'; export const View=({children})=><div>{children}</div>; export const Pressable=({children,onPress,accessibilityRole,accessibilityState})=><button role={accessibilityRole} aria-selected={accessibilityState?.selected} onClick={onPress}>{children}</button>; export const StyleSheet={create:x=>x,hairlineWidth:1}; export const Text=({children})=><span>{children}</span>; export const Switch=()=>{throw Error('Unexpected confirmation')}; export const Linking={openURL:()=>{throw Error('Unexpected external link')}};`,
     ui: `import React from 'react'; export const s={}; export const Hint=({children})=>children?<p role="alert">{children}</p>:null; export const Button=({label,onPress,disabled,busy})=><button disabled={disabled||busy} onClick={onPress}>{label}</button>; export const Field=({label,value,onChangeText,secureTextEntry})=><label>{label}<input type={secureTextEntry?'password':'text'} value={value} onChange={e=>onChangeText(e.target.value)}/></label>; export const Sheet=({title,children})=><div role="dialog" aria-label={title}>{children}</div>; export const SheetScroll=({children})=><div>{children}</div>; export const accent='#000',ink='#000',muted='#000';`,
     frame: `import React from 'react'; export const CardFrame=({title,children,note})=><section role="region" aria-label={title}><p>{note}</p>{children}</section>;`,
     auth: `export const AuthorizationProgress=()=><span>Sign-in progress</span>; export const MCPDetails=()=>{throw Error('Unexpected authorization')};`,
-    files: `export const Paths={document:'synthetic'}; export class File {exists=true; text(){return Promise.resolve(localStorage.getItem('native-language')||'')} create(){} write(value){localStorage.setItem('native-language',value)}}`,
+    files: `export const Paths={document:'synthetic'}; export class File {constructor(uri){this.uri=uri} exists=true; size=1; delete(){window.deletedCopies=(window.deletedCopies||0)+1} text(){if(this.uri==='picked')return Promise.resolve(window.pickedJSON); return Promise.resolve(localStorage.getItem('native-language')||'')} create(){} write(value){localStorage.setItem('native-language',value)}}`,
+    picker: `export const getDocumentAsync=async()=>window.pickedJSON?{canceled:false,assets:[{uri:'picked',name:'client_secret.json'}]}:{canceled:true,assets:null};`,
     device: `export const getLocales=()=>navigator.languages.map(languageTag=>({languageTag}));`,
   }
   try {
@@ -42,7 +43,7 @@ const Card=native?MobileCard:ConnectCard;
 createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocaleProvider><Language/><CardContext.Provider value={{calls,active:true,busy:false,replies:new Map(),send:()=>{throw Error('Unexpected message')},openConnections:()=>{throw Error('Unexpected Settings')}}}><Card callId="saved-call" card={{component:'Connect',text:'Connect Google',service:'google'}}/></CardContext.Provider></MobileLocaleProvider></LocaleProvider>);`)
     const modules = await fs.realpath(root + '/frontend/node_modules')
     const { build } = await import(pathToFileURL(modules + '/vite/dist/node/index.js'))
-    const alias = { 'react-dom': modules + '/react-dom', react: modules + '/react', 'lucide-react-native': modules + '/lucide-react', 'react-native': work + '/native.tsx', 'expo-file-system': work + '/files.tsx', 'expo-localization': work + '/device.tsx' }
+    const alias = { 'react-dom': modules + '/react-dom', react: modules + '/react', 'lucide-react-native': modules + '/lucide-react', 'react-native': work + '/native.tsx', 'expo-file-system': work + '/files.tsx', 'expo-localization': work + '/device.tsx', 'expo-document-picker': work + '/picker.tsx' }
     await build({ configFile: false, logLevel: 'error', root: work, resolve: { alias }, plugins: [{name:'native-visual-adapters',enforce:'pre',resolveId(id, importer){
       if (!importer?.startsWith(mobile)) return
       if (id === '../ui') return work + '/ui.tsx'
@@ -94,7 +95,9 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       await page.goto(origin+(native?'/?mobile':'/'))
       const card=page.getByRole('region',{name:/Gmail/})
       await page.getByRole('combobox').selectOption('ja')
+      const tab=(language,name)=>card.getByRole('tab',{name:connectSetupText(language,name),exact:true})
       const field=(language,name)=>card.getByLabel(connectSetupText(language,name),{exact:true})
+      await tab('ja','Create new').click()
       await field('ja','Google Cloud project ID').fill('synthetic-project')
       await field('ja','Temporary Cloud access token').fill('synthetic-token')
       await card.getByRole('button',{name:'この手順を確認',exact:true}).click()
@@ -107,7 +110,10 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       for(const language of ['en','zh-CN','zh-TW','es','ja','pt-BR','fr','de','ko']) {
         await page.getByRole('combobox').selectOption(language)
         await card.getByRole('alert').filter({hasText:connectSetupError(language,diagnostic)}).waitFor()
+        await card.getByText(connectSetupText(language,setupNotes.project),{exact:true}).waitFor()
+        await tab(language,'Have credentials').click()
         await card.getByText(connectSetupText(language,setupNotes.existing),{exact:true}).waitFor()
+        await tab(language,'Create new').click()
       }
       await fs.writeFile(stateFile,JSON.stringify({...initial,error:httpDiagnostic}))
       await page.reload()
@@ -116,15 +122,24 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       await fs.writeFile(stateFile,JSON.stringify(initial))
       await page.reload()
       await page.getByRole('combobox').selectOption('en')
-      const submit=card.getByRole('button',{name:'Check this step',exact:true})
-      assert.equal(await submit.isDisabled(),true)
+      const choose=card.getByRole('button',{name:'Choose JSON file',exact:true})
+      await tab('en','Create new').click()
       await field('en','Temporary Cloud access token').fill('synthetic-token')
-      await field('en','Downloaded Desktop client JSON').fill(existingJSON)
-      await submit.click()
+      await tab('en','Have credentials').click()
+      assert.equal(await card.getByRole('textbox').count(),0)
+      const pick=async text=>{
+        if(native) { await page.evaluate(value=>{window.pickedJSON=value},text); await choose.click() }
+        else await card.locator('input[type=file]').setInputFiles({name:'client_secret.json',mimeType:'application/json',buffer:Buffer.from(text)})
+      }
+      if(native) { await choose.click(); assert.equal(await choose.isEnabled(),true,'closing the picker changes nothing') }
+      await pick('not JSON')
+      await card.getByText('Select a valid JSON configuration file.',{exact:true}).waitFor()
+      await pick(existingJSON)
       await card.getByText('Finish signing in with Google to go on.').waitFor()
       await page.getByRole('dialog').waitFor()
       assert.deepEqual(requests.at(-1),{step:'project',values:{desktopJSON:existingJSON}})
-      assert.equal(await field('en','Downloaded Desktop client JSON').count(),0)
+      assert.equal(await choose.count(),0)
+      if(native) assert.equal(await page.evaluate(()=>window.deletedCopies),2,'no copy of the secret stays behind')
       await page.close()
     }
     assert.equal(requests.length,4); assert.deepEqual(errors,[])

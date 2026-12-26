@@ -225,7 +225,7 @@ func googleDesktopValues(project string, values map[string]string) (map[string]s
 		} `json:"installed"`
 	}
 	if json.Unmarshal([]byte(values[desktopJSON.ID]), &document) != nil || document.Installed == nil {
-		return nil, invalid("paste the downloaded Desktop app client JSON (installed), not a Web client")
+		return nil, invalid("choose the JSON file of a Desktop app client, not a Web client")
 	}
 	c := document.Installed
 	id, secret := strings.TrimSpace(c.ID), strings.TrimSpace(c.Secret)

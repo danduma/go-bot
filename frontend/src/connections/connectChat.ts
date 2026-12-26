@@ -39,13 +39,23 @@ export const googleSetup = {
   credentials: { title: 'Google client', text: 'Create a Desktop app OAuth client and download its JSON. Sign-in returns to the address below.', url: 'https://console.cloud.google.com/auth/clients' },
 } as const
 
-/** What a step still needs and sends. An existing client's JSON replaces the guided
- * project check, so nothing else typed there is required or leaves the device. */
+/** The file of a client the owner already has. Choosing it answers its step alone. */
+export const clientFile = 'desktopJSON'
+export type SetupPath = 'have' | 'create'
+
+/** The first step serves an owner who has a client, and one who must create it. */
+export function setupPath(flow: ConnectFlow): SetupPath | undefined {
+  if (flow.step !== 'project' || !flow.fields?.some(field => field.id === clientFile)) return
+  // A saved problem with the project check belongs to the guided steps.
+  return flow.error && !flow.error.includes('JSON') ? 'create' : 'have'
+}
+
+/** What a step still needs besides a file. */
 export function setupInput(flow: ConnectFlow | undefined, values: Record<string, string>) {
-  const existing = flow?.step === 'project' && !!values.desktopJSON?.trim()
-  const required = (field: ConnectionField) => !existing && !field.optional && !field.default
-  const missing = !!flow?.fields?.some(field => required(field) && !(field.id === 'confirmation' ? values[field.id] === 'true' : values[field.id]?.trim()))
-  return { required, missing, values: existing ? { desktopJSON: values.desktopJSON } : values }
+  const fields = flow?.fields?.filter(field => field.id !== clientFile) ?? []
+  const required = (field: ConnectionField) => !field.optional && !field.default
+  const missing = fields.some(field => required(field) && !(field.id === 'confirmation' ? values[field.id] === 'true' : values[field.id]?.trim()))
+  return { fields, required, missing }
 }
 
 /** Browser authorization stays in the existing provider/loopback flow. */

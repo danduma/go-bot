@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { connectSetupText, setupNotes } from '../src/connections/setupText.ts'
+import { setupInput, setupPath, type ConnectFlow } from '../src/connections/connectChat.ts'
+
+test('the first Google step offers a ready client first, and returns to the guided steps after their error', () => {
+  const flow: ConnectFlow = { service: 'google', status: 'setup', step: 'project', fields: [{ id: 'desktopJSON', label: 'File', secret: true, optional: true }, { id: 'projectId', label: 'Project' }] }
+  assert.equal(setupPath(flow), 'have')
+  assert.equal(setupPath({ ...flow, error: 'choose the JSON file of a Desktop app client, not a Web client' }), 'have')
+  assert.equal(setupPath({ ...flow, error: 'Google did not return an active project' }), 'create')
+  assert.equal(setupPath({ ...flow, step: 'credentials' }), undefined)
+  assert.deepEqual(setupInput(flow, {}).fields.map(field => field.id), ['projectId'], 'the file is never typed')
+  assert.equal(setupInput(flow, {}).missing, true)
+  assert.equal(setupInput(flow, { projectId: 'p' }).missing, false)
+})
 
 test('Google setup distinguishes project checks, owner confirmation and credential sign-in in all languages', () => {
-  const labels = ['Google Cloud project ID', 'Temporary Cloud access token', 'I configured Personal mode for this project with its creator account', 'Downloaded Desktop client JSON']
+  const labels = ['Google Cloud project ID', 'Temporary Cloud access token', 'I configured Personal mode for this project with its creator account', 'Have credentials', 'Create new']
   assert.match(setupNotes.personal, /confirmation, not API verification/)
   assert.match(setupNotes.credentials, /during sign-in/)
   assert.match(setupNotes.project, /not saved/)
@@ -29,7 +41,7 @@ test('saved Google setup errors localize in all nine languages without losing AP
     'could not reach Google to check setup; retry with a current Cloud access token',
     'Google setup check returned HTTP 403; check the project, Cloud token and Resource Manager/Service Usage permissions',
     'Google returned an unreadable setup response',
-    'paste the downloaded Desktop app client JSON (installed), not a Web client',
+    'choose the JSON file of a Desktop app client, not a Web client',
     'the Desktop JSON must belong to the checked project',
     'the Desktop JSON has no client ID or client secret; download it again from Google',
   ]

@@ -7,7 +7,7 @@ import type { TranscriptCache } from '../chat/transcriptCache'
 import { useLocale } from '../locale'
 import { authorizationLabel, authorizationURL, useAuthorization } from './useAuthorization'
 import { useReturnFocus } from './shared'
-import { readAuthorizationJSON } from './authorizationFile'
+import { JSONFile } from './JSONFile'
 import { useMCPAuthorization } from './useMCPAuthorization'
 import { authorizationEntryLabels, connectionLabel, connectionTitle, mcpAuthorizationLabel, mcpAuthorizationRunning } from './connections'
 
@@ -72,7 +72,6 @@ export function AuthorizationDialog({ state, model = false, connection = false }
 }
 function AuthorizationQuestion({ prompt, busy, onAnswer }: { prompt: AuthorizationPrompt; busy: boolean; onAnswer: (answer?: string, decline?: boolean) => void }) {
   const { t } = useLocale(), [answer, setAnswer] = useState(''), fields = useRef<HTMLFieldSetElement>(null)
-  const fileInput = useRef<HTMLInputElement>(null), [fileBusy, setFileBusy] = useState(false), [fileError, setFileError] = useState('')
   const jsonFile = prompt.kind !== 'select' && prompt.webInput === 'json-file'
   const loopback = prompt.kind === 'text' ? prompt.loopback : undefined, [callbackError, setCallbackError] = useState('')
   useEffect(() => { fields.current?.querySelector<HTMLElement>(jsonFile ? 'button' : 'input')?.focus() }, [])
@@ -81,19 +80,10 @@ function AuthorizationQuestion({ prompt, busy, onAnswer }: { prompt: Authorizati
     else onAnswer(answer)
     setAnswer('') }}>
     {prompt.kind === 'text' && prompt.loopback && authorizationURL(prompt.loopback.authorizationUrl) && <a href={authorizationURL(prompt.loopback.authorizationUrl)} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}
-    <fieldset ref={fields} disabled={busy || fileBusy}><legend>{t(jsonFile ? 'Select a JSON configuration file.' : prompt.message)}</legend>
+    <fieldset ref={fields} disabled={busy}><legend>{t(jsonFile ? 'Select a JSON configuration file.' : prompt.message)}</legend>
       {jsonFile ? <div className="extension-auth-file">
         <Upload size={23} strokeWidth={1.5} /><p>{t('Choose the client JSON downloaded from your provider. It will be parsed and submitted automatically.')}</p>
-        <input ref={fileInput} className="extension-file-input" aria-hidden="true" tabIndex={-1} type="file" accept=".json,application/json" onChange={async event => {
-          const input = event.currentTarget, file = input.files?.[0]
-          if (!file) return
-          setFileError(''); setFileBusy(true)
-          try { const value = await readAuthorizationJSON(file); onAnswer(value) }
-          catch (error) { setFileError(error instanceof Error ? error.message : 'Could not read this configuration file.') }
-          finally { input.value = ''; setFileBusy(false) }
-        }} />
-        <button type="button" className="model-secondary" onClick={() => fileInput.current?.click()}>{fileBusy ? <LoaderCircle size={16} className="extension-auth-spinner" /> : null}{t('Choose JSON file')}</button>
-        {fileError && <p role="alert" className="extension-diagnostic">{t(fileError)}</p>}
+        <JSONFile busy={busy} onChoose={onAnswer} />
       </div> : prompt.kind === 'select' ? <div className="extension-auth-options">{prompt.options.map(option => <label key={option.id} className={answer === option.id ? 'is-selected' : undefined}><input type="radio" name={prompt.id} value={option.id} checked={answer === option.id} onChange={() => setAnswer(option.id)} /><span><strong>{t(option.label)}</strong>{option.description && <small>{t(option.description)}</small>}</span></label>)}</div>
         : <input aria-label={t(prompt.message)} autoFocus type={prompt.kind === 'secret' ? 'password' : 'text'} value={answer} maxLength={16384} placeholder={prompt.placeholder} autoComplete="off" onChange={event => { setAnswer(event.target.value); setCallbackError('') }} />}
       {loopback && <p className="model-muted">{t(pasteCallbackHint, { address: new URL(loopback.redirectUri).host })}</p>}

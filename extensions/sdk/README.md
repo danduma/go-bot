@@ -168,9 +168,8 @@ rather than implementing this provider flow again.
 X and Google Workspace collect each user's own developer application configuration
 during authorization. Google requires a downloaded Desktop OAuth client JSON on
 first connection and reuses it from the native gws directory thereafter. A text/secret
-prompt may set `webInput: "json-file"`: Web offers a JSON file chooser, parses the
-file locally and sends the JSON as the same prompt answer; mobile retains the
-normal text/secret input. The file is not stored as a chat attachment. The
+prompt may set `webInput: "json-file"`: Web and mobile offer a JSON
+file chooser, parse the file locally and send the JSON as the same prompt answer. The file is not stored as a chat attachment. The
 [connection guide](../../docs/plugin-account-setup.md) explains both. Account tokens
 remain in the native CLI store. `ctx.host.info().instanceId` identifies the caller's
 existing Cordis instance when filtering Host state notifications; it does not add

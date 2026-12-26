@@ -24,8 +24,8 @@ application credentials in deployment `.env` files.
    Do not choose Web application, create a service-account key or put this JSON
    in the plugin source directory.
 6. In Kami's Google Workspace plugin, select **Accounts and authorization →
-   Connect Google account**. On Web, select the downloaded JSON file; it is parsed and submitted automatically.
-   On mobile, paste the JSON in the protected input on first connection. Then select permissions, open the Google link and consent.
+   Connect Google account**. Select the downloaded JSON file; it is parsed and submitted automatically.
+   On a phone, first save the file there, for example from a message to yourself. Then select permissions, open the Google link and consent.
 7. Copy the browser's complete localhost redirect URL into the panel even if
    its localhost page cannot open. Wait for the plugin to confirm connection.
 

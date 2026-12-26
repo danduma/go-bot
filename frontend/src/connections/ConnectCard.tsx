@@ -4,7 +4,7 @@ import type { ConnectCard as Card } from '../chat/cards/card'
 import { CardFrame } from '../chat/cards/CardView'
 import { useLocale } from '../locale'
 import type { ConnectionField } from '../api/connectionCalls'
-import { googleSetup, setupInput, signInAddress, type ConnectFlow } from './connectChat'
+import { clientFile, googleSetup, setupInput, setupPath, signInAddress, type ConnectFlow } from './connectChat'
 import { connectText } from './text'
 import { permissionText, type PermissionText } from './permissionText'
 import { connectView, explanation, permissionHints } from './permissions'
@@ -13,6 +13,7 @@ import { connectSetupText, setupNotes } from './setupText'
 import { useConnectFlow } from './useConnectFlow'
 import { useConnectAuthorization } from './useConnectAuthorization'
 import { AuthorizationDialog, MCPAuthorizationDialog } from '../extensions/Authorizations'
+import { JSONFile } from '../extensions/JSONFile'
 import './connect.css'
 
 const icons = { mail: Mail, calendar: CalendarDays, files: Folder } as const
@@ -86,21 +87,21 @@ function Setup({ card, flow, busy, check }: { card: Card; flow: ConnectFlow; bus
   const { t, language } = useLocale(), [values, setValues] = useState<Record<string, string>>({})
   const st = (key: string) => connectSetupText(language, key), ct = (key: Parameters<typeof connectText>[1]) => connectText(language, key)
   const step = flow.step!, guide = card.service === 'google' ? googleSetup[step] : undefined, input = setupInput(flow, values)
-  // Offered before the guided steps, for someone who already has a client.
-  const existing = step === 'project' ? flow.fields?.find(field => field.id === 'desktopJSON') : undefined
+  const [path, setPath] = useState(() => setupPath(flow))
+  const file = path === 'have' || !path && flow.fields?.some(field => field.id === clientFile)
   const change = (id: string, value: string) => setValues(before => ({ ...before, [id]: value }))
   const field = (field: ConnectionField) => <label key={field.id}>{st(t(field.label))}{field.id === 'confirmation'
     ? <input type="checkbox" required disabled={busy} checked={values[field.id] === 'true'} onChange={event => change(field.id, String(event.target.checked))} />
-    : field.id === 'desktopJSON' ? <textarea autoComplete="off" spellCheck={false} required={input.required(field)} disabled={busy} maxLength={8192} value={values[field.id] ?? ''} onChange={event => change(field.id, event.target.value)} />
     : <input type={field.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
       required={input.required(field)} maxLength={8192} placeholder={field.placeholder} disabled={busy}
       value={values[field.id] ?? (field.secret ? '' : field.default ?? '')} onChange={event => change(field.id, event.target.value)} />}</label>
-  const submit = (event: FormEvent) => { event.preventDefault(); void check(input.values).then(saved => { if (saved) setValues({}) }) }
-  return <form onSubmit={submit} className="model-form">
-    {existing && <><p>{st(setupNotes.existing)}</p>{field(existing)}</>}
-    {guide && <><strong>{ct(guide.title)}</strong><p>{ct(guide.text)}</p><a href={guide.url} target="_blank" rel="noreferrer">{t('Open the setup page')}</a><p>{st(setupNotes[step])}</p></>}
-    {flow.redirect && <p>{t('Redirect address')}: <code>{flow.redirect}</code></p>}
-    {flow.fields?.filter(item => item !== existing).map(field)}
-    <button type="submit" className="primary-button" disabled={busy || input.missing}>{ct('Check this step')}</button>
+  const submit = (event: FormEvent) => { event.preventDefault(); if (!file) void check(values).then(saved => { if (saved) setValues({}) }) }
+  return <form onSubmit={submit} className="model-form connect-setup">
+    {path && <div className="connect-paths" role="tablist">{([['have', 'Have credentials'], ['create', 'Create new']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={path === id} disabled={busy} onClick={() => setPath(id)}>{st(label)}</button>)}</div>}
+    {path === 'have' ? <p>{st(setupNotes.existing)}</p>
+      : guide && <><strong>{ct(guide.title)}</strong><p>{ct(guide.text)}</p><a href={guide.url} target="_blank" rel="noreferrer">{t('Open the setup page')}</a><p>{st(setupNotes[step])}</p></>}
+    {flow.redirect && path !== 'have' && <p>{t('Redirect address')}: <code>{flow.redirect}</code></p>}
+    {file ? <JSONFile primary busy={busy} onChoose={json => void check({ [clientFile]: json })} />
+      : <>{input.fields.map(field)}<button type="submit" className="primary-button" disabled={busy || input.missing}>{ct('Check this step')}</button></>}
   </form>
 }

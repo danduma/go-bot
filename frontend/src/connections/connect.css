@@ -14,3 +14,9 @@
 .connect-waiting strong { display: block; font-weight: 600; color: var(--ink); }
 .chat-card > p[role='alert'], .connect-refused { margin: 0; }
 .chat-card > p[role='alert'] { color: var(--danger); }
+
+.connect-setup { display: grid; gap: 12px; }
+.connect-setup > p { margin: 0; }
+.connect-paths { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
+.connect-paths button { flex: 1; min-height: 38px; padding: 6px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.connect-paths button[aria-selected='true'] { background: var(--canvas); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px #1414200d; }
