@@ -23,8 +23,8 @@ function elements(file: string, attribute: string) {
 test('the bell is in the header of every screen', () => {
   for (const [file, header] of [
     ['src/Apps.tsx', 'style={styles.head}'], ['src/AppMarket.tsx', 'style={s.toolbar}'], ['src/apps/OpenApps.tsx', 'style={[styles.bar,'],
-    ['src/board/Board.tsx', 'style={styles.head}'], ['src/Me.tsx', 'style={me.profile}'],
-    // These two pages of a plugin have their own header in place of the one in Me.
+    ['src/board/Board.tsx', 'style={styles.actions}'], ['src/Me.tsx', 'style={me.back}'], ['src/Me.tsx', 'style={me.profile}'],
+    // These two pages of a plugin have their own header in place of the ones in Me.
     ['src/extensions/Plugins.tsx', 'title="Plugin details"'], ['src/extensions/Authorizations.tsx', "'Accounts and authorization'"],
   ]) {
     const [row, ...more] = elements(file, header)

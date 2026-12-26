@@ -97,7 +97,7 @@ Host uses that registry to resolve the provider.
 
 In **Settings → AI → Web search**, set up a service, save its API key, then choose
 **Use provider**. A service that needs no key (Keenable) can be chosen with
-**Use provider** right away. Mobile uses **Me → Web search**, with **Save settings** and
+**Use provider** right away. Mobile uses **Settings → AI → Web search**, with **Save settings** and
 **Save and use**. Saving does not make a search request. The same account catalog
 supplies both clients; no extra environment variables or model names are needed.
 The default provider remains DeepSeek until another saved provider is selected.

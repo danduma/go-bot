@@ -219,7 +219,7 @@ a reachable Controller URL even when it is away from your home Wi-Fi.
    ```
 
    If your terminal cannot find `tailscale`, see the [Tailscale CLI setup guide](https://tailscale.com/docs/reference/tailscale-cli?tab=macos).
-4. **Connect Kami on the phone.** Copy the full URL printed by Serve, such as `http://my-computer.example-tailnet.ts.net:8081`. Open it in the phone's browser to check that the Kami Web UI loads. Then enter that URL, your account name and your password in the mobile app and tap **Sign in**. You stay signed in. New accounts can set up a model under **Me → Models**. [Tailscale Serve guide](https://tailscale.com/docs/features/tailscale-serve)
+4. **Connect Kami on the phone.** Copy the full URL printed by Serve, such as `http://my-computer.example-tailnet.ts.net:8081`. Open it in the phone's browser to check that the Kami Web UI loads. Then enter that URL, your account name and your password in the mobile app and tap **Sign in**. You stay signed in. New accounts can set up a model under **Settings → AI → Models**. [Tailscale Serve guide](https://tailscale.com/docs/features/tailscale-serve)
 
 If you already have an HTTPS endpoint that your phone can reach, enter its URL directly in the app.
 

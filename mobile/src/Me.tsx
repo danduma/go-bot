@@ -77,7 +77,7 @@ export function Me({ agentsFocus, api, cache, active, page, onPageChange, sectio
   </View>
   const chrome = { header, bottomInset }
   const show = (next: MePage) => leave(() => { close(); onPageChange(next) })
-  const inside = { header: <View style={me.back}><IconButton label={t('返回')} onPress={() => show('settings')}><ArrowLeft size={21} color={ink} /></IconButton></View>, bottomInset }
+  const inside = { header: <View style={me.back}><IconButton label={t('返回')} onPress={() => show('settings')}><ArrowLeft size={21} color={ink} /></IconButton><Bell /></View>, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
     <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} showMemory={showMemory} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} show={show} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...inside} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={() => show('settings')} /></View>
@@ -98,7 +98,7 @@ const me = StyleSheet.create({
   edit: { position: 'absolute', right: -5, bottom: -3, width: 32, height: 32, borderRadius: 16, backgroundColor: '#f5f5f6', borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   account: { color: ink, fontSize: 24, lineHeight: 30, fontWeight: '500', letterSpacing: -.5, textAlign: 'center' },
   return: { position: 'absolute', top: 8, left: 12 }, bell: { position: 'absolute', top: 8, right: 12 },
-  back: { paddingTop: 8, paddingHorizontal: 12, alignItems: 'flex-start' },
+  back: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, paddingHorizontal: 12 },
 })
 
 function Settings({ agentsFocus, api, cache, section, open, close, signOut, onStopped, chrome, meetKami, showMemory, show }: {
