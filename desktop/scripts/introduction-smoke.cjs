@@ -1,4 +1,4 @@
-// A newcomer meets Kami: every screen, a first request as a draft, and never again unasked.
+// A newcomer meets Kami: every screen, the first actions in the chat, and never again unasked.
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -9,19 +9,33 @@ const { signIn } = require('./sign-in.cjs')
 async function run() {
   const root = path.resolve(__dirname, '../..'), out = path.join(root, 'test-results/introduction')
   await fs.mkdir(out, { recursive: true })
-  const fixture = await startFixture({ webRoot: path.join(root, 'frontend/dist') })
+  const field = (id, label, more) => ({ id, label, ...more })
+  const mailbox = (id, name, port) => ({ id, name, category: 'Mail, calendar and files', about: 'Mail', methods: ['token'], readOnly: true, steps: [], sources: [{ id: 'mail', name: 'Mail' }],
+    fields: [field('host', 'Mail server', { placeholder: id + '.example.com' }), field('port', 'Port', { default: port, placeholder: port }), field('username', 'Username', { placeholder: 'you@example.com' }), field('password', 'Password or app password', { secret: true })] })
+  const app = (id, name) => ({ id, name, category: 'Mail, calendar and files', about: 'Files and folders', methods: ['app'], fields: [field('clientId', 'Client ID')], steps: [], sources: [] })
+  const services = [app('google', 'Google'), app('microsoft', 'Microsoft 365'), app('dropbox', 'Dropbox'), mailbox('imap', 'Other mail (IMAP)', '993'), mailbox('pop3', 'Other mail (POP3)', '995')]
+  const connections = [], changes = []
+  // Answers like the Host: a mailbox takes no access or shell, and a wrong password is refused.
+  function connectors(method, at, input) {
+    if (method === 'GET') return [200, { services, redirect: 'http://localhost:47215/callback', connections }]
+    changes.push(input)
+    if (input.access || input.shell) return [400, { error: 'invalid_connection_request', message: 'read only' }]
+    if (method === 'POST') {
+      if (input.values.password === 'wrong') return [400, { error: 'invalid_connection_request', message: 'the mail server refused the sign-in' }]
+      const { password, ...values } = input.values
+      const connection = { id: 'mail-1', service: input.service, method: 'token', name: services.find(row => row.id === input.service).name, account: values.username + ' on ' + values.host, values, access: 'read', index: ['mail'], shell: false, status: 'connected', indexed: [{ source: 'mail', items: 0 }] }
+      connections.push(connection); return [200, connection]
+    }
+    Object.assign(connections[0].values, input.values); return [200, connections[0]]
+  }
+  const fixture = await startFixture({ webRoot: path.join(root, 'frontend/dist'), newcomer: true, connectors })
   const browser = await chromium.launch({ headless: true, channel: 'chrome' })
   const errors = []
-  let empty = true, page
+  let page
   const shot = name => page.screenshot({ path: path.join(out, name + '.png') })
   async function open(options) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'en-US', ...options })
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message))
-    // The fixture's main chat has a history; a new account's does not.
-    if (empty) await page.route(/\/transcript(\?|$)/, async route => {
-      const response = await route.fetch()
-      await route.fulfill({ response, json: { ...await response.json(), events: [] } })
-    })
     await page.goto(fixture.origin)
     await signIn(page)
     await page.locator('.rail-brand .bit-icon').waitFor({ state: 'attached' })
@@ -32,12 +46,15 @@ async function run() {
     const over = await intro().evaluate(dialog => ({ wide: [dialog, ...dialog.querySelectorAll('.intro-scene')].some(box => box.scrollWidth > box.clientWidth), footer: dialog.querySelector('footer').getBoundingClientRect().bottom - innerHeight }))
     assert.ok(!over.wide && over.footer <= 1, name + ' fits the window')
   }
+  const box = () => page.locator('.composer textarea'), actions = () => page.getByRole('group', { name: 'What shall we do first?', exact: true })
+  const act = name => actions().getByRole('button', { name, exact: true })
   const names = ['hello', 'design', 'manner', 'topics', 'goals', 'memory', 'apps', 'team', 'start']
   const titles = ['Hi, I’m Kami!', 'How should I look?', 'How should I talk to you?', 'I keep things in topics', 'I keep your goals moving', 'I remember what you like', 'I build apps for you', 'I bring a whole team', 'What shall we do first?']
   try {
     await open(); await intro().waitFor()
     const seen = new Set()
-    for (const [index, title] of titles.entries()) {
+    // The chat behind it offers what to do first, so the first meeting does not ask.
+    for (const [index, title] of titles.slice(0, -1).entries()) {
       await intro().getByRole('heading', { name: title, exact: true }).waitFor()
       assert.equal(await intro().getByRole('progressbar').getAttribute('aria-valuenow'), String(index + 1))
       if (index === 4) { await page.waitForTimeout(120); await shot('morph') }
@@ -57,38 +74,78 @@ async function run() {
         await intro().getByRole('button', { name: 'Direct', exact: true }).click(); await intro().getByText('Tuesday: two meetings clash. I’d move the second.', { exact: true }).waitFor()
         await page.waitForTimeout(600); await shot('manner-direct')
       }
-      if (index < titles.length - 1) ['hello', 'topics', 'memory', 'team'].includes(names[index]) ? await page.keyboard.press('Enter') : await next()
+      if (names[index] !== 'team') ['hello', 'topics', 'memory'].includes(names[index]) ? await page.keyboard.press('Enter') : await next()
       if (index === 1) { await intro().getByRole('button', { name: 'Back', exact: true }).click(); await intro().getByRole('heading', { name: titles[1], exact: true }).waitFor(); await next() }
     }
     assert.ok(seen.size >= 6, 'Kami took ' + seen.size + ' shapes')
-    assert.ok(await intro().getByRole('button', { name: 'Let’s go', exact: true }).isDisabled())
-    await intro().getByRole('button', { name: 'Build me an app', exact: true }).click(); await page.waitForTimeout(700); await shot('chosen')
     await intro().getByRole('button', { name: 'Let’s go', exact: true }).click(); await intro().waitFor({ state: 'detached' })
     await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent'))
     const { name, look, personality, introduced } = fixture.assistant
     assert.deepEqual({ name, look, personality, introduced }, { name: 'Luna', look: 'bit:shield.dot.sort.teal', personality: 'Be direct and brief. Start with the answer, skip the pleasantries, and tell me plainly when you disagree.', introduced: true })
-    await page.waitForFunction(() => [...document.querySelectorAll('textarea, [contenteditable=true]')].some(field => (field.value ?? field.textContent).includes('Help me build a small app for myself. Ask me what it should do.')))
-    await page.waitForTimeout(300); await shot('draft')
-    await page.reload(); await page.locator('.rail-brand .bit-icon').waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count(), 0, 'it greets once')
+    // The long greeting that this Host stored gives way to the short one.
+    const greeting = () => page.locator('.assistant-message')
+    await greeting().getByText('Hi, I\'m Luna, and it\'s lovely to meet you!', { exact: true }).waitFor()
+    assert.equal((await greeting().locator('.message-blocks').innerText()).trim(), 'Hi, I\'m Luna, and it\'s lovely to meet you!')
+    assert.deepEqual(await actions().getByRole('button').allInnerTexts(), ['Connect email', 'Plan my day', 'Build me an app', 'Get to know me'])
+    await page.waitForTimeout(600); await shot('first-chat')
+    const day = 'Help me plan my day. Ask me what I need to get done and when I’m free.', build = 'Help me build a small app for myself. Ask me what it should do.'
+    await act('Plan my day').click(); assert.equal(await box().inputValue(), day)
+    await act('Build me an app').click(); assert.equal(await box().inputValue(), build, 'one suggestion replaces another')
+    await box().fill('My own words'); await act('Plan my day').click(); assert.equal(await box().inputValue(), 'My own words\n\n' + day)
+    assert.ok(await box().evaluate(node => node === document.activeElement)); await box().fill('')
+
+    // Mail leads to the mailboxes alone, and needs no model.
+    await act('Connect email').click(); await page.getByRole('heading', { name: 'Connect your email', exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, '/settings/connections?for=mail')
+    await page.getByRole('button', { name: 'Set up Gmail', exact: true }).waitFor()
+    assert.deepEqual(await page.locator('.provider-row h3').allInnerTexts(), ['Gmail', 'Outlook', 'Other mail (IMAP)', 'Other mail (POP3)'])
+    await page.waitForTimeout(300); await shot('mail')
+    await page.getByRole('button', { name: 'Set up Other mail (POP3)', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '995')
+    await page.getByRole('button', { name: 'Set up Other mail (IMAP)', exact: true }).click(); assert.equal(await page.getByLabel('Port', { exact: true }).inputValue(), '993')
+    await page.getByText('Kami can only read this mail. It cannot send, change or delete any.', { exact: true }).waitFor(); assert.equal(await page.getByLabel('What Kami may do').count(), 0)
+    await page.getByLabel('Mail server', { exact: true }).fill('imap.example.com'); await page.getByLabel('Username', { exact: true }).fill('me@example.com'); await page.getByLabel('Password or app password', { exact: true }).fill('wrong')
+    await shot('mail-form'); await page.getByRole('button', { name: 'Connect', exact: true }).click(); await page.getByText(/mail server refused the sign-in/i).waitFor()
+    await page.getByLabel('Password or app password', { exact: true }).fill('right'); await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await page.getByText(/me@example\.com on imap\.example\.com/).waitFor()
+    assert.deepEqual(changes.at(-1), { service: 'imap', method: 'token', values: { host: 'imap.example.com', username: 'me@example.com', password: 'right' } })
+    await page.getByRole('button', { name: 'Edit Other mail (IMAP)', exact: true }).click(); await page.getByText('Keep searchable', { exact: true }).waitFor()
+    assert.equal(await page.getByText('Share with command-line tools').count() + await page.getByLabel('What Kami may do').count(), 0); await shot('mail-connected')
+    await page.getByRole('button', { name: 'Show all connections', exact: true }).click(); await page.getByRole('button', { name: 'Set up Dropbox', exact: true }).waitFor(); assert.equal(new URL(page.url()).search, '')
+    await page.getByRole('button', { name: 'Back to chats', exact: true }).click(); await actions().waitFor()
+
+    await page.reload(); await actions().waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count(), 0, 'it greets once')
+    // Met again, Kami asks what to do, and the choice becomes a draft.
+    await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
+    for (let index = 1; index < titles.length; index++) await next()
+    await intro().getByRole('heading', { name: titles.at(-1), exact: true }).waitFor(); await page.waitForTimeout(1000); await shot('start')
+    assert.ok(await intro().getByRole('button', { name: 'Let’s go', exact: true }).isDisabled())
+    await intro().getByRole('button', { name: 'Build me an app', exact: true }).click(); await page.waitForTimeout(700); await shot('chosen')
+    await intro().getByRole('button', { name: 'Let’s go', exact: true }).click(); await intro().waitFor({ state: 'detached' })
+    await page.waitForFunction(text => document.querySelector('.composer textarea').value === text, build); await page.waitForTimeout(300); await shot('draft')
     await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
     await page.keyboard.press('Escape'); await intro().waitFor({ state: 'detached' })
     await page.context().close()
 
     // Another device of the same account knows them already.
-    await open(); await page.getByPlaceholder('Ask anything…', { exact: true }).waitFor(); await page.waitForTimeout(1200); assert.equal(await intro().count(), 0, 'one introduction for all devices')
+    await open(); await actions().waitFor(); await page.waitForTimeout(1200); assert.equal(await intro().count(), 0, 'one introduction for all devices')
     await page.locator('.rail-brand [data-look="bit:shield.dot.sort.teal"]').waitFor(); await page.context().close()
 
     // Skipping leaves everything as it is. What the user wrote stays a choice.
     Object.assign(fixture.assistant, { name: '', look: '', personality: 'Talk like a pirate.', introduced: false })
     await open({ viewport: { width: 375, height: 667 }, colorScheme: 'dark', reducedMotion: 'reduce' }); await intro().waitFor()
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
-    for (const [index, name] of names.entries()) { await page.waitForTimeout(150); await shot('narrow-' + name); await fits('narrow ' + name); if (index < names.length - 1) await next() }
+    for (const name of names.slice(0, -1)) { await page.waitForTimeout(150); await shot('narrow-' + name); await fits('narrow ' + name); if (name !== 'team') await next() }
     await intro().getByRole('button', { name: 'Skip', exact: true }).click(); await intro().waitFor({ state: 'detached' })
-    await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent')); assert.deepEqual([fixture.assistant.name, fixture.assistant.look, fixture.assistant.personality, fixture.assistant.introduced], ['', '', 'Talk like a pirate.', true]); await page.context().close()
+    await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent')); assert.deepEqual([fixture.assistant.name, fixture.assistant.look, fixture.assistant.personality, fixture.assistant.introduced], ['', '', 'Talk like a pirate.', true])
+    await act('Connect email').waitFor(); await page.waitForTimeout(300); await shot('narrow-first-chat')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.first-actions button')].every(item => item.scrollWidth <= item.clientWidth)), 'the actions fit a phone')
+    // The conversation takes the place of the actions.
+    await act('Get to know me').click(); await box().press('Enter'); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); assert.equal(await actions().count(), 0)
+    await page.getByText('Hi, I\'m Kami, and it\'s lovely to meet you!', { exact: true }).waitFor(); await page.context().close()
 
-    empty = false
-    await open(); await page.waitForTimeout(1500); assert.equal(await intro().count(), 0, 'an account with a history is not interrupted')
-    assert.deepEqual(errors, []); console.log('Newcomers meet Kami once and start with a draft.')
+    Object.assign(fixture.assistant, { introduced: false })
+    await open(); await page.getByText('Streaming reply received.', { exact: true }).waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count() + await actions().count(), 0, 'an account with a history is not interrupted')
+    assert.deepEqual(errors, []); console.log('Newcomers meet Kami once and start from the greeting: a draft, or a mailbox.')
   } catch (error) { await shot('failure').catch(() => {}); throw error }
   finally { await browser.close(); await fixture.close() }
 }
