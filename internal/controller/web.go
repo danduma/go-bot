@@ -22,7 +22,7 @@ var webPages = map[string]bool{
 	"/settings/models": true, "/settings/web-search": true, "/settings/image-generation": true,
 	"/settings/proactive": true, "/settings/companion": true, "/settings/speech": true,
 	"/settings/connections": true, "/settings/channels": true, "/settings/agents": true,
-	"/settings/phone": true,
+	"/settings/phone": true, "/settings/language": true,
 }
 
 // webRootFiles have stable names, so browsers must revalidate them.

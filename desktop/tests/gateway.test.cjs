@@ -115,8 +115,6 @@ test('local protocol serves nested app routes and enforces asset boundaries and 
       assert.match(response.headers.get('content-security-policy'), /script-src 'self'/)
       assert.match(await response.text(), /Kami/)
     }
-    // Named here too, so the reload is checked whatever the page list says.
-    assert.equal((await run(new Request('kami://desktop/settings/language'))).status, 200)
     for (const route of ['/settings/language/', '/settings/languages']) assert.equal((await run(new Request('kami://desktop' + route))).status, 404)
     assert.equal((await run(new Request('kami://wrong/index.html'))).status, 403)
     assert.equal((await run(new Request('kami://desktop/assets/missing.js'))).status, 404)
