@@ -15,6 +15,10 @@ export type AppRow = {
   updatedAt: string
   /** The published build, which its files are loaded from. A draft has none. */
   build?: string
+  /** The build that an undo would bring back. Left out if there is none. */
+  undo?: string
+  /** The app's own chat, where it is used and changed. */
+  chat?: string
   /** Rises with every save of the app's data. */
   position?: number
   /** The topic the app belongs to, by its slug. */

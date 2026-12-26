@@ -3,6 +3,7 @@ import { CalendarDays, Check, Ellipsis, Filter, Pencil, Plus, RefreshCw, Search,
 import { useLocale } from '../locale'
 import type { AppButtonIcon, AppDialog, AppShell } from './shell'
 import { shellText } from './shellText'
+import { changeText } from './changeText'
 import './shell.css'
 
 const icons: Record<AppButtonIcon, typeof Plus> = { add: Plus, calendar: CalendarDays, check: Check, edit: Pencil, filter: Filter, more: Ellipsis, refresh: RefreshCw, search: Search, settings: Settings, share: Share2 }
@@ -43,6 +44,8 @@ export function ShellView({ shell, title, frame, restart }: { shell: AppShell; t
       {state.waiting && <div className="app-notice" role="status"><span>{shellText(language, 'waiting')}</span><button type="button" onClick={() => shell.clear('waiting')}>{shellText(language, 'close')}</button></div>}
       {problem && <div className="app-notice app-problem" role="alert">
         <span>{shellText(language, 'problem')}</span>
+        {shell.fix && <button type="button" onClick={shell.fix}>{changeText(language, 'fix')}</button>}
+        {shell.undo && <button type="button" onClick={shell.undo}>{changeText(language, 'undo')}</button>}
         <button type="button" aria-expanded={details} onClick={() => setDetails(open => !open)}>{shellText(language, 'details')}</button>
         <button type="button" onClick={restart}>{shellText(language, 'restart')}</button>
         <button type="button" onClick={() => shell.clear('problem')}>{shellText(language, 'close')}</button>

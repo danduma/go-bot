@@ -1,10 +1,8 @@
 import { AppCache, type AppStorage, type AppsChanged, type AppView } from '../../../frontend/src/apps/cache.ts'
-import { appPath, type AppRequest } from '../../../frontend/src/apps/bridge.ts'
+import { appPath, type AppRequest, type AppRow } from '../../../frontend/src/apps/bridge.ts'
 import type { AppMediaTransport } from '../../../frontend/src/apps/media.ts'
 import type { AppLibrary } from './library.ts'
 import type { Build } from './download.ts'
-import { appBuildText } from './strings.ts'
-import type { Language } from '../../../frontend/src/i18n/languages.cjs'
 
 /** Keep the existing record bridge, but use complete native build folders for full opens. */
 export class MobileAppCache extends AppCache {
@@ -34,13 +32,14 @@ export class MobileAppCache extends AppCache {
     void run.finally(() => { if (this.downloads.get(id) === run) this.downloads.delete(id) }).catch(() => {})
     return run
   }
-  async requestChange(id: string, text: string, send: (content: string) => Promise<unknown>, language: Language = 'en') {
+  /** Asks for a change in the app's own chat, which knows the app. */
+  async requestChange(id: string, text: string, send: (content: string, chat: string) => Promise<unknown>) {
     const request = text.trim()
     if (!request) return false
-    const app = this.get(id).view?.app ?? this.list.rows?.find(row => row.id === id)
-    const content = appBuildText(language, 'changeRequest') + '\n' + JSON.stringify({ app: id, title: app?.title ?? id }) + '\n\n' + request
+    const chat = this.list.rows?.find(row => row.id === id)?.chat ?? this.get(id).view?.app.chat
+    if (!chat) throw Error('App chat unavailable')
     const waiting = this.builds.get(id).ready
-    await send(content)
+    await send(request, chat)
     if (this.isDeleted(id)) return true
     // A fast build can arrive while the message response is still in flight.
     if (this.builds.get(id).ready && this.builds.get(id).ready !== waiting) {
@@ -49,10 +48,20 @@ export class MobileAppCache extends AppCache {
     } else this.builds.expectChange(id)
     return true
   }
+  override async undo(seen: AppRow) {
+    const app = await super.undo(seen)
+    // It is undone on the Host. Without a connection the phone follows with the next one.
+    try {
+      await this.fetchBuild(app.id, true, app.build)
+      if (this.builds.get(app.id).ready === app.build) await this.builds.activate(app.id)
+    } catch { this.builds.failed(app.id) }
+    return app
+  }
   override async apps(again = false) {
     const rows = await super.apps(again)
     for (const row of rows) {
-      if (row.published && (row.pinned || this.opened.has(row.id)) && row.build !== this.builds.get(row.id).build && row.build !== this.builds.get(row.id).ready)
+      const { build, ready } = this.builds.get(row.id)
+      if (row.published && (row.pinned || this.opened.has(row.id)) && row.build !== (ready ?? build))
         void this.fetchBuild(row.id, false, row.build).catch(() => {})
     }
     return rows

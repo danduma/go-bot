@@ -10,6 +10,7 @@ import { useChief, useChiefAccount } from './bots/chief'
 import { onPageShown } from './bots/ChiefContext'
 import { Introduction } from './onboarding/Introduction'
 import { AppCache } from './apps/cache'
+import type { AppRow } from './apps/bridge'
 import { browserAppStorage } from './apps/browserStorage'
 import { AppCacheContext } from './apps/cacheContext'
 import { Places } from './apps/places'
@@ -112,6 +113,9 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const settingsTab = route.section === 'settings' ? route.tab : undefined
   const appId = route.section === 'apps' ? route.id : undefined
 
+  // The chat of an app stands over the running app until another page is shown.
+  const [appTalk, setAppTalk] = useState<{ app: string; chat: string }>()
+  const talking = appId && appTalk?.app === appId ? appTalk.chat : undefined
   const boardPage = route.section === 'board' ? route.page : undefined
   const [meeting, setMeeting] = useState(false)
   const chief = useChief()
@@ -364,7 +368,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   const openTab = (tab: SettingsTab) => section === 'settings' ? selectSettings(tab) : openSettings(tab)
-  function showRequest(chat: string, id: string) { setReveal({ chat, id }); if (workspaceOpen || selected !== chat) choose(chat) }
+  function showRequest(chat: string, id?: string) { setReveal(id ? { chat, id } : undefined); if (workspaceOpen || selected !== chat) choose(chat) }
   function openWaiting({ chat, request, signIn }: WaitingItem) {
     if (!signIn) { showRequest(chat, request); return }
     if (signIn.kind === 'server') { showPlugins(); return }
@@ -406,6 +410,12 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
     choose(chat)
   }
 
+  function talkInApp(app: AppRow, text?: string) {
+    if (!app.chat) return
+    setAppTalk({ app: app.id, chat: app.chat })
+    if (text) setOutgoing({ session: app.chat, text, send: true })
+    if (appId !== app.id) showApps(app.id)
+  }
   function showApps(id?: string) {
     const complete = () => {
       const path = routePath({ section: 'apps', id })
@@ -526,11 +536,11 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const headerActions = <><WorkingMenu chatTitle={chatTitle} onOpen={showRequest} /><WaitingMenu list={waiting} chatTitle={chatTitle} onOpen={openWaiting} /><button type="button" className="icon-button header-files" aria-label={t('File system')} title={t('File system')} disabled={!hostReady} aria-expanded={filesOpen} onClick={toggleFiles}><FolderOpen size={18} /></button><ThemeToggle /><LanguagePicker /></>
   return (
     <AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}><AgentsContext.Provider value={agents}>
-    <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '')}>
+    <div className={'app' + (filesOpen ? ' app-files-open' : '') + (drawerOpen ? ' app-sidebar-open' : '') + (section === 'apps' ? ' app-apps' : '') + (talking ? ' app-talking' : '')}>
       <NavigationRail userId={userId} section={section} page={boardPage} onBoard={showBoard} chatsOpen={drawerOpen} filesOpen={filesOpen} ready={hostReady} stopping={stoppingHost} error={stopHostError}
         onChats={toggleChats} onTasks={showTasks} onApps={() => showApps()} onPlugins={showPlugins} onFiles={toggleFiles} onSettings={showSettings} onSignOut={onSignOut} onStop={() => void exitHost()} />
       <div className="sidebar-slot">
-      <Sidebar waiting={waiting} cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
+      <Sidebar waiting={waiting} cache={transcriptCache} rows={[...(mainSessionId ? [{ sessionId: mainSessionId, title: chief.called, createdAt: '', isMain: true }] : []), ...rows.filter(row => row.sessionId !== mainSessionId && !row.app)]} selected={selected} hasMore={Boolean(cursor)} isLoading={loading} creating={creating || !hostReady}
         filesOverlay={filesOverlay}
         error={error} needsModel={needsModel} drawerOpen={drawerOpen} onSettings={showSettings} onCreate={() => { void start().catch(() => {}) }} onChoose={id => choose(id)} onOpenApp={showApps}
         onDelete={remove} onRename={async (row, title) => {
@@ -539,9 +549,9 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
         }} onMore={() => { void refresh(cursor) }} onClose={closeDrawer}
         onRetry={() => { setError(''); if (hostReady) void refresh(); else setHostAttempt(attempt => attempt + 1) }} />
       </div>
-      {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen && small) || filesOverlay}>
+      {workspaceOpen && <main className={'model-settings' + (section === 'tasks' ? ' tasks-workspace' : boardPage ? ' board-pane' : '')} inert={(drawerOpen || talking !== undefined) && small || filesOverlay}>
         {section !== 'apps' && <WorkspaceHeader title={boardPage ? boardTitles[boardPage] : section === 'tasks' ? 'Tasks' : section === 'plugins' ? 'Plugin market' : 'Settings'} actions={headerActions} />}
-        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'apps' ? <Apps userId={userId} language={language} headerActions={headerActions} onAsk={(text, topic) => ask(text, false, places.topics.find(item => item.slug === topic)?.sessionId)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
+        {section !== 'settings' && section !== 'plugins' ? <Page name={section + '/' + (boardPage ?? '')}>{boardPage ? hostReady && <BoardView key={boardPage} client={board} page={boardPage} ask={ask} /> : section === 'apps' ? <Apps waiting={waiting} onRequest={showRequest} onTalk={talkInApp} userId={userId} language={language} headerActions={headerActions} onAsk={(text, topic) => ask(text, false, places.topics.find(item => item.slug === topic)?.sessionId)} selectedId={appId} onSelect={showApps} request={appRequest} t={t} /> : section === 'tasks' ? <Tasks userId={userId} cache={transcriptCache} onChat={id => choose(id)} /> : null}</Page> : <div key={section} className={section === 'plugins' ? 'model-settings-panel plugin-settings-panel page-enter' : 'model-settings-panel page-enter'}>
           <header className="settings-header">
             <div className="settings-header-actions">
               <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} /> {t(section === 'plugins' && selectedPlugin ? 'Plugin market' : parseRoute(window.history.state?.returnTo ?? '/').section !== 'chats' ? 'Back' : 'Back to chats')}</button>
@@ -590,8 +600,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
       {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} hidden={workspaceOpen} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={selected === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={selected ?? 'welcome'} id={selected}
-        onOpenMenu={toggleChats} onAccepted={markTitle} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
+      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
+        onOpenMenu={toggleChats} onAccepted={(id, text) => { markTitle(id, text); if (appId && id === talking) appCache.expectChange(appId) }} onUnavailable={unavailable} onTitleRefresh={() => { void refresh() }} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></AgentsContext.Provider></PlacesContext.Provider></AppCacheContext.Provider>
   )

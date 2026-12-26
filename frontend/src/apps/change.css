@@ -1,0 +1,44 @@
+.app-chat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.app-chat-bar > strong { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.app-chat-bar button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+.app-chat-bar button:hover { background: var(--surface-hover); }
+.app-chat-bar .app-change-note { order: 9; flex-basis: 100%; }
+.app-change-note { margin: 0; padding: 4px 10px 8px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.app-chat-bar .app-change-note { padding: 0 8px 6px 0; }
+
+.app-versions-list { padding: 0 10px 8px; font-size: 12px; line-height: 1.6; }
+.app-versions-list p { margin: 4px 0 8px; color: var(--muted); }
+.app-versions-list ul { margin: 0; padding: 0; list-style: none; }
+.app-versions-list li { padding: 7px 0; border-top: 1px solid var(--line); }
+.app-versions-list li > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.app-versions-list small { color: var(--muted); }
+.app-actions-menu .app-inline-action { display: inline; width: auto; min-height: 28px; padding: 2px 0; text-decoration: underline; }
+.app-actions-menu .app-inline-action:disabled { opacity: .5; }
+
+.app-update { display: flex; flex: none; align-items: center; justify-content: center; min-height: 40px; border-bottom: 1px solid var(--line); background: var(--accent-soft); }
+.app-update button { min-height: 40px; padding: 0 14px; font-size: 13px; text-decoration: underline; }
+.message-link { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 17px; font-size: 13px; }
+.message-link:hover { background: var(--surface-hover); }
+.message-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-link > svg { flex: none; }
+
+.sidebar-app-row { display: flex; align-items: center; }
+.sidebar-app-row .sidebar-app { flex: 1; min-width: 0; }
+.sidebar-app-row > .icon-button { position: relative; flex: none; }
+.sidebar-app-row > .icon-button[aria-current] { background: var(--accent-soft); }
+.sidebar-app-asks { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* The app's chat beside the running app, or over it where there is no room for both. */
+.app-talking > .workspace { justify-self: end; width: min(420px, 100%); border-left: 1px solid var(--line); z-index: 12; }
+.app-talking > .workspace .transcript { padding: 24px 18px 18px; }
+.app-talking > .workspace .chat-input { padding: 10px 14px 16px; }
+.app-talking > .workspace .workspace-header { padding: 0 14px; }
+.app-talking > .workspace .workspace-breadcrumb > :not(strong) { display: none; }
+@media (min-width: 1100px) { .app-talking > .model-settings { margin-right: 420px; } }
+@media (max-width: 760px) {
+  .app-talking > .workspace { width: 100%; border: 0; }
+  .app-chat-bar button, .message-link { min-height: 44px; }
+  .app-actions-menu .app-inline-action { min-height: 44px; }
+}
+/* An app's empty chat names the app where other chats greet. */
+.conversation:has(.app-chat-bar) .welcome-copy { display: none; }

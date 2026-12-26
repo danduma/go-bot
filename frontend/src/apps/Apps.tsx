@@ -1,3 +1,9 @@
+import type { WaitingList } from '../agents/waiting'
+import { AppVersions, UndoChange } from './AppHistory'
+import { changeText } from './changeText'
+import { undoChange, useAsked } from './useChange'
+import type { Language } from '../i18n/languages.cjs'
+import './change.css'
 import { FetchPermissions } from './StoredKeyPermissions'
 import { JobRuns } from './JobRuns'
 import { ModelUse } from './ModelUse'
@@ -13,6 +19,7 @@ import { AppTopic } from './AppTopic'
 import { usePlaces } from './placesContext'
 import { placeText } from './placeText'
 import { useChief } from '../bots/chief'
+import { useLocale } from '../locale'
 import { AppShell } from './shell'
 import { ShellButtons, useShell } from './ShellView'
 import { useWebEnvironment } from './useWebEnvironment'
@@ -21,7 +28,12 @@ import './places.css'
 
 type Props = {
   userId: string
-  language: string
+  language: Language
+  waiting: WaitingList
+  /** Shows a request that waits for the owner in its chat. */
+  onRequest: (chat: string, id: string) => void
+  /** Opens the app's own chat over the app, and may say something there. */
+  onTalk: (app: AppRow, text?: string) => void
   request: AppRequest
   /** Begins a request for a new app in a topic's chat, or in the main chat. */
   onAsk?: (text: string, topic?: string) => void
@@ -30,7 +42,7 @@ type Props = {
   selectedId?: string
   onSelect: (id?: string) => void
 }
-export function Apps({ userId, language, request, onAsk, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
+export function Apps({ userId, language, waiting, onRequest, onTalk, request, onAsk, headerActions, t, selectedId: selected, onSelect: setSelected }: Props) {
   const [deleting, setDeleting] = useState<AppRow>(), [deleteError, setDeleteError] = useState('')
   const [rowMenu, setRowMenu] = useState<{ row: AppRow; left: number; top: number }>()
   const rowMenuRef = useRef<HTMLDivElement>(null)
@@ -49,6 +61,8 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
   }, [cache, selected])
   useEffect(() => cache.subscribe('@apps', () => {
     if (selected && cache.isDeleted(selected)) setSelected(undefined)
+    setDeleting(row => row && cache.isDeleted(row.id) ? undefined : row)
+    setRowMenu(menu => menu && cache.isDeleted(menu.row.id) ? undefined : menu)
   }), [cache, selected, setSelected])
   const actions = useRef<HTMLDetailsElement>(null)
   useEffect(() => { if (actions.current) actions.current.open = false }, [selected])
@@ -60,7 +74,11 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
     return () => document.removeEventListener('pointerdown', outside)
   }, [])
   const chosen = selected && !cache.isDeleted(selected) ? cache.get(selected).view?.app ?? rows.find(row => row.id === selected) : undefined
+  // An open page can show an earlier build than the live one, which Undo is about.
+  const live = (app: AppRow) => rows.find(row => row.id === app.id) ?? app
   const shell = useMemo(() => new AppShell(), [selected]), page = useShell(shell)
+  shell.fix = chosen?.chat ? () => { onTalk(chosen, changeText(language, 'fixRequest')); shell.clear('problem') } : undefined
+  shell.undo = chosen && live(chosen).undo ? () => { void undoChange(cache, live(chosen)).then(note => shell.handle('ui.message', { text: changeText(language, note) })) } : undefined
   const look = selected ? cache.get(selected).view?.presentation : undefined
   const { colors } = useWebEnvironment(look), titleBar = look?.titleBar ?? 'standard'
   const places = usePlaces(), topics = places.active(), { called } = useChief()
@@ -81,10 +99,15 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
     if (actions.current) actions.current.open = false
     setRowMenu(undefined); setDeleteError(''); setDeleting(row)
   }
+  const asked = useAsked(waiting, () => setDeleting(undefined))
   async function remove() {
     if (!deleting || busy) return
     setBusy(true); setDeleteError('')
-    try { await cache.deleteApp(deleting.id); setDeleting(undefined) }
+    try {
+      const approval = await cache.deleteApp(deleting.id)
+      if (approval) asked.wait(approval)
+      else setDeleting(undefined)
+    }
     catch { setDeleteError('Could not delete app. Please retry.') }
     finally { setBusy(false) }
   }
@@ -124,6 +147,9 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
           <details className="app-actions" ref={actions} onKeyDown={event => { if (event.key === 'Escape' && actions.current) { actions.current.open = false; actions.current.querySelector('summary')?.focus() } }}>
             <summary role="button" className="icon-button" aria-label={t('App actions')} title={t('App actions')}><Ellipsis size={20} /></summary>
             <div className="app-actions-menu">
+              {chosen.chat && <button type="button" onClick={() => { actions.current!.open = false; onTalk(chosen) }}><MessageCircle size={16} />{changeText(language, 'change')}</button>}
+              <UndoChange key={chosen.id + ':undo'} app={live(chosen)} />
+              <AppVersions key={chosen.id + ':versions'} app={live(chosen)} waiting={waiting} onRequest={onRequest} />
               <AppTopic key={chosen.id + ':topic'} app={chosen} language={language} request={cache.request} t={t} />
               <FetchPermissions key={chosen.id} id={chosen.id} language={language} request={cache.request} />
               <JobRuns key={chosen.id + ':jobs'} id={chosen.id} language={language} request={cache.request} />
@@ -142,6 +168,9 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
       </>}
     </section>
     {rowMenu && <div ref={rowMenuRef} className="app-actions-menu app-row-menu" style={{ left: rowMenu.left, top: rowMenu.top, maxHeight: `calc(100vh - ${rowMenu.top + 8}px)`, overflowY: 'auto' }} onKeyDown={event => { if (event.key === 'Escape') { setRowMenu(undefined); document.querySelector<HTMLButtonElement>('.app-entry-more[aria-expanded="true"]')?.focus() } }}>
+      {rowMenu.row.chat && <button type="button" onClick={() => { onTalk(rowMenu.row); setRowMenu(undefined) }}><MessageCircle size={16} />{changeText(language, 'change')}</button>}
+      <UndoChange key={rowMenu.row.id + ':undo'} app={live(rowMenu.row)} />
+      <AppVersions key={rowMenu.row.id + ':versions'} app={live(rowMenu.row)} waiting={waiting} onRequest={onRequest} />
       <AppTopic key={rowMenu.row.id + ':topic'} app={rows.find(row => row.id === rowMenu.row.id) ?? rowMenu.row} language={language} request={cache.request} t={t} />
       <FetchPermissions key={rowMenu.row.id} id={rowMenu.row.id} language={language} request={cache.request} />
       <JobRuns key={rowMenu.row.id + ':jobs'} id={rowMenu.row.id} language={language} request={cache.request} />
@@ -149,7 +178,7 @@ export function Apps({ userId, language, request, onAsk, headerActions, t, selec
       <button type="button" autoFocus disabled={busy} onClick={() => { void update(rowMenu.row, { pinned: !rowMenu.row.pinned }); setRowMenu(undefined) }}><Pin size={16} />{t(rowMenu.row.pinned ? 'Unpin' : 'Pin')}</button>
       <button type="button" className="app-delete-action" disabled={busy} onClick={() => confirmDelete(rowMenu.row)}><Trash2 size={16} />{t('Delete app')}</button>
     </div>}
-    {deleting && <DeleteAppDialog app={deleting} busy={busy} error={deleteError} t={t} onCancel={() => setDeleting(undefined)} onDelete={() => void remove()} />}
+    {deleting && <DeleteAppDialog asked={asked.pending} onRequest={(chat, id) => { setDeleting(undefined); onRequest(chat, id) }} app={deleting} busy={busy} error={deleteError} t={t} onCancel={() => setDeleting(undefined)} onDelete={() => void remove()} />}
   </div>
 }
 export function AppFrame(props: { id: string; title: string; request: AppRequest; t: Props['t']; shell?: AppShell }) {
@@ -159,6 +188,7 @@ function CachedFrame({ id, t, shell }: { id: string; t: Props['t']; shell?: AppS
   const cache = useAppCache(), entry = useCachedApp(id)
   useOpenApp(id)
   const request = useMemo(() => cache.pageRequest(id), [cache, id, entry.generation])
-  if (entry.view?.html) return <AppDocument key={id + ':' + entry.generation} id={id} title={entry.view.app.title} build={entry.view.app.build} html={entry.view.html} request={request} look={entry.view.presentation} shell={shell} />
+  const { language } = useLocale()
+  if (entry.view?.html) return <>{entry.newer && <div className="app-update" role="status"><button type="button" onClick={() => void cache.refresh(id).catch(() => {})}>{changeText(language, 'ready')}</button></div>}<AppDocument key={id + ':' + entry.generation} id={id} title={entry.view.app.title} build={entry.view.app.build} html={entry.view.html} request={request} look={entry.view.presentation} shell={shell} /></>
   return <div role={entry.error ? 'alert' : undefined}><p>{t(entry.error ? 'Could not open app.' : 'Loading…')}</p>{entry.error && <button type="button" className="text-button" onClick={() => void cache.refresh(id).catch(() => {})}>{t('Retry')}</button>}</div>
 }

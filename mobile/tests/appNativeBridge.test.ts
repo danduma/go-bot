@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { webcrypto } from 'node:crypto'
 import { nativeStartScript } from '../src/apps/nativeBridge.ts'
 import { appBuildText } from '../src/apps/strings.ts'
+import { changeText } from '../../frontend/src/apps/changeText.ts'
 
 test('the existing SDK talks to the native channel before author modules start', async () => {
   const go = await readFile(new URL('../../internal/apps/runtime.go', import.meta.url), 'utf8')
@@ -27,6 +28,11 @@ test('the existing SDK talks to the native channel before author modules start',
 
 test('build status text is present in all nine languages', () => {
   for (const language of ['en', 'zh-CN', 'zh-TW', 'es', 'ja', 'pt-BR', 'fr', 'de', 'ko'] as const) {
-    for (const key of ['ready', 'downloading', 'closed', 'change', 'changePlaceholder', 'sendChange', 'changeSent', 'changeFailed', 'changeRequest'] as const) assert.ok(appBuildText(language, key).length)
+    for (const key of ['downloading', 'closed', 'changePlaceholder', 'sendChange', 'changeSent', 'changeFailed'] as const) assert.ok(appBuildText(language, key).length)
+    for (const key of ['ready', 'change', 'chat', 'fixRequest'] as const) {
+      assert.ok(changeText(language, key).length)
+      // changeText falls back to English, which would hide a missing language.
+      if (language !== 'en') assert.notEqual(changeText(language, key), changeText('en', key))
+    }
   }
 })

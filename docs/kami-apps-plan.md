@@ -137,7 +137,7 @@ chat, or of their topic. An app can set a short live line under its icon with
 
 Built, 26 December 2026: the grid with search and topic filter, asking for an app in the chosen topic's chat, `topic`
 and `kami.tile`, the pinned row, the folded Apps group and `@`. An app with a topic is pinned above that topic's chats,
-one without above the main chat. The Apps group opens apps; it does not show their conversations yet. The Host has them: every app
+one without above the main chat. The Apps group opens apps and their chats, and marks a chat that waits for an answer. Every app
 has one chat, in its topic and with its `AGENTS.md`. A change asked for in any chat goes to the lasting coding session of that app,
 and the chat that asked gets one line with a link. The
 `icon` of `kami.json` is not drawn yet: apps show the icon of their type in their own accent colour.
@@ -166,7 +166,8 @@ usable while the work runs, then switches to the new build.
   undone and to read the files again. Records stay as they are; restoring old
   records is a separate, confirmed action.
 
-  Built on the Host, 26 December 2026, for the API and the `app` tool; the clients have no buttons yet. The files change in place,
+  Built on the Host, 26 December 2026, for the API and the `app` tool. Web and phone have Undo in the app's menu, in its chat and
+  in the notice of an app that broke; Versions in the menu lists the kept builds and asks to restore their records. The files change in place,
   and `node_modules` and `.git` stay. Edits that were not published are kept with the undone build. An agent at work is
   told at once. One that rests is told with its next work, which costs nothing until then. A later undo passes over
   builds that were undone. Restored records reach every device as ordinary changes. That, and deleting an app that holds records or

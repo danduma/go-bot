@@ -5,8 +5,9 @@ import { Fragment, memo, useState, type ComponentRef, type ReactNode } from 'rea
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { MarkdownText } from './MarkdownText'
 import { activityLine } from '../../frontend/src/chat/activity'
-import type { ChatMark, OfferedReplies } from '../../frontend/src/chat/marks'
-import { Quote, Reaction } from './MessageParts'
+import type { ChatMark, MessageLink as Link, OfferedReplies } from '../../frontend/src/chat/marks'
+import { MessageLink, Quote, Reaction } from './MessageParts'
+import { useRequestPlace } from './cards/requests'
 import { Replies } from './Replies'
 import { splitReplies } from '../../frontend/src/chat/replies'
 import { ChatVideo } from './ChatVideo'
@@ -32,21 +33,24 @@ type MessageViewProps = MessageContentProps & {
   place?: string; mark?: ChatMark; offer?: OfferedReplies; busy?: boolean; screenReader: boolean
   frame: (messageId: string, view: ComponentRef<typeof View> | null) => void
   react: (messageId: string, emoji: string) => void; act: (message: Item, messageId: string) => void; choose: (text: string, tapped: number) => void
+  /** Opens the chat that a message is about. */
+  openLink: (link: Link) => void
 }
 
-export const MessageView = memo(function MessageView({ place, mark, offer, busy, screenReader, frame, react, act, choose, ...props }: MessageViewProps) {
-  const { t } = useLocale()
+export const MessageView = memo(function MessageView({ place, mark, offer, busy, screenReader, frame, react, act, choose, openLink, ...props }: MessageViewProps) {
+  const { t } = useLocale(), placed = useRequestPlace(place)
   const { message } = props
   if (message.role === 'notice') return <View style={styles.notice}><Hint>{message.blocks.map(block => block.type === 'text' ? t(block.text) : '').join(' ')}</Hint></View>
   const user = message.role === 'user'
   const emoji = user ? mark?.kami : mark?.user
   const open = place ? () => act(message, place) : undefined
   // Not one element for a screen reader, which would hide the links and buttons inside.
-  return <Pressable ref={!user && place ? view => frame(place, view) : undefined} accessible={false} onLongPress={open} style={{ gap: 6 }}>
+  return <Pressable ref={!user && place ? view => frame(place, view) : undefined} onLayout={placed} accessible={false} onLongPress={open} style={{ gap: 6 }}>
     <MessageLayout user={user}>
       {message.replyTo && <Quote quote={message.replyTo} />}
       <MessageContent {...props} />
     </MessageLayout>
+    {mark?.link && <MessageLink link={mark.link} open={openLink} />}
     {offer && <Replies offer={offer} disabled={busy} choose={text => choose(text, performance.now())} />}
     {(!!emoji || screenReader && open) && <View style={[styles.footer, user && { alignSelf: 'flex-end' }]}>
       {!!emoji && <Reaction emoji={emoji} remove={!user && place ? () => react(place, emoji) : undefined} />}

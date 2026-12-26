@@ -3,11 +3,14 @@ import type { AppMediaTransport } from './media.ts'
 import { marketPath, type MarketView } from './market.ts'
 import type { AppLook } from './environment.ts'
 import { appPath, type AppRequest, type AppRow } from './bridge.ts'
+import { undoBuild } from './change.ts'
+import type { SavedApproval } from '../chat/cards/approval.ts'
 
 export type AppView = { app: AppRow; html: string; presentation?: AppLook }
 export type StoredApp = { view: AppView; shows: Record<string, number>; fetchedAt?: number; packageId?: string }
 export type AppStorage = { read(id: string): Promise<StoredApp | undefined>; write(id: string, value: StoredApp): Promise<void>; remove(id: string): Promise<void>; records?: RecordStorage }
-export type CachedApp = { view?: AppView; loading: boolean; error: boolean; generation: number }
+/** `newer`: the page is open and keeps its build, but the Host has another one by now. */
+export type CachedApp = { view?: AppView; loading: boolean; error: boolean; generation: number; newer?: boolean }
 /** What a page learns about itself: a new sequence means that its saved data changed. */
 export type AppState = { sequence: string; dataUpdatedAt: string }
 export type AppList = { rows?: AppRow[]; error: boolean }
@@ -42,6 +45,8 @@ export class AppCache {
   private tiles = new Map<string, string>()
   private sendingTiles = new Set<string>()
   private open = new Map<string, number>()
+  // Open pages whose next build was asked for inside.
+  private expected = new Set<string>()
   private live = false
   // The list was read during this connection, so `announced` is complete.
   private synced = false
@@ -54,15 +59,38 @@ export class AppCache {
   readonly media?: AppMediaTransport
   constructor(network: AppRequest, storage: AppStorage, media?: AppMediaTransport) { this.network = network; this.storage = storage; this.media = media }
   isDeleted(id: string) { return this.deleted.has(id) }
-  async deleteApp(id: string) {
-    await this.network(appPath(id), { method: 'DELETE' })
+  /** Deletes an app. One that holds data stays until the owner allows it: then this gives the
+   *  request that waits, and `apps.changed` tells when the app is gone. */
+  async deleteApp(id: string): Promise<SavedApproval | undefined> {
+    const answer = await this.network<{ pending?: boolean; approval?: SavedApproval } | undefined>(appPath(id), { method: 'DELETE' })
+    if (answer?.pending) return answer.approval
     await this.forget(id)
+  }
+  /** Undoes the last change of an app as the owner sees it in the list. Its page follows at once. */
+  async undo(seen: AppRow) {
+    if (!seen.build) throw Error('app_nothing_to_undo')
+    let app: AppRow
+    try { app = await undoBuild(this.network, seen.id, seen.build) }
+    catch (error) { if ((error as { status?: number })?.status === 409) this.readList(); throw error }
+    this.announced.set(app.id, { build: app.build, position: app.position ?? 0 })
+    this.replaceRow(app)
+    // A page that is already on its way may still be the undone one.
+    if (this.flights.has(app.id)) this.dirty.add(app.id)
+    await this.refresh(app.id).catch(() => {}) // It is undone. The page offers its own retry.
+    return app
+  }
+  /** The next build of an open page was asked for inside it, so it may take the place of this one. */
+  expectChange(id: string) { this.expected.add(id) }
+  private replaceRow(row: AppRow) {
+    if (this.listing) this.listStale = true
+    this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === row.id ? row : item) })
+    this.describe(row)
   }
   private async forget(id: string) {
     if (this.deleted.has(id)) return
     this.deleted.add(id)
     this.dirty.delete(id); this.shows.delete(id); this.fetchedAt.delete(id); this.startedAt.delete(id)
-    this.announced.delete(id); this.tiles.delete(id)
+    this.announced.delete(id); this.tiles.delete(id); this.expected.delete(id)
     this.set(id, { view: undefined, loading: false, error: true, generation: this.get(id).generation + 1 })
     this.setList({ ...this.list, rows: this.list.rows?.filter(row => row.id !== id) })
     // Serialize removal after pending saves; in-flight hydration/loads check the
@@ -160,8 +188,10 @@ export class AppCache {
     // Gone from the list: the Host confirms that it was deleted.
     if (!host) { if (this.list.rows) await this.refresh(id); return }
     // An open page is not interrupted, and keeps loading files of its own build.
-    if (host.build !== view.app.build && (opening || !this.open.has(id))) await this.refresh(id)
-    else if (host.position !== position(view)) {
+    const newer = host.build !== view.app.build
+    if (newer && (opening || !this.open.has(id) || this.expected.delete(id))) { await this.refresh(id); return }
+    if (newer !== Boolean(this.get(id).newer)) this.set(id, { newer })
+    if (host.position !== position(view)) {
       await this.records(id).sync()
     }
   }
@@ -184,7 +214,7 @@ export class AppCache {
     return () => {
       const left = (this.open.get(id) ?? 1) - 1
       if (left) { this.open.set(id, left); return }
-      this.open.delete(id)
+      this.open.delete(id); this.expected.delete(id)
       void this.sync(id).catch(() => {})
     }
   }
@@ -250,7 +280,7 @@ export class AppCache {
           const page = (view?: AppView) => view && [view.app.build, view.html]
           const changed = !same(page(previous.view), page(view))
           this.fetchedAt.set(id, Date.now())
-          this.set(id, { view, error: false, generation: previous.generation + (changed ? 1 : 0) })
+          this.set(id, { view, error: false, newer: false, generation: previous.generation + (changed ? 1 : 0) })
         } while (this.dirty.has(id) || this.recheck.has(id) && !this.matches(id, view))
         this.persist(id)
         return view!
@@ -339,10 +369,7 @@ export class AppCache {
     const result = await this.network<T>(path, options)
     const match = /^\/v1\/apps\/([^/]+)$/.exec(path)
     if (match && (options?.method === 'PUT' || options?.method === 'PATCH')) {
-      const row = result as AppRow
-      if (this.listing) this.listStale = true
-      this.setList({ ...this.list, rows: this.list.rows?.map(item => item.id === row.id ? row : item) })
-      this.describe(row)
+      this.replaceRow(result as AppRow)
     }
     return result
   }

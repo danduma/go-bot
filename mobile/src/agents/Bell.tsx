@@ -12,7 +12,7 @@ import { useLocale } from '../locale'
 import { accent, Button, Hint, IconButton, ink, muted, s, Sheet, SheetScroll } from '../ui'
 import { TaskStatus } from './TaskCard'
 
-type Waiting = { api: Controller; list: WaitingList; onOpen: (item: WaitingItem) => void; onTask: (chat: string, task: string) => void }
+type Waiting = { api: Controller; list: WaitingList; onOpen: (item: WaitingItem) => void; onTask: (chat: string, task: string) => void; onChat: (chat: string) => void }
 /** What the bell of every screen shows, and where it leads. */
 export const BellContext = createContext<Waiting | undefined>(undefined)
 

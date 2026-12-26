@@ -59,15 +59,16 @@ async function main() {
     const page = inject(await fs.readFile(work + '/files/index.html', 'utf8'))
     await fs.writeFile(work + '/index.html', '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/entry.tsx"></script></body></html>')
     await fs.writeFile(work + '/entry.tsx', `import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
-import {AppCache} from '${src}/apps/cache.ts';import {browserAppStorage} from '${src}/apps/browserStorage.ts';import {BrowserAppMedia} from '${src}/apps/browserMedia.ts';import {AppCacheContext} from '${src}/apps/cacheContext.tsx';import {Apps} from '${src}/apps/Apps.tsx';import {LocaleProvider} from '${src}/locale.tsx';import {WaitingApprovalCards} from '${src}/chat/cards/ApprovalCard.tsx';import '${src}/styles/app.css';
+import {AppCache} from '${src}/apps/cache.ts';import {browserAppStorage} from '${src}/apps/browserStorage.ts';import {BrowserAppMedia} from '${src}/apps/browserMedia.ts';import {AppCacheContext} from '${src}/apps/cacheContext.tsx';import {Apps} from '${src}/apps/Apps.tsx';import {WaitingList} from '${src}/agents/waiting.ts';import {LocaleProvider} from '${src}/locale.tsx';import {WaitingApprovalCards} from '${src}/chat/cards/ApprovalCard.tsx';import '${src}/styles/app.css';
 const query=new URL(location.href).searchParams;document.documentElement.dataset.theme=query.get('theme')||'light';
 const network=async(path,options)=>{const r=await fetch(path,options);if(!r.ok)throw Object.assign(Error('app_refused'),{status:r.status});return r.json()};
 const cache=new AppCache(network,browserAppStorage('synthetic'),new BrowserAppMedia('synthetic','owner','page-key',network));window.cache=cache;
 const chats={subscribe:()=>()=>{}};
+const waiting=new WaitingList(()=>network('/v1/waiting'));
 function Shell(){const [id,setId]=useState(query.get('app')||undefined);window.openApp=setId;
  return <LocaleProvider><AppCacheContext.Provider value={cache}><div style={{height:'100dvh',display:'flex',flexDirection:'column'}}>
   {query.has('approval')&&<div id="chat"><WaitingApprovalCards chat="main" userId="owner" cache={chats} onChange={()=>{}}/></div>}
-  <Apps userId="owner" language="en" request={cache.request} t={text=>text} selectedId={id} onSelect={setId}/></div></AppCacheContext.Provider></LocaleProvider>}
+  <Apps waiting={waiting} userId="owner" language="en" request={cache.request} t={text=>text} selectedId={id} onSelect={setId}/></div></AppCacheContext.Provider></LocaleProvider>}
 createRoot(document.getElementById('root')).render(<Shell/>);`)
     await build({ configFile: false, logLevel: 'error', root: work, resolve: { alias: { 'react-dom': webModules + '/react-dom', react: webModules + '/react' } }, build: { outDir: work + '/dist' } })
 

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import { Copy, Reply, X } from 'lucide-react-native'
-import { copiedText, quickReactions, type ChatMark, type MessageQuote } from '../../frontend/src/chat/marks'
+import { ArrowRight, Copy, Reply, X } from 'lucide-react-native'
+import { copiedText, quickReactions, type ChatMark, type MessageLink as Link, type MessageQuote } from '../../frontend/src/chat/marks'
 import { plainText } from '../../frontend/src/chat/plainText'
+import { changeText } from '../../frontend/src/apps/changeText'
 import type { Message } from '../../frontend/src/chat/transcript'
 import { useChief } from './Bit'
 import { useLocale } from './locale'
@@ -20,6 +21,14 @@ export function Quote({ quote, onRemove }: { quote: MessageQuote; onRemove?: () 
     </View>
     {onRemove && <IconButton label={t('Remove quote')} onPress={onRemove}><X size={16} color={muted} /></IconButton>}
   </View>
+}
+
+/** Leads to the chat with the whole result. The Host sets it, so it does not depend on Kami's words. */
+export function MessageLink({ link, open }: { link: Link; open: (link: Link) => void }) {
+  const { language } = useLocale()
+  return <Pressable accessibilityRole="button" onPress={() => open(link)} style={({ pressed }) => [styles.link, pressed && s.pressed]}>
+    <Text numberOfLines={1} style={styles.linkText}>{changeText(language, 'link', link.title)}</Text><ArrowRight size={16} color={ink} />
+  </Pressable>
 }
 
 /** The reaction on a message. The owner's own one can be taken back with a tap. */
@@ -58,6 +67,8 @@ export function useScreenReader() {
 
 const styles = StyleSheet.create({
   quote: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 10, borderLeftWidth: 3, borderLeftColor: '#c3c7ce' },
+  link: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: edge, backgroundColor: '#fff' },
+  linkText: { flexShrink: 1, color: ink, fontSize: 15 },
   author: { color: ink, fontSize: 13, fontWeight: '600' },
   reaction: { minWidth: 36, height: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: 14, borderWidth: 1, borderColor: edge, backgroundColor: '#fff' },
   emoji: { fontSize: 15 },

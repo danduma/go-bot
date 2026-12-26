@@ -50,8 +50,8 @@ export function IconButton({ label, children, onPress, disabled, style, accessib
     style={({ pressed }) => [s.icon, style, pressed && s.pressed, disabled && s.disabled]}>{children}</Pressable>
 }
 
-export function Button({ label, children, onPress, primary, soft, dangerTone, disabled, busy }: { label: string; children?: ReactNode; onPress: () => void; primary?: boolean; soft?: boolean; dangerTone?: boolean; disabled?: boolean; busy?: boolean }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || busy}
+export function Button({ label, accessibilityLabel, children, onPress, primary, soft, dangerTone, disabled, busy }: { label: string; accessibilityLabel?: string; children?: ReactNode; onPress: () => void; primary?: boolean; soft?: boolean; dangerTone?: boolean; disabled?: boolean; busy?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled || busy}
     style={({ pressed }) => [s.button, primary && s.primary, soft && s.soft, (disabled || busy) && s.disabled, pressed && s.pressed]}>
     {busy ? <ActivityIndicator color={primary ? '#fff' : accent} /> : children}
     <Text style={[s.buttonLabel, primary && { color: '#fff' }, dangerTone && { color: danger }]}>{label}</Text>

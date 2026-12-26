@@ -46,6 +46,9 @@ export class AppShell {
   report?: (problem: AppProblem) => void
   /** Goes back in the page's own history, where the client can. */
   goBack?: () => Promise<boolean>
+  /** What Kami offers when the app breaks. Set by the client, never by the page. */
+  fix?: () => void
+  undo?: () => void
   private listeners = new Set<() => void>()
   private dialogs: { dialog: AppDialog; answer: (value: unknown) => void }[] = []
   /** The press of Back that the page is deciding about. */

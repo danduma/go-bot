@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { BackHandler, Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import type { AppRow } from '../../../frontend/src/apps/bridge'
 import { useAppCache, useApps, useCachedApp } from '../../../frontend/src/apps/cacheContext'
+import { changeText } from '../../../frontend/src/apps/changeText'
+import { undoChange } from '../../../frontend/src/apps/useChange'
 import { AppShell } from '../../../frontend/src/apps/shell'
 import { AppActionsSheet } from '../AppActionsSheet'
-import { Bell } from '../agents/Bell'
+import { Bell, BellContext } from '../agents/Bell'
 import { AppDocument } from '../AppDocument'
 import { useLocale } from '../locale'
 import { Button, Hint, IconButton, ink } from '../ui'
@@ -32,11 +34,15 @@ export function OpenApps({ selectedId, active, ...props }: Props) {
 }
 
 function OpenApp({ id, visible, active, bottomInset, onExit, onChange }: Omit<Props, 'selectedId'> & { id: string; visible: boolean }) {
-  const cache = useAppCache() as MobileAppCache, entry = useCachedApp(id), list = useApps(), { t } = useLocale()
-  const app: AppRow | undefined = entry.view?.app ?? list.rows?.find(row => row.id === id)
+  const cache = useAppCache() as MobileAppCache, entry = useCachedApp(id), list = useApps(), { t, language } = useLocale()
+  const live = list.rows?.find(row => row.id === id)
+  const app: AppRow | undefined = entry.view?.app ?? live
   const inset = useSafeAreaInsets(), { width, height } = useWindowDimensions(), compact = width > height
-  const [menu, setMenu] = useState(false)
+  const [menu, setMenu] = useState(false), waiting = useContext(BellContext)!
   const shell = useMemo(() => new AppShell(), []), state = useShell(shell)
+  const say = (key: Parameters<typeof changeText>[1]) => shell.handle('ui.message', { text: changeText(language, key) })
+  shell.fix = live?.chat ? () => { void onChange(id, changeText(language, 'fixRequest')).then(() => shell.clear('problem'), () => shell.handle('ui.message', { text: appBuildText(language, 'changeFailed') })) } : undefined
+  shell.undo = live?.undo ? () => { void undoChange(cache, live).then(say) } : undefined
   const look = entry.view?.presentation, { colors } = usePhoneEnvironment(look)
   const floating = look?.titleBar === 'floating', colored = look?.titleBar === 'accent'
   const color = colored ? colors.buttonText : ink, behind = floating ? '#fff' : undefined
@@ -68,7 +74,7 @@ function OpenApp({ id, visible, active, bottomInset, onExit, onChange }: Omit<Pr
     </View>
     {!app.published ? <Hint>{t('This app is waiting for its first publication.')}</Hint>
       : <CachedDocument id={id} title={app.title} visible={visible} paused={!active} shell={shell} />}
-    <ChangeRequest send={text => onChange(id, text)} />
+    <ChangeRequest send={text => onChange(id, text)} openChat={live?.chat ? () => waiting.onChat(live.chat!) : undefined} />
     {menu && <AppActionsSheet app={app} onClose={() => setMenu(false)} />}
   </View>
 }
@@ -88,7 +94,7 @@ function CachedDocument({ id, title, visible, paused, shell }: { id: string; tit
   const request = useMemo(() => cache.pageRequest(id), [cache, id, local.build])
   return <View style={{ flex: 1 }}>
     {local.progress && <Hint>{appBuildText(language, 'downloading') + ' ' + Math.min(100, Math.round(local.progress.loaded * 100 / Math.max(1, local.progress.total))) + '%'}</Hint>}
-    {local.ready && <Button label={appBuildText(language, 'ready')} onPress={() => void cache.builds.activate(id).catch(() => {})} />}
+    {local.ready && <Button label={changeText(language, 'ready')} onPress={() => void cache.builds.activate(id).catch(() => {})} />}
     {local.folder && entry.view?.html ? <AppDocument key={id + ':' + local.build} id={id} title={title} build={local.build} folder={local.folder} paused={paused} html={entry.view.html} request={request} look={entry.view.presentation} shell={shell} />
       : <View><Hint error={entry.error || local.error}>{t(entry.error || local.error ? 'Could not open app.' : 'Loading…')}</Hint>{(entry.error || local.error) && <Button label={t('Retry')} onPress={() => void cache.visit(id).catch(() => {})} />}</View>}
   </View>

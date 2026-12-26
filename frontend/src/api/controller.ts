@@ -23,6 +23,8 @@ export type SessionRow = {
   cwd?: string
   /** The slug of the topic that the chat belongs to. */
   topic?: string
+  /** The app whose own chat this is. */
+  app?: string
 }
 
 export type SessionEvent = {

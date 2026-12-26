@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Reply, SmilePlus, X } from 'lucide-react'
+import { ArrowRight, Check, Copy, Reply, SmilePlus, X } from 'lucide-react'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { copyMarkdown } from './MarkdownText'
-import { copiedText, quickReactions, type ChatMark, type MessageQuote, type OfferedReplies } from './marks'
+import { copiedText, quickReactions, type ChatMark, type MessageLink as Link, type MessageQuote, type OfferedReplies } from './marks'
 import { plainText } from './plainText'
 import type { Message } from './transcript'
+import { changeText } from '../apps/changeText'
 import './messenger.css'
+import '../apps/change.css'
 
 /** What the chat does with a message. The object stays the same while the chat is open. */
 export type MessageCalls = {
@@ -15,6 +17,14 @@ export type MessageCalls = {
   /** Scrolls to a quoted message. */
   show: (messageId: string) => void
   choose: (text: string, tapped: number) => void
+  /** Opens the chat that a message is about. */
+  open: (link: Link) => void
+}
+
+/** Leads to the chat with the whole result. The Host sets it, so it does not depend on Kami's words. */
+export function MessageLink({ link, open }: { link: Link; open: MessageCalls['open'] }) {
+  const { language } = useLocale()
+  return <button type="button" className="message-link" title={link.title} onClick={() => open(link)}><span>{changeText(language, 'link', link.title)}</span><ArrowRight size={15} aria-hidden="true" /></button>
 }
 
 /** The earlier message that one answers. In the message box it can be removed. */

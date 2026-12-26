@@ -1,3 +1,5 @@
+import { AppChatBar } from '../apps/AppChatBar'
+import { changeText } from '../apps/changeText'
 import { useTransientFeedback } from './useTransientFeedback'
 import { BrowserCard } from '../browser/BrowserCard'
 import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
@@ -6,7 +8,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useChief } from '../bots/chief'
 import { greetedBy } from './welcome'
 import { useLocale } from '../locale'
-import { PanelLeft, Phone } from 'lucide-react'
+import { PanelLeft, Phone, X } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
 import { useChiefState } from '../bots/useChiefState'
 import { APIError, logChatTiming, readTranscript, saveReaction, sendMessage, stopTurn, updateQueue } from '../api/controller'
@@ -34,7 +36,7 @@ import { useTextPlayback } from './useTextPlayback'
 import { browserTimings } from './timing'
 import { platform } from '../platform'
 import { PinnedApps } from '../apps/PinnedApps'
-import { usePinnedApps } from '../apps/placesContext'
+import { useKnownApps, usePinnedApps } from '../apps/placesContext'
 import { VoiceCall } from './VoiceCall'
 import { voiceAvailable } from './voice'
 import { useStable } from '../useStable'
@@ -68,7 +70,11 @@ export type Outgoing = { session: string; text: string; send: boolean }
 const watchDrafts = (changed: () => void) => drafts.subscribe(changed)
 
 type ChatProps = {
-  /** A request or task of this chat to bring into view, from the header's lists. */
+  /** Set while the chat of an app stands over the running app. */
+  onClosePanel?: () => void
+  /** Shows a chat, and there a message, request or task. */
+  onShow: (chat: string, id?: string) => void
+  /** A request, task or message of this chat to bring into view. */
   reveal?: { chat: string; id: string }
   revealTaken?: () => void
   outgoing?: Outgoing
@@ -95,10 +101,12 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken, reveal, revealTaken }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
+  const app = useKnownApps().find(row => row.chat && row.chat === id)
+  const showChat = useStable(onShow)
   const timings = useMemo(() => browserTimings(platform.storage + '-chat-timings', timing => logChatTiming(userId, timing)), [userId])
   const cached = id ? cache.get(id) : undefined
   const [transcript, setTranscript] = useState(() => cached?.transcript ?? emptyTranscript())
@@ -363,7 +371,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
       ?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }),
     // Kami wrote these words, so they are sent like those of a card.
     choose: (text, tapped) => { void sendReply(text, tapped) },
-  }), [cache, id, userId, sendReply])
+    open: link => showChat(link.sessionId, link.messageId),
+  }), [cache, id, userId, sendReply, showChat])
   const openConnections = useStable(onConnections)
   const cardCalls = useMemo(() => webCardCalls(userId, cache, id ?? ''), [userId, cache, id])
   const answered = useMemo(() => cardReplies([...transcript.messages, ...pending], transcript.queue, transcript.toolResults, t, language),
@@ -393,8 +402,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   // Requests load on their own, so this is tried again whenever something may have come.
   const showRequest = useStable(() => {
     if (!reveal || reveal.chat !== id || hidden || loading) return
-    const item = [...document.querySelectorAll<HTMLElement>('.workspace [data-request]')].find(item => item.dataset.request === reveal.id)
+    const item = [...document.querySelectorAll<HTMLElement>('.workspace :is([data-request], [data-place])')].find(item => item.dataset.request === reveal.id || item.dataset.place === reveal.id)
     if (!item) return
+    if (!item.hasAttribute('tabindex')) item.tabIndex = -1 // A message takes the focus only when it is sought.
     following.current = false
     item.focus({ preventScroll: true })
     keepInView(item)
@@ -411,8 +421,9 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
 
   return (
     <main className="workspace" hidden={hidden} inert={drawerOpen || filesOverlay}>
-      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} actions={headerActions} start={<>
-        <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>
+      <WorkspaceHeader title={isMain ? 'Main chat' : 'Kami Chat'} name={app?.title} actions={!onClosePanel && headerActions} start={<>
+        {onClosePanel ? <button className="icon-button" type="button" onClick={onClosePanel} aria-label={changeText(language, 'close')} title={changeText(language, 'close')}><X size={18} /></button>
+        : <button className="icon-button drawer-toggle" type="button" onClick={onOpenMenu} aria-controls="chat-sidebar" aria-label={t('Open chats')} title={t('Open chats')}><PanelLeft size={18} /></button>}
         <ChatOptions open={optionsOpen} setOpen={setOptionsOpen}>
         <ModelPicker generating={activeTurn !== null} userId={userId} id={id} settingsVersion={settingsVersion} onSettings={onSettings} onSaving={setModelSaving} />
         {id && <PermissionPicker key={id} userId={userId} sessionId={id} streamState={transcript.permission}
@@ -463,6 +474,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
             </div>
           </div>
           <div className="chat-input">
+            {app && <AppChatBar app={app} onOpen={onClosePanel ? undefined : openApp} />}
             {isMain && transcript.messages.length <= 1 && !loading && <div className="onboarding-actions">
               <button type="button" className="text-button" onClick={onSettings}>{t('Configure model')}</button>
               <button type="button" className="text-button" onClick={onPlugins}>{t('View plugins')}</button>

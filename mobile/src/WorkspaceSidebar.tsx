@@ -34,7 +34,7 @@ export function WorkspaceSidebar({ waiting, api, cache, active, selectedChat, se
   const [choice, setChoice] = useState<string>()
   const epoch = useRef(0), busy = useRef(false), chatScroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const reduced = useReducedMotion(), selection = useRef(new Animated.Value(0)).current
-  const chats = [{ sessionId: api.mainSessionId, title: called, createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId)]
+  const chats = [{ sessionId: api.mainSessionId, title: called, createdAt: '', isMain: true }, ...rows.filter(row => row.sessionId !== api.mainSessionId && !row.app)]
   const selectedIndex = chats.findIndex(row => (choice ?? (!selectedApp && !selectedMarket ? selectedChat : undefined)) === row.sessionId)
   const selectionRevealed = useRef(false)
   const highlightedApp = choice ? (choice.startsWith('app:') ? choice.slice(6) : undefined) : selectedApp
@@ -152,7 +152,7 @@ export function WorkspaceSidebar({ waiting, api, cache, active, selectedChat, se
         const Icon = appIcon(row.type)
         return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title} accessibilityState={{ selected: row.id === selectedApp }}
           onLongPress={() => setAppActions(row)} onPress={() => { setChoice('app:' + row.id); close(() => onApp(row.id)) }} style={({ pressed }) => [styles.row, row.id === highlightedApp && styles.appSelected, pressed && styles.pressed]}>
-          <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>{!!row.tile && <Text numberOfLines={1} style={[styles.note, { maxWidth: '40%' }]}>{row.tile}</Text>}
+          <Icon size={25} color="#494949" strokeWidth={1.65} /><Text numberOfLines={1} style={styles.label}>{row.title}</Text>{!!row.tile && <Text numberOfLines={1} style={[styles.note, { maxWidth: '40%' }]}>{row.tile}</Text>}{!!row.chat && !!asks(row.chat) && <View accessibilityLabel={t(asks(row.chat) === 'approval' ? 'Approval needed' : 'Answer needed')} style={styles.attention} />}
         </Pressable>
       })}
       {!apps.length && !list.error && <Text style={styles.empty}>{t(!list.rows ? 'Loading…' : 'No apps yet.')}</Text>}
@@ -167,7 +167,7 @@ export function WorkspaceSidebar({ waiting, api, cache, active, selectedChat, se
         <ChevronRight size={17} color="#919191" strokeWidth={1.7} />
       </Pressable>
     </View>
-    {appActions && <AppActionsSheet app={appActions} onClose={() => setAppActions(undefined)} />}
+    {appActions && <AppActionsSheet app={appActions} leave={close} onClose={() => setAppActions(undefined)} />}
     {rename && <Sheet title={t('重命名会话')} onClose={() => setRename(undefined)} beforeDismiss={dismiss => { if (!renaming) dismiss() }}>{() => <SheetScroll>
       <Field label={t('会话标题')} value={title} onChangeText={setTitle} maxLength={160} autoFocus editable={!renaming} onSubmitEditing={() => void saveTitle()} />
       <Hint error>{t(error)}</Hint><Button label={t('保存')} primary busy={renaming} disabled={!title.trim()} onPress={() => void saveTitle()} />

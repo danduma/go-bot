@@ -101,7 +101,13 @@ export class AppLibrary {
     this.alive(id)
     const flight = this.flights.get(id)
     if (flight) { await flight; return this.update(id, build, opening) }
-    if (this.get(id).build === build.id || this.get(id).ready === build.id) return
+    const { build: shown, ready, deferred } = this.get(id)
+    if (shown === build.id) {
+      // The Host went back to the build on the phone. What came after it was undone.
+      if (ready || deferred) { this.set(id, { ready: undefined, deferred: undefined }); await this.save(id) }
+      return
+    }
+    if (ready === build.id) return
     if (build.bytes > backgroundLimit && !opening && !this.opened.has(id)) {
       this.set(id, { deferred: build }); await this.save(id); return
     }

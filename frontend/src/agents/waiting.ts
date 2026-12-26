@@ -24,7 +24,8 @@ function itemsOf(page: WaitingPage): WaitingItem[] {
 
 /** Everything that waits for the owner, in every chat. The Host decides what is on it. */
 export class WaitingList {
-  private snapshot: { items: WaitingItem[]; error: boolean } = { items: [], error: false }
+  /** `read` counts the reads. It tells whether the list is newer than something else. */
+  private snapshot: { items: WaitingItem[]; error: boolean; read: number } = { items: [], error: false, read: 0 }
   private read = 0
   private listeners = new Set<() => void>()
   private load: () => Promise<WaitingPage>
@@ -37,12 +38,14 @@ export class WaitingList {
   }
   refresh = async () => {
     const read = ++this.read
-    let next = { ...this.snapshot, error: true }
-    try { next = { items: itemsOf(await this.load()), error: false } } catch { /* Keeps the list and says so. */ }
+    let next = { ...this.snapshot, error: true, read }
+    try { next = { items: itemsOf(await this.load()), error: false, read } } catch { /* Keeps the list and says so. */ }
     if (read !== this.read) return
     this.snapshot = next
     this.listeners.forEach(listener => listener())
   }
+  /** Reads the list again, and gives the number of that read. */
+  look() { void this.refresh(); return this.read }
   follow(events: { subscribe(key: string, listener: () => void): () => void }) {
     const stop = events.subscribe('@waiting', () => { void this.refresh() })
     void this.refresh()

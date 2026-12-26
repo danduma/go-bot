@@ -115,7 +115,7 @@ export function Sidebar(props: Props) {
         <button type="button" className="new-chat" onClick={props.onCreate} disabled={props.creating}>
           <Plus size={18} strokeWidth={1.7} /><span>{t('New chat')}</span>
         </button>
-        <AppsGroup onOpen={props.onOpenApp} />
+        <AppsGroup selected={props.selected} asks={asks} onOpen={props.onOpenApp} onChat={props.onChoose} />
         <div className="section-heading">{t('Your conversations')}</div>
         <div className="session-list">
           {props.error && <p className="sidebar-feedback" role="alert">{t(props.error)} <button type="button" className="text-button" onClick={props.needsModel ? props.onSettings : props.onRetry}>{props.needsModel ? t('Open model settings') : t('Retry')}</button></p>}

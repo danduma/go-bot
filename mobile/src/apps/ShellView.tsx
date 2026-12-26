@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CalendarDays, Check, Ellipsis, Filter, Pencil, Plus, RefreshCw, Search, Settings, Share2 } from 'lucide-react-native'
 import type { AppButtonIcon, AppDialog, AppShell } from '../../../frontend/src/apps/shell'
+import { changeText } from '../../../frontend/src/apps/changeText'
 import { shellText } from '../../../frontend/src/apps/shellText'
 import { useLocale } from '../locale'
 import { Button, IconButton, ink, muted, quiet, s } from '../ui'
@@ -41,6 +42,8 @@ export function ShellView({ shell, title, restart }: { shell: AppShell; title: s
         <Text style={styles.text}>{shellText(language, 'problem')}</Text>
         {details && <ScrollView style={{ maxHeight: 140 }}><Text selectable style={styles.note}>{problem.message}</Text></ScrollView>}
         <View style={styles.row}>
+          {shell.fix && <Button primary label={changeText(language, 'fix')} onPress={shell.fix} />}
+          {shell.undo && <Button label={changeText(language, 'undo')} onPress={shell.undo} />}
           <Button label={shellText(language, 'details')} onPress={() => setDetails(open => !open)} />
           <Button label={shellText(language, 'restart')} onPress={restart} />
           <Button label={shellText(language, 'close')} onPress={() => shell.clear('problem')} />

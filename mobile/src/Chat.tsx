@@ -40,7 +40,7 @@ import { ApprovalSheet, PermissionSheet, permissionNames } from './PermissionShe
 import type { PermissionMode } from '../../frontend/src/chat/permissions'
 import { useTranscript } from './useTranscript'
 import { MessageActionsSheet, Quote, useScreenReader } from './MessageParts'
-import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageQuote } from '../../frontend/src/chat/marks'
+import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageLink, type MessageQuote } from '../../frontend/src/chat/marks'
 import { VoiceCall } from './VoiceCall'
 import { useListening } from './voice'
 import { joinSpeech } from '../../frontend/src/chat/voiceStream'
@@ -59,6 +59,7 @@ import { Drafts, joinText, MessageIds } from '../../frontend/src/chat/drafts'
 import { askForNotifications, trackSend } from './turnNotifier'
 import { useTextPlayback } from '../../frontend/src/chat/useTextPlayback'
 import type { ChatTimings } from '../../frontend/src/chat/timing'
+import { AppChatBar } from './apps/AppHistory'
 import { chatTimingStore } from './appStorage'
 import { phoneTimings } from './timing'
 
@@ -79,6 +80,8 @@ type Props = {
   preparation: 'running' | 'failed' | ''; retryPreparation: () => void
   resolving: boolean; lookupError: boolean; retryLookup: () => void
   onOpenApp: (id: string) => void
+  /** Shows a chat, and there a message, request or task. */
+  onShow: (chat: string, id?: string) => void
   bottomInset: number; openPlugins: () => void
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void; openConnections: () => void
 }
@@ -88,7 +91,7 @@ const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: Messa
 const messageIds = new MessageIds()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, onShow, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
   const { t, language } = useLocale()
   const { called } = useChief()
   const inset = useSafeAreaInsets()
@@ -257,7 +260,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation reveal={reveal?.chat === id ? reveal.id : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation reveal={reveal?.chat === id ? reveal.id : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} onShow={onShow} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -361,7 +364,7 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
-function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
+function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, onShow, openConnections, say, quote, calling, endCall }: {
   reveal?: string; revealTaken: () => void
   onNewcomer: () => void
   timings: ChatTimings
@@ -370,7 +373,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   say: (text: string, tapped?: number, fromCard?: boolean) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; pinned: AppRow[]; lead?: React.ReactNode
-  onOpenApp: (id: string) => void
+  onOpenApp: (id: string) => void; onShow: Props['onShow']
   onActivityChange: (state: BotState) => void
   renderComposer: (controls: { fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode }) => React.ReactNode
 }) {
@@ -417,6 +420,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
   const work = useChatWork(id, replies, state.toolResults, turn)
   const openApp = useStable(onOpenApp)
+  const openLink = useStable((link: MessageLink) => onShow(link.sessionId, link.messageId))
   const sendReply = useStable((text: string, tapped: number) => say(text, tapped, true))
   const showConnections = useStable(openConnections)
   const cardCalls = useMemo(() => mobileCardCalls(api, cache, id), [api, cache, id])
@@ -467,7 +471,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   }
   function message(item: Message) {
     const place = places.get(item.id), offer = offers.get(item.id)
-    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} frame={opened.frame} react={react} act={act} choose={choose} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
+    return <MessageView place={place} mark={place === undefined ? undefined : state.marks?.[place]} offer={offer} busy={offer && sending} screenReader={screenReader} frame={opened.frame} react={react} act={act} choose={choose} openLink={openLink} inlineAnchors={item.role === 'assistant' ? anchors : undefined} renderInline={item.role === 'assistant' ? renderBrowsers : undefined} onOpenApp={openApp} api={api} id={id} key={item.id} message={item} results={messageResults(item, state.toolResults)} openImage={setPreview} />
   }
 
   // A streamed reply renders many times a second; the composer only when its own state changes.
@@ -526,6 +530,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
     </View>}
     {reconnecting && <View style={{ paddingHorizontal: 20 }}><Hint>{t('正在重新连接…')}</Hint></View>}
     {!!failed && <View style={{ paddingHorizontal: 20 }}><Hint error>{t(failed)}</Hint></View>}
+    <AppChatBar chat={id} onOpen={openApp} />
     {!loading && !unavailable && composer}
     {question && active && !preview && question.callId !== closedQuestion && (question.approval
       ? <ApprovalSheet key={question.callId} item={question} close={() => hideQuestion(question.callId)}
