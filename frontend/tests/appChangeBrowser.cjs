@@ -131,6 +131,15 @@ async function run() {
       await bar.getByText('The last change was undone.', { exact: false }).waitFor()
       await shows('First')
       assert.equal(await source(app), 'First')
+
+      // An answer that was corrected leads to the correction, beside the running app.
+      say(app.chat, 'lunch-' + width, 'Lunch has 400 calories.'); say(app.chat, 'long-' + width, Array(60).fill('More about lunch.').join('\n\n'))
+      say(app.chat, 'right-' + width, 'Lunch has 700 calories, not 400.')
+      chat(app.chat).marks['lunch-' + width] = { updated: { messageId: 'right-' + width, seq } }
+      tell({ sessionId: app.chat, type: 'chat.marks', data: { marks: chat(app.chat).marks, throughSeq: seq } })
+      await button(page.locator(`[data-place="lunch-${width}"]`), 'Updated').click()
+      await page.locator(`[data-place="right-${width}"]:focus`).waitFor()
+      assert.equal(new URL(page.url()).pathname, '/apps/' + app.id); await shows('First')
       await button(page.locator('.workspace'), 'Close').click()
       await bar.waitFor({ state: 'detached' })
 

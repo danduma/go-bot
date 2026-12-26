@@ -7,8 +7,10 @@ import type { TranscriptCache } from './transcriptCache.ts'
 export type MessageQuote = { messageId: string; role: 'user' | 'assistant'; text: string }
 /** The message in a topic that a line in the main chat is about. The Host sets it. */
 export type MessageLink = { topic: string; title: string; sessionId: string; messageId?: string; seq: number }
-/** Everything drawn on one message: the owner's emoji, Kami's, the offered answer that was picked, and its link. */
-export type ChatMark = { user?: string; kami?: string; choice?: string; link?: MessageLink }
+/** The later message in the same chat that corrects an answer or adds to it. */
+export type MessageUpdate = { messageId: string; seq: number }
+/** Everything drawn on one message: the owner's emoji, Kami's, the offered answer that was picked, its link, and its correction. */
+export type ChatMark = { user?: string; kami?: string; choice?: string; link?: MessageLink; updated?: MessageUpdate }
 export type ChatMarks = Readonly<Record<string, ChatMark>>
 
 export const quickReactions = ['❤️', '😂', '🎉', '👍', '😮', '😢']

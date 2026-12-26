@@ -387,6 +387,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
     choose: (text, tapped) => { void sendReply(text, tapped) },
     why: (message, messageId) => setWhy({ turn: message.turn!, quote: quoteOf(message, messageId) }),
     open: link => showChat(link.sessionId, link.messageId, link.seq),
+    update: ({ messageId, seq }) => { if (id) showChat(id, messageId, seq) },
   }), [cache, id, userId, sendReply, showChat])
   const openConnections = useStable(onConnections)
   const cardCalls = useMemo(() => webCardCalls(userId, cache, id ?? ''), [userId, cache, id])

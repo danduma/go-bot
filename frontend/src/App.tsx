@@ -336,7 +336,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   const openTab = (tab: SettingsTab) => section === 'settings' ? selectSettings(tab) : openSettings(tab)
-  function showRequest(chat: string, id?: string, seq?: number) { setReveal(id ? { chat, id, seq } : undefined); if (workspaceOpen || selected !== chat) choose(chat) }
+  function showRequest(chat: string, id?: string, seq?: number) { setReveal(id ? { chat, id, seq } : undefined); if (chat !== talking && (workspaceOpen || selected !== chat)) choose(chat) }
   function openWaiting({ chat, request, signIn }: WaitingItem) {
     if (!signIn) { showRequest(chat, request); return }
     if (signIn.kind === 'server') { showPlugins(); return }

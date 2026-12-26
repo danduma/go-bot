@@ -4,6 +4,9 @@
 .message-quote span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .user-message > .message-quote { margin-bottom: 6px; }
 .composer > .message-quote { max-width: none; margin-bottom: 6px; }
+.message-updated { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0; color: var(--muted); font-size: 13px; text-decoration: underline; }
+.message-updated:hover { color: inherit; }
+@media (max-width: 760px) { .message-updated { min-height: 44px; } }
 .quote-remove { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--muted); }
 .message-footer { display: flex; align-items: center; gap: 6px; min-height: 28px; margin-top: 4px; }
 .user-message > .message-footer { flex-direction: row-reverse; }

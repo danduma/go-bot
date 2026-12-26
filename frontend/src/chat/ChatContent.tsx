@@ -7,7 +7,7 @@ import { useLocale } from '../locale'
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Download, Image as Picture, LoaderCircle, RotateCcw, Terminal, X } from 'lucide-react'
 import { MarkdownText } from './MarkdownText'
 import { activityLine } from './activity'
-import { MessageFooter, MessageLink, OfferButtons, Quote, type MessageCalls } from './MessageParts'
+import { MessageFooter, MessageLink, OfferButtons, Quote, UpdatedLink, type MessageCalls } from './MessageParts'
 import type { ChatMark, OfferedReplies } from './marks'
 import { splitReplies } from './replies'
 import { ChatVideo } from './ChatVideo'
@@ -30,6 +30,7 @@ export const MessageBubble=memo(function MessageBubble({place,mark,offer,busy,ca
  {replyTo&&<Quote quote={replyTo} onShow={()=>calls.show(replyTo.messageId)}/>}
  <MessageContent {...props}/>
  {mark?.link&&<MessageLink link={mark.link} open={calls.open}/>}
+ {mark?.updated&&<UpdatedLink update={mark.updated} open={calls.update}/>}
  {offer&&<OfferButtons offer={offer} busy={busy} choose={calls.choose}/>}
  {place&&<MessageFooter message={message} place={place} mark={mark} calls={calls}/>}</article>
 })

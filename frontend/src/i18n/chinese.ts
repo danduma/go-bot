@@ -485,4 +485,6 @@ export const chinese: Readonly<Record<string, string>> = {
   "Opened while answering": "回复时查阅",
   "Found while answering": "回复时搜索到",
   "Chosen for this message": "为这条消息选用",
+  "Updated": "已更新",
+  "Show what changed": "查看更新内容",
 }

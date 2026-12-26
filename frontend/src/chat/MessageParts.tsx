@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, Copy, Info, Reply, SmilePlus, X } from 'lucide-react'
+import { ArrowRight, Check, Copy, Info, PencilLine, Reply, SmilePlus, X } from 'lucide-react'
 import { useChief } from '../bots/chief'
 import { useLocale } from '../locale'
 import { copyMarkdown } from './MarkdownText'
-import { copiedText, quickReactions, type ChatMark, type MessageLink as Link, type MessageQuote, type OfferedReplies } from './marks'
+import { copiedText, quickReactions, type ChatMark, type MessageLink as Link, type MessageQuote, type MessageUpdate, type OfferedReplies } from './marks'
 import { plainText } from './plainText'
 import type { Message } from './transcript'
 import { changeText } from '../apps/changeText'
@@ -19,6 +19,8 @@ export type MessageCalls = {
   choose: (text: string, tapped: number) => void
   /** Opens the chat that a message is about. */
   open: (link: Link) => void
+  /** Shows the later message that corrects an answer. */
+  update: (update: MessageUpdate) => void
   /** Shows the notes that entered a reply. */
   why: (message: Message, messageId: string) => void
 }
@@ -27,6 +29,12 @@ export type MessageCalls = {
 export function MessageLink({ link, open }: { link: Link; open: MessageCalls['open'] }) {
   const { language } = useLocale()
   return <button type="button" className="message-link" title={link.title} onClick={() => open(link)}><span>{changeText(language, 'link', link.title)}</span><ArrowRight size={15} aria-hidden="true" /></button>
+}
+
+/** Says that an answer was corrected later, and leads there, so that nobody acts on the old text. */
+export function UpdatedLink({ update, open }: { update: MessageUpdate; open: MessageCalls['update'] }) {
+  const { t } = useLocale()
+  return <button type="button" className="message-updated" title={t('Show what changed')} onClick={() => open(update)}><PencilLine size={14} aria-hidden="true" /><span>{t('Updated')}</span></button>
 }
 
 /** The earlier message that one answers. In the message box it can be removed. */

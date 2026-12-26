@@ -1701,5 +1701,7 @@
   "On the same dates": "同じ日程",
   "Opened while answering": "返信中に開いたメモ",
   "Found while answering": "返信中に見つけたメモ",
-  "Chosen for this message": "このメッセージのために選択"
+  "Chosen for this message": "このメッセージのために選択",
+  "Updated": "更新あり",
+  "Show what changed": "変更点を表示"
 }
