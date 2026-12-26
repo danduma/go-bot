@@ -96,7 +96,6 @@
 .chat-status { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 12px 0; }
 .history-actions { margin-bottom: 22px; display: grid; justify-items: center; }
 .reconnecting { padding: 0 4px; margin: 0 0 10px; }
-.onboarding-actions { display: flex; justify-content: flex-start; gap: 18px; margin-bottom: 8px; }
 .tool-card { color: var(--muted); width: min(100%,560px); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 12px; line-height: 1.6; }
 .tool-card summary, .tool-summary { display: flex; align-items: center; gap: 9px; padding: 11px 13px; }
 .tool-card summary { cursor: pointer; list-style: none; }

@@ -1,11 +1,11 @@
 {
-  "en": "Hi, I'm Kami, your personal AI assistant.\n\nI can help with everyday tasks and work—researching a topic, using the browser, or creating and editing Word documents, presentations, and spreadsheets. Tell me what you'd like to get done, and we can work through the details together.\n\nI can also create and edit pictures: just describe what you want. Connect plugins whenever you want to expand what I can help with.\n\nWhat would you like a hand with today?",
-  "zh-CN": "你好，我是 Kami，你的个人 AI 助手。\n\n日常事务或工作上的事情，都可以交给我一起处理：查找资料、操作浏览器，或者制作和编辑 Word、PPT、Excel 文件。你可以直接说想完成什么，我们再一起把细节理清楚。\n\n我也可以生成和修改图片，直接描述你想要的画面就行。你也可以连接更多插件，扩展我能帮你做的事情。\n\n今天有什么想让我帮忙的？",
-  "zh-TW": "你好，我是 Kami，你的個人 AI 助手。\n\n無論是日常事務或工作，都可以交給我一起處理：查找資料、操作瀏覽器，或製作和編輯 Word、PPT、Excel 檔案。直接告訴我你想完成什麼，我們再一起釐清細節。\n\n我也可以產生和修改圖片，直接描述你想要的畫面就行。你也可以連接更多外掛，擴充我能協助的事情。\n\n今天有什麼需要我幫忙的？",
-  "es": "Hola, soy Kami, tu asistente personal de IA.\n\nPuedo ayudarte con tus tareas diarias y tu trabajo: investigar un tema, usar el navegador o crear y editar documentos de Word, presentaciones y hojas de cálculo. Cuéntame qué quieres hacer y podemos resolver los detalles juntos.\n\nTambién puedo crear y editar imágenes: solo describe lo que quieres. Puedes conectar plugins cuando quieras ampliar lo que puedo hacer por ti.\n\n¿En qué puedo ayudarte hoy?",
-  "ja": "こんにちは、あなたのパーソナル AI アシスタント、Kami です。\n\n日常の用事から仕事までお手伝いします。調べもの、ブラウザーの操作、Word 文書・プレゼンテーション・表計算ファイルの作成や編集など、やりたいことを教えてください。一緒に詳しい内容を整理しましょう。\n\n画像の作成や編集もできます。作りたいものを説明してください。プラグインを接続して、できることを増やすこともできます。\n\n今日は何をお手伝いしましょうか？",
-  "pt-BR": "Olá, sou o Kami, seu assistente pessoal de IA.\n\nPosso ajudar nas tarefas do dia a dia e no trabalho: pesquisar um assunto, usar o navegador ou criar e editar documentos do Word, apresentações e planilhas. Conte o que você quer fazer e podemos acertar os detalhes juntos.\n\nTambém posso criar e editar imagens: basta descrever o que você quer. Você pode conectar plugins sempre que quiser ampliar o que posso fazer por você.\n\nComo posso ajudar hoje?",
-  "fr": "Bonjour, je suis Kami, votre assistant personnel d’IA.\n\nJe peux vous aider au quotidien et dans votre travail : faire des recherches, utiliser le navigateur, ou créer et modifier des documents Word, des présentations et des feuilles de calcul. Dites-moi ce que vous souhaitez faire, et nous pourrons préciser les détails ensemble.\n\nJe peux aussi créer et modifier des images : décrivez simplement ce que vous voulez. Vous pouvez connecter des plugins à tout moment pour étendre ce que je peux faire pour vous.\n\nComment puis-je vous aider aujourd’hui ?",
-  "de": "Hallo, ich bin Kami, Ihr persönlicher KI-Assistent.\n\nIch helfe Ihnen im Alltag und bei der Arbeit: bei der Recherche, der Nutzung des Browsers oder beim Erstellen und Bearbeiten von Word-Dokumenten, Präsentationen und Tabellen. Sagen Sie mir, was Sie erledigen möchten, und wir klären die Einzelheiten gemeinsam.\n\nIch kann auch Bilder erstellen und bearbeiten: Beschreiben Sie einfach, was Sie möchten. Sie können jederzeit Plugins verbinden, um meine Möglichkeiten zu erweitern.\n\nWobei kann ich Ihnen heute helfen?",
-  "ko": "안녕하세요. 개인 AI 도우미 Kami입니다.\n\n일상적인 일부터 업무까지 도와드릴 수 있어요. 자료 조사, 브라우저 사용, Word 문서·프레젠테이션·스프레드시트 작성과 편집 등을 맡겨 주세요. 하고 싶은 일을 말씀해 주시면 세부 사항을 함께 정리할게요.\n\n이미지도 만들고 편집할 수 있어요. 원하는 모습을 설명해 주세요. 플러그인을 연결해 제가 도와드릴 수 있는 일을 늘릴 수도 있어요.\n\n오늘은 무엇을 도와드릴까요?"
+  "en": "Hi, I'm Kami, and it's lovely to meet you!",
+  "zh-CN": "你好，我是 Kami，很高兴认识你！",
+  "zh-TW": "你好，我是 Kami，很高興認識你！",
+  "es": "¡Hola, soy Kami y me alegra mucho conocerte!",
+  "ja": "こんにちは、Kami です。お会いできてうれしいです！",
+  "pt-BR": "Oi, eu sou Kami, e é um prazer conhecer você!",
+  "fr": "Bonjour, je suis Kami, ravi de faire votre connaissance !",
+  "de": "Hallo, ich bin Kami, und ich freue mich, dich kennenzulernen!",
+  "ko": "안녕하세요, Kami입니다. 만나서 정말 반가워요!"
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import locale from '../src/i18n/languages.cjs'
+import welcomes from '../../internal/clientlocale/welcome.json' with { type: 'json' }
 import source from '../src/i18n/en.json' with { type: 'json' }
 import { dictionaries, translate, translateMobile, type Language } from '../src/i18n/translate.ts'
 import { mobileKey } from '../src/i18n/mobile.ts'
@@ -24,6 +25,10 @@ test('language matching respects saved choices and ordered system preferences', 
   assert.equal(locale.resolveLanguage([]), 'en')
   assert.equal(locale.isLanguage('__proto__'), false)
   assert.deepEqual(locale.languages.map(item => item.id), ['en', 'zh-CN', 'zh-TW', 'es', 'ja', 'pt-BR', 'fr', 'de', 'ko'])
+})
+
+test('the web shows the greeting that a Host stores, with the name of the user', () => {
+  for (const { id } of locale.languages) assert.equal(translate(id, "Hi, I'm {name}, and it's lovely to meet you!", { name: 'Kami' }), welcomes[id])
 })
 
 test('every new dictionary covers client and native menu messages and preserves placeholders', () => {

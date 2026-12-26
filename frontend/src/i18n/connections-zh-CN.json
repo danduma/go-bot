@@ -124,5 +124,20 @@
   "Saved tracks, top tracks, search and private playlists": "已收藏的歌曲、热门歌曲、搜索和私人歌单",
   "Create your own Spotify app in the developer dashboard. The app owner needs Spotify Premium.": "在开发者面板中创建你自己的 Spotify 应用。应用所有者需要 Spotify Premium。",
   "Enable Web API and register http://127.0.0.1:47215/callback as the redirect URI. Enter only your client ID; no client secret is needed.": "启用 Web API，并将 http://127.0.0.1:47215/callback 注册为重定向 URI。只需输入你的客户端 ID，无需客户端密钥。",
-  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "使用应用所有者的账号登录。Kami 最初只有读取权限；你可以在设置中允许更改私人歌单。"
+  "Sign in with your app's owner account. Kami starts with read access; private playlist changes are a choice in Settings.": "使用应用所有者的账号登录。Kami 最初只有读取权限；你可以在设置中允许更改私人歌单。",
+  "Hi, I'm {name}, and it's lovely to meet you!": "你好，我是 {name}，很高兴认识你！",
+  "Connect email": "连接邮箱",
+  "Plan my day": "规划我的一天",
+  "Help me plan my day. Ask me what I need to get done and when I’m free.": "帮我规划今天。问问我有哪些事要做、什么时候有空。",
+  "Connect your email": "连接你的邮箱",
+  "Choose where your mail is. Kami can then search it, and only reads it unless you allow more.": "选择你的邮箱所在的服务。之后 Kami 就能搜索邮件；除非你允许更多操作，否则它只会读取。",
+  "Show all connections": "显示所有连接",
+  "Kami can only read this mail. It cannot send, change or delete any.": "Kami 只能读取这些邮件，不能发送、更改或删除。",
+  "Other mail (IMAP)": "其他邮箱（IMAP）",
+  "Other mail (POP3)": "其他邮箱（POP3）",
+  "Mail": "邮件",
+  "Mail server": "邮件服务器",
+  "Port": "端口",
+  "Username": "用户名",
+  "Password or app password": "密码或应用专用密码"
 }

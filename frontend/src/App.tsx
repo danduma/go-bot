@@ -122,21 +122,22 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   const [route, setRoute] = useState(currentRoute)
   const section = route.section
   const settingsTab = route.section === 'settings' ? route.tab : undefined
+  const mailOnly = route.section === 'settings' && Boolean(route.mail)
   const appId = route.section === 'apps' ? route.id : undefined
 
   // The chat of an app stands over the running app until another page is shown.
   const [appTalk, setAppTalk] = useState<{ app: string; chat: string }>()
   const talking = appId && appTalk?.app === appId ? appTalk.chat : undefined
   const boardPage = route.section === 'board' ? route.page : undefined
-  const [meeting, setMeeting] = useState(false)
+  const [meeting, setMeeting] = useState<'first' | 'again'>()
   const chief = useChief()
-  const [newcomer, setNewcomer] = useState(false)
-  const greet = useCallback(() => setNewcomer(true), [])
+  const [newcomer, setNewcomer] = useState<{ starters: boolean }>()
+  const greet = useCallback((starters: boolean) => setNewcomer({ starters }), [])
   // The account knows whether its user has met Kami, perhaps on another device.
   useEffect(() => {
     if (!newcomer || chief.account === 'away' || chief.account === 'loading') return
-    setNewcomer(false)
-    if (!chief.introduced) setMeeting(true)
+    setNewcomer(undefined)
+    if (!chief.introduced) setMeeting(newcomer.starters ? 'first' : 'again')
   }, [newcomer, chief.account, chief.introduced])
   const [outgoing, setOutgoing] = useState<Outgoing>()
   const [selectedPlugin, setSelectedPlugin] = useState<string>()
@@ -325,10 +326,10 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   const showSettings = () => openSettings('models')
-  function openSettings(tab: SettingsTab) {
+  function openSettings(tab: SettingsTab, mail?: true) {
     if (section === 'settings') { setDrawerOpen(false); return }
     const complete = () => {
-      const next: AppRoute = { section: 'settings', tab }
+      const next: AppRoute = { section: 'settings', tab, ...(mail && { mail }) }
       window.history.pushState({ returnTo: address() }, '', routePath(next))
       setRoute(next)
       setDrawerOpen(false)
@@ -417,7 +418,7 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
   }
 
   function selectSettings(tab: SettingsTab) {
-    if (section === 'settings' && tab === settingsTab) return
+    if (section === 'settings' && tab === settingsTab && !mailOnly) return
     const complete = () => {
       const next: AppRoute = { section: 'settings', tab }
       window.history.replaceState(window.history.state, '', routePath(next))
@@ -575,10 +576,10 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
           <div className="settings-content">
             <Page name={section + '/' + (settingsTab ?? '')}>{settingsTab === 'models' ? <Models userId={userId} /> : section === 'plugins' ? <Plugins userId={userId} cache={transcriptCache} selected={selectedPlugin} onSelect={setSelectedPlugin} />
               : settingsTab === 'personality' ? hostReady && <Personality calls={board.calls} />
-              : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting(true)} />
+              : settingsTab === 'companion' ? <DesignKami t={t} onIntroduction={() => setMeeting('again')} />
               : settingsTab === 'speech' ? <Speech userId={userId} />
               : settingsTab === 'proactive' ? <Proactive userId={userId} onModels={() => selectSettings('models')} />
-              : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} />
+              : settingsTab === 'connections' ? hostReady && <Connections userId={userId} cache={transcriptCache} mail={mailOnly} onAll={() => selectSettings('connections')} />
               : settingsTab === 'agents' ? hostReady && <Agents focus={agentAccount} />
               : settingsTab === 'channels' ? hostReady && <Channels userId={userId} />
               : settingsTab === 'phone' ? <PhonePairing userId={userId} />
@@ -593,8 +594,8 @@ function AccountChat({ userId, appAccess, onStopped, onSignOut }: { userId: stri
         {prepareError && <button className="icon-button" aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => setPrepareError(false)}><X size={16} /></button>}
       </div>}
       {modelRequired && <ModelRequiredDialog onClose={() => setModelRequired(false)} onSettings={() => { setModelRequired(false); showSettings() }} />}
-      {meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) ask(prompt) }} />}
-      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onGoals={topic => showBoard('goals', topic)} onTasks={showTasks} onNote={showMemory} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onPlugins={showPlugins} onConnections={() => openSettings('connections')} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
+      {meeting && <Introduction starters={meeting === 'first'} close={prompt => { setMeeting(undefined); if (prompt) ask(prompt) }} />}
+      {hostReady && <Chat reveal={reveal} revealTaken={revealTaken} onNewcomer={greet} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} browserEvents={browserEvents} onOpenApp={showApps} onGoals={topic => showBoard('goals', topic)} onTasks={showTasks} onNote={showMemory} onShow={showRequest} onClosePanel={talking ? () => { setAppTalk(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>('.app-actions > summary')?.focus()) } : undefined} hidden={workspaceOpen && !talking} userId={userId} cache={transcriptCache} settingsVersion={settingsVersion} onSettings={showSettings} onConnections={() => openSettings('connections')} onMail={() => openSettings('connections', true)} isMain={(talking ?? selected) === mainSessionId} drawerOpen={drawerOpen && small} filesOverlay={filesOverlay} headerActions={headerActions} key={talking ?? selected ?? 'welcome'} id={talking ?? selected}
         onOpenMenu={toggleChats} onAccepted={(id, text) => { markTitle(id, text); if (appId && id === talking) appCache.expectChange(appId) }} onUnavailable={unavailable} onTitleRefresh={topics.refresh} />}
       {hostReady && <HostFiles userId={userId} open={filesOpen} overlay={filesOverlay} onClose={closeFiles} />}
     </div></AgentsContext.Provider></PlacesContext.Provider></TopicsContext.Provider></AppCacheContext.Provider>

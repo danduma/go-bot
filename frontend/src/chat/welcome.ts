@@ -1,18 +1,24 @@
 import type { Message } from './transcript.ts'
 
-const named = new WeakMap<Message, { name: string; message: Message }>()
+/** Only the greeting stands outside a turn at the start of the main chat. A reply never does. */
+export const isGreeting = (message?: Message) => message?.role === 'assistant' && message.turn === undefined &&
+  message.blocks.some(block => block.type === 'text' && block.text.includes('Kami'))
+
+const named = new WeakMap<Message, { key: string; message: Message }>()
 /** The main chat begins with a stored greeting that says "Kami". Shows it with the
- *  name the user chose. The same greeting and name give back the same object. */
-export function greetedBy(messages: Message[], name: string): Message[] {
+ *  name the user chose, or in the words of `greeting`, which takes the place of what an
+ *  older Host stored. The same greeting and name give back the same object. */
+export function greetedBy(messages: Message[], name: string, greeting?: string): Message[] {
   const [first, ...rest] = messages
-  if (first?.role !== 'assistant' || first.turn !== undefined || name === 'Kami') return messages
+  if (!isGreeting(first) || (name === 'Kami' && !greeting)) return messages
+  const key = greeting ?? name
   let known = named.get(first)
-  if (known?.name !== name) {
+  if (known?.key !== key) {
     let done = false
-    known = { name, message: { ...first, blocks: first.blocks.map(block => {
+    known = { key, message: { ...first, blocks: first.blocks.map(block => {
       if (done || block.type !== 'text' || !block.text.includes('Kami')) return block
       done = true
-      return { ...block, text: block.text.replace('Kami', () => name) }
+      return { ...block, text: greeting ?? block.text.replace('Kami', () => name) }
     }) } }
     named.set(first, known)
   }

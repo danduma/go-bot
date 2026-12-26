@@ -3,7 +3,9 @@ type Send = <T>(path: string, options?: RequestInit) => Promise<T>
 
 export type ConnectionField = { id: string; label: string; secret?: boolean; optional?: boolean; default?: string; placeholder?: string }
 export type ConnectionMethod = 'signin' | 'app' | 'token'
-export type ConnectionService = { id: string; name: string; category: string; about: string; fields?: ConnectionField[]; steps?: string[]; help?: string; sources?: { id: string; name: string }[]; methods: ConnectionMethod[] }
+export type ConnectionService = { id: string; name: string; category: string; about: string; fields?: ConnectionField[]; steps?: string[]; help?: string; sources?: { id: string; name: string }[]; methods: ConnectionMethod[]
+  /** The service can only be read, so there is no access to choose. */
+  readOnly?: boolean }
 export type ConnectionAccess = 'read' | 'ask' | 'write'
 export type Connection = {
   id: string; service: string; method: ConnectionMethod; name: string; account?: string; url?: string; values?: Record<string, string>

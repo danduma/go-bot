@@ -62,7 +62,11 @@ export function RemoveButton({ busy, warning, onRemove }: { busy: boolean; warni
   </div>
 }
 
-export function Connections({ userId, cache }: { userId: string; cache: TranscriptCache }) {
+/** The services that have a mailbox, under the name people look for. */
+const mailServices: Record<string, string> = { google: 'Gmail', microsoft: 'Outlook', imap: '', pop3: '' }
+
+/** With `mail` only the mailboxes are shown, and `onAll` leads to the rest. */
+export function Connections({ userId, cache, mail = false, onAll }: { userId: string; cache: TranscriptCache; mail?: boolean; onAll?: () => void }) {
   const { t } = useLocale()
   const api = useMemo(() => connectionsAPI(userId), [userId])
   const { data, failed, reload } = usePolled(useCallback((signal: AbortSignal) => api.list(signal), [api]))
@@ -76,32 +80,42 @@ export function Connections({ userId, cache }: { userId: string; cache: Transcri
   const signedIn = authorization.attempt?.status === 'authorized'
   useEffect(() => { if (signedIn) reload() }, [signedIn, reload])
 
+  const connected = data?.connections.filter(connection => !mail || connection.service in mailServices) ?? []
+  const list = (services: ConnectionService[]) => <ul className="provider-list">
+    {services.map(service => {
+      const name = mail && mailServices[service.id] || t(service.name)
+      return <li className="provider-row" key={service.id}>
+        <Row title={name} text={t(service.about)} expanded={adding === service.id} label={t('Set up {name}', { name })} action={t('Set up')} onToggle={() => setAdding(adding === service.id ? undefined : service.id)} />
+        {adding === service.id && <AddService user={userId} service={service} redirect={data!.redirect} reload={reload} onAdded={connection => {
+          setAdding(undefined); setOpen(connection.method === 'signin' ? connection.id : undefined)
+          if (connection.method === 'app') signIn(connection.id)
+        }} />}
+      </li>
+    })}
+  </ul>
+
   return <div className="provider-settings">
     <div className="provider-settings-intro">
-      <h2 className="settings-section-title">{t('Connections')}</h2>
-      <p className="model-muted">{t('Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.')}</p>
+      <h2 className="settings-section-title">{t(mail ? 'Connect your email' : 'Connections')}</h2>
+      <p className="model-muted">{t(mail ? 'Choose where your mail is. Kami can then search it, and only reads it unless you allow more.' : 'Connect your mail, calendars, files, tasks and code. Kami keeps a private copy on this Host so it can search them, and uses each account only as you allow here.')}</p>
     </div>
     {failed && <p className="account-error" role="alert">{t('Could not load connections.')}</p>}
     {authorization.error && !authorization.attempt && <p className="account-error" role="alert">{t(authorization.error)}</p>}
     {!data && !failed && <p role="status">{t('Loading connections…')}</p>}
     {data && <>
-      {data.connections.length > 0 && <ul className="provider-list" aria-label={t('Connected accounts')}>
-        {data.connections.map(connection => <Account key={connection.id} user={userId} data={data} connection={connection} expanded={open === connection.id}
+      {connected.length > 0 && <ul className="provider-list" aria-label={t('Connected accounts')}>
+        {connected.map(connection => <Account key={connection.id} user={userId} data={data} connection={connection} expanded={open === connection.id}
           onToggle={() => setOpen(open === connection.id ? undefined : connection.id)} reload={reload} signingIn={authorization.busy}
           onSignIn={() => signIn(connection.id)} />)}
       </ul>}
+      {mail ? <>
+        {list(Object.keys(mailServices).flatMap(id => data.services.find(service => service.id === id) ?? []))}
+        <button type="button" className="text-button" onClick={onAll}>{t('Show all connections')}</button>
+      </> : <>
       <h3 className="connection-heading">{t('Add a connection')}</h3>
       {[...new Set(data.services.map(service => service.category))].map(category => <section key={category}>
         <h4 className="connection-category">{t(category)}</h4>
-        <ul className="provider-list">
-          {data.services.filter(service => service.category === category).map(service => <li className="provider-row" key={service.id}>
-            <Row title={service.name} text={t(service.about)} expanded={adding === service.id} label={t('Set up {name}', { name: service.name })} action={t('Set up')} onToggle={() => setAdding(adding === service.id ? undefined : service.id)} />
-            {adding === service.id && <AddService user={userId} service={service} redirect={data.redirect} reload={reload} onAdded={connection => {
-              setAdding(undefined); setOpen(connection.method === 'signin' ? connection.id : undefined)
-              if (connection.method === 'app') signIn(connection.id)
-            }} />}
-          </li>)}
-        </ul>
+        {list(data.services.filter(service => service.category === category))}
       </section>)}
       <section>
         <h4 className="connection-category">{t('Anything else')}</h4>
@@ -110,6 +124,7 @@ export function Connections({ userId, cache }: { userId: string; cache: Transcri
           {adding === 'custom' && <AddServer user={userId} reload={reload} onAdded={connection => { setAdding(undefined); setOpen(connection.id) }} />}
         </li></ul>
       </section>
+      </>}
     </>}
     {authorization.attempt && <AuthorizationDialog state={authorization} connection />}
   </div>
@@ -129,6 +144,7 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
   const api = connectionsAPI(user), { busy, error, change } = useChange(reload)
   const service = data.services.find(service => service.id === connection.service)
   const [values, setValues] = useState<Record<string, string>>({}), [link, setLink] = useState<string>()
+  const name = connection.name === service?.name ? t(connection.name) : connection.name
   const update = (input: ConnectionInput) => change(() => api.update(connection.id, input))
   const items = connection.indexed?.reduce((sum, row) => sum + row.items, 0) ?? 0
   const number = (value: number) => new Intl.NumberFormat(language).format(value)
@@ -139,7 +155,7 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
   const browse = () => change(async () => { setLink(authorizationURL((await mcpAuthorizationAPI(user).start(connection.id)).url)) })
   useEffect(() => { if (connection.status === 'connected') setLink(undefined) }, [connection.status])
   return <li className="provider-row">
-    <Row title={connection.name} text={<>{connection.account && <>{connection.account} · </>}{status}</>} expanded={expanded} label={t('Edit {name}', { name: connection.name })} action={t('Edit')} onToggle={onToggle}>
+    <Row title={name} text={<>{connection.account && <>{connection.account} · </>}{status}</>} expanded={expanded} label={t('Edit {name}', { name })} action={t('Edit')} onToggle={onToggle}>
       {connection.status === 'connected' && <Check size={15} className="connection-ok" aria-hidden="true" />}
       {connection.status === 'signin' && !link && <button type="button" className="model-secondary" disabled={busy || signingIn} onClick={connection.method === 'app' ? onSignIn : () => { void browse() }}>{t('Sign in')}</button>}
       {link && <a className="model-secondary" href={link} target="_blank" rel="noopener noreferrer">{t('Continue in browser')}<ExternalLink size={14} /></a>}
@@ -147,11 +163,11 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
     {connection.error && <p className="account-error" role="alert">{t(connection.error)}</p>}
     {error && <p className="account-error" role="alert">{error}</p>}
     {expanded && <div className="model-form provider-form"><fieldset disabled={busy}>
-      <label>{t('What Kami may do')}
+      {service?.readOnly ? <ReadOnlyNote /> : <label>{t('What Kami may do')}
         <select value={connection.access} onChange={event => { void update({ access: event.target.value as ConnectionAccess }) }}>
           {(Object.keys(accessLabels) as ConnectionAccess[]).map(access => <option key={access} value={access}>{t(accessLabels[access])}</option>)}
         </select>
-      </label>
+      </label>}
       {!!service?.sources?.length && connection.method !== 'signin' && <div className="connection-checks" role="group" aria-label={t('Keep searchable')}><strong>{t('Keep searchable')}</strong>
         {service.sources.map(source => {
           const row = connection.indexed?.find(row => row.source === source.id), on = connection.index.includes(source.id)
@@ -159,7 +175,7 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
             <span>{t(source.name)}<small>{!on ? '' : row?.error ? row.error : row?.at ? t('{count} items, updated {time}', { count: number(row.items), time: new Date(row.at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('Waiting to be read')}</small></span></label>
         })}
       </div>}
-      {connection.method === 'token' && <div className="connection-checks"><label><input type="checkbox" checked={connection.shell} onChange={() => { void update({ shell: !connection.shell }) }} />
+      {connection.method === 'token' && !service?.readOnly && <div className="connection-checks"><label><input type="checkbox" checked={connection.shell} onChange={() => { void update({ shell: !connection.shell }) }} />
         <span>{t('Share with command-line tools')}<small>{t('Gives the token to commands Kami runs, so skills made for OpenClaw or Hermes work. Commands can then use it without asking you.')}</small></span></label></div>}
       {service && connection.method !== 'signin' && <details><summary>{t('Replace the credentials')}</summary>
         <form onSubmit={event => { event.preventDefault(); void update({ values }).then(saved => { if (saved) setValues({}) }) }}>
@@ -176,6 +192,11 @@ function Account({ user, data, connection, expanded, onToggle, onSignIn, signing
   </li>
 }
 
+function ReadOnlyNote() {
+  const { t } = useLocale()
+  return <p className="model-muted">{t('Kami can only read this mail. It cannot send, change or delete any.')}</p>
+}
+
 function Fields({ fields, values, onChange }: { fields: ConnectionField[]; values: Record<string, string>; onChange: (values: Record<string, string>) => void }) {
   const { t } = useLocale()
   return <>{fields.map(field => <label key={field.id}>{t(field.label)}
@@ -190,7 +211,7 @@ function AddService({ user, service, redirect, reload, onAdded }: { user: string
   const [values, setValues] = useState<Record<string, string>>({}), [access, setAccess] = useState<ConnectionAccess>('read')
   return <form className="model-form provider-form" onSubmit={event => {
     event.preventDefault()
-    void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, access, values })))
+    void change(async () => onAdded(await connectionsAPI(user).add(method === 'signin' ? { service: service.id, method } : { service: service.id, method, values, ...(!service.readOnly && { access }) })))
   }}><fieldset disabled={busy}>
     {service.methods.length > 1 && <div className="connection-checks" role="radiogroup" aria-label={t('How to connect')}>
       {[...service.methods].reverse().map(option => <label key={option}><input type="radio" name={'method-' + service.id} checked={method === option} onChange={() => setMethod(option)} />
@@ -200,9 +221,9 @@ function AddService({ user, service, redirect, reload, onAdded }: { user: string
       <Steps steps={service.steps ?? []} help={service.help}>{method === 'app' && <p className="model-muted">{t('Redirect address')}: <code>{service.id === 'spotify' ? 'http://127.0.0.1:47215/callback' : redirect}</code></p>}</Steps>
       {service.id === 'spotify' && <p className="model-muted">{t('Spotify uses PKCE; only your client ID is needed.')}</p>}
       <Fields fields={service.fields ?? []} values={values} onChange={setValues} />
-      <label>{t('What Kami may do')}<select value={access} onChange={event => setAccess(event.target.value as ConnectionAccess)}>
+      {service.readOnly ? <ReadOnlyNote /> : <label>{t('What Kami may do')}<select value={access} onChange={event => setAccess(event.target.value as ConnectionAccess)}>
         {(Object.keys(accessLabels) as ConnectionAccess[]).map(option => <option key={option} value={option}>{t(accessLabels[option])}</option>)}
-      </select></label>
+      </select></label>}
     </>}
     {error && <p className="account-error" role="alert">{error}</p>}
     <button type="submit" className="account-submit">{t(busy ? 'Connecting…' : 'Connect')}</button>

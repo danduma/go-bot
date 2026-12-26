@@ -13,7 +13,8 @@ export type AppRoute =
   /** `note` is the path of the open note. */
   | { section: 'memory'; note?: string }
   | { section: 'plugins' }
-  | { section: 'settings'; tab: SettingsTab }
+  /** `mail` shows only the connections that have a mailbox. */
+  | { section: 'settings'; tab: SettingsTab; mail?: true }
 
 const settingsTabs: readonly string[] = ['speech', 'models', 'web-search', 'image-generation', 'proactive', 'companion', 'personality', 'connections', 'channels', 'agents', 'phone']
 const boardPages: readonly string[] = ['feed', 'ideas', 'goals', 'library']
@@ -24,7 +25,8 @@ export function parseRoute(address: string, imageGenerationEnabled = true): AppR
   const topic = new URLSearchParams(query).get('topic'), note = new URLSearchParams(query).get('note')
   const tab = path.startsWith('/settings/') ? path.slice('/settings/'.length) : ''
   if (settingsTabs.includes(tab)) {
-    return { section: 'settings', tab: tab === 'image-generation' && !imageGenerationEnabled ? 'models' : tab as SettingsTab }
+    return { section: 'settings', tab: tab === 'image-generation' && !imageGenerationEnabled ? 'models' : tab as SettingsTab,
+      ...(tab === 'connections' && new URLSearchParams(query).get('for') === 'mail' && { mail: true as const }) }
   }
   if (boardPages.includes(path.slice(1))) return { section: 'board', page: path.slice(1) as BoardPage, ...(topic && path === '/goals' && { topic }) }
   if (path === '/memory') return { section: 'memory', ...(note && { note }) }
@@ -40,7 +42,7 @@ export function parseRoute(address: string, imageGenerationEnabled = true): AppR
 }
 
 export function routePath(route: AppRoute): string {
-  if (route.section === 'settings') return '/settings/' + route.tab
+  if (route.section === 'settings') return '/settings/' + route.tab + (route.mail ? '?for=mail' : '')
   if (route.section === 'memory') return '/memory' + (route.note ? '?' + new URLSearchParams({ note: route.note }) : '')
   const query = 'topic' in route && route.topic ? '?' + new URLSearchParams({ topic: route.topic }) : ''
   if (route.section === 'board') return '/' + route.page + query

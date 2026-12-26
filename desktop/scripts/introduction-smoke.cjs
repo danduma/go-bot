@@ -32,8 +32,8 @@ async function run() {
     const over = await intro().evaluate(dialog => ({ wide: [dialog, ...dialog.querySelectorAll('.intro-scene')].some(box => box.scrollWidth > box.clientWidth), footer: dialog.querySelector('footer').getBoundingClientRect().bottom - innerHeight }))
     assert.ok(!over.wide && over.footer <= 1, name + ' fits the window')
   }
-  const names = ['hello', 'design', 'manner', 'marketing', 'customers', 'trips', 'research', 'team', 'start']
-  const titles = ['Hi, I’m Kami!', 'How should I look?', 'How should I talk to you?', 'I run your marketing', 'I reply to your customers', 'I help you book trips', 'I look into things', 'I bring a whole team', 'What shall we do first?']
+  const names = ['hello', 'design', 'manner', 'topics', 'goals', 'memory', 'apps', 'team', 'start']
+  const titles = ['Hi, I’m Kami!', 'How should I look?', 'How should I talk to you?', 'I keep things in topics', 'I keep your goals moving', 'I remember what you like', 'I build apps for you', 'I bring a whole team', 'What shall we do first?']
   try {
     await open(); await intro().waitFor()
     const seen = new Set()
@@ -57,18 +57,17 @@ async function run() {
         await intro().getByRole('button', { name: 'Direct', exact: true }).click(); await intro().getByText('Tuesday: two meetings clash. I’d move the second.', { exact: true }).waitFor()
         await page.waitForTimeout(600); await shot('manner-direct')
       }
-      if (index < titles.length - 1) ['hello', 'marketing', 'trips', 'team'].includes(names[index]) ? await page.keyboard.press('Enter') : await next()
+      if (index < titles.length - 1) ['hello', 'topics', 'memory', 'team'].includes(names[index]) ? await page.keyboard.press('Enter') : await next()
       if (index === 1) { await intro().getByRole('button', { name: 'Back', exact: true }).click(); await intro().getByRole('heading', { name: titles[1], exact: true }).waitFor(); await next() }
     }
     assert.ok(seen.size >= 6, 'Kami took ' + seen.size + ' shapes')
     assert.ok(await intro().getByRole('button', { name: 'Let’s go', exact: true }).isDisabled())
-    await intro().getByRole('button', { name: 'Plan a trip', exact: true }).click(); await page.waitForTimeout(700); await shot('chosen')
+    await intro().getByRole('button', { name: 'Build me an app', exact: true }).click(); await page.waitForTimeout(700); await shot('chosen')
     await intro().getByRole('button', { name: 'Let’s go', exact: true }).click(); await intro().waitFor({ state: 'detached' })
     await page.waitForFunction(() => !localStorage.getItem('kami.chief').includes('unsent'))
     const { name, look, personality, introduced } = fixture.assistant
     assert.deepEqual({ name, look, personality, introduced }, { name: 'Luna', look: 'bit:shield.dot.sort.teal', personality: 'Be direct and brief. Start with the answer, skip the pleasantries, and tell me plainly when you disagree.', introduced: true })
-    await page.getByText('Message Luna', { exact: true }).waitFor()
-    await page.waitForFunction(() => [...document.querySelectorAll('textarea, [contenteditable=true]')].some(field => (field.value ?? field.textContent).includes('Help me plan a trip')))
+    await page.waitForFunction(() => [...document.querySelectorAll('textarea, [contenteditable=true]')].some(field => (field.value ?? field.textContent).includes('Help me build a small app for myself. Ask me what it should do.')))
     await page.waitForTimeout(300); await shot('draft')
     await page.reload(); await page.locator('.rail-brand .bit-icon').waitFor(); await page.waitForTimeout(1500); assert.equal(await intro().count(), 0, 'it greets once')
     await page.goto(fixture.origin + '/settings/companion'); await page.getByRole('button', { name: 'Meet Luna again', exact: true }).click(); await intro().waitFor()
@@ -76,7 +75,7 @@ async function run() {
     await page.context().close()
 
     // Another device of the same account knows them already.
-    await open(); await page.getByText('Message Luna', { exact: true }).waitFor(); await page.waitForTimeout(1200); assert.equal(await intro().count(), 0, 'one introduction for all devices')
+    await open(); await page.getByPlaceholder('Ask anything…', { exact: true }).waitFor(); await page.waitForTimeout(1200); assert.equal(await intro().count(), 0, 'one introduction for all devices')
     await page.locator('.rail-brand [data-look="bit:shield.dot.sort.teal"]').waitFor(); await page.context().close()
 
     // Skipping leaves everything as it is. What the user wrote stays a choice.

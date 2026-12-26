@@ -91,6 +91,12 @@ test('the stored greeting uses the chosen name, and stays the same object', () =
   const named = greetedBy(messages, '$& Luna')
   assert.equal((named[0].blocks[0] as { text: string }).text, 'Hi, I\'m $& Luna, your assistant. Kami!')
   assert.equal(named[1], messages[1]); assert.equal(greetedBy(messages, '$& Luna')[0], named[0])
+  const short = greetedBy([...messages, messages[1]], 'Luna', 'Hi, I\'m Luna!')
+  assert.equal((short[0].blocks[0] as { text: string }).text, 'Hi, I\'m Luna!', 'an older, longer greeting gives way')
+  assert.equal(short[1], messages[1]); assert.equal(greetedBy(messages, 'Luna', 'Hi, I\'m Luna!')[0], short[0])
+  const merged = [{ ...messages[0], blocks: [...messages[0].blocks, { id: 'n', type: 'text' as const, text: 'Kami has news' }] }]
+  assert.equal(greetedBy(merged, 'Luna', 'Hi!')[0].blocks[1], merged[0].blocks[1], 'what was said after it stays')
   const reply = [{ ...textMessage('a', 'I am Kami', 'assistant'), turn: 1 }]
   assert.equal(greetedBy(reply, 'Luna'), reply, 'only the greeting, never a reply')
+  assert.equal(greetedBy(reply, 'Luna', 'Hi!'), reply)
 })

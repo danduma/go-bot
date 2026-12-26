@@ -1,0 +1,13 @@
+.first-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: -12px 0 30px; animation: message-arrive 420ms 120ms var(--ease) both; }
+.first-actions button { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 17px 8px 13px; border: 1px solid var(--line-strong); border-radius: 21px; background: var(--canvas); color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.3; text-align: left; transition: background 150ms, border-color 150ms; }
+.first-actions button > svg { flex: none; color: var(--accent); }
+.first-actions button:hover { background: var(--accent-soft); border-color: var(--accent); }
+.first-actions button:active { transform: translateY(1px); }
+.first-actions .first-primary { background: var(--button-ink); border-color: var(--button-ink); color: var(--button-text); }
+.first-actions .first-primary > svg { color: inherit; }
+.first-actions .first-primary:hover { background: var(--button-ink); border-color: var(--button-ink); opacity: .85; }
+@media (max-width: 600px) {
+  .first-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .first-actions button { min-height: 48px; border-radius: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .first-actions { animation: none; } }

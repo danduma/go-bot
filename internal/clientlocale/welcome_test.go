@@ -25,8 +25,8 @@ func TestWelcomeLanguagesMatchClientPicker(t *testing.T) {
 			t.Fatalf("missing welcome: %s", language.ID)
 		}
 		text := Welcome(language.ID)
-		if seen[text] || strings.Count(text, "\n\n") != 3 || !strings.Contains(text, "Kami") || strings.Contains(text, "Gemini") {
-			t.Fatalf("incomplete or duplicate welcome for %s: %s", language.ID, text)
+		if seen[text] || strings.Contains(text, "\n") || len([]rune(text)) > 80 || !strings.Contains(text, "Kami") || strings.Contains(text, "Gemini") {
+			t.Fatalf("long or duplicate welcome for %s: %s", language.ID, text)
 		}
 		seen[text] = true
 	}

@@ -18,7 +18,7 @@
 .intro-card + .intro-card { animation-delay: 900ms; }
 .intro-card strong { font-size: 16px; }
 .intro-card span { font-size: 14px; color: var(--muted); }
-.intro-customers { flex-flow: column nowrap; align-items: stretch; max-width: 420px; gap: 10px; }
+.intro-memory { flex-flow: column nowrap; align-items: stretch; max-width: 420px; gap: 10px; }
 .intro-card.from-them { align-self: flex-start; border-bottom-left-radius: 4px; }
 .intro-card.from-kami { align-self: flex-end; border-color: var(--intro-edge); border-bottom-right-radius: 4px; background: var(--intro); color: #fff; }
 .intro-member { animation: intro-pop 460ms cubic-bezier(.3, 1.6, .5, 1) both; }

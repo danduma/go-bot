@@ -6,7 +6,8 @@ import { browserAnchor, useBrowserCards } from '../browser/useBrowserCards'
 import type { BrowserEvents } from '../browser/store'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useChief } from '../bots/chief'
-import { greetedBy } from './welcome'
+import { FirstActions } from './FirstActions'
+import { greetedBy, isGreeting } from './welcome'
 import { useLocale } from '../locale'
 import { PanelLeft, Phone, X } from 'lucide-react'
 import { HarnessAvatar } from '../HarnessAvatar'
@@ -99,11 +100,12 @@ type ChatProps = {
   /** Shows a note of the memory. */
   onNote: (path: string) => void
   onSettings: () => void
-  onPlugins: () => void
   onConnections: () => void
+  /** Shows where to connect a mailbox. */
+  onMail: () => void
   isMain: boolean
-  /** The main chat has nothing in it but the greeting. */
-  onNewcomer?: () => void
+  /** The main chat has nothing in it but the greeting, with first actions below it if `starters`. */
+  onNewcomer?: (starters: boolean) => void
   onOpenMenu: () => void
   onAccepted: (id: string, text: string) => void
   onUnavailable: (id: string) => void
@@ -111,7 +113,7 @@ type ChatProps = {
   headerActions?: ReactNode
 }
 
-export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onPlugins, onConnections, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, onNote, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
+export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, filesOverlay, settingsVersion, onSettings, onConnections, onMail, isMain, onNewcomer, onOpenMenu, onAccepted, onUnavailable, onTitleRefresh, headerActions, onOpenApp, onGoals, onTasks, onNote, outgoing, outgoingTaken, reveal, revealTaken, onClosePanel, onShow }: ChatProps) {
   const { t, language } = useLocale()
   const openApp = useStable(onOpenApp)
   const pinned = usePinnedApps(id ?? '', isMain)
@@ -218,7 +220,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const browserCards = useBrowserCards(browserEvents, Boolean(id) && !hidden && !drawerOpen && !filesOverlay && pageVisible, browserAnchor(playback.messages.at(-1)), id ?? '')
   const { called } = useChief()
   const grouped = groupAssistantReplies(playback.messages)
-  const replies = isMain && before === null ? greetedBy(grouped, called) : grouped
+  const replies = isMain && before === null ? greetedBy(grouped, called, t('Hi, I\'m {name}, and it\'s lovely to meet you!', { name: called })) : grouped
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} t={t} />), [cards, browsers, dismissBrowser, t])
   const activeTurn = transcript.activeTurn
@@ -230,7 +232,8 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
   const chiefState = useChiefState(id ?? '', transcript, waiting)
   const generating = (activeTurn !== null || playback.pending) && transcript.questions.length === 0
   const newcomer = isMain && Boolean(id) && !hidden && !loading && !historyError && before === null && transcript.messages.length <= 1 && activeTurn === null && pendingMessages.length === 0
-  useEffect(() => { if (newcomer) onNewcomer?.() }, [newcomer, onNewcomer])
+  const starters = newcomer && transcript.messages.length === 1 && isGreeting(transcript.messages[0])
+  useEffect(() => { if (newcomer) onNewcomer?.(starters) }, [newcomer, starters, onNewcomer])
   const showWelcome = browserCards.cards.length === 0 && !agentCards.last.length && !loading && !historyError && transcript.messages.length === 0 && pendingMessages.length === 0 &&
     !draft && !waiting && activeTurn === null && transcript.questions.length === 0
   useEffect(() => {
@@ -485,6 +488,7 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
               </div>}
               {renderBrowsers(null)}
               <CardContext.Provider value={cardHost}>{replies.map(message => <Fragment key={message.id}><MessageBubble inlineAnchors={message.role === 'assistant' ? anchors : undefined} renderInline={message.role === 'assistant' ? renderBrowsers : undefined} message={message} place={places.get(message.id)} mark={transcript.marks?.[places.get(message.id) ?? '']} offer={offers.get(message.id)} busy={offers.has(message.id) && submitting} calls={messageCalls} onOpenApp={openApp} tools={messageResults(message, transcript.toolResults)} userId={userId} sessionId={id} />{message.role !== 'assistant' && renderBrowsers(browserAnchor(message))}{agentCards.after(message.id)}</Fragment>)}</CardContext.Provider>
+              {starters && <FirstActions onMail={onMail} onDraft={(prompt, others) => { composerText.current?.suggest(prompt, others); composer.current?.focus() }} />}
               {id && <WaitingApprovalCards chat={id} userId={userId} cache={cache} drafts={transcript.waitingDrafts} onChange={approvalsChanged} />}
               {agentCards.last}
               {transcript.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} userId={userId} />)}
@@ -496,10 +500,6 @@ export function Chat({ browserEvents, hidden, userId, cache, id, drawerOpen, fil
           </div>
           <div className="chat-input">
             {app && <AppChatBar app={app} onOpen={onClosePanel ? undefined : openApp} />}
-            {isMain && transcript.messages.length <= 1 && !loading && <div className="onboarding-actions">
-              <button type="button" className="text-button" onClick={onSettings}>{t('Configure model')}</button>
-              <button type="button" className="text-button" onClick={onPlugins}>{t('View plugins')}</button>
-            </div>}
             {reconnecting && <p className="chat-status reconnecting" role="status">{t('Reconnecting…')}</p>}
             {failure && <p className="feedback" role="alert">{t(failure)}</p>}
             {!atBottom && <button type="button" className="text-button" onClick={() => {

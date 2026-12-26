@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
-async function startFixture({ newcomer = false, webRoot, videos = false, appBackend, appCard, csp } = {}) {
+async function startFixture({ newcomer = false, webRoot, videos = false, appBackend, appCard, csp, connectors } = {}) {
   const id = '10000000-0000-4000-8000-000000000001'
   const events = [
     { seq: 1, type: 'user/message', data: { id: 'user-1', blocks: [{ id: 'u1', type: 'text', text: '帮我整理桌面客户端的实现计划。' }] } },
@@ -28,7 +28,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     events.at(-1).seq = 6
   }
   // A new account's main chat has nothing but the greeting that the Host stores.
-  if (newcomer) events.splice(0, events.length, { seq: 1, type: 'assistant/message', data: { message: { id: 'welcome', blocks: [{ id: 'w1', type: 'text', text: 'Hi, I\'m Kami, your personal AI assistant.\n\nWhat would you like a hand with today?' }] } } })
+  if (newcomer) events.splice(0, events.length, { seq: 1, type: 'assistant/message', data: { message: { id: 'welcome', blocks: [{ id: 'w1', type: 'text', text: 'Hi, I\'m Kami, your personal AI assistant.\n\nI can research a topic, use the browser and create documents.\n\nWhat would you like a hand with today?' }] } } })
   const ordinaryId = '20000000-0000-4000-8000-000000000002'
   let beforeMessage // Holds a message on its way; false refuses it.
   const topics = []
@@ -171,6 +171,10 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     }
     if (url.pathname === '/v1/settings/plugins' || url.pathname === '/v1/host/plugins/prepare') return send(plugins)
     if (url.pathname === '/v1/host/extensions/authorization') return send([])
+    if (connectors && url.pathname.startsWith('/v1/connectors')) {
+      const [status, value] = connectors(req.method, url.pathname, body.length ? JSON.parse(body) : undefined)
+      return send(value, status)
+    }
     if (url.pathname === '/v1/host/mcp') return send({ status: { servers: [] } })
     if (url.pathname === '/v1/board/settings') {
       if (req.method !== 'PATCH') return send(assistant)
