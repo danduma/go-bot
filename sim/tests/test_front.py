@@ -9,6 +9,8 @@ import pytest
 
 from kamisim import cases, cli, front, judge
 from kamisim.host import Asked, Call, HostError, ScriptedModel, plain_answer
+from stand_in import Programs
+from test_cli import mac
 
 TALKS = {talk.id: talk for talk in cases.load_talks()}
 BAKERY = TALKS["half-past-at-the-bakery"]  # its mistake is 8:15 instead of 8:30
@@ -85,6 +87,56 @@ def test_a_model_that_hands_over_whole_answers_gets_no_time():
         model.close()
 
 
+@pytest.fixture
+def programs(tmp_path, monkeypatch):
+    return Programs(tmp_path / "programs", monkeypatch)
+
+
+RIGHT = {"text": BAKERY.mistake.corrected, "calls": []}
+
+
+@mac
+def test_claude_is_timed_while_it_writes(programs, capsys):
+    programs.says("claude", answers=RIGHT, pause=2)
+    model = cli.CLIModel("claude", streams=True)
+    try:
+        row = front.front_row(model, [BAKERY], nobody)
+    finally:
+        model.close()
+    first, = row.pop("firstTextMs")
+    assert row == {"model": "claude-opus-5-6", "effort": "medium", "claims": 3, "wrong": 0}
+    said = [int(word) for word in capsys.readouterr().err.split() if word.isdigit()]
+    assert said[0] == round(first) and said[1] - said[0] > 1500  # The program had not ended yet.
+    assert sum(model.answered.values()) == len(programs.calls("claude")) and not programs.calls("codex")
+
+
+@mac
+@pytest.mark.parametrize("name, says, streams", [
+    ("claude", {"begins": {"text": "It is a quarter past eight.", "calls": []}}, True),
+    ("claude", {}, False),
+    ("codex", {}, True),
+], ids=["words that were taken back", "not asked to stream", "codex"])
+def test_a_program_gets_no_time_that_is_not_of_its_answer(programs, name, says, streams):
+    programs.says(name, answers=RIGHT, **says)
+    model = cli.CLIModel(name, streams=streams)
+    try:
+        row = front.front_row(model, [BAKERY], nobody)
+    finally:
+        model.close()
+    assert (row["claims"], row["wrong"], row["firstTextMs"]) == (3, 0, [])
+
+
+@mac
+def test_an_answer_that_broke_off_is_not_measured(programs):
+    programs.says("claude", answers=RIGHT, breaks=True)
+    model = cli.CLIModel("claude", streams=True)
+    try:
+        with pytest.raises((HostError, RuntimeError)):
+            front.front_row(model, [BAKERY], nobody)
+    finally:
+        model.close()
+
+
 def test_what_markers_cannot_tell_goes_to_the_judge():
     model = ScriptedModel(lambda asked: "I am so sorry." if asked.kind == "chat" else plain_answer(asked))
     _, right = front.to_judge(DOG, "I am so sorry.")
@@ -151,13 +203,14 @@ def test_a_checker_that_could_not_answer_was_not_silent():
 
 
 def test_the_command_does_nothing_without_go(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "CLIModel", lambda *_: pytest.fail("a model was asked"))
+    monkeypatch.setattr(cli, "CLIModel", lambda *_, **__: pytest.fail("a model was asked"))
     assert front.main(["--cli", "claude"]) == 0
-    assert "20 answers and 20 checks" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "20 answers and 20 checks" in said and "at most 300 calls" in said and "judge claude." in said
 
 
 def test_the_command_prints_rows_for_the_host(monkeypatch, capsys):
-    def make(*_):
+    def make(*_, **__):
         model = ScriptedModel(lambda asked: BAKERY.mistake.corrected if asked.kind == "chat" else plain_answer(asked))
         model.answered = {"scripted": 1}
         return model

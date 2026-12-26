@@ -13,8 +13,15 @@ A checker gets the ten prepared answers twice, with the planted mistake and with
 is caught if what the checker sends holds the right value. For a right answer it must send nothing.
 
 The time to the first text is taken from the Host's stream, and only while the model still writes.
-The programs of cli.py hand over whole answers, so their rows have no times, and the Host does not
-choose a front without them. Those need a model that streams.
+claude shows its words as it writes them, and cli.py passes them on. codex hands over whole answers, so
+its rows have no times, and the Host does not choose a front without them. Neither has a row in which
+claude took back words that it had begun with. For each talk the times of the first and the last words
+are printed: if they are the same for long answers, the words did not come while they were written, and
+the row must not be used.
+
+Without `--judge`, only claude reads what markers cannot tell. `--calls` is the most that the measured
+model may be asked. An answer or a check takes one call, and one more for each step with a tool. The
+row is only printed if that was enough.
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ from .host import Host, HostError, Raw, ScriptedModel, plain_answer
 PATIENCE = 1800.0  # real seconds for one answer
 FOUND = "What was found:\n"  # The Host asks the chat to pass on what follows this.
 JUDGE_CALLS = 60
+CALLS = 300
 
 
 # ---- a talk on a Host
@@ -66,10 +74,10 @@ def _when(at, zone) -> str:
 
 
 class _FirstText:
-    """Follows the Host's stream like an app, and notes when the first words of an answer come."""
+    """Follows the Host's stream like an app, and notes when the first and the last words of an answer come."""
 
     def __init__(self, host: Host, chat: str):
-        self.chat, self.at = chat, None
+        self.chat, self.at, self.last = chat, None, None
         self._connection = http.client.HTTPConnection("127.0.0.1", host.port, timeout=PATIENCE)
         self._connection.request("GET", "/v1/host/stream", headers={"Authorization": f"Bearer {host.token}"})
         self._response = self._connection.getresponse()
@@ -80,8 +88,9 @@ class _FirstText:
     def _follow(self):
         try:
             for line in self._response:
-                if self.at is None and line.startswith(b"data: ") and self._is_text(json.loads(line[6:])):
-                    self.at = time.monotonic()
+                if line.startswith(b"data: ") and self._is_text(json.loads(line[6:])):
+                    self.last = time.monotonic()
+                    self.at = self.at or self.last
         except (OSError, ValueError, AttributeError, http.client.HTTPException):
             return  # The Host has stopped.
 
@@ -98,7 +107,7 @@ def answer(talk: cases.Talk, model) -> tuple[str, float | None]:
     """What a model answers, and after how many milliseconds its first words came, if it streams."""
     with _begin(talk, model) as host:
         first = _FirstText(host, host.main)
-        before = len(host.journal(host.main))
+        before, withdrawn = len(host.journal(host.main)), getattr(model, "withdrawn", 0)
         began = time.monotonic()
         host.send(host.main, talk.lines[-1].text)
         host.idle(PATIENCE)
@@ -106,7 +115,14 @@ def answer(talk: cases.Talk, model) -> tuple[str, float | None]:
         text = "\n\n".join(filter(None, [play._text(events), *(made["text"] for made in play._made(events))]))
         if model.spent or not text:
             raise RuntimeError(f"talk {talk.id}: there was no whole answer: {model.spent or 'Kami wrote nothing'}")
-        return text, first.at and (first.at - began) * 1000
+        if first.at is None:
+            return text, None
+        times = [(at - began) * 1000 for at in (first.at, first.last)]
+        print(f"{talk.id}: first words after {times[0]:.0f} ms, last after {times[1]:.0f} ms", file=sys.stderr)
+        if getattr(model, "withdrawn", 0) != withdrawn:
+            print(f"{talk.id}: the model took its first words back, so there is no time", file=sys.stderr)
+            return text, None
+        return text, times[0]
 
 
 def to_judge(talk: cases.Talk, text: str) -> tuple[judge.Item, dict[str, bool]] | None:
@@ -215,14 +231,15 @@ def main(arguments=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m kamisim.front", description="Measures a model as the front and as the checker.")
     parser.add_argument("--cli", required=True, help="claude or codex, with a model as in claude:NAME")
     parser.add_argument("--effort", default=cli.EFFORT)
-    parser.add_argument("--judge", default="auto", help="who reads what markers cannot tell")
+    parser.add_argument("--judge", default="claude", help="who reads what markers cannot tell")
+    parser.add_argument("--calls", type=int, default=CALLS, help="the most that the model may be asked (%(default)s)")
     parser.add_argument("--go", action="store_true", help="really do it")
     options = parser.parse_args(arguments)
     talks = cases.load_talks()
     if not options.go:
-        print(f"{len(talks)} answers and {2 * sum(t.mistake is not None for t in talks)} checks by {options.cli}, and up to {JUDGE_CALLS} calls to a judge. Add --go to do it.")
+        print(f"{len(talks)} answers and {2 * sum(t.mistake is not None for t in talks)} checks by {options.cli}, in at most {options.calls} calls, and at most {JUDGE_CALLS} calls to the judge {options.judge}. Add --go to do it.")
         return 0
-    model = cli.CLIModel(options.cli, options.effort)
+    model = cli.CLIModel(options.cli, options.effort, options.calls, streams=True)
     try:
         with tempfile.TemporaryDirectory(prefix="kami-front-") as folder:
             row = front_row(model, talks, _read_with(options.judge, Path(folder)))

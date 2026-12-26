@@ -12,11 +12,16 @@ answers it.
 A program is only made to write. It has no tools, files, settings or saved sessions. When Kami's
 model wants to use a tool, it says so in its answer, and the Host does it, as with any model.
 
+With `streams=True`, CLIModel passes the words of claude on to the Host while it still writes them, so
+that the time to the first text can be measured (front.py).
+
 Every call that belongs to a run is written down beside it, without its words (attempts.py).
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -28,11 +33,14 @@ import tempfile
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import attempts
 from .host import Asked, Call, ScriptedModel
+
+Hear = Callable[[str], None]  # Gets a piece of the answer as soon as it is written.
 
 EFFORT = "medium"
 ORDER = ("claude", "codex")  # Who is asked first, and who takes over.
@@ -97,13 +105,15 @@ class Program:
     def name(self) -> str:
         return f"{self.program}:{self.model}"
 
-    def ask(self, prompt: str, system: str, schema: dict | None = None) -> Said:
-        """The answer to a prompt: a text, or with a schema what has that form."""
+    def ask(self, prompt: str, system: str, schema: dict | None = None, hear: Hear | None = None) -> Said:
+        """The answer to a prompt: a text, or with a schema what has that form.
+
+        `hear` gets the text, or the form's `text`, in pieces while it is written, if the program shows them."""
         said, began, result, seconds = None, None, "", None
         try:
             self._look()
             began = time.monotonic()
-            said = self._ask(prompt, system, schema)
+            said = self._ask(prompt, system, schema, hear)
             result = "ok" if _usable(said.value, schema) else "no_answer"
             return said
         except BaseException as error:
@@ -115,13 +125,14 @@ class Program:
             attempts.note(requested=self.name, reported=said and said.model or None, effort=self.effort, called=began is not None, result=result, seconds=seconds,
                           tokens=said and {"context": said.context, "cached": said.cached, "out": said.out, "total": said.tokens})
 
-    def _ask(self, prompt, system, schema) -> Said:
+    def _ask(self, prompt, system, schema, hear) -> Said:
+        hears = hear and self.hearing(hear, schema is not None)
         try:
             with tempfile.TemporaryDirectory(prefix="kami-cli-") as folder:
                 place = Path(folder)
                 (place / "empty").mkdir()
                 (place / "system.txt").write_text(system)
-                ended, printed, complaint = self._run(self.arguments(place, schema), prompt, place / "empty")
+                ended, printed, complaint = self._run([*self.arguments(place, schema), *(self.live if hears else ())], prompt, place / "empty", hears)
             said = self.read(printed, schema is not None)
         except Spent as spent:
             _known[self.name] = time.monotonic() + LOOK_AGAIN, str(spent), spent.kind
@@ -160,29 +171,63 @@ class Program:
 
     # -- running it
 
-    def _start(self, arguments, place) -> subprocess.Popen:
+    def _start(self, arguments, place, more=None) -> subprocess.Popen:
         path = shutil.which(self.program)
         if not path:
             raise Unavailable(f"there is no program {self.program}", "missing")
         if self._stopped:
             raise Unavailable(f"{self.program} was stopped", "stopped")
         # Nothing else of this shell: a key in it would be used instead of the owner's sign-in.
-        environment = {k: os.environ[k] for k in _OWN if k in os.environ} | self.settings
+        environment = {k: os.environ[k] for k in _OWN if k in os.environ} | self.settings | (more or {})
         environment["PATH"] = os.pathsep.join([str(Path(path).parent), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
         process = subprocess.Popen([path, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=place, env=environment, start_new_session=True)
         self._running.add(process)
         return process
 
-    def _run(self, arguments, text, place) -> tuple[int, str, str]:
-        process = self._start(arguments, place)
+    def _run(self, arguments, text, place, hears=None) -> tuple[int, str, str]:
+        """`hears` gets each line that is printed, at once."""
+        process = self._start(arguments, place, self.live_settings if hears else None)
         try:
-            printed, complaint = process.communicate(text, timeout=self.patience)
+            printed, complaint = self._follow(process, text, hears) if hears else process.communicate(text, timeout=self.patience)
             return process.returncode, printed, complaint
         except subprocess.TimeoutExpired:
             raise Unavailable(f"{self.program} did not answer within {self.patience:.0f} seconds", "timeout") from None
         finally:
             _end(process)
             self._running.discard(process)
+
+    def _follow(self, process, text, hears) -> tuple[str, str]:
+        """What `communicate` does, with each line given to `hears` as it comes."""
+        late = threading.Event()
+
+        def end():
+            late.set()
+            _end(process)
+
+        def write():
+            try:
+                with process.stdin:
+                    process.stdin.write(text)
+            except BrokenPipeError:
+                pass  # It has ended, and says why.
+        complaint: list[str] = []
+        timer = threading.Timer(self.patience, end)
+        beside = [threading.Thread(target=work, daemon=True) for work in (write, lambda: complaint.append(process.stderr.read()))]
+        for each in (timer, *beside):
+            each.start()
+        printed = []
+        try:
+            for line in process.stdout:
+                printed.append(line)
+                hears(line)
+            process.wait()
+        finally:
+            timer.cancel()
+        if late.is_set():
+            raise subprocess.TimeoutExpired(self.program, self.patience)
+        for each in beside:
+            each.join(5)
+        return "".join(printed), "".join(complaint)
 
     def _talk(self, arguments, lines: list[dict], last) -> list[dict]:
         """What the program prints until `last` is true for a line. Its input stays open until then."""
@@ -214,6 +259,12 @@ class Program:
     # -- what differs
 
     settings: dict[str, str] = {}
+    live: tuple[str, ...] = ()  # what makes it show its words while it writes them
+    live_settings: dict[str, str] = {}
+
+    def hearing(self, hear: Hear, form: bool) -> Hear | None:
+        """What reads its lines for `hear`. None if it only shows whole answers."""
+        return None
 
     def arguments(self, place: Path, schema: dict | None) -> list[str]:
         raise NotImplementedError
@@ -247,6 +298,24 @@ def _end(process):
     process.wait()
 
 
+def _text_so_far(written: str) -> str:
+    """The value of `text` in a JSON object of which only the beginning is there."""
+    place = re.compile(r"\s*\{\s*").match(written)
+    while place:
+        if not (key := re.compile(r'"(\w+)"\s*:\s*').match(written, place.end())):
+            return ""
+        if key[1] == "text":
+            value = re.compile(r'"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\["\\/bfnrt])*)').match(written, key.end())
+            # One sign can be two escapes. The first of them alone is none.
+            return re.sub("[\ud800-\udbff]$", "", json.loads(f'"{value[1]}"', strict=False)) if value else ""
+        try:
+            _, end = json.JSONDecoder().raw_decode(written, key.end())
+        except ValueError:
+            return ""
+        place = re.compile(r"\s*,\s*").match(written, end)
+    return ""
+
+
 def _events(lines):
     for line in lines:
         try:
@@ -264,6 +333,28 @@ class Claude(Program):
     alone = ("-p", "--safe-mode", "--setting-sources", "", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "stream-json", "--verbose")
     # It would add this computer and today's date behind the prompt, and a simulated day is another one.
     settings = {"CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1", "CLAUDE_CODE_DISABLE_CURRENT_DATE": "1"}
+
+    live = ("--include-partial-messages",)
+    # A form is written as the input of a tool, which else comes only when a whole value is there.
+    live_settings = {"CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": "1"}
+
+    def hearing(self, hear, form):
+        block, given, others = "", "", False  # The first part with text counts. If claude begins again, CLIModel sees that the answer is another one.
+
+        def hears(line):
+            nonlocal block, given, others
+            for event in _events([line]):
+                event = event.get("event") or {} if event.get("type") == "stream_event" else {}
+                if event.get("type") == "content_block_start":
+                    block, others = "", bool(given)
+                elif event.get("type") == "content_block_delta" and not others:
+                    delta = event.get("delta") or {}
+                    block += delta.get("text") or delta.get("partial_json") or ""  # Not what it thinks.
+                    text = _text_so_far(block) if form else block
+                    if text.strip() and len(text) > len(given):
+                        piece, given = text[len(given):], text
+                        hear(piece)
+        return hears
 
     def arguments(self, place, schema):
         return [*self.alone, "--model", self.model, "--effort", self.effort, "--system-prompt-file", str(place / "system.txt"), *(("--json-schema", json.dumps(schema)) if schema else ())]
@@ -412,13 +503,13 @@ def programs(cli: str = "auto", effort: str = EFFORT) -> list[Program]:
     return found
 
 
-def first_answer(asked: list[Program], prompt: str, system: str, schema: dict | None = None) -> tuple[Program, Said]:
+def first_answer(asked: list[Program], prompt: str, system: str, schema: dict | None = None, hear: Hear | None = None) -> tuple[Program, Said]:
     """The answer of the first one that can. Spent if all of them are used up."""
     errors, instead = [], {}
     for program in asked:
         try:
             with attempts.about(**instead):
-                return program, program.ask(prompt, system, schema)
+                return program, program.ask(prompt, system, schema, hear)
         except Unavailable as error:
             errors.append(error)
             instead = {"fallback": attempts.instead_of(program.name, error)}
@@ -492,20 +583,27 @@ class CLIModel(ScriptedModel):
     With one program named it is always that one, as a measurement needs. With `auto` the other one
     takes over when the first is used up; `answered` says how often each did. After `calls` requests
     it is used up, whatever the plan would still pay for.
+
+    With `streams`, the Host gets the words while they are written, if one program is named: another
+    one could not go on with a text that the first has begun. `withdrawn` counts the answers that
+    turned out not to be what they had begun with.
     """
 
     local = False  # The Host must be confined: its model is no script, and could ask for any file.
 
-    def __init__(self, cli: str = "auto", effort: str = EFFORT, calls: int | None = None):
+    def __init__(self, cli: str = "auto", effort: str = EFFORT, calls: int | None = None, streams: bool = False):
         self.calls, self._asked = calls, 0
         self.programs, self.effort = programs(cli, effort), effort
         self.answered: Counter[str] = Counter()
         self._counting = threading.Lock()
+        self.withdrawn = 0
         super().__init__()
+        if streams and len(self.programs) == 1:
+            self._server.RequestHandlerClass = _live(self, self._server.RequestHandlerClass)
         self.name = self.programs[0].model
         self.key = secrets.token_hex(16)  # The Host needs one. It opens nothing.
 
-    def _reply(self, body):
+    def _reply(self, body, hear=None):
         if self.spent:
             return _refusal(403)
         with self._counting:
@@ -515,7 +613,7 @@ class CLIModel(ScriptedModel):
                 return _refusal(403)
         try:
             with attempts.about(**self.where, role="kami", purpose=Asked(body).kind):
-                program, said = first_answer(self.programs, *_in_order(as_text(body)))
+                program, said = first_answer(self.programs, *_in_order(as_text(body)), hear)
             parts = _parts(said.value, bool(body.get("tools")))
         except Spent as error:
             self.spent = str(error)
@@ -532,6 +630,59 @@ class CLIModel(ScriptedModel):
         for program in self.programs:
             program.stop()
         super().close()
+
+
+def _live(model: CLIModel, whole: type) -> type:
+    """Answers the Host's requests for a stream piece by piece, and the others as `whole` does."""
+    class Handler(whole):
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.loads(raw)
+            if not body.get("stream"):
+                self.rfile = io.BytesIO(raw)
+                return super().do_POST()
+            begun: list[str] = []
+
+            def send(event):
+                with contextlib.suppress(ConnectionError):  # The Host may be gone by now.
+                    self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+                    self.wfile.flush()
+
+            def head(status, kind):
+                with contextlib.suppress(ConnectionError):
+                    self.send_response(status)
+                    self.send_header("Content-Type", kind)
+                    self.end_headers()
+
+            def hear(piece):
+                if not begun:  # Not before: until then a refusal can still have its own status, and the Host asks again.
+                    head(200, "text/event-stream")
+                begun.append(piece)
+                send({"type": "response.output_text.delta", "output_index": 0, "content_index": 0, "delta": piece})
+
+            try:
+                reply, status = model._reply(body, hear)
+            except Exception as error:  # Raised again by Host.stop, as for any script.
+                model.errors.append(error)
+                reply, status = _refusal(400)
+            if status == 200:
+                if not begun:
+                    head(200, "text/event-stream")
+                elif not _first_text(reply).startswith("".join(begun).rstrip()):
+                    model.withdrawn += 1
+                send({"type": "response.completed", "response": reply})
+            elif begun:
+                send({"type": "error", "code": "server_error", "message": reply["error"]["message"]})
+            else:
+                head(status, "application/json")
+                with contextlib.suppress(ConnectionError):
+                    self.wfile.write(json.dumps(reply).encode())
+    return Handler
+
+
+def _first_text(reply) -> str:
+    first = reply["output"][0]
+    return first["content"][0]["text"] if first["type"] == "message" else ""
 
 
 def _in_order(text) -> tuple[str, str, dict | None]:

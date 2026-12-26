@@ -85,10 +85,36 @@ def _claude(says, note):
     answer = says.get("answers") or _answer(prompt, schema)
     model = says.get("model", _argument("--model"))
     usage = {"input_tokens": 100, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 1000, "output_tokens": 30}
+    if "--include-partial-messages" in sys.argv:
+        _write_slowly(answer, says)
     _print({"type": "system", "subtype": "init"}, {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": bool(says.get("overage"))}},
            {"type": "assistant", "message": {"id": "one", "model": model, "usage": usage}}, {"type": "assistant", "message": {"id": "two", "model": model, "usage": usage}},
            {"type": "result", "subtype": "success", "is_error": False, "result": answer if isinstance(answer, str) else "", "usage": {k: 2 * v for k, v in usage.items()},
             **({} if isinstance(answer, str) else {"structured_output": answer})})
+
+
+def _write_slowly(answer, says):
+    """As claude shows it: a form is the input of a tool, in pieces that end anywhere, also within an escape."""
+    def event(**what):
+        _print({"type": "stream_event", "event": what, "parent_tool_use_id": None})
+
+    def write(index, block, kind, key, text, pause=0.0):
+        event(type="content_block_start", index=index, content_block=block)
+        for at in range(0, len(text), 7):
+            event(type="content_block_delta", index=index, delta={"type": kind, key: text[at:at + 7]})
+            time.sleep(pause if at == 21 else 0)
+        event(type="content_block_stop", index=index)
+
+    event(type="message_start", message={})
+    write(0, {"type": "thinking"}, "thinking_delta", "thinking", "What to say, and what not?")
+    begun = says.get("begins", answer)
+    if isinstance(begun, str):
+        write(1, {"type": "text"}, "text_delta", "text", begun, says.get("pause", 0))
+    else:
+        write(1, {"type": "tool_use", "name": "StructuredOutput"}, "input_json_delta", "partial_json", json.dumps(begun), says.get("pause", 0))
+    if says.get("breaks"):
+        print("it fell over", file=sys.stderr)
+        raise SystemExit(3)
 
 
 def _codex(says, note):

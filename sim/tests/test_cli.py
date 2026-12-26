@@ -228,6 +228,72 @@ def test_closing_a_model_ends_its_programs(programs):
     _gone(programs.calls()[0]["pid"])
 
 
+# ---- words while they are written
+
+FORM = {"type": "object", "required": ["text", "calls"], "properties": {"text": {}, "calls": {}}}
+
+
+@pytest.mark.parametrize("answer", [
+    {"text": 'It costs 5\u202f€ — "yes" 😀\nand \\more.', "calls": []},
+    {"calls": [{"name": "a", "arguments": '{"text": "no"}'}], "text": "Looking, one moment."},
+    "Plain words, with no form at all."], ids=["escapes", "text comes last", "no form"])
+def test_words_are_heard_as_they_are_written(programs, answer):
+    programs.says("claude", answers=answer, pause=1)
+    heard = []
+    program, = cli.programs("claude")
+    said = program.ask("Hello", "Be brief.", None if isinstance(answer, str) else FORM, lambda piece: heard.append((time.monotonic(), piece)))
+    ended = time.monotonic()
+    assert said.value == answer and (said.context, said.cached, said.tokens) == (1120, 1000, 2300)
+    assert "".join(piece for _, piece in heard) == (answer if isinstance(answer, str) else answer["text"])
+    assert len(heard) > 2
+    if not (isinstance(answer, dict) and next(iter(answer)) == "calls"):  # There the pause comes before the text.
+        assert ended - heard[0][0] > 0.9
+
+
+def test_a_call_without_words_has_none(programs):
+    programs.says("claude", answers={"text": "", "calls": [{"name": "a", "arguments": "{}"}]})
+    program, = cli.programs("claude")
+    assert program.ask("Hello", "", FORM, lambda piece: pytest.fail(piece)).value["calls"]
+
+
+def test_a_program_that_is_heard_fails_hangs_and_stops_as_before(programs, monkeypatch):
+    program, = cli.programs("claude")
+    programs.says("claude", fails=True)
+    with pytest.raises(Unavailable, match="ended with 3: it fell over"):
+        program.ask("Hello", "", None, print)
+    programs.says("claude", fails=False, seconds=60)
+    monkeypatch.setattr(cli.Program, "patience", 1.0)
+    with pytest.raises(Unavailable, match="did not answer") as error:
+        program.ask("Hello" * 100_000, "", None, print)
+    assert error.value.kind == "timeout"
+    _gone(programs.calls()[-1]["pid"])
+    monkeypatch.setattr(cli.Program, "patience", 60.0)
+    failed = []
+
+    def ask():
+        try:
+            program.ask("Hello", "", None, print)
+        except Unavailable as error:
+            failed.append(error.kind)
+    asking = threading.Thread(target=ask)
+    asking.start()
+    while len(programs.calls()) < 3:
+        time.sleep(0.05)
+    program.stop()
+    asking.join(10)
+    assert failed == ["stopped"]
+    _gone(programs.calls()[-1]["pid"])
+    programs.says("claude", seconds=0, refused=True)
+    with pytest.raises(Spent, match="limit"):
+        cli.programs("claude")[0].ask("Hello", "", None, print)
+
+
+def test_words_are_only_asked_for_when_somebody_hears_them(programs):
+    complete("Hello", cli="claude")
+    call, = programs.calls()
+    assert "--include-partial-messages" not in call["arguments"] and not any("FINE_GRAINED" in name for name in call["environment"])
+
+
 # ---- the commands
 
 LEAK = next(p.id for p in cases.load_pairs() if p.family == "leak")
