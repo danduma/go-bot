@@ -13,6 +13,10 @@ and desktop clients can use the same HTTP endpoints and SSE streams.
 cookie. Native clients send `X-Kami-Session: token`, keep the returned `token` in
 secure storage and send it as `Authorization: Bearer <token>`.
 
+Accounts are created only on the server's web page, hosted or self-hosted. The
+desktop and mobile apps connect to existing accounts. `POST /v1/accounts` with
+`X-Kami-Session: token` returns `403 create_account_on_web`.
+
 Sessions do not expire. They end with `DELETE /v1/session` or when the account
 gets a new password. Stopping the Host or restarting the server keeps them. The
 server stores only a hash of each token. After ten failed attempts, an account
@@ -87,7 +91,7 @@ Serve a custom browser UI from the same origin as the Controller API, or use the
 | POST /v1/sessions/{id}/questions/{callId}/answer | Answer (answers array) |
 | POST /v1/sessions/{id}/questions/{callId}/cancel | Cancel pending question |
 | GET /v1/sessions/{id}/schedules/{scheduleId}/history?limit=&before= | Delivery receipts |
-| POST /v1/accounts | Create an account by name. A duplicate name returns 409 |
+| POST /v1/accounts | Create an account from the web page. A duplicate name returns 409, a request for a token 403 |
 | GET /v1/host | Runtime state for the selected account |
 | GET /v1/host/files?path=&offset= | Read-only directory listing under the selected account's Host data root |
 | GET /v1/host/schedules | Host task catalog with timing, destination, status, revision and execution activity |
@@ -111,8 +115,8 @@ image/file blocks in that same order, followed by the text block. This is also
 the order stored in the session log and passed to the model. Both clients show
 user attachments above the text; assistant block order is preserved.
 
-For `POST /v1/accounts`, send `{"userId":"alice"}`. Account creation returns
-the name with HTTP 201. User settings are owned by the Host and require it to be running.
+For `POST /v1/accounts`, send `{"userId":"alice","password":"…"}`. Account creation
+returns HTTP 201 and signs the browser in. User settings are owned by the Host and require it to be running.
 Controller keeps Host lifecycle/routing and client presence in Redis. The Host stores
 configuration in `.dsh/storages/account.json` and service secrets in the shared
 `.dsh/.credentials.yaml`; public responses expose key presence only.

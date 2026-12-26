@@ -132,7 +132,9 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set(controller.SessionTokenHeader, "token")
+		if path == "/v1/session" { // Accounts are created as the web page does, without a token.
+			req.Header.Set(controller.SessionTokenHeader, "token")
+		}
 		res, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -159,6 +161,7 @@ func TestDockerControllerStartsWithLegacyAccountsWithoutChangingTheirData(t *tes
 	call("GET", "/v1/host", "legacy", "", 200)
 	call("POST", "/v1/host/start", "missing", "", 401)
 	signIn("/v1/accounts", account, 201)
+	signIn("/v1/session", account, 200)
 	first := call("POST", "/v1/host/start", account, "", 200)
 	call("GET", "/v1/settings/models", account, "", 200)
 	call("POST", "/v1/host/stop", account, "", 204)

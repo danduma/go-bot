@@ -3,7 +3,7 @@
 Follow the [local Quickstart](../README.md#quickstart) from the repository root and open
 [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The Controller serves the
 page and relays API calls and SSE to the selected account's Docker or ECI Host.
-Create or open an account by name. Configure OpenAI Responses or Anthropic Messages endpoints using the protocol dropdown in Model settings, and use the model picker in the chat header to change its model. Under **Settings → Web search**, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave Search, Firecrawl, or SpecStream and choose **Use provider**; Keenable needs no key.
+Create an account with a name and a password, or sign in to an existing one. Accounts are created only here; the desktop and mobile apps sign in to existing ones. Configure OpenAI Responses or Anthropic Messages endpoints using the protocol dropdown in Model settings, and use the model picker in the chat header to change its model. Under **Settings → Web search**, save a key for DeepSeek, Zhipu, Doubao, Tavily, Brave Search, Firecrawl, or SpecStream and choose **Use provider**; Keenable needs no key.
 
 For a custom mobile, desktop or web interface, use the Controller's
 [HTTP and SSE API](../docs/api.md). The [minimal example](../examples/frontend-minimal/index.html)

@@ -100,7 +100,6 @@ function Main() {
   const [fields, setFields] = useState<Profile>({ server: '', account: '' })
   const [password, setPassword] = useState('')
   const [passwordShown, setPasswordShown] = useState(false)
-  const [create, setCreate] = useState(false)
   const [session, setSession] = useState<Session>()
   const [api, setApi] = useState<Controller>()
   const [busy, setBusy] = useState(false)
@@ -157,12 +156,11 @@ function Main() {
     setServerView('shown')
     setLanguageOpen(false)
     setPassword('')
-    setCreate(false)
     setApi(controller)
   }
   // The password is only needed once. The server's address may change, for
   // example away from home, without signing in again.
-  const known = !create && session?.userId === fields.account.trim() ? session : undefined
+  const known = session?.userId === fields.account.trim() ? session : undefined
   async function connect() {
     setError('')
     setBusy(true)
@@ -170,7 +168,7 @@ function Main() {
       const profile = normalizeProfile({ ...fields, server: await reachServer(fields.server, askServer) })
       let current = known
       if (!current) {
-        current = await Controller.signIn(profile, password, create)
+        current = await Controller.signIn(profile, password)
         await keep(profile, current)
       }
       await open(profile, current)
@@ -200,7 +198,6 @@ function Main() {
     await saveSession(current).catch(() => {})
     saveProfile(profile, true)
     setSession(current)
-    setCreate(false)
   }
   function leave(controller: Controller) {
     controller.onSignedOut = undefined
@@ -214,7 +211,7 @@ function Main() {
     void clearSession().catch(() => {})
     void controller.signOut().catch(() => {})
   }
-  const ready = !!fields.server.trim() && !!fields.account.trim() && (!!known || password.length >= (create ? 8 : 1))
+  const ready = !!fields.server.trim() && !!fields.account.trim() && (!!known || !!password)
 
   const connecting = busy || restoring && !!fields.server
   // Kami waves hello, follows along while you type, and droops when it goes wrong.
@@ -233,7 +230,7 @@ function Main() {
         <View style={{ flex: 1 }} />
         <ChiefBit state={mood} size={170} style={styles.greeter} />
         <Panel style={styles.connectCard}>
-          <Text accessibilityRole="header" style={styles.connectHeading}>{create && method === 'manual' ? t('Create an account') : t('Sign in to Kami')}</Text>
+          <Text accessibilityRole="header" style={styles.connectHeading}>{t('Sign in to Kami')}</Text>
           <SignInTabs value={method} disabled={connecting} onChange={next => { Keyboard.dismiss(); setMethod(next); setError('') }} />
           {method === 'scan' ? <ScanForm busy={connecting} onPairing={pairing => void pair(pairing)} onEdit={() => setError('')} />
             : method === 'string' ? <StringForm busy={connecting} onPairing={pairing => void pair(pairing)} onEdit={() => setError('')} />
@@ -251,22 +248,18 @@ function Main() {
                   placeholder="http://192.168.1.10:8080" onChangeText={server => edit({ server })} />
                 <Text style={s.meta}>{t('The address of the computer that runs Kami')}</Text>
               </View>}
-              <Field label={t('账号')} autoComplete={create ? 'username-new' : 'username'} textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account} onFocus={() => setServerView('shown')}
+              <Field label={t('账号')} autoComplete="username" textContentType="username" importantForAutofill="yes" autoCorrect={false} editable={!restoring && !busy} value={fields.account} onFocus={() => setServerView('shown')}
                 onChangeText={account => edit({ account })} />
               {!known && !restoring && <View>
-                <Field key={create ? 'new' : 'current'} label={t('Password')} secureTextEntry={!passwordShown} autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
+                <Field label={t('Password')} secureTextEntry={!passwordShown} autoComplete="current-password" textContentType="password"
                   importantForAutofill="yes" autoCorrect={false} maxLength={256} editable={!busy} value={password} onFocus={() => setServerView('shown')} style={{ paddingRight: 52 }}
-                  placeholder={create ? t('At least 8 characters') : undefined} returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={value => { setPassword(value); setError('') }} />
+                  returnKeyType="go" onSubmitEditing={() => { if (ready && !busy) void connect() }} onChangeText={value => { setPassword(value); setError('') }} />
                 <Pressable accessibilityRole="button" accessibilityLabel={t(passwordShown ? 'Hide password' : 'Show password')} onPress={() => setPasswordShown(!passwordShown)} style={styles.reveal}>
                   {passwordShown ? <EyeOff size={19} color={muted} /> : <Eye size={19} color={muted} />}
                 </Pressable>
               </View>}
-              <Button label={connecting ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : create ? t('Create account') : t('Sign in')} primary onPress={() => connect()}
+              <Button label={connecting ? t('正在连接…') : known ? t('Continue as {name}', { name: known.userId }) : t('Sign in')} primary onPress={() => connect()}
                 busy={connecting} disabled={restoring || !ready}><LogIn color="white" size={18} /></Button>
-              {!known && <Pressable accessibilityRole="button" onPress={() => { setCreate(!create); setError('') }} disabled={restoring || busy}
-                style={{ alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}>
-                <Text style={s.caption}>{create ? t('I already have an account') : t('Create an account')}</Text>
-              </Pressable>}
             </View>}
           <Hint error>{isSignInText(error) ? signInText(language, error) : t(error, { name: fields.account.trim() })}</Hint>
         </Panel>

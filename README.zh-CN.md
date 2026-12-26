@@ -179,7 +179,7 @@ docker compose up -d
 ### 网页端与桌面端
 
 1. **打开 Kami。** 在浏览器访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)，Controller 已经提供网页。
-   从源码构建的桌面端也连接同一个 Controller。输入账号名创建账号；打开账号时，Controller 会启动独立的 Docker Host 容器，
+   在网页中用账号名和密码创建账号。从源码构建的桌面端连接同一个 Controller，登录已有账号；桌面端和移动端不提供创建账号。打开账号时，Controller 会启动独立的 Docker Host 容器，
    并直接进入带有欢迎消息的主会话。
 2. 在 **Model settings** 通过协议下拉框选择 **OpenAI Responses** 或 **Anthropic Messages**，填写端点地址、API Key 和至少一个模型 ID，
    返回主会话即可发消息；**New chat** 用于创建独立主题的会话。

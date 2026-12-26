@@ -67,6 +67,8 @@ function gateway({ root, getController, fetchImpl = fetch }) {
       const pluginAsset = url.pathname.startsWith('/assets/plugins/')
       if (url.pathname.startsWith('/v1/') || pluginAsset) {
         if (pluginAsset && !['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
+        // Accounts are created on the server's web page. This app signs in to existing ones.
+        if (url.pathname === '/v1/accounts' && request.method === 'POST') return Response.json({ error: 'create_account_on_web' }, { status: 403 })
         const target = getController()
         if (!target) return Response.json({ error: 'Configure a Controller first.' }, { status: 503 })
         const origin = controllerURL(target)

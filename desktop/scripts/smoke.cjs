@@ -33,6 +33,8 @@ async function run() {
     assert.equal(initial.controller, fixture.origin)
     await page.locator('input[autocomplete=username]').waitFor()
     assert.equal(await page.locator('input[type=url], input[type=checkbox]').count(), 0)
+    assert.equal(await page.locator('.account-switch, input[autocomplete=new-password]').count(), 0, 'accounts are created on the web page')
+    assert.equal(await page.evaluate(() => fetch('/v1/accounts', { method: 'POST', body: '{}' }).then(response => response.status)), 403)
     await page.screenshot({ path: path.join(output, 'login.png'), scale: 'css' })
     await page.evaluate(() => { localStorage.setItem('kami.desktop-language', 'en') }); await page.reload()
     await page.locator('.language-picker select').selectOption('zh-CN')

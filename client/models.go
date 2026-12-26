@@ -46,13 +46,6 @@ type ModelUpdate struct {
 	Status     string `json:"status"`
 }
 
-func (c Client) RegisterAccount(ctx context.Context, userID string) error {
-	var created struct {
-		UserID string `json:"userId"`
-	}
-	return c.readJSON(ctx, http.MethodPost, "/v1/accounts", map[string]string{"userId": userID}, &created)
-}
-
 func (c Client) GetModelSettings(ctx context.Context) (settings ModelSettings, err error) {
 	err = c.readJSON(ctx, http.MethodGet, settingsPath, nil, &settings)
 	return

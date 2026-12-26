@@ -11,7 +11,8 @@ import { ThemeToggle } from './layout/Theme'
 import { platform } from './platform'
 import './styles/account.css'
 
-/** `saved` is an account this device is still signed in to. `lastName` was signed out by the server. */
+/** Accounts are created on the server's web page. The desktop app only signs in to existing ones.
+ *  `saved` is an account this device is still signed in to. `lastName` was signed out by the server. */
 export function AccountEntry({ saved, lastName, onOpen }: { saved?: SavedAccount; lastName?: string; onOpen: (account: SignIn, created: boolean) => void }) {
   const { t } = useLocale()
   const { look } = useChief()
@@ -59,10 +60,10 @@ export function AccountEntry({ saved, lastName, onOpen }: { saved?: SavedAccount
             <button className="account-submit" type="submit">{busy ? create ? t('Creating account…') : t('Signing in…') : create ? t('Create account') : t('Sign in')}</button>
           </fieldset>}
         <p className="account-error" role="alert">{error && t(error, { name })}</p>
-        <button className="account-switch" type="button" disabled={busy} onClick={() => {
+        {(resume || !platform.desktop) && <button className="account-switch" type="button" disabled={busy} onClick={() => {
           if (resume) setAnother(true)
           else { setCreate(!create); setError('') }
-        }}>{resume ? t('Use another account') : create ? t('I already have an account') : t('Create an account')}</button>
+        }}>{resume ? t('Use another account') : create ? t('I already have an account') : t('Create an account')}</button>}
       </form>
     </main>
   )

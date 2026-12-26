@@ -132,7 +132,13 @@ func (m *Manager) HandlerWithWeb(web WebOptions) http.Handler {
 	})
 }
 
+// createAccountHTTP serves the server's own web page, which signs in with a
+// cookie. The apps ask for a token and connect to existing accounts only.
 func (m *Manager) createAccountHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(SessionTokenHeader) == "token" {
+		httpError(w, http.StatusForbidden, "create_account_on_web")
+		return
+	}
 	var input struct {
 		UserID   string `json:"userId"`
 		Password string `json:"password"`

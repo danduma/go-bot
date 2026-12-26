@@ -91,11 +91,11 @@ export class Controller {
   onSignedOut?: () => void
   constructor(readonly profile: Profile, readonly session: Session) {}
 
-  static async signIn(profile: Profile, password: string, create: boolean): Promise<Session> {
+  static async signIn(profile: Profile, password: string): Promise<Session> {
     const signedOut = new Controller(profile, { userId: '', token: '', appAccess: '' })
     await signedOut.response('/readyz', undefined, 8000)
     const init = json('POST', { userId: profile.account, password })
-    const session = await signedOut.request<Session>(create ? '/v1/accounts' : '/v1/session', { ...init, headers: { ...init.headers, 'X-Kami-Session': 'token' } })
+    const session = await signedOut.request<Session>('/v1/session', { ...init, headers: { ...init.headers, 'X-Kami-Session': 'token' } })
     if (!session.token) throw new Error('这个地址未返回 Kami 账号数据。')
     return session
   }

@@ -65,7 +65,7 @@ def call(method, path, user=None, payload=None, expected=200):
     if user:
         headers["X-User-ID"] = user
         headers["Authorization"] = "Bearer " + TOKENS.get(user, "")
-    if path in ("/v1/accounts", "/v1/session"):
+    if path == "/v1/session":
         headers["X-Kami-Session"] = "token"
     data = json.dumps(payload).encode() if payload is not None else None
     request = urllib.request.Request(BASE + path, data, headers, method=method)
@@ -166,7 +166,8 @@ def main():
                 model = {"apiKey": f"fixture-{account}", "baseUrl": f"https://models.example/{account}/v1", "name": account, "models": [account]}
                 payload = {"userId": account, "password": f"password of {account}"}
                 call("POST", "/v1/accounts", payload={"userId": account}, expected=400)
-                TOKENS[account] = call("POST", "/v1/accounts", payload=payload, expected=201)["token"]
+                call("POST", "/v1/accounts", payload=payload, expected=201)
+                TOKENS[account] = call("POST", "/v1/session", payload=payload)["token"]
                 call("GET", "/v1/host", expected=401)
                 call("POST", "/v1/session", payload={**payload, "password": "wrong"}, expected=401)
                 call("POST", "/v1/accounts", payload=payload, expected=409)

@@ -185,8 +185,9 @@ AMD64 and ARM64, selected automatically by Docker. [Source development](docs/dep
 ### Web and desktop
 
 1. **Open Kami.** Visit [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser;
-   Controller already serves the Web app. A desktop app built from source connects
-   to the same Controller. Create an account by name. Opening the account starts its Host in a separate Docker container and
+   Controller already serves the Web app. Create an account there with a name and a password.
+   A desktop app built from source connects to the same Controller and signs in to that
+   account; the desktop and mobile apps do not create accounts. Opening the account starts its Host in a separate Docker container and
    opens your main chat, with a welcome message.
 2. In **Model settings**, choose **OpenAI Responses** or **Anthropic Messages** in the protocol dropdown, then add the endpoint URL, API key,
    and at least one model ID. Return to the main chat and send a message; **New chat** creates a separate conversation.

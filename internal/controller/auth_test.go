@@ -136,6 +136,10 @@ func testAuthentication(t *testing.T, store AccountStore) {
 	expect("short password", authCall{method: "POST", path: "/v1/accounts", body: `{"userId":"alice","password":"short"}`}, 400, "8 to 256")
 	expect("no password", authCall{method: "POST", path: "/v1/accounts", body: `{"userId":"alice"}`}, 400, "8 to 256")
 
+	// Accounts are created on the server's web page. Clients that ask for a token only sign in.
+	expect("native registration", authCall{method: "POST", path: "/v1/accounts", body: aliceAccount, header: native("")}, 403, "create_account_on_web")
+	expect("native registration saved nothing", authCall{method: "POST", path: "/v1/session", body: aliceAccount, header: native("")}, 401, "wrong_credentials")
+
 	// A browser gets the session only as a cookie that scripts cannot read.
 	w, signIn := authCall{method: "POST", path: "/v1/accounts", body: aliceAccount, header: map[string]string{"X-Forwarded-Proto": "https"}}.do(t, handler)
 	cookies := w.Result().Cookies()

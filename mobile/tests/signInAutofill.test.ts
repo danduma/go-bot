@@ -51,7 +51,7 @@ assert.ok(card, 'App.tsx has the manual sign-in form')
 
 // Render the manual sign-in form itself through the shared Field, and return what
 // reaches the native text inputs. `render` shows the form after a change.
-function inputs(create: boolean, address = 'http://192.0.2.1:8080') {
+function inputs(address = 'http://192.0.2.1:8080') {
   const edits: Props[] = [], state = { serverView: 'new' }
   function render() {
     seen = []
@@ -59,10 +59,10 @@ function inputs(create: boolean, address = 'http://192.0.2.1:8080') {
     const panel = evaluate(`exports.result = ${card}`, {
       Field, Panel: Plain, View: Plain, Text: Plain, Pressable, Button: Plain, Hint: Plain,
       Server: Plain, Eye: Plain, EyeOff: Plain, LogIn: Plain, styles: {}, s: {}, muted: '',
-      create, t: (key: string) => key, fields: { server: address, account: 'synthetic' }, password: '', error: '',
+      t: (key: string) => key, fields: { server: address, account: 'synthetic' }, password: '', error: '',
       known: undefined, connecting: false, restoring: false, busy: false, passwordShown: false, ready: false,
       serverView: state.serverView, setServerView: (view: string) => { state.serverView = view }, completeServer,
-      edit: (next: Props) => edits.push(next), setPassword() {}, setPasswordShown() {}, setCreate() {}, setError() {}, connect() {},
+      edit: (next: Props) => edits.push(next), setPassword() {}, setPasswordShown() {}, setError() {}, connect() {},
     }) as ReactTypes.ReactElement<{ children: ReactTypes.ReactNode[] }>
     const html = renderToStaticMarkup(panel)
     const input = (label: string) => seen.find(props => props.accessibilityLabel === label)!
@@ -80,53 +80,54 @@ function assertEditing(server: Props, address: string) {
 }
 const hints = ({ autoComplete, textContentType, importantForAutofill }: Props) => ({ autoComplete, textContentType, importantForAutofill })
 
-for (const create of [false, true]) {
-  const form = create ? 'account creation' : 'sign in'
-  test(`${form}: password managers skip the server address, which still takes typing and paste`, () => {
-    const { server, edits } = inputs(create)
-    assert.deepEqual(hints(server), { autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no' })
-    assert.equal(server.value, 'http://192.0.2.1:8080')
-    assert.equal(server.editable, true)
-    assert.notEqual(server.contextMenuHidden, true)
-    ;(server.onChangeText as (text: string) => void)('http://192.0.2.2:8080')
-    assert.deepEqual(edits, [{ server: 'http://192.0.2.2:8080' }])
+test('password managers skip the server address, which still takes typing and paste', () => {
+  const { server, edits } = inputs()
+  assert.deepEqual(hints(server), { autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no' })
+  assert.equal(server.value, 'http://192.0.2.1:8080')
+  assert.equal(server.editable, true)
+  assert.notEqual(server.contextMenuHidden, true)
+  ;(server.onChangeText as (text: string) => void)('http://192.0.2.2:8080')
+  assert.deepEqual(edits, [{ server: 'http://192.0.2.2:8080' }])
+})
+test('the account and password carry the hints of an existing account', () => {
+  const { account, password } = inputs()
+  assert.deepEqual(hints(account), { autoComplete: 'username', textContentType: 'username', importantForAutofill: 'yes' })
+  assert.deepEqual(hints(password), { autoComplete: 'current-password', textContentType: 'password', importantForAutofill: 'yes' })
+})
+for (const field of ['account', 'password'] as const) {
+  test(`focusing the ${field} takes a complete server address out of reach`, () => {
+    const page = inputs()
+    ;(page[field].onFocus as () => void)()
+    const after = page.render()
+    assert.equal(after.server, undefined)
+    assert.match(after.html, /192\.0\.2\.1:8080.*Change server/)
+    // The same place among its siblings, so React keeps the focused input.
+    assert.ok(page.slot > 0)
+    assert.equal(after.slot, page.slot)
+    assert.ok(after.account && after.password)
+    reopen(after.buttons[0])
+    assertEditing(page.render().server, 'http://192.0.2.1:8080')
   })
-  test(`${form}: the account and password carry their own hints`, () => {
-    const { account, password } = inputs(create)
-    // iOS has no separate type for a new user name.
-    assert.deepEqual(hints(account), { autoComplete: create ? 'username-new' : 'username', textContentType: 'username', importantForAutofill: 'yes' })
-    assert.deepEqual(hints(password), { autoComplete: create ? 'new-password' : 'current-password', textContentType: create ? 'newPassword' : 'password', importantForAutofill: 'yes' })
-  })
-  for (const field of ['account', 'password'] as const) {
-    test(`${form}: focusing the ${field} takes a complete server address out of reach`, () => {
-      const page = inputs(create)
+  test(`focusing the ${field} takes an empty or incomplete address out of reach, and a tap brings it back`, () => {
+    for (const address of ['', '192.0.2.1:8080', 'http://', 'http://192.0.2.1 :8080']) {
+      const page = inputs(address)
+      assert.equal(page.server.value, address)
+      assert.notEqual(page.server.autoFocus, true)
       ;(page[field].onFocus as () => void)()
       const after = page.render()
       assert.equal(after.server, undefined)
-      assert.match(after.html, /192\.0\.2\.1:8080.*Change server/)
-      // The same place among its siblings, so React keeps the focused input.
-      assert.ok(page.slot > 0)
-      assert.equal(after.slot, page.slot)
       assert.ok(after.account && after.password)
+      assert.equal(after.slot, page.slot)
+      assert.ok(after.html.includes(`>${address || '服务器地址'}<`))
+      assert.equal(after.buttons[0].accessibilityLabel, '服务器地址')
       reopen(after.buttons[0])
-      assertEditing(page.render().server, 'http://192.0.2.1:8080')
-    })
-    test(`${form}: focusing the ${field} takes an empty or incomplete address out of reach, and a tap brings it back`, () => {
-      for (const address of ['', '192.0.2.1:8080', 'http://', 'http://192.0.2.1 :8080']) {
-        const page = inputs(create, address)
-        assert.equal(page.server.value, address)
-        assert.notEqual(page.server.autoFocus, true)
-        ;(page[field].onFocus as () => void)()
-        const after = page.render()
-        assert.equal(after.server, undefined)
-        assert.ok(after.account && after.password)
-        assert.equal(after.slot, page.slot)
-        assert.ok(after.html.includes(`>${address || '服务器地址'}<`))
-        assert.equal(after.buttons[0].accessibilityLabel, '服务器地址')
-        reopen(after.buttons[0])
-        assertEditing(page.render().server, address)
-        assert.deepEqual(page.edits, [])
-      }
-    })
-  }
+      assertEditing(page.render().server, address)
+      assert.deepEqual(page.edits, [])
+    }
+  })
 }
+test('the form only signs in to an existing account', () => {
+  const { html, buttons } = inputs()
+  assert.doesNotMatch(html, /create|already have/i)
+  assert.deepEqual(buttons.map(button => button.accessibilityLabel), ['Show password'])
+})

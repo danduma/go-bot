@@ -86,6 +86,21 @@ test('redirects cannot send account headers to a second origin', async () => {
   assert.equal((await run(new Request('kami://desktop/v1/accounts'))).status, 502)
 })
 
+test('the desktop signs in to existing accounts and never creates one', async () => {
+  const sent = []
+  const run = gateway({ root: '/unused', getController: () => 'http://localhost:8080', fetchImpl: async (url, options) => {
+    sent.push(options.method + ' ' + new URL(url).pathname + ' ' + await new Response(options.body).text())
+    return Response.json({ userId: 'alice', appAccess: 'key' })
+  } })
+  const body = '{"userId":"alice","password":"synthetic password"}'
+  const post = path => run(new Request('kami://desktop' + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }))
+  const refused = await post('/v1/accounts')
+  assert.equal(refused.status, 403)
+  assert.deepEqual(await refused.json(), { error: 'create_account_on_web' })
+  assert.equal((await post('/v1/session')).status, 200)
+  assert.deepEqual(sent, ['POST /v1/session ' + body])
+})
+
 test('local protocol serves nested app routes and enforces asset boundaries and CSP', async () => {
   const root = await mkdtemp(join(tmpdir(), 'kami-gateway-'))
   try {

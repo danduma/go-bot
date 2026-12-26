@@ -2438,10 +2438,9 @@ paths:
   /v1/accounts:
     post:
       summary: Create an account and sign in
+      description: For the server's own web page, which receives a cookie. The desktop and mobile apps connect to existing accounts. A request with X-Kami-Session "token" returns 403.
       operationId: post__v1_accounts
       security: []
-      parameters:
-      - $ref: '#/components/parameters/SessionToken'
       requestBody:
         required: true
         content:
@@ -2467,6 +2466,8 @@ paths:
                 $ref: '#/components/schemas/SignIn'
         '400':
           description: Invalid account name or password length
+        '403':
+          description: create_account_on_web. The client asked for a session token
         '409':
           description: Account already exists
         '503':

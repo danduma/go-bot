@@ -75,7 +75,7 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     }
     records.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers })
     const send = (body, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
-    if (url.pathname.startsWith('/v1/') && !['/v1/accounts', '/v1/session', '/v1/capabilities'].includes(url.pathname) && !req.headers.cookie?.includes('kami_session=fixture') && req.headers.authorization !== 'Bearer fixture') { req.resume(); return send({ error: 'sign_in_required' }, 401) }
+    if (url.pathname.startsWith('/v1/') && !['/v1/session', '/v1/capabilities'].includes(url.pathname) && !req.headers.cookie?.includes('kami_session=fixture') && req.headers.authorization !== 'Bearer fixture') { req.resume(); return send({ error: 'sign_in_required' }, 401) }
     if (url.pathname === '/v1/host/stream') {
       streamCount++; streams.add(res)
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }); res.write(': connected\n\n'); res.write('event: host\ndata: ' + JSON.stringify({ sessionId: id, type: 'session.cursor', data: { cursor: sequence } }) + '\n\n')
@@ -85,11 +85,11 @@ async function startFixture({ newcomer = false, webRoot, videos = false, appBack
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks)
     if (url.pathname === '/v1/capabilities') return send({ protocols: ['responses', 'anthropic_messages'] })
-    if (url.pathname === '/v1/accounts' || url.pathname === '/v1/session') {
+    if (url.pathname === '/v1/session') {
       const signedIn = req.method === 'POST'
       res.setHeader('Set-Cookie', 'kami_session=' + (signedIn ? 'fixture; Max-Age=34560000' : '; Max-Age=0') + '; Path=/; HttpOnly; SameSite=Strict')
       if (!signedIn) { res.writeHead(204); res.end(); return }
-      return send({ userId: 'desktop-fixture', appAccess: 'fixture-app-access', ...(req.headers['x-kami-session'] === 'token' && { token: 'fixture' }) }, url.pathname === '/v1/accounts' ? 201 : 200)
+      return send({ userId: 'desktop-fixture', appAccess: 'fixture-app-access', ...(req.headers['x-kami-session'] === 'token' && { token: 'fixture' }) })
     }
     if (url.pathname === '/v1/host' && req.method === 'GET') return send({ status: 'stopped' })
     if (url.pathname === '/v1/host/start') return send({ mainSessionId: id })

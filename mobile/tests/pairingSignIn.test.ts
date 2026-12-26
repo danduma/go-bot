@@ -62,7 +62,7 @@ function app(open = async () => {}) {
   const set = (name: string) => (value: unknown) => { state[name] = value }
   const pair = evaluate(declared('App.tsx', 'connectionError', 'failed', 'keep', 'pair'), 'pair', {
     ...api, reachServer, signInError, SignInProblem: strings.SignInProblem, problem: String,
-    setError: set('error'), setBusy: set('busy'), setSession: set('session'), setCreate: set('create'), setFields: set('fields'), setServerView: set('serverView'), setMethod: set('method'),
+    setError: set('error'), setBusy: set('busy'), setSession: set('session'), setFields: set('fields'), setServerView: set('serverView'), setMethod: set('method'),
     saveSession: async (value: Values) => { saved.push(value) }, saveProfile: (profile: Values) => { saved.push(profile) },
     open: async (profile: Values, current: Values) => { opened.push({ profile, current }); await open() },
   }) as (pairing: { server: string; code: string }) => Promise<void>
@@ -83,6 +83,26 @@ test('a code signs in, and its session is saved and opened like any other', asyn
   assert.deepEqual(JSON.parse(redeemed[0].body), { code: 'synthetic-code' })
   assert.equal(redeemed[0].headers['x-kami-session'], 'token')
   assert.equal(redeemed[0].headers.authorization, undefined)
+})
+test('the manual form signs in to an existing account, and a bare public address uses HTTPS', async () => {
+  const requests: Values[] = [], state: Values = {}, opened: Values[] = []
+  const { Controller, ...rest } = evaluate(declared('src/api.ts', 'ApiError', 'normalizeProfile', 'normalizeServer', 'askServer', 'json', 'Controller'), '{ ApiError, normalizeProfile, normalizeServer, askServer, Controller }', {
+    certificateProblem, SignInProblem: strings.SignInProblem, Platform: { OS: 'android' }, requestDeadline: () => 5000,
+    fetch: async (url: string, init: Values) => { requests.push({ url, method: init.method, body: init.body }); return Response.json(session) },
+  })
+  const connect = evaluate(declared('App.tsx', 'connectionError', 'failed', 'keep', 'connect'), 'connect', {
+    ...rest, Controller, reachServer, signInError, SignInProblem: strings.SignInProblem, problem: String,
+    fields: { server: 'kami.example.ts.net:42624', account: 'synthetic' }, password: 'pw', known: undefined,
+    setError: (value: string) => { state.error = value }, setBusy() {}, setSession() {}, saveSession: async () => {}, saveProfile() {},
+    open: async (profile: Values) => { opened.push(profile) },
+  }) as () => Promise<void>
+  await connect()
+  assert.equal(state.error, '')
+  assert.deepEqual(opened, [{ server: 'https://kami.example.ts.net:42624', account: 'synthetic' }])
+  assert.deepEqual(requests, [
+    { url: 'https://kami.example.ts.net:42624/readyz', method: undefined, body: undefined },
+    { url: 'https://kami.example.ts.net:42624/v1/session', method: 'POST', body: JSON.stringify({ userId: 'synthetic', password: 'pw' }) },
+  ])
 })
 test('a bare local address finds the plain HTTP server, and only the chosen address gets the code', async context => {
   const { address, requests } = await server(context, { status: 200, body: session })
