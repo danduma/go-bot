@@ -36,8 +36,9 @@ async function find(label, match = () => true, seconds = 30) {
 async function press(node) { const [a, b, c, d] = rect(node); input('tap', String((a + c) >> 1), String((b + d) >> 1)); await wait(400) }
 const tap = async label => press(await find(label, n => n.clickable === 'true'))
 const back = async () => { input('keyevent', 'KEYCODE_BACK'); await wait(400) }
+/** Above the tab bar, which covers the end of a page. */
 async function scrollTo(label) {
-  for (let left = 6; left; left--) { const found = named(nodes(), label)[0]; if (found) return found; input('swipe', '500', '1500', '500', '700', '400'); await wait(400) }
+  for (let left = 6; left; left--) { const found = named(nodes(), label).find(n => rect(n)[3] < 1850); if (found) return found; input('swipe', '500', '1500', '500', '700', '400'); await wait(400) }
   throw Error('Not found by scrolling: ' + label)
 }
 // The test app stands beside an installed Kami.
