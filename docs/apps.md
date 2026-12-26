@@ -71,9 +71,10 @@ implemented steps **APP 0–6** on top of that foundation:
     `kami.records`, `kami.fetch`, `kami.ask`, `kami.tile`, and `kami.tools`
     (connected accounts such as calendars or mail).
   - `app.ask`: One-off structured-output LLM calls through the Host.
-  - Persistent market provenance (`market_apps`), restricting installed
-    third-party apps to declared public `"network"` origins only and blocking
-    them from LAN access, jobs, `kami.tools`, and `app.ask`.
+  - Persistent market provenance (`market_apps`) and per-app owner grants
+    (`app_grants`). Installed third-party apps start with declared public
+    `"network"` addresses only; the owner can enable AI, jobs, extra/LAN
+    origins, and selected connected accounts from the app’s Permissions menu.
 - **Native shell, controls, and discovery (`db6fb4d`, `6c20fcc`):** Added live
   light/dark CSS theme injection, safe-area insets, `app.ui` shell APIs,
   `@kami/apps/ui` shared React components, the Apps tab, topic-scoped pins,
@@ -92,7 +93,7 @@ implemented steps **APP 0–6** on top of that foundation:
 | **Offline mobile** | `index.html` + JSON only; assets broke offline | Full verified build stored locally; native `app-view` module with per-app origin |
 | **Sync & updates** | 5–10 s polling | Host SSE stream (`apps.changed`) + local client outbox |
 | **Live data / backend** | None | `app.fetch` proxy + keys/approvals, scheduled jobs + `kami.tools`, `app.ask` |
-| **Market security** | Sandboxed origin only | Host-enforced market provenance: public `"network"` allowlist only; no LAN, jobs, tools, or `ask` |
+| **Market security** | Sandboxed origin only | Host-enforced isolation; public `"network"` addresses by default, with owner grants for AI, jobs, extra/LAN origins and selected accounts |
 | **Publishing & safety** | Direct overwrite, no checks or Undo | Numbered immutable builds, headless Chromium light/dark check, 10-build Undo & record restore |
 | **UI & integration** | Bare WebView | Native shell (`app.ui`), live themes, `@kami/apps/ui`, Apps tab, topic pins, `kami.tile`, per-app chats |
 
@@ -127,7 +128,8 @@ The Host maintains two SQLite layers:
 
 1. **Account-wide catalogue (`$DSH_HOME/apps/apps.sqlite`):** Stores app
    metadata (ID, title, type, pinned state, topic, tile text), market
-   provenance (`market_apps`), and fetch-key/permission metadata.
+   provenance (`market_apps`), capability grants (`app_grants`), and
+   fetch-key/permission metadata.
 2. **Per-app database (`$DSH_HOME/apps/apps/<app-id>/records.sqlite`):**
    - Stores named collections of JSON records (`records` table) plus an
      append-only `changes` log with monotonic positions for sync.
@@ -154,11 +156,12 @@ Instead, the Host executes managed capabilities on their behalf:
   or WebView. Non-`GET`/`HEAD` calls using a stored key pause and ask for owner
   approval in chat unless the owner has explicitly allowed changes for that
   origin.
-- **Scheduled jobs:** An owner's own app can declare scheduled Node.js scripts
+- **Scheduled jobs:** Apps can declare scheduled Node.js scripts
   in `kami.json` (`everyMinutes` or `cron`, 5-minute timeout). Jobs run on the
-  Host without LLM token cost and receive `kami.records`, `kami.fetch`,
-  `kami.ask`, `kami.tile`, and `kami.tools` (`list` / `call` for connected
-  accounts).
+  Host without a model unless the script calls `kami.ask`, and receive
+  `kami.records`, `kami.fetch`, `kami.ask`, `kami.tile`, and `kami.tools`
+  (`list` / `call` for connected accounts). Market apps need `allowJobs`
+  before their jobs run.
 - **`app.ask(prompt, schema)`:** Runs a single stateless structured-output LLM
   call through the Host's active model and returns JSON matching the supplied
   JSON Schema.
@@ -167,9 +170,10 @@ Instead, the Host executes managed capabilities on their behalf:
 
 ## Data access, privacy, and App Market isolation
 
-An app installed from the **App Market** does **not** receive access to the
-user's existing personal data, other apps, chats, connected accounts, or native
-phone health/device stores (such as Apple Health or Google Health Connect).
+An app installed from the **App Market** starts without access to the user’s
+connected accounts or other personal data. Capability grants never give it
+access to other apps, private chats, Host files, memory, channels, plugins, or
+native phone health/device stores (such as Apple Health or Google Health Connect).
 
 For example, if an author publishes a health-tracking app to the App Market and
 a user downloads it:
@@ -177,10 +181,13 @@ a user downloads it:
 - **Starts empty and isolated:** The app can only read and write its own
   `records.sqlite` and its own uploaded assets. It cannot inspect other apps,
   chats, Host workspace files, or connected accounts.
-- **Restricted Host capabilities:** Because the Host tracks market provenance
-  (`market_apps`), the app is blocked from scheduled jobs, `kami.tools`,
-  `app.ask`, and home-network/LAN requests. Its `app.fetch` calls are limited to
-  public origins explicitly listed in its `kami.json` `"network"` array.
+- **Restricted defaults, owner-controlled grants:** The Host tracks market
+  provenance (`market_apps`). New installs have `allowAsk=false`,
+  `allowJobs=false`, `networkOrigins=[]`, `connections=[]`, and
+  `allowConnectionWrites=false`. Until granted, jobs stay dormant, AI calls
+  are refused, no connected tools are exposed, and `app.fetch` reaches only
+  public addresses declared in `kami.json`’s `"network"` array. The owner can
+  change these grants in **… → Permissions** on Web or Mobile at any time.
 - **How user data enters a store app:**
   1. **Direct user input/uploads:** Data the user types in or files they pick
      inside the app.
@@ -191,10 +198,14 @@ a user downloads it:
   3. **External public APIs:** If the app declares a public API in `kami.json`
      and the user explicitly saves an API key for it, the app can call that API
      through `app.fetch`.
+  4. **Granted connected accounts:** The owner can select individual accounts
+     for the app’s jobs. Tools start read-only; allowing changes still requires
+     owner approval in the app’s chat for each write.
 
 > **Trust boundary for third-party code:** While a market app cannot reach other
-> apps, chats, or connected accounts, anything a user *does* enter or upload
-> into that app is accessible to its frontend code. Because WebViews cannot
+> apps or chats, it can read accounts explicitly granted by the owner. Anything
+> a user *does* enter or upload into that app is accessible to its frontend
+> code. Because WebViews cannot
 > completely prevent exfiltration by a hostile script (see the WebRTC and
 > network notes in [kami-apps-plan.md](kami-apps-plan.md)), users should only
 > enter sensitive data into market apps whose author they trust.
@@ -207,10 +218,30 @@ a user downloads it:
 | Access to other apps, chats, or Host files | No | No |
 | Native OS stores (e.g. Apple Health / Health Connect) | No | No |
 | Kami agent can read/write its records on user request (`@app`) | Yes | Yes |
-| `app.fetch` to declared public APIs | Yes (any URL) | Yes (`kami.json` `"network"` only) |
-| `app.fetch` to home network / LAN | Yes | No |
-| Scheduled jobs & `kami.tools` (connected accounts) | Yes | No |
-| `app.ask` (structured LLM calls) | Yes | No |
+| `app.fetch` to declared public APIs | Yes | Yes (`kami.json` `"network"`) |
+| Extra `app.fetch` origins / home network / LAN | Yes | With owner-approved `networkOrigins` |
+| Scheduled jobs | Yes | With `allowJobs` |
+| `kami.tools` in jobs (connected accounts) | Yes | Only accounts in `connections`; read-only by default |
+| Changes through granted accounts | Existing connection approval rules | With `allowConnectionWrites`; asks in app chat first |
+| `app.ask` (structured LLM calls) | Yes | With `allowAsk` |
+
+Grants are saved per app in `apps.sqlite` through authenticated owner-client
+`GET /v1/apps/{id}/grants` and `PUT /v1/apps/{id}/grants` routes. Pages cannot
+edit them. The menu shows declared network addresses alongside removable extra
+origins; an origin grant applies to that exact scheme, host and port. Grants
+need no manifest hints, and deleted or unknown connection IDs are ignored.
+Enabling AI records usage in the existing per-app Model use view, without a
+separate daily call or token cap. Enabling jobs wakes the scheduler; revoking
+that grant cancels running jobs and removes their schedule.
+
+Network grants still block loopback, cloud metadata, the Host and container
+networks. DNS and redirects are checked on every hop: a declared public address
+cannot resolve to a LAN address unless its origin was approved by the owner.
+Connected-account grants expose only the selected API or SignIn MCP connections
+to `kami.tools` inside jobs, including scoped MCP resource access. Writes wait
+for an approval card in the app’s chat and can be approved after the job exits.
+There is no browser `app.tools` API. Own apps retain their existing behavior
+without capability grants.
 
 ---
 

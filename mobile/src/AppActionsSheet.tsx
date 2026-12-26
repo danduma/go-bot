@@ -1,3 +1,4 @@
+import { AppPermissions } from './apps/AppPermissions'
 import { FetchPermissions } from './apps/StoredKeyPermissions'
 import { JobRuns } from './apps/JobRuns'
 import { ModelUse } from './apps/ModelUse'
@@ -64,6 +65,7 @@ export function AppActionsSheet({ app, leave = go => go(), onClose }: { app: App
       <AppVersions app={live} waiting={list} onRequest={(chat, id) => afterClose(() => leave(() => onTask(chat, id)))} />
       <AppTopic app={app} />
       <FetchPermissions key={app.id} id={app.id} />
+      {live.market && <AppPermissions key={app.id + ':permissions'} id={app.id} />}
       <JobRuns key={app.id + ':jobs'} id={app.id} />
       <ModelUse key={app.id + ':use'} id={app.id} />
       {action(app.pinned ? 'Unpin' : 'Pin', Pin, () => void update({ pinned: !app.pinned }))}

@@ -1,0 +1,12 @@
+.app-permission-controls { padding: 0 10px 10px; font-size: 12px; }
+.app-permission-controls fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-permission-controls h4 { margin: 14px 0 8px; font-size: inherit; }
+.app-permission-check { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0; overflow-wrap: anywhere; }
+.app-permission-check input { flex-shrink: 0; margin-top: 2px; }
+.app-permission-check small { display: block; color: var(--muted); }
+.app-permission-note { color: var(--muted); margin: 6px 0; }
+.app-permission-controls ul { padding: 0; margin: 6px 0; list-style: none; overflow-wrap: anywhere; }
+.app-permission-origin { margin-bottom: 8px; }
+.app-permission-controls form input { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); font-size: inherit; }
+.app-actions-menu .app-permission-controls button { width: auto; padding: 6px; margin-top: 4px; }
+.app-permission-controls [role="alert"] { color: var(--danger, #c33d3d); }

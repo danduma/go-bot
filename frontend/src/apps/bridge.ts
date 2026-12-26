@@ -11,6 +11,7 @@ export type AppRow = {
   type: AppType
   projectPath: string
   published: boolean
+  market?: boolean
   pinned: boolean
   updatedAt: string
   /** The published build, which its files are loaded from. A draft has none. */

@@ -106,7 +106,14 @@ Uncaught errors are reported by themselves; use `app.reportError(error)` for one
 
 Let a job fetch and save records, and let the page show them with watch: the App then opens at once with the last known values. Show when they were updated, and handle a failed request.
 
-Apps from the App market are other people's code. They reach only the public addresses in `"network":["https://api.example.com/v1"]` of their `kami.json`, and get no `ask`, jobs or tools.
+Apps from the App Market are other people’s code. They start with `allowAsk=false`, `allowJobs=false`, `networkOrigins=[]`, `connections=[]`, and `allowConnectionWrites=false`: only their own records/uploads and public addresses in `"network":["https://api.example.com/v1"]` of `kami.json` are available. The owner can change per-app grants in **… → Permissions** on Web or Mobile:
+
+- `allowAsk` enables `app.ask` and `kami.ask`. Calls remain stateless and appear in Model use; there is no separate daily token or call cap.
+- `allowJobs` enables declared jobs, including while the app is closed. Revoking it cancels running jobs and clears their schedule.
+- `networkOrigins` adds exact origins (scheme, host and port), including LAN devices, for `app.fetch` and `kami.fetch`. Declared public addresses cannot resolve to LAN addresses without an origin grant. Every DNS answer and redirect hop still blocks loopback, cloud metadata, the Host itself and container networks.
+- `connections` selects the connected accounts available to `kami.tools` in jobs, including API connections and SignIn MCP tools/resources. Unknown or deleted IDs are ignored. Tools start read-only; `allowConnectionWrites` enables changes that ask for approval in the app’s chat first. Approval can complete after the job exits.
+
+Grants need no manifest hints and can be revoked at any time. The page cannot edit them or call tools directly: there is no `app.tools` browser API. No grant opens other apps’ records, private chats, Host files, memory, channels or plugins. Own apps keep their existing capabilities without these grants. Handle refused or unavailable live capabilities with useful saved data and a clear message; do not treat a failed read as empty data.
 
 ## Runtime scope
 

@@ -203,8 +203,16 @@ This is what makes dashboards real. All of it runs on the Host.
 - **`kami.ask(prompt, schema)`**: a model call returning data in a given shape. Its
   use is shown per app.
 
-Apps from the market are other people's code. They may only reach the addresses
-listed in their `kami.json`, shown before installing, and get no jobs or tools.
+Apps from the market are other people's code. They start with access only to
+public addresses listed in their `kami.json`, shown before installing. In
+**… → Permissions** on Web or Mobile, the owner can grant AI (`allowAsk`),
+background jobs (`allowJobs`), extra exact network origins including LAN
+(`networkOrigins`), and selected connected accounts (`connections`). Account
+tools are available only inside jobs and start read-only; `allowConnectionWrites`
+still asks for approval in the app's conversation for each write. Grants never
+give access to other apps, private chats, Host files, memory, channels or plugins.
+Loopback, the Host, container networks and cloud metadata stay blocked, with DNS
+and redirects checked on every hop. See [app isolation and grants](apps.md#data-access-privacy-and-app-market-isolation).
 
 ## Limits to know about
 

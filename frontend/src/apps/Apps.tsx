@@ -5,6 +5,7 @@ import { undoChange, useAsked } from './useChange'
 import type { Language } from '../i18n/languages.cjs'
 import './change.css'
 import { FetchPermissions } from './StoredKeyPermissions'
+import { AppPermissions } from './AppPermissions'
 import { JobRuns } from './JobRuns'
 import { ModelUse } from './ModelUse'
 import { useApps, useCachedApp, useAppCache, useOpenApp } from './cacheContext'
@@ -151,6 +152,7 @@ export function Apps({ userId, language, waiting, onRequest, onTalk, request, on
               <UndoChange key={chosen.id + ':undo'} app={live(chosen)} />
               <AppVersions key={chosen.id + ':versions'} app={live(chosen)} waiting={waiting} onRequest={onRequest} />
               <AppTopic key={chosen.id + ':topic'} app={chosen} language={language} request={cache.request} t={t} />
+              {live(chosen).market && <AppPermissions key={chosen.id + ':permissions'} id={chosen.id} language={language} request={cache.request} />}
               <FetchPermissions key={chosen.id} id={chosen.id} language={language} request={cache.request} />
               <JobRuns key={chosen.id + ':jobs'} id={chosen.id} language={language} request={cache.request} />
               <ModelUse key={chosen.id + ':use'} id={chosen.id} language={language} request={cache.request} />
@@ -172,6 +174,7 @@ export function Apps({ userId, language, waiting, onRequest, onTalk, request, on
       <UndoChange key={rowMenu.row.id + ':undo'} app={live(rowMenu.row)} />
       <AppVersions key={rowMenu.row.id + ':versions'} app={live(rowMenu.row)} waiting={waiting} onRequest={onRequest} />
       <AppTopic key={rowMenu.row.id + ':topic'} app={rows.find(row => row.id === rowMenu.row.id) ?? rowMenu.row} language={language} request={cache.request} t={t} />
+      {live(rowMenu.row).market && <AppPermissions key={rowMenu.row.id + ':permissions'} id={rowMenu.row.id} language={language} request={cache.request} />}
       <FetchPermissions key={rowMenu.row.id} id={rowMenu.row.id} language={language} request={cache.request} />
       <JobRuns key={rowMenu.row.id + ':jobs'} id={rowMenu.row.id} language={language} request={cache.request} />
       <ModelUse key={rowMenu.row.id + ':use'} id={rowMenu.row.id} language={language} request={cache.request} />
