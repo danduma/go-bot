@@ -12,10 +12,10 @@ export function UnreadMark({ count }: { count: number }) {
 }
 
 /** One line in the list of chats. A long press opens its menu. */
-export function ChatRow({ title, note, icon: Icon, selected, asking, unread, disabled, inside, before, menu, onPress, onLayout }: {
+export function ChatRow({ title, note, icon: Icon, selected, asking, unread, disabled, inside, before, after, menu, onPress, onLayout }: {
   title: string; note?: string; icon: LucideIcon; selected: boolean; asking?: Asking; unread: number; disabled?: boolean
   /** Stands under its topic. */
-  inside?: boolean; before?: ReactNode
+  inside?: boolean; before?: ReactNode; after?: ReactNode
   menu?: { label: string; open: () => void }; onPress: () => void; onLayout?: (event: LayoutChangeEvent) => void
 }) {
   const { t } = useLocale()
@@ -31,6 +31,7 @@ export function ChatRow({ title, note, icon: Icon, selected, asking, unread, dis
       <UnreadMark count={unread} />
       {!!asking && <View style={rowStyles.attention} />}
     </Pressable>
+    {after}
   </View>
 }
 

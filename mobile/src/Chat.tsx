@@ -313,7 +313,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
         {headerStart}
         <View pointerEvents="none" style={{ flex: 1 }} />
         {!!id && <IconButton label={t('Talk to {name}', { name: called })} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
-        <ChatMenu onFiles={() => show('files')} onPlugins={openPlugins} onModel={() => show('model')} onPermission={() => {
+        <ChatMenu onFiles={() => show('files')} onModel={() => show('model')} onPermission={() => {
           const mode = livePermission()
           if (mode) { setPermission({ id, mode }); show('permission') }
         }} choices={id ? () => ({ model: (selectedModel?.modelId || defaultModel || t('选择模型')) + (effort ? ' · ' + t(effortNames[effort]) : ''),

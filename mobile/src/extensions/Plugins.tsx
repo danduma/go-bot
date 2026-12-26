@@ -7,7 +7,7 @@ import { accent, Button, edge, Hint, IconButton, ink, muted, Panel, s, Sheet, Sh
 import { installPackage, loadPlugins, removePackage, setPluginEnabled, updatePackage } from './api'
 import { confirmChange, Empty, Fact, Feedback, Fold, Loading, State, TextAction, Toggle, Toolbar, useManagement, x, type ScreenProps } from './shared'
 import { Authorizations, usePluginAuthorizations } from './Authorizations'
-import { localize } from '../../../frontend/src/extensions/catalog'
+import { localize, offered } from '../../../frontend/src/extensions/catalog'
 import Markdown from 'react-native-markdown-display'
 import { Linking } from 'react-native'
 import { PluginTutorial } from './PluginTutorial'
@@ -19,7 +19,7 @@ export function Plugins(props: ScreenProps & PageChrome & { embedded?: boolean; 
  const listOffset = useRef(0)
  const selectedBusy = !!selected && (m.busy.endsWith(':' + selected) || m.view?.status.instances.some(row => row.package === selected && row.state === 'installing'))
  const busyName = m.view?.catalog.find(row => m.busy.endsWith(':' + row.package))?.name
- const view = m.view, info = view?.status.packages.find(pkg => pkg.name === selected), saved = selected ? view?.settings.packages[selected] : undefined
+ const view = m.view, choices = offered(view?.catalog ?? [], view?.settings.packages ?? {}), info = view?.status.packages.find(pkg => pkg.name === selected), saved = selected ? view?.settings.packages[selected] : undefined
  const entry = view?.catalog.find(item => item.package === selected), actual = view?.status.instances.find(row => row.package === selected)
  const preparing = ['installing', 'loading'].includes(actual?.state ?? '')
  const connections = usePluginAuthorizations(props, actual?.state === 'ready' && saved?.enabled ? [actual.id] : [])
@@ -58,8 +58,8 @@ export function Plugins(props: ScreenProps & PageChrome & { embedded?: boolean; 
     {m.busy && <View style={s.row}><ActivityIndicator size="small" color={accent} /><Text style={[s.hint,{flex:1}]}>{busyName ? busyName + ' · ' : ''}{t('Plugin changes continue while you use other features.')}</Text></View>}
     {!view && m.loading && <Loading />}
     {view && <>
-     {!(tab === 'market' ? view.catalog.length || view.catalogError : names.length) && <Empty title={tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed'} text="Your built-in agent works without plugins. Add packages when you need more capabilities."><Puzzle size={30} color={muted} strokeWidth={1.4} /></Empty>}
-     <View style={{gap:8}}>{(tab === 'market' ? view.catalog.map(entry => entry.package) : names).map(name => {
+     {!(tab === 'market' ? choices.length || view.catalogError : names.length) && <Empty title={tab === 'market' ? 'More capabilities are on the way' : 'No plugins installed'} text="Your built-in agent works without plugins. Add packages when you need more capabilities."><Puzzle size={30} color={muted} strokeWidth={1.4} /></Empty>}
+     <View style={{gap:8}}>{(tab === 'market' ? choices.map(entry => entry.package) : names).map(name => {
       const release = view.catalog.find(row => row.package === name), saved = view.settings.packages[name], state = view.status.instances.find(row => row.package === name)
       const label = release ? release.name : view.status.packages.find(pkg => pkg.name === name)?.title || name
       return <View key={name} style={market.tile}>

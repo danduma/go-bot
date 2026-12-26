@@ -32,11 +32,11 @@ export function TopicsList({ selected, open: openChat, asks, disabled, chatRow, 
       return [
         <ChatRow key={topic.slug} title={topic.title} icon={Hash} selected={topic.sessionId === selected} asking={asking} unread={unread} disabled={disabled} onLayout={placed(topic.sessionId)}
           menu={{ label: t('Topic actions'), open: () => onMenu(topic) }} onPress={() => onChoose(topic.sessionId)}
-          before={<Pressable accessibilityRole="button" accessibilityLabel={t('Chats in {name}', { name: topic.title })} accessibilityState={{ expanded: unfolded }}
+          after={<Pressable accessibilityRole="button" accessibilityLabel={t('New chat in {name}', { name: topic.title })} disabled={disabled} onPress={() => onNewChat(topic.slug)}
+            style={({ pressed }) => [listStyles.newChat, pressed && rowStyles.pressed]}><Plus size={18} color="#777" strokeWidth={1.7} /></Pressable>}
+          before={!chats.length ? <View style={listStyles.fold} /> : <Pressable accessibilityRole="button" accessibilityLabel={t('Chats in {name}', { name: topic.title })} accessibilityState={{ expanded: unfolded }}
             onPress={() => setOpen(slugs => unfolded ? slugs.filter(slug => slug !== topic.slug) : [...slugs, topic.slug])} style={listStyles.fold}><Fold size={16} color="#777" /></Pressable>} />,
         ...unfolded ? chats.map(row => chatRow(row, true)) : [],
-        ...unfolded ? [<Pressable key={topic.slug + ':new'} accessibilityRole="button" accessibilityLabel={t('New chat in {name}', { name: topic.title })} disabled={disabled} onPress={() => onNewChat(topic.slug)}
-          style={({ pressed }) => [listStyles.newChat, pressed && rowStyles.pressed]}><Plus size={17} color="#777" /><Text style={listStyles.newLabel}>{t('New chat')}</Text></Pressable>] : [],
       ]
     })}
     {archived.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: old }} onPress={() => setOld(!old)} style={listStyles.archived}>
@@ -53,8 +53,7 @@ export const listStyles = StyleSheet.create({
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', color: '#8a8a8a', textTransform: 'uppercase' },
   add: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   fold: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
-  newChat: { minHeight: 44, marginLeft: 23, marginRight: -9, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 23 },
-  newLabel: { color: '#777', fontSize: 15 },
+  newChat: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   archived: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 1 },
   back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 25 },
   bring: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }, bringLabel: { color: '#181818', fontSize: 14, textDecorationLine: 'underline' },

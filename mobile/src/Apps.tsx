@@ -13,6 +13,8 @@ import { Pin, Search, Store } from 'lucide-react-native'
 import { Button, Hint, IconButton, ink, muted, s } from './ui'
 import { useLocale } from './locale'
 import type { AppRow } from '../../frontend/src/apps/bridge'
+import { useTopics } from '../../frontend/src/topics/useTopics'
+import { UnreadMark } from './topics/ChatRow'
 
 type Props = {
   active: boolean; bottomInset: number
@@ -37,7 +39,7 @@ export function Apps({ active, bottomInset, onExit, onOpen, onMarket, onAsk }: P
     })
     return () => listener.remove()
   }, [active, onExit])
-  const places = usePlaces(), topics = places.active(), { called } = useChief()
+  const chats = useTopics(), places = usePlaces(), topics = places.active(), { called } = useChief()
   const [query, setQuery] = useState(''), [wantedTopic, setTopic] = useState('')
   // An archived topic takes its filter with it.
   const topic = topics.some(item => item.slug === wantedTopic) ? wantedTopic : ''
@@ -58,9 +60,9 @@ export function Apps({ active, bottomInset, onExit, onOpen, onMarket, onAsk }: P
       <Button primary label={placeText(language, 'ask', called)} onPress={() => onAsk(placeText(language, 'draft'), topic || undefined)} />
       <Hint error>{t(error)}</Hint>
       {!visible && !error && <Hint>{t('Loading…')}</Hint>}
-      {!!visible?.length && <View style={styles.grid}>{visible.map(row => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.title + (row.tile ? ', ' + row.tile : '')} onLongPress={() => setMenu(row)} onPress={() => onOpen(row.id)}
+      {!!visible?.length && <View style={styles.grid}>{visible.map(row => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={[row.title, row.tile, row.chat && chats.unread(row.chat) > 0 && t('Unread messages: {count}', { count: chats.unread(row.chat) })].filter(Boolean).join(', ')} onLongPress={() => setMenu(row)} onPress={() => onOpen(row.id)}
         accessibilityActions={[{ name: 'longpress', label: t('App actions') }]} onAccessibilityAction={() => setMenu(row)} style={({ pressed }) => [styles.app, { width: `${100 / columns}%` }, pressed && styles.pressed]}>
-        <AppIcon app={row} box={58} size={26} />
+        <View><AppIcon app={row} box={58} size={26} />{!!row.chat && <View style={styles.unread}><UnreadMark count={chats.unread(row.chat)} /></View>}</View>
         <Text numberOfLines={2} style={styles.name}>{row.title}</Text>
         {!!row.tile && <Text numberOfLines={1} style={styles.status}>{row.tile}</Text>}
         {row.pinned ? <Pin accessibilityLabel={t('Pinned')} size={13} color={muted} style={styles.mark} /> : !row.published && <Text style={styles.status}>{t('Draft')}</Text>}
@@ -81,6 +83,7 @@ const styles = StyleSheet.create({
   app: { alignItems: 'center', gap: 5, paddingHorizontal: 6, paddingVertical: 13, borderRadius: 18 },
   name: { color: ink, fontSize: 14, lineHeight: 19, fontWeight: '500', textAlign: 'center' },
   status: { color: muted, fontSize: 12, lineHeight: 16 },
+  unread: { position: 'absolute', top: -6, right: -8 },
   mark: { position: 'absolute', top: 9, left: 10 },
   pressed: { backgroundColor: '#f1f1f1' },
 })

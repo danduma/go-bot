@@ -1,13 +1,13 @@
 import { useRef, useState, type ComponentRef } from 'react'
 import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
-import { Cpu, Ellipsis, Folder, Puzzle, Shield } from 'lucide-react-native'
+import { Cpu, Ellipsis, Folder, Shield } from 'lucide-react-native'
 import { useLocale } from './locale'
 import { edge, IconButton, ink, s } from './ui'
 
 /** The settings of the open chat, with what is chosen now. */
 export type ChatChoices = { model: string; permission: string; permissionDisabled: boolean }
 
-export function ChatMenu({ onFiles, onPlugins, onModel, onPermission, choices }: { onFiles: () => void; onPlugins: () => void; onModel: () => void; onPermission: () => void; choices?: () => ChatChoices }) {
+export function ChatMenu({ onFiles, onModel, onPermission, choices }: { onFiles: () => void; onModel: () => void; onPermission: () => void; choices?: () => ChatChoices }) {
  const { t } = useLocale(), screen = useWindowDimensions(), anchor = useRef<ComponentRef<typeof View>>(null)
  const [position, setPosition] = useState<{ x: number; y: number }>()
  const chosen = position && choices?.()
@@ -26,8 +26,6 @@ export function ChatMenu({ onFiles, onPlugins, onModel, onPermission, choices }:
      <View style={menu.divider} />
     </>}
     <Pressable accessibilityRole="button" onPress={() => choose(onFiles)} style={({ pressed }) => [menu.row, pressed && s.pressed]}><Folder size={20} color={ink} strokeWidth={1.7} /><Text style={menu.label}>{t('文件系统')}</Text></Pressable>
-    <View style={menu.divider} />
-    <Pressable accessibilityRole="button" onPress={() => choose(onPlugins)} style={({ pressed }) => [menu.row, pressed && s.pressed]}><Puzzle size={20} color={ink} strokeWidth={1.7} /><Text style={menu.label}>{t('Plugin market')}</Text></Pressable>
    </View>}
   </Modal>
  </View>
