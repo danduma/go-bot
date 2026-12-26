@@ -76,7 +76,7 @@ by name.
 
 | Setting | Effect |
 | --- | --- |
-| Only read (default) | Requests that would change something are refused |
+| Only read (default) | Requests that would change something are refused. In a chat, Kami may show a card that asks you to allow changes; nothing changes unless you press its button |
 | Ask before what can't be undone | Kami archives, labels or edits by itself. Before it sends, permanently deletes or does anything else that cannot be undone, it shows you the exact request and waits until you press **Allow once** |
 | Make changes without asking | Kami sends changes directly |
 

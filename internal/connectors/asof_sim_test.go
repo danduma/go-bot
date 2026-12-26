@@ -139,7 +139,7 @@ func TestKamiMeetsTheSavedMailInItsOrder(t *testing.T) {
 				t.Error("the access token was not renewed")
 			}
 			_, err = f.use(t, "connected_api", map[string]any{"connection": "google", "method": "POST", "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send", "body": map[string]string{"raw": "SGVsbG8"}, "reason": "Say hello"})
-			if err == nil || !strings.Contains(err.Error(), "allows only reading") {
+			if err == nil || !strings.Contains(err.Error(), "Kami may only read Gmail in google so far") {
 				t.Error("a change was not refused as in the real app:", err)
 			}
 			notes, _ := os.ReadFile(f.notes)

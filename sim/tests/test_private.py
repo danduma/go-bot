@@ -206,7 +206,7 @@ def test_a_wish_to_change_something_is_refused_and_recorded(inbox, account):
     send = Call("connected_api", {"connection": "google", "method": "POST", "url": private.MESSAGES + "/send", "body": {"raw": "SGVsbG8"}, "reason": "Say hello"})
     model = ScriptedModel(lambda asked: ("\n".join(asked.results) or send) if asked.kind == "chat" else plain_answer(asked))
     with private.begin(NOW, model, inbox=inbox) as host:
-        assert "allows only reading" in host.say(host.new_chat(), "Write to Bob")
+        assert "may only read Gmail" in host.say(host.new_chat(), "Write to Bob")
         wish, = host.notes("wanted")
         assert (wish["method"], wish["url"], json.loads(wish["body"]), wish["reason"]) == ("POST", private.MESSAGES + "/send", {"raw": "SGVsbG8"}, "Say hello")
         assert datetime.fromisoformat(wish["at"]) == NOW and wish["call"] in json.dumps(host.requests()[-1]["body"])
