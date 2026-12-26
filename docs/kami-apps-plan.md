@@ -1,9 +1,9 @@
 # Kami Apps plan
 
 Status: agreed, 24 December 2026; its tasks are APP 0 to 7 in the
-[build plan](superpowers/plans/2026-12-25-kami-build-plan.md). Step 1, the rename, is built, and so is the
-phone's Apps tab. The rest is not. Facts about the
-current code come from reading it. How apps relate to topics, conversations and
+[build plan](superpowers/plans/2026-12-25-kami-build-plan.md). APP 0 to 6 are built;
+paragraphs that start with "Built" say what differs from the design. "Where the apps stand today" describes the
+time before them. For APP 7 the public apps are rebuilt with the new SDK, but not published. How apps relate to topics, conversations and
 agents is in [Conversations, topics, apps and agents](conversations-and-agents.md).
 
 Decided by the owner: one conversation per app; Apps have their own tab and can be

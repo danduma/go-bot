@@ -1,6 +1,6 @@
-# 公共 Space 市场
+# 公共 App 市场
 
-本文沿用旧 Space 命名；当前 App 的业务存储是集合记录，接口见 [平台参考](../internal/host/skills/app-builder/references/platform.md)。安装和更新不覆盖私人记录，导出为包含源码、记录和上传文件的 ZIP。
+App 的 SDK 和业务记录见 [平台参考](../internal/host/skills/app-builder/references/platform.md)。安装和更新不覆盖私人记录，导出为包含源码、记录和上传文件的 ZIP。公共仓库仍使用旧名 kami-spaces，其目录 `spaces/` 也未改名。
 
 公共应用在独立仓库 [kami-spaces](https://github.com/danduma/kami-spaces)
 维护源码、发布配置和 Release。Host 负责目录、展示资源、下载、安装和持久化安装来源；
@@ -18,23 +18,42 @@ Controller 只按账号中转。Web、桌面和手机端展示同一份 Host 状
 一次发布只生成一个 Release，包含所有应用安装包、统一的 `assets.zip` 和完整目录。
 全部附件上传完成后才公开并设为 latest；失败不会公开半份目录。推送 `publish/<标签>`
 也可触发全量构建发布。构建环境使用固定 Kami 提交中的 SDK/共享依赖。
-安装包用源码提交标识定位，不引入普通 Space 的应用版本、历史、候选发布或回滚。
+安装包用源码提交标识定位，不另设应用版本或候选发布。
 
 ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整静态构建产物）两个
 运输目录。应用自身的图片、视频、模型和依赖都可随构建产物发布；源码排除 node_modules、
 构建输出、缓存和私人环境配置。用户记录、SDK 上传文件、账号和会话均不随包分发。
 
+## 应用的数据
+
+应用在 Kami 中使用 `window.kami.records`，单独打开时使用浏览器存储。旧的 `window.kamiSpace`
+和单个 JSON 对象已不存在，使用它们的旧安装包无法保存数据，需用新 SDK 重新构建。
+
+Kami 只按记录的顶层字段合并，因此列表中的每一项是一条记录，会被单独修改的部分有自己的字段：
+
+| 应用 | 记录 |
+| --- | --- |
+| Money Desk | `records`：每笔收支一条 |
+| Habit Tracker | `habits`：每个习惯一条，打卡为字段 `checks:<日期>` |
+| Travel Journal | `trips`：每次旅行一条，`activities:<id>`、`entries:<id>`、`packing:<id>` 及各自的 `:order` |
+| Growing City、Portal | 不保存记录 |
+
+只写入改动的字段，并用 watch 显示其他设备或 Kami 的修改。
+
+截至 2026 年 12 月 26 日，这一版本已在本地构建并验证，尚未发布到公共仓库。发布前还需把该仓库
+`toolchain.json` 指向含新 SDK 的 Kami 提交，并把两个工作流中的 `build/spaces` 改为 `build/apps`。
+
 ## Host 安装
 
-公共 ID 类似 pluginId，由仓库配置，所有用户共享。安装时生成普通本地 Space UUID，
+公共 ID 类似 pluginId，由仓库配置，所有用户共享。安装时生成普通本地 App UUID，
 运行、SDK、私人数据、源码目录和发布目录始终使用本地 ID。
 
 1. 从 Host 当前目录快照选择公共 ID；客户端不能提交任意包地址。
 2. 在 Host 后台下载，离开页面不会取消；解包只接收 project/、app/ 和常规文件。
-3. 源码进入 `workspaces/spaces/<本地 ID>/`，预构建 app 复用现有发布逻辑进入
-   `.dsh/spaces/apps/<本地 ID>/current/files/`。
-4. 在正常 Space 存储中创建实例，集合记录初始为空，上传资源独立保存。
-5. 在 `.dsh/storages/account.json` 的 `spaces` 映射中，以公共 ID 记录 spaceId、catalogUrl、
+3. 源码进入 `workspaces/apps/<本地 ID>/`，预构建 app 按普通发布逻辑成为第一个构建，保存在
+   `.dsh/apps/apps/<本地 ID>/`。首次安装不经过 Chromium 检查，因为没有可被替换的应用。
+4. 在正常 App 存储中创建实例，集合记录初始为空，上传资源独立保存。
+5. 在 `.dsh/storages/account.json` 的 `apps` 映射中，以公共 ID 记录 appId、catalogUrl、
    packageId、packageUrl、installedAt。这里只记录来源，不存包体或重复保存市场展示信息。
 6. 清理下载包及临时解包目录。失败清理本次实例并提供重试，不展示半成品。
 
@@ -47,48 +66,49 @@ ZIP 只有 `project/`（源码）和 `app/`（以 index.html 为入口的完整�
 ## 目录与接口
 
 Host 启动读取目录，以 ETag 每五分钟刷新，保留上一次有效快照。客户端刷新只读取 Host
-视图，不直接请求上游。首次目录获取失败显示错误；已有 Space 不受目录故障影响。
+视图，不直接请求上游。首次目录获取失败显示错误；已有 App 不受目录故障影响。
 
-- `GET /v1/spaces/market`：目录、用户安装记录、安装进度及目录错误。
-- `POST /v1/spaces/market/{公共 ID}/install`：`{language}`，返回 202；操作独立于请求生命周期。
-- `POST /v1/spaces/market/{公共 ID}/update`：`{language}`，返回 202；进度与安装相同。
-- `GET/HEAD /v1/spaces/market/{公共 ID}/assets/{文件名}`：Host 读取已声明截图的本地缓存，保留 HEAD、Range、ETag。
+- `GET /v1/apps/market`：目录、用户安装记录、安装进度及目录错误。
+- `POST /v1/apps/market/{公共 ID}/install`：`{language}`，返回 202；操作独立于请求生命周期。
+- `POST /v1/apps/market/{公共 ID}/update`：`{language}`，返回 202；进度与安装相同。
+- `GET/HEAD /v1/apps/market/{公共 ID}/assets/{文件名}`：Host 读取已声明截图的本地缓存，保留 HEAD、Range、ETag。
 
-Controller 的 `--space-catalog` 配置以 `KAMI_SPACE_CATALOG_URL` 传给 Host，默认指向公共
+Controller 的 `--app-catalog` 配置以 `KAMI_APP_CATALOG_URL` 传给 Host，默认指向公共
 仓库 `releases/latest/download/catalog.json`。Controller 不获取、缓存或合并目录。截图元素使用受限的 userId
 查询参数进行账号路由，普通目录和安装接口仍使用账号请求头。
 
 市场截图统一放在 `assets.zip` 的 `<公共 ID>/<文件名>` 下。Host 首次需要图片时按需下载，
-解压缓存到容器临时目录 `/tmp/kami/assets/spaces/<资源包地址哈希>/`，并丢弃 ZIP。
+解压缓存到容器临时目录 `/tmp/kami/assets/apps/<资源包地址哈希>/`，并丢弃 ZIP。
 同时请求不同图片共用一次下载；目录切换后清理不再引用的缓存，缓存丢失自动重新获取。
 这些文件不属于账号持久化数据，不写 SQLite，也不放入用户源码或应用发布目录。
 
 
 ## 前端
 
-Web/桌面在 Spaces 内提供“我的空间 / 空间市场”。手机从会话侧栏中独立的“空间市场”
-按钮进入市场，安装后应用出现在普通 Space 列表。市场不使用分类。手机沿用现有原生
+Web/桌面在“应用”内提供“我的应用 / 应用市场”。手机从会话侧栏中独立的“应用市场”
+按钮进入市场，安装后应用出现在普通 App 列表。市场不使用分类。手机沿用现有原生
 列表样式，只展示线框图标、名称、简介和安装状态，不展示截图；Web/桌面保留截图卡片。
 各端提供搜索与详情，手机触控目标至少 44px。公共目录中的可选 `icon` 是展示图标名，
 不用于分组或筛选；手机支持 `wallet`、`calendar`、`map`、`gamepad`、`layers`、`book`，
 省略或未知时使用 `layers`。
 
 未安装项显示“安装”；下载中显示进度；失败允许重试；已安装项只显示不可交互的
-“已安装”，没有打开按钮。进入应用统一使用普通 Space 列表。删除空间时同步清理安装记录，市场恢复为“安装”。
-目录中的 packageId 与安装记录不同时显示“更新”。更新替换源码和已发布的应用，保留空间 ID、标题、
+“已安装”，没有打开按钮。进入应用统一使用普通 App 列表。删除应用时同步清理安装记录，市场恢复为“安装”。
+目录中的 packageId 与安装记录不同时显示“更新”。更新先在 Chromium 中以手机尺寸的浅色和深色
+打开新构建，读取记录的副本；通过后替换源码和已发布的应用，保留 App ID、标题、
 记录和上传文件；失败时源码与应用保持原状。被替换的源码（包括本地修改）保存在 Host 的
-`.dsh/spaces/apps/<本地 ID>/previous-source/`，下次更新时覆盖。
+`.dsh/apps/apps/<本地 ID>/previous-source/`，下次更新时覆盖。
 
-## 删除空间
+## 删除应用
 
-`DELETE /v1/spaces/{本地 UUID}` 同时适用于自行创建和市场安装的空间。Host 删除该实例的
-目录 SQLite 条目、每个 App 的 records.sqlite、源码目录、发布目录和 SDK 上传文件，再从账号的 `spaces`
-映射中移除所有指向该 UUID 的安装记录；不按标题匹配，不影响同名空间或其他安装项。
+`DELETE /v1/apps/{本地 UUID}` 同时适用于自行创建和市场安装的应用。Host 删除该实例的
+目录 SQLite 条目、每个 App 的 records.sqlite、源码目录、发布目录和 SDK 上传文件，再从账号的 `apps`
+映射中移除所有指向该 UUID 的安装记录；不按标题匹配，不影响同名应用或其他安装项。
 重复删除同一 UUID 会继续清理残留，便于失败后重试。市场视图还会核实安装记录对应的
 本地实例存在，失效来源记录不会阻止重新安装。重新安装创建新的 UUID 和空的私人数据。
 
-Web/桌面的空间列表在悬停或键盘聚焦时显示 `…`，应用工具栏也提供操作菜单；触屏网页
-始终显示列表菜单按钮。移动端长按侧栏或空间列表项，或点击应用工具栏 `…`，打开操作
-面板。操作只保留置顶/取消置顶和删除，不提供隐藏、归档或可见时间规则。删除按钮使用红色并与普通操作分隔，确认页显示空间名称和永久删除范围。成功后
-客户端退出已删除的应用、清理本地视图和媒体缓存，并立即刷新空间列表与市场安装状态。
-会话消息与会话附件不受影响；旧空间卡片不再使用已删除应用的缓存。
+Web/桌面的应用列表在悬停或键盘聚焦时显示 `…`，应用工具栏也提供操作菜单；触屏网页
+始终显示列表菜单按钮。移动端长按侧栏或应用列表项，或点击应用工具栏 `…`，打开操作
+面板。面板含置顶/取消置顶、撤销上次修改和删除等操作，不提供隐藏、归档或可见时间规则。含有记录或上传文件的应用，删除需要用户点按批准。删除按钮使用红色并与普通操作分隔，确认页显示应用名称和永久删除范围。成功后
+客户端退出已删除的应用、清理本地视图和媒体缓存，并立即刷新应用列表与市场安装状态。
+会话消息与会话附件不受影响；旧应用卡片不再使用已删除应用的缓存。

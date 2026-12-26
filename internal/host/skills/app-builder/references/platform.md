@@ -33,7 +33,7 @@ The Host injects the App runtime before application scripts. With a bundler, imp
 
 **The check before publishing.** A build is refused if, when it opens, it throws or leaves a promise rejected, stays blank for five seconds, does not finish loading in 15, or asks for files that are not in it, at the root of the server or outside the app. The live app then stays as it is. The error names each problem and theme, and two pictures in `.kami-check/` in the project show what was on the screen. Fix the project, build and publish again. The page gets a copy of the app's records, so what it saves during the check is not kept. `app.fetch`, `app.ask`, uploads and questions to the owner get no answer there: show something while waiting for them. If the error says that Kami could not open the build, nothing is known about it; publish it again.
 
-Business data lives in named collections in one SQLite file per app. Each record has `{collection,id,value,deleted,position,updatedAt}`; value holds the app's fields. Put and patch merge supplied fields, preserving unrelated fields; deletion wins over later edits to the same ID. Limits are 256 KiB per record and 100 MiB per app. Publishing leaves records and uploads alone. A failed read is not an empty collection.
+Business data lives in named collections in one SQLite file per app. Each record has `{collection,id,value,deleted,position,updatedAt}`; value holds the app's fields. Put and patch merge supplied top-level fields, preserving unrelated fields; deletion wins over later edits to the same ID. An object or list inside a field is replaced whole, so two devices that edit the same one lose a change. Give each thing that is edited on its own a record, or a field such as `checks:2026-12-26`; set that field to null to remove it. Limits are 256 KiB per record and 100 MiB per app. Publishing leaves records and uploads alone. A failed read is not an empty collection.
 
 ## Browser SDK
 
@@ -98,8 +98,18 @@ Uncaught errors are reported by themselves; use `app.reportError(error)` for one
 
 `kami.json` in the output directory or project is optional: `{"name":"Budget","icon":"wallet","accent":"#0a7f5c","titleBar":"standard"}`. `titleBar` can be `accent` (coloured) or `floating` (over the page, for games and maps; keep clear of `--kami-safe-top`).
 
+## Live information
+
+- `await app.fetch(url, options?)` takes what the browser's fetch takes and returns a Response. The Host makes the request, so any web address and devices on the home network work. The page itself cannot reach the internet. `options.key` names a key that the owner stored for this App; the page never sees its value. A request with a key that is not GET or HEAD returns `{pending:true,approval}` and waits for the owner in the main chat.
+- `await app.ask(prompt, schema)` puts one question to Kami's model and returns a value that fits the JSON Schema. It has no memory, conversation or tools, and each call costs the owner tokens: ask when the owner does something, not on every open.
+- Jobs run a script of the project at set times without a model, also while the App is closed. List them in `kami.json`: `{"jobs":[{"name":"refresh","script":"jobs/refresh.mjs","everyMinutes":15},{"name":"morning","script":"jobs/morning.mjs","cron":"0 7 * * *","timeZone":"Europe/Lisbon"}]}`. They start once the App is published, from a copy of the project without `node_modules`, so bundle what a script needs. Node stops a script after 5 minutes. Its global `kami` has `records` (without watch), `fetch`, `ask`, `tile`, `tools.list()` and `tools.call(name,args)` for Kami's tools, such as the connected calendar. Save under IDs of your own, so that a repeated run changes records instead of adding more.
+
+Let a job fetch and save records, and let the page show them with watch: the App then opens at once with the last known values. Show when they were updated, and handle a failed request.
+
+Apps from the App market are other people's code. They reach only the public addresses in `"network":["https://api.example.com/v1"]` of their `kami.json`, and get no `ask`, jobs or tools.
+
 ## Runtime scope
 
-The SDK provides records, asset uploads/downloads and ordinary state subscription only. It cannot invoke Agents or schedule background tasks. Every App has a chat of its own, where Kami changes it; the page cannot reach that chat.
+A page cannot invoke Agents or Kami's tools. Every App has a chat of its own, where Kami changes it; the page cannot reach that chat.
 
-Apps run in sandboxed frames on Web/desktop and isolated WebViews on mobile, using the same files. Conversation cards are read-only and cannot upload or write data. Cards can appear in any conversation without binding the application to it. Host availability and the account volume determine persistence. There is no management page, candidate-build service, application history, backup subsystem, Agent-action subsystem or timed background refresh.
+Apps run in sandboxed frames on Web/desktop and isolated WebViews on mobile, using the same files. Conversation cards are read-only and cannot upload or write data. Cards can appear in any conversation without binding the application to it. Host availability and the account volume determine persistence. There is no management page, candidate-build service or server code of the App's own beyond its jobs.
