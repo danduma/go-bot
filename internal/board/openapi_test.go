@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
-	"kami/harness/memory"
 )
 
 func TestEveryDocumentedRouteExists(t *testing.T) {
@@ -23,7 +22,7 @@ func TestEveryDocumentedRouteExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	store, _ := open(t)
-	handler := Handler{Store: store, Memory: memory.NewFolder(t.TempDir()), Refresh: func() error { return nil }}
+	handler := Handler{Store: store, Refresh: func() error { return nil }}
 	count := 0
 	for path, operations := range document.Paths {
 		if !strings.HasPrefix(path, Path) {
@@ -42,7 +41,7 @@ func TestEveryDocumentedRouteExists(t *testing.T) {
 			}
 		}
 	}
-	if count != 14 {
-		t.Errorf("the reference documents %d Board operations; the handler serves 14", count)
+	if count != 12 {
+		t.Errorf("the reference documents %d Board operations; the handler serves 12", count)
 	}
 }

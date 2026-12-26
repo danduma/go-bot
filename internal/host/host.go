@@ -966,7 +966,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	boardHTTP := board.NewHandler(board.Handler{Store: pages, Image: func(ctx context.Context, id string) ([]byte, error) {
 		image, err := images.LoadReferenceImage(ctx, id)
 		return image.Data, err
-	}, Memory: accountMemory, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
+	}, Running: func() bool { return background.service.Status().Phase == "running" }, Refresh: func() error {
 		if !background.service.RunNow() {
 			return board.ErrDisabled
 		}

@@ -484,35 +484,6 @@ func TestSectionsAreSplitAndNothingIsLeftOutInSilence(t *testing.T) {
 	}
 }
 
-func TestSettingsTexts(t *testing.T) {
-	f := newFolder(t)
-	save(t, f, Note{Place: "me", Type: "Preference", Body: "Short answers."})
-	save(t, f, Note{Path: "me/core.md", Body: "Lives in Porto."})
-	user, notes, revision, err := f.Texts()
-	if err != nil || user != "Short answers." || notes != "Lives in Porto." {
-		t.Fatal(user, notes, err)
-	}
-	text := "Long answers.\r\n\r\nNo emoji."
-	if err := f.EditTexts(revision, &text, nil); err != nil {
-		t.Fatal(err)
-	}
-	user, notes, next, _ := f.Texts()
-	if user != "Long answers.\n\nNo emoji." || notes != "Lives in Porto." || next == revision {
-		t.Error(user, notes)
-	}
-	contains(t, contents(t, f, "me/preferences.md"), "type: Preference", "by: owner", "# ")
-	if err := f.EditTexts(revision, nil, &text); !errors.Is(err, ErrChanged) {
-		t.Error(err)
-	}
-	empty := ""
-	if err := f.EditTexts("", &empty, &empty); err != nil {
-		t.Fatal(err)
-	}
-	if user, notes, _, _ = f.Texts(); user+notes != "" {
-		t.Error(user, notes)
-	}
-}
-
 // The same check that the owner's other folders of this format have to pass.
 func TestTheFolderPassesTheFormatsCheck(t *testing.T) {
 	python := ""

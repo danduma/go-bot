@@ -39,9 +39,6 @@ var guide []byte
 // ErrChanged reports an edit of a text that is no longer the saved one.
 var ErrChanged = errors.New("memory changed")
 
-// ErrStorage reports that memory could not be read or written.
-var ErrStorage = errors.New("memory storage is unavailable")
-
 // errRaced asks edit to start over, because the file changed while it worked.
 var errRaced = errors.New("the file changed meanwhile")
 

@@ -652,11 +652,8 @@ ideas and posts have their own routes for changes. A goal can carry the slug of 
 them. An empty name or look is the default. The name appears in the main chat's title, in
 `/v1/board/notices` and in the model's context; the app itself is always Kami.
 
-`GET /v1/board/memory` returns `user`, `notes` and a `revision`. `user` is the text of
-`me/preferences.md` in the account's memory folder and `notes` that of `me/core.md`. Send that
-revision with `PATCH /v1/board/memory` and only the texts that changed. A `409
-memory_changed` means the assistant saved something since; read the memory again. Mobile
-still uses this pair; Web and Desktop use the notes themselves:
+What Kami remembers are the notes of the account's memory folder. `me/preferences.md` holds
+what the user wants and `me/core.md` what Kami knows about them:
 
 | Route | Purpose |
 | --- | --- |

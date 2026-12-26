@@ -7,8 +7,6 @@ export type CheckIns = 'fewer' | 'normal' | 'more'
 export type Board = { goals: Goal[]; ideas: Idea[]; feed: Post[]; media: Media[]; feedBrief: string; personality: string; checkIns: CheckIns; running: boolean }
 /** What the user chose for the assistant. An empty name or look is the default. */
 export type AssistantSettings = { name: string; look: string; shifts?: boolean; introduced: boolean; personality: string }
-/** `revision` identifies the text that was read, so a save cannot replace newer memories. */
-export type Memory = { user: string; notes: string; revision?: string }
 export type GoalInput = Partial<Pick<Goal, 'title' | 'category' | 'topic' | 'detail' | 'due' | 'done'>>
 export type BoardPage = 'feed' | 'ideas' | 'goals' | 'library'
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>
@@ -33,8 +31,6 @@ export function boardApi(request: Request) {
     rate: (id: string, feedback: '' | 'up' | 'down') => send<void>('PATCH', at('feed', id), { feedback }),
     settings: () => request<AssistantSettings>('/v1/board/settings'),
     configure: (settings: Partial<Pick<Board, 'feedBrief' | 'personality' | 'checkIns'> & AssistantSettings>) => send<void>('PATCH', '/settings', settings),
-    memory: () => request<Memory>('/v1/board/memory'),
-    saveMemory: (memory: Partial<Memory>) => send<Memory | undefined>('PATCH', '/memory', memory),
     latestNotice: () => request<{ latest: number }>('/v1/board/notices'),
   }
 }

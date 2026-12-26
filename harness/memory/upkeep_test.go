@@ -65,7 +65,10 @@ func TestTenUpkeepRunsWithoutNewFactsLeaveTheNotesUnchanged(t *testing.T) {
 	f.State = f.Root() + "-state.json"
 	ok(t, f.KnowNotes())
 	core, trip, topic := "Lives in Porto.\n\nPlays the cello on Mondays.", "Flights TP1022 and TP1019.", "topics/travel/topic.md"
-	ok(t, f.EditTexts("", nil, &core))
+	about, err := f.Read(CorePath)
+	ok(t, err)
+	_, err = f.Edit(t.Context(), CorePath, OwnerEdit{Text: core, Description: about.Description, Revision: about.Revision})
+	ok(t, err)
 	saveFrom(t, f, Note{Path: topic, Type: "Topic", Title: "Travel", Body: "Nothing planned."}, heard("main#1"))
 	saveFrom(t, f, Note{Place: "topics/travel", Title: "Lisbon trip", Body: trip}, heard("main#2"))
 	saveFrom(t, f, Note{Place: "topics/travel", Title: "Trip to Lisbon", Body: "Hotel Avenida.\n\n" + trip}, heard("work#5"))

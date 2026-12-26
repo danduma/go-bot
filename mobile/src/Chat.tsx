@@ -47,6 +47,7 @@ import { useTranscript } from './useTranscript'
 import { MessageActionsSheet, Quote, useScreenReader, type MessageUpdate } from './MessageParts'
 import { messagePlaces, offeredReplies, quoteOf, toggleReaction, type MessageLink, type MessageQuote } from '../../frontend/src/chat/marks'
 import { VoiceCall } from './VoiceCall'
+import { WhyThis } from './memory/WhyThis'
 import { useListening } from './voice'
 import { joinSpeech } from '../../frontend/src/chat/voiceStream'
 import { cardReplies } from '../../frontend/src/chat/cards/replies'
@@ -89,6 +90,8 @@ type Props = {
   onShow: (chat: string, id?: string, seq?: number) => void
   /** Shows the goals or tasks of a topic. */
   onGoals: (topic: string) => void; onTasks: (topic: string) => void
+  /** Shows a note of the memory. */
+  onNote: (path: string) => void
   bottomInset: number; openPlugins: () => void
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void; openConnections: () => void
 }
@@ -98,7 +101,7 @@ const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: Messa
 const messageIds = new MessageIds()
 type Overlay = 'topic' | 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, onShow, onGoals, onTasks, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, onShow, onGoals, onTasks, onNote, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
   const { t, language } = useLocale()
   const { called } = useChief()
   const topics = useTopics(), knownApps = useKnownApps(), main = id === api.mainSessionId
@@ -270,7 +273,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation reveal={reveal?.chat === id ? reveal : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} onShow={onShow} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation reveal={reveal?.chat === id ? reveal : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} onShow={onShow} onNote={onNote} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard, about) => deliver(text, [], tapped, fromCard, about)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -380,16 +383,17 @@ function FloatingLogo({ active, state, main, topic, onTopic }: { active: boolean
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
-function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, onShow, openConnections, say, quote, calling, endCall }: {
+function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, onShow, onNote, openConnections, say, quote, calling, endCall }: {
   reveal?: Reveal; revealTaken: () => void
   onNewcomer: () => void
   timings: ChatTimings
   openConnections: () => void
   quote: (message: MessageQuote) => void
-  say: (text: string, tapped?: number, fromCard?: boolean) => Promise<boolean>; calling: boolean; endCall: () => void
+  /** `about` is the message that the text answers. */
+  say: (text: string, tapped?: number, fromCard?: boolean, about?: MessageQuote) => Promise<boolean>; calling: boolean; endCall: () => void
   browserEvents: BrowserEvents; api: Controller; cache: TranscriptCache; id: string; pending?: Pending; active: boolean; sending: boolean
   onUnavailable: (id: string) => void; topInset: number; pinned: AppRow[]; lead?: React.ReactNode
-  onOpenApp: (id: string) => void; onShow: Props['onShow']
+  onOpenApp: (id: string) => void; onShow: Props['onShow']; onNote: Props['onNote']
   onActivityChange: (state: BotState) => void
   renderComposer: (controls: { fresh: boolean; generation: boolean; cancel: () => void; questionButton?: React.ReactNode }) => React.ReactNode
 }) {
@@ -459,6 +463,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
   const offers = offeredReplies(replies, places, state.marks, idle && !generating && !awaiting && !question)
   const screenReader = useScreenReader()
   const [acting, setActing] = useState<{ message: Message; place: string }>()
+  const [why, setWhy] = useState<{ turn: number; quote: MessageQuote }>()
   const act = useStable((message: Message, place: string) => { Keyboard.dismiss(); setActing({ message, place }) })
   const react = useStable((place: string, emoji: string) => {
     void toggleReaction(cache, id, place, emoji, next => api.react(id, place, next)).catch(() => setFailed('The reaction could not be saved. Try again.'))
@@ -563,7 +568,8 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
       : <QuestionSheet key={question.callId} pending={question} close={() => hideQuestion(question.callId)}
         submit={answers => api.answer(id, question.callId, answers)} cancel={() => api.cancelQuestion(id, question.callId)} />)}
     {acting && <MessageActionsSheet message={acting.message} mark={state.marks?.[acting.place]} react={emoji => react(acting.place, emoji)}
-      reply={() => quote(quoteOf(acting.message, acting.place))} close={() => setActing(undefined)} />}
+      reply={() => quote(quoteOf(acting.message, acting.place))} why={acting.message.role === 'assistant' && acting.message.turn !== undefined ? () => setWhy({ turn: acting.message.turn!, quote: quoteOf(acting.message, acting.place) }) : undefined} close={() => setActing(undefined)} />}
+    {why && <WhyThis api={api} chat={id} turn={why.turn} close={() => setWhy(undefined)} onNote={onNote} tell={(text, tapped) => say(text, tapped, true, why.quote)} />}
     {preview && <ImageViewer preview={preview} close={() => setPreview(undefined)} />}
     {calling && active && !question && <VoiceCall api={api} main={id === api.mainSessionId} reply={spoken && { id: spoken.id, text: messageText(spoken) }} busy={awaiting || turn !== null || state.queue.length > 0} send={text => say(text)} close={endCall} />}
   </>

@@ -2,12 +2,6 @@ package memory
 
 import (
 	"cmp"
-	"context"
-	"crypto/sha256"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
 )
@@ -66,75 +60,4 @@ func (f *Folder) PromptSections() ([]PromptSection, error) {
 		}
 	}
 	return sections, err
-}
-
-// Texts returns what the Settings page shows: what the owner wants, what Kami knows
-// about them, and the revision that an edit of these names.
-func (f *Folder) Texts() (user, notes, revision string, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	err = f.with(func(root *os.Root) error {
-		user, notes, revision, err = texts(root)
-		return err
-	})
-	return user, notes, revision, err
-}
-
-func texts(root *os.Root) (user, notes, revision string, err error) {
-	var both [2]Note
-	for i, name := range []string{PreferencesPath, CorePath} {
-		if both[i], err = readNote(root, name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", "", "", err
-		}
-	}
-	return both[0].Text(), both[1].Text(), fmt.Sprintf("%x", sha256.Sum256([]byte(both[0].Revision+both[1].Revision))), nil
-}
-
-// EditTexts saves the owner's own edit. A nil text stays as it is.
-func (f *Folder) EditTexts(revision string, user, notes *string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	err := f.with(func(root *os.Root) error {
-		_, _, current, err := texts(root)
-		if err != nil {
-			return err
-		}
-		if revision != "" && revision != current {
-			return ErrChanged
-		}
-		for _, edit := range []struct {
-			name string
-			text *string
-		}{{PreferencesPath, user}, {CorePath, notes}} {
-			if edit.text == nil {
-				continue
-			}
-			text := strings.TrimSpace(strings.ReplaceAll(*edit.text, "\r\n", "\n"))
-			changed, err := f.edit(context.Background(), root, edit.name, func(note *Note, exists bool) (bool, error) {
-				if exists && !note.Broken && note.Text() == text {
-					return false, nil
-				}
-				next := always[edit.name]
-				next.Title = cmp.Or(note.Title, next.Title)
-				if note.Broken || !exists {
-					next.Title = always[edit.name].Title
-				}
-				// Never empty, so an empty text takes the old one's place too.
-				next.Body = "# " + next.Title + "\n\n" + text
-				return note.apply(next, ownerEdit, !exists)
-			})
-			if err != nil {
-				return err
-			}
-			if changed {
-				f.record(root, "The owner changed "+noteLink(Note{Path: edit.name, Title: always[edit.name].Title}))
-			}
-		}
-		_, err = f.scan(root)
-		return err
-	})
-	if err != nil && !errors.Is(err, ErrChanged) {
-		return fmt.Errorf("%w: %w", ErrStorage, err)
-	}
-	return err
 }

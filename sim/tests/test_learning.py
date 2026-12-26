@@ -272,9 +272,10 @@ def test_three_ignored_or_dismissed_messages_of_a_kind_become_one_rule(host, mod
     assert host.say(host.new_chat(), "Any news?") == ("Nothing about fares." if learned else "Lisbon costs 90 euros.")
 
     if learned:  # The owner takes the rule out where they see it, and it stays out.
-        shown = host.call("GET", "/v1/board/memory")
-        assert "NO-FARES" in shown["user"]
-        host.call("PATCH", "/v1/board/memory", {"user": "", "revision": shown["revision"]})
+        page = "/v1/memory/notes?path=me/preferences.md"
+        shown = host.call("GET", page)
+        assert "NO-FARES" in shown["text"]
+        host.call("PUT", page, {"text": "", "description": shown["description"], "revision": shown["revision"]})
         assert host.say(host.new_chat(), "Any news?") == "Lisbon costs 90 euros."
 
 

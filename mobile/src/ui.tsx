@@ -71,6 +71,8 @@ type SheetProps = {
   title: string
   children: ReactNode | ((afterClose: AfterClose) => ReactNode)
   onClose: () => void
+  /** What Android's back does instead of closing, such as leaving a page inside the sheet. */
+  onBack?: () => void
   drawer?: boolean
   raised?: number
   headerAction?: ReactNode
@@ -78,7 +80,7 @@ type SheetProps = {
   surfaceColors?: readonly [string, string, string]
 }
 
-export function Sheet({ title, children, onClose, drawer = false, raised = 0, headerAction, hideTitle = false, surfaceColors, beforeDismiss }: SheetProps) {
+export function Sheet({ title, children, onClose, onBack, drawer = false, raised = 0, headerAction, hideTitle = false, surfaceColors, beforeDismiss }: SheetProps) {
   const { t } = useLocale()
   const inset = useSafeAreaInsets()
   const [visible, setVisible] = useState(true)
@@ -122,7 +124,7 @@ export function Sheet({ title, children, onClose, drawer = false, raised = 0, he
     : [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [raised ? 24 : height * 0.87, 0] }) }]
 
   // Edge-to-edge Android windows no longer shrink for the keyboard.
-  return <Modal visible={visible} transparent animationType="none" onRequestClose={requestDismiss} onDismiss={finish} supportedOrientations={['portrait', 'landscape']}>
+  return <Modal visible={visible} transparent animationType="none" onRequestClose={onBack ?? requestDismiss} onDismiss={finish} supportedOrientations={['portrait', 'landscape']}>
     <KeyboardAvoidingView behavior="padding" style={[s.overlay, drawer && s.left]}>
       <Animated.View style={[StyleSheet.absoluteFill, s.backdrop, { opacity: motion }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('收起') + ' ' + title} style={StyleSheet.absoluteFill} onPress={requestDismiss} />

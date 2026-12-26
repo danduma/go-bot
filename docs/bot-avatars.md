@@ -70,7 +70,7 @@ account (`introduced`), when the main chat has nothing but its greeting, and aga
 from Design your Kami.
 
 The ways to talk (`manners`) are ready-made texts for the personality in **Settings →
-Personality and memory**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
+Personality**, where the user can edit them. Balanced is no text at all. The first request becomes a draft; nothing is sent.
 
 ## Checks
 

@@ -68,28 +68,6 @@ paths:
       responses:
         '204': {description: Requested}
         '409': {description: proactive_disabled}
-  /v1/board/memory:
-    parameters:
-    - $ref: '#/components/parameters/AccountName'
-    get:
-      summary: Read what is always remembered; user is me/preferences.md of the memory folder, notes is me/core.md
-      responses:
-        '200': {description: user, notes and revision}
-        '503': {description: Memory unavailable}
-    patch:
-      summary: Edit user or notes; an omitted text stays unchanged
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties: {user: {type: string}, notes: {type: string}, revision: {type: string}}
-      responses:
-        '200': {description: The saved user, notes and revision}
-        '400': {description: Invalid request}
-        '409': {description: memory_changed; read the memory again}
-        '503': {description: Storage unavailable}
   /v1/board/notices:
     parameters:
     - $ref: '#/components/parameters/AccountName'

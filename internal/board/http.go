@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"kami/harness/memory"
 )
 
 const Path = "/v1/board"
@@ -21,18 +19,11 @@ type Handler struct {
 	Store   *Store
 	Refresh func() error
 	Running func() bool
-	Memory  Memory
 	Image   func(ctx context.Context, id string) ([]byte, error)
 	thumbs  *thumbnails
 }
 
 func NewHandler(h Handler) Handler { h.thumbs = &thumbnails{}; return h }
-
-// Memory is what the assistant remembers, shown to the user for editing.
-type Memory interface {
-	Texts() (user, notes, revision string, err error)
-	EditTexts(revision string, user, notes *string) error
-}
 
 var ErrDisabled = errors.New("proactive_disabled")
 
@@ -60,22 +51,12 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, 404, map[string]string{"error": "not_found"})
 		case errors.Is(err, ErrDisabled):
 			reply(w, 409, map[string]string{"error": ErrDisabled.Error()})
-		case errors.Is(err, memory.ErrChanged):
-			reply(w, 409, map[string]string{"error": "memory_changed"})
-		case errors.Is(err, ErrStorage), errors.Is(err, memory.ErrStorage):
+		case errors.Is(err, ErrStorage):
 			slog.Error("save board", "error", err)
 			reply(w, 503, map[string]string{"error": "storage_unavailable"})
 		default:
 			reply(w, 400, map[string]string{"error": err.Error()})
 		}
-	}
-	texts := func() {
-		user, notes, revision, err := h.Memory.Texts()
-		if err != nil {
-			reply(w, 503, map[string]string{"error": "memory_unavailable"})
-			return
-		}
-		reply(w, 200, map[string]string{"user": user, "notes": notes, "revision": revision})
 	}
 	kind, id, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, Path), "/"), "/")
 	route := r.Method + " " + kind
@@ -105,22 +86,6 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Personality string `json:"personality"`
 			CheckIns    string `json:"checkIns"`
 		}{state.Persona, state.FeedBrief, state.Personality, state.CheckIns})
-	case "GET memory":
-		texts()
-	case "PATCH memory":
-		var input struct {
-			User     *string `json:"user"`
-			Notes    *string `json:"notes"`
-			Revision string  `json:"revision"`
-		}
-		if !read(&input) {
-			return
-		}
-		if err := h.Memory.EditTexts(input.Revision, input.User, input.Notes); err != nil {
-			done(err)
-			return
-		}
-		texts()
 	case "GET media/id":
 		if h.Image == nil || !slices.ContainsFunc(h.Store.Snapshot().Media, func(item Media) bool { return item.ID == id }) {
 			done(ErrNotFound)

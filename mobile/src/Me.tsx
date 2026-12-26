@@ -7,7 +7,7 @@ import { changeProtocolURL, modelProtocol, modelRequestURL, protocolNames, proto
 import { languages, useLocale } from './locale'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View, Animated, Easing } from 'react-native'
-import { Bot, ArrowLeft, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MessagesSquare, MonitorSmartphone, Moon, Pencil, Plug, Power, Puzzle, Search, Server, Settings2, Sparkles, SquareTerminal, UserRoundPen } from 'lucide-react-native'
+import { Bot, ArrowLeft, Brain, Camera, ChevronRight, Clock3, Images, Image as Drawing, Languages, Layers2, LogOut, MessagesSquare, MonitorSmartphone, Moon, Pencil, Plug, Power, Puzzle, Search, Server, Settings2, Sparkles, SquareTerminal, UserRoundPen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { Tasks } from './Tasks'
@@ -40,11 +40,11 @@ const pages = [
   { id: 'devices', label: '设备', Icon: MonitorSmartphone },
 ] as const
 
-export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami, topic, onTopic }: {
+export function Me({ agentsFocus, api, cache, active, page, onPageChange, section, open, close, signOut, onStopped, bottomInset, openChat, returnToChat, backToChat, leaveGuard, meetKami, showMemory, topic, onTopic }: {
   /** The topic whose tasks are shown. */
   topic?: string; onTopic: (slug?: string) => void
   agentsFocus?: AgentsFocus
-  meetKami: () => void
+  meetKami: () => void; showMemory: () => void
   api: Controller; cache: TranscriptCache; active: boolean; page: MePage; onPageChange: (page: MePage) => void
   section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
   bottomInset: number; openChat: (id: string) => void; returnToChat?: () => void; backToChat: () => void; leaveGuard: RefObject<LeaveGuard | undefined>
@@ -80,7 +80,7 @@ export function Me({ agentsFocus, api, cache, active, page, onPageChange, sectio
   const chrome = { header, navigation, bottomInset }
   return <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: '#fff' }}>
     <View style={page === 'tasks' ? me.page : me.hidden}><Tasks api={api} cache={cache} active={active && page === 'tasks'} openChat={openChat} topic={topic} onTopic={onTopic} {...chrome} /></View>
-    <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} chrome={chrome} /></View>
+    <View style={page === 'settings' ? me.page : me.hidden}><Settings agentsFocus={agentsFocus} meetKami={meetKami} showMemory={showMemory} api={api} cache={cache} section={section} open={open} close={close} signOut={signOut} onStopped={onStopped} chrome={chrome} /></View>
     <View style={page === 'plugins' ? me.page : me.hidden}><Plugins key={pluginKey} api={api} cache={cache} active={active && page === 'plugins'} embedded {...chrome} onDirtyChange={setDirty} onBusyChange={ignoreBusy} onExit={backToChat} /></View>
     <View style={page === 'devices' ? me.page : me.hidden}><Devices api={api} active={active && page === 'devices'} {...chrome} /></View>
     {avatarMenu && <Sheet title={t('更换头像')} onClose={() => setAvatarMenu(false)}>{afterClose => <SheetScroll>
@@ -119,9 +119,9 @@ const me = StyleSheet.create({
   tab: { flex: 1, minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
 })
 
-function Settings({ agentsFocus, api, cache, section, open, close, signOut, onStopped, chrome, meetKami }: {
+function Settings({ agentsFocus, api, cache, section, open, close, signOut, onStopped, chrome, meetKami, showMemory }: {
   agentsFocus?: AgentsFocus
-  meetKami: () => void
+  meetKami: () => void; showMemory: () => void
   chrome: PageChrome; api: Controller; cache: TranscriptCache; section: Section | null; open: (section: Section) => void; close: () => void; signOut: () => void; onStopped: () => void
 }) {
   const { t, language } = useLocale()
@@ -150,13 +150,14 @@ function Settings({ agentsFocus, api, cache, section, open, close, signOut, onSt
           ['channels', 'Channels', MessagesSquare],
           ['speech', 'Speech', MessagesSquare],
           ['proactive', 'Proactive assistance', Sparkles],
-          ['personality', 'Personality and memory', UserRoundPen],
+          ['personality', 'Personality', UserRoundPen],
+          ['memory', 'Memory', Brain],
           ['image-generation', '图片生成', Drawing],
           ['companion', 'Design your Kami', Bot],
           ['appearance', 'Appearance', Moon],
           ['language', '语言', Languages],
         ] as const).filter(([id]) => id !== 'image-generation' || imageGenerationSettingsEnabled).map(([id, label, Icon], index) => <Pressable accessibilityRole="button" key={id}
-          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setChiefOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : open(id)}
+          onPress={() => id === 'language' ? setLanguageOpen(true) : id === 'companion' ? setChiefOpen(true) : id === 'appearance' ? setAppearanceOpen(true) : id === 'personality' ? setPersonalityOpen(true) : id === 'memory' ? showMemory() : open(id)}
           style={[s.row, { minHeight: 60, gap: 14 }, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: edge }]}>
           <Icon size={20} color={muted} strokeWidth={1.7} />
           <Text style={[s.body, { flex: 1 }]}>{t(label)}</Text>
@@ -189,7 +190,7 @@ function Settings({ agentsFocus, api, cache, section, open, close, signOut, onSt
     </SheetScroll>
     {languageOpen && <LanguageSheet onClose={() => setLanguageOpen(false)} />}
     {appearanceOpen && <Sheet title={t('Appearance')} onClose={() => setAppearanceOpen(false)}>{afterClose => <SheetScroll><Choices label={t('Appearance')} options={themes} value={themeChoice} onChange={next => afterClose(() => { if (next !== themeChoice) chooseTheme(next) })} /></SheetScroll>}</Sheet>}
-    {personalityOpen && <Sheet title={t('Personality and memory')} onClose={() => setPersonalityOpen(false)}>{afterClose => <Personality api={api} close={() => afterClose(() => {})} />}</Sheet>}
+    {personalityOpen && <Sheet title={t('Personality')} onClose={() => setPersonalityOpen(false)}>{afterClose => <Personality api={api} close={() => afterClose(() => {})} />}</Sheet>}
     {chiefOpen && <Sheet title={t('Design your Kami')} onClose={() => setChiefOpen(false)}>{afterClose => <DesignKami onIntroduction={() => afterClose(meetKami)} />}</Sheet>}
     {serverOpen && <Sheet title={t('服务器地址')} onClose={() => setServerOpen(false)} raised={62}><SheetScroll>
       <Panel><Text selectable style={s.body}>{api.profile.server}</Text></Panel>
