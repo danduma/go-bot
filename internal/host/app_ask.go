@@ -13,7 +13,9 @@ import (
 // that is chosen for the main chat, which is the one that people know as Kami.
 func newAppAsk(store *apps.Store, account *accountsettings.Store, models *hostModels) *apps.AskService {
 	return apps.NewAskService(store, apps.AskOptions{
-		Market: func(ctx context.Context, id string) (bool, error) { return marketApp(ctx, store, account, id) },
+		Allow: func(ctx context.Context, id string) (bool, error) {
+			return appMay(ctx, store, account, id, func(grants apps.Grants) bool { return grants.AllowAsk })
+		},
 		Model: func(context.Context) (agent.TurnModel, error) {
 			return models.backgroundRoute(account.Snapshot().MainSessionID)
 		},

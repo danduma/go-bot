@@ -160,6 +160,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	defer appStore.Close()
 	appStore.UseKeys(credentialStore)
+	appStore.LegacyMarket = func(id string) bool { return installedEarlier(account, id) }
 	if sim == nil { // On the owner's computer there is no sandbox.
 		appStore.Look = appCheck{private: dshHome, node: "/usr/local/bin/node", sdk: "/usr/share/kami/apps/sdk", browser: hostBrowser(), programs: builder}.look
 	}
@@ -247,6 +248,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	connectorService, err := connectors.Open(runCtx, connectors.Options{
 		Path: filepath.Join(dshHome, "connectors", "connectors.sqlite"), Credentials: credentialStore, Authorization: commonAuthorization, MCP: mcpManager, Changed: capabilitiesChanged, Transport: sim.google(),
 		Approvals: desk.Service, CallTool: mcpManager.CallTool, Chat: chatConnections, Notify: connectorNotify(backgroundRef.Load),
+		Removing: appStore.RemoveConnectionGrants,
 	})
 	if err != nil {
 		return fmt.Errorf("open connectors: %w", err)
@@ -959,12 +961,13 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	appFetch := newAppFetch(appStore, account, desk.Service, mainOrigin, network)
 	appAsk := newAppAsk(appStore, account, models)
-	jobHost := appJobs{store: appStore, private: dshHome, node: "/usr/local/bin/node", programs: builder,
-		chat: func() string { return mainOrigin().Chat }, deliver: native.DeliverOutcome}
+	jobHost := &appJobs{store: appStore, private: dshHome, node: "/usr/local/bin/node", programs: builder,
+		chat: func() string { return mainOrigin().Chat }, deliver: native.DeliverOutcome,
+		account: account, connectors: connectorService, mcp: mcpManager}
 	if sim == nil {
 		jobHost.tools = (&cliToolCatalog{source: toolSource.tools}).tools
 	}
-	jobs := jobHost.service(account, appFetch, appAsk)
+	jobs := jobHost.service(appFetch, appAsk)
 	appHTTP := withAppJobs(jobs, withAppAsk(appAsk, withAppFetch(appFetch, appStore.Handler())))
 	appMarketHTTP := appMarket.Handler()
 	boardHTTP := board.NewHandler(board.Handler{Store: pages, Reminder: reminder.due, Image: func(ctx context.Context, id string) ([]byte, error) {
@@ -996,6 +999,7 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	defer closeDesk() // Before the services that make the changes are closed.
 	if sim == nil {   // On the owner's computer there is no sandbox.
 		announceApps(appStore, native, jobs.Changed)
+		appStore.OnGrantsChanged = jobs.Replan // Not without a running service, which would hold the simulated clock.
 		stopJobs, err := jobHost.start(runCtx, jobs)
 		if err != nil {
 			return fmt.Errorf("start the jobs of apps: %w", err)

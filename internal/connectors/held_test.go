@@ -372,3 +372,74 @@ func TestToolServerChangesWaitToo(t *testing.T) {
 		d.mu.Unlock()
 	}
 }
+
+// An app from the market has no turn in its chat: its job may have ended when the owner answers.
+func TestToolServerChangesOfAnAppFollowItsScope(t *testing.T) {
+	d := newDesk(t)
+	write := Write // AskAlways also asks where the owner allows changes without asking.
+	if _, err := d.Add(t.Context(), Input{Service: "notion", Method: SignIn, Access: &write}); err != nil {
+		t.Fatal(err)
+	}
+	scope := Scope{Connections: []string{"notion"}, ReadOnly: true, Unattended: true, AskAlways: true, Origin: approvals.Origin{Chat: "app-chat", Task: "app-1"}}
+	try := func(readOnly bool) error {
+		return d.Guard(scope)(t.Context(), "notion", mcpclient.ToolDefinition{RawName: "create_page", ReadOnly: readOnly}, json.RawMessage(`{"title":"Trip"}`))
+	}
+	if err := try(true); err != nil {
+		t.Error("a lookup was refused", err)
+	}
+	var held interface{ ToolResult() string }
+	if err := try(false); err == nil || errors.As(err, &held) {
+		t.Errorf("a change was not refused: %v", err)
+	}
+	if list, err := d.approvals.Waiting(); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+	scope.ReadOnly = false
+	if err := try(false); !errors.As(err, &held) || held.ToolResult() != approvals.WaitText {
+		t.Fatalf("a change was not held: %v", err)
+	}
+	r := d.waiting(t)
+	if r.Chat != "app-chat" || r.Task != "app-1" || r.Connection != "notion" || len(d.tools) != 0 {
+		t.Fatalf("%+v %v", r, d.tools)
+	}
+	d.allow(t, r)
+	d.reported(t, approvals.Done)
+	if !slices.Equal(d.tools, []string{`notion create_page {"title":"Trip"}`}) {
+		t.Error(d.tools)
+	}
+}
+
+// The owner decides on every change of such an app, also one that others make without asking.
+func TestAnAppAsksBeforeChangesThatCanBeUndone(t *testing.T) {
+	d := newDesk(t)
+	const addLabel = `{"connection":"todoist","method":"POST","url":"https://api.todoist.com/api/v1/labels","body":{"name":"home"},"reason":"Sort the tasks"}`
+	const added = `POST /api/v1/labels {"name":"home"}`
+	app := Scope{Connections: []string{"todoist"}, Unattended: true, AskAlways: true, Origin: approvals.Origin{Chat: "app-chat", Task: "app-1"}}
+	others := app
+	others.AskAlways, others.AskFirst = false, true
+	want := []string{}
+	for _, access := range []string{Ask, Write} {
+		if _, err := d.Update(t.Context(), "todoist", Input{Access: &access}); err != nil {
+			t.Fatal(err)
+		}
+		r := d.ask(t, app, addLabel)
+		if r.Chat != "app-chat" || r.Task != "app-1" || r.Connection != "todoist" || !strings.Contains(r.Detail, "/api/v1/labels") {
+			t.Fatalf("%s: %+v", access, r)
+		}
+		d.allow(t, r)
+		d.reported(t, approvals.Done)
+		if _, err := d.call(t, others, addLabel); err != nil {
+			t.Fatal(access, err)
+		}
+		if want = append(want, added, added); !slices.Equal(d.sent(), want) {
+			t.Fatalf("%s: %v", access, d.sent())
+		}
+	}
+	read := ReadOnly
+	if _, err := d.Update(t.Context(), "todoist", Input{Access: &read}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := d.call(t, app, addLabel); err == nil || len(d.sent()) != len(want) {
+		t.Fatal("an app got past a connection that only reads", out)
+	}
+}

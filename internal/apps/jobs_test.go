@@ -98,7 +98,7 @@ func (f *jobFixture) start() {
 	}
 	options := f.options
 	options.Socket = filepath.Join(folder, "s")
-	options.Market = f.store.FromMarket
+	options.Allow = grantedTo(f.store, func(g Grants) bool { return g.AllowJobs })
 	if options.Ask == nil {
 		options.Ask = askService(f.store, &scriptedAsk{fail: errors.New("no job here asks")})
 	}
@@ -118,11 +118,13 @@ func (f *jobFixture) start() {
 	server := &http.Server{Handler: f.service.SocketHandler()}
 	go server.Serve(listener)
 	f.store.OnChange(f.service.Changed)
+	f.store.OnGrantsChanged = f.service.Replan
 	if err := f.service.Start(context.Background()); err != nil {
 		f.t.Fatal(err)
 	}
 	f.stop = func() {
 		f.store.OnChange(nil)
+		f.store.OnGrantsChanged = nil
 		f.service.Close()
 		server.Close()
 		os.RemoveAll(folder)
@@ -424,15 +426,10 @@ func TestWhatIsWrongInTheManifestIsReportedOnce(t *testing.T) {
 	f.until("the corrected job", func() bool { row := f.row(app.ID); return row.lastRun != "" && row.lastError == "" })
 }
 
-func TestMarketAppGetsNoJobs(t *testing.T) {
+func TestMarketAppGetsNoJobsByItself(t *testing.T) {
 	f := newJobFixture(t, func(context.Context, JobProcess) error { return nil })
 	f.start()
-	project := writeTree(t, t.TempDir(), map[string]string{"kami.json": everyQuarter, "jobs/refresh.mjs": ""})
-	built := writeTree(t, filepath.Join(t.TempDir(), "dist"), map[string]string{"index.html": "<h1>Weather</h1>", "kami.json": everyQuarter})
-	market, err := f.store.Import(t.Context(), "Weather", "other", project, built, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	market := importApp(t, f.store, everyQuarter, map[string]string{"jobs/refresh.mjs": ""})
 	own := newTestApp(t, f.store)
 	f.publish(own.ID, map[string]string{"kami.json": everyQuarter, "jobs/refresh.mjs": ""})
 	f.until("the job of the owner's app", func() bool { return f.row(own.ID).lastRun != "" })
@@ -444,6 +441,56 @@ func TestMarketAppGetsNoJobs(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if runs, _ := f.counts(); runs != 1 || f.row(market.ID).name != "" {
 		t.Fatalf("%d runs, %+v", runs, f.row(market.ID))
+	}
+}
+
+func TestGrantStartsAndStopsTheJobsOfAMarketApp(t *testing.T) {
+	stopped, finish := make(chan struct{}, 1), make(chan struct{})
+	first := true
+	f := newJobFixture(t, func(ctx context.Context, _ JobProcess) error {
+		if !first { // An App's jobs run one at a time, so this needs no lock.
+			return nil
+		}
+		first = false
+		<-ctx.Done()
+		stopped <- struct{}{}
+		<-finish // Stopping a program takes a moment.
+		return ctx.Err()
+	})
+	app := importApp(t, f.store, everyQuarter, map[string]string{"jobs/refresh.mjs": ""})
+	f.start()
+	planned := func() bool {
+		f.service.mu.Lock()
+		defer f.service.mu.Unlock()
+		_, there := f.service.planned[app.ID]
+		return there
+	}
+	f.until("the first plan", planned)
+	if runs, _ := f.counts(); runs != 0 || f.row(app.ID).name != "" {
+		t.Fatalf("%d runs without a grant", runs)
+	}
+	allowGrants(t, f.store, app.ID, Grants{AllowJobs: true})
+	f.until("a run", func() bool { runs, _ := f.counts(); return runs == 1 })
+	allowGrants(t, f.store, app.ID, Grants{})
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the job still runs")
+	}
+	if f.row(app.ID).name != "" {
+		t.Fatal("the job is still saved")
+	}
+
+	// Allowed again before the old run has ended. That one was no failure of the job.
+	allowGrants(t, f.store, app.ID, Grants{AllowJobs: true})
+	f.until("the new plan", func() bool { return f.row(app.ID).name != "" })
+	close(finish)
+	f.until("the new run", func() bool { runs, _ := f.counts(); return runs == 2 && f.row(app.ID).lastRun != "" })
+	if row := f.row(app.ID); row.lastError != "" || row.failingSince != "" {
+		t.Fatalf("%+v", row)
+	}
+	if _, reports := f.counts(); reports != 0 {
+		t.Fatal("the end of a forbidden run was reported")
 	}
 }
 

@@ -114,6 +114,8 @@ type Options struct {
 	// CallTool runs a tool of a registered server for an allowed change, without a
 	// Guard. An error wraps approvals.ErrNotMade when the tool was not called.
 	CallTool func(ctx context.Context, server, tool string, args json.RawMessage) (string, error)
+	// Removing clears references to this connection before its identity is deleted.
+	Removing func(context.Context, string) error
 	// Changed runs when agents should look at their tools again.
 	Changed func()
 	// Notify is the Host bridge to trusted connector events. Inbox acceptance
@@ -176,7 +178,9 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := store.db.Exec(chatSchema); err != nil {
+	if _, err := store.db.Exec(chatSchema + `
+CREATE TABLE IF NOT EXISTS removed_connections (id TEXT PRIMARY KEY);
+`); err != nil {
 		store.db.Close()
 		return nil, err
 	}
@@ -189,6 +193,15 @@ func Open(ctx context.Context, options Options) (*Service, error) {
 	if options.Approvals != nil {
 		options.Approvals.Register(requestKind, s.sendHeld)
 		options.Approvals.RegisterEdit(requestKind, editHeld)
+		if caller, ok := options.MCP.(interface {
+			CallRegisteredTool(context.Context, string, string, string, json.RawMessage) (string, error)
+		}); ok {
+			// An approval belongs to this service's registration, not to any
+			// unrelated server that later takes the connection's name.
+			s.options.CallTool = func(ctx context.Context, server, tool string, args json.RawMessage) (string, error) {
+				return caller.CallRegisteredTool(ctx, server, owner, tool, args)
+			}
+		}
 		options.Approvals.Register(toolKind, s.callHeld)
 	}
 	return s, nil
@@ -639,7 +652,16 @@ func (s *Service) unusedID(base string) (string, error) {
 		if n > 1 {
 			id += "-" + strconv.Itoa(n)
 		}
-		if !slices.ContainsFunc(list, func(c Connection) bool { return c.ID == id }) {
+		if slices.ContainsFunc(list, func(c Connection) bool { return c.ID == id }) {
+			continue
+		}
+		// Old clients can save grants containing a removed ID long after deletion.
+		// Never give that identity to a different account, including after restart.
+		var removed bool
+		if err := s.store.db.QueryRow("SELECT EXISTS(SELECT 1 FROM removed_connections WHERE id=?)", id).Scan(&removed); err != nil {
+			return "", err
+		}
+		if !removed {
 			return id, nil
 		}
 	}
@@ -858,6 +880,11 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if s.options.Removing != nil {
+		if err := s.options.Removing(context.WithoutCancel(ctx), id); err != nil {
+			return err
+		}
+	}
 	if c.Method == App {
 		if _, err := s.options.Authorization.CancelAndWait(ctx, record(id)); err != nil {
 			return err
@@ -888,6 +915,9 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 		return err
 	}
 	if err := s.withdraw(id, "The connection was removed."); err != nil {
+		return err
+	}
+	if _, err := s.store.db.ExecContext(context.WithoutCancel(ctx), "INSERT OR IGNORE INTO removed_connections(id) VALUES(?)", id); err != nil {
 		return err
 	}
 	if err := s.store.remove(id); err != nil {

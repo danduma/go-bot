@@ -114,10 +114,10 @@ func (s *Store) updateJob(ctx context.Context, row jobRow) error {
 }
 
 // planJobs makes the saved jobs of an App those of its live build. Jobs whose timing
-// stayed the same keep their next time. Of an App from the market none are saved.
-func (s *Store) planJobs(ctx context.Context, id string, market bool, at time.Time) error {
+// stayed the same keep their next time. An App that may have no jobs gets none saved.
+func (s *Store) planJobs(ctx context.Context, id string, allowed bool, at time.Time) error {
 	var planned []jobRow
-	if !market {
+	if allowed {
 		var err error
 		if planned, err = s.publishedJobs(id, at); err != nil {
 			return err

@@ -50,6 +50,9 @@ type Access struct {
 	// SharedUser and sees the system's files and the folders named here, and nothing
 	// else. Own and Write then belong to that user.
 	Owner bool `json:"owner,omitempty"`
+	// Offline is for a program that has to ask the Host for all it wants from the
+	// network. It can make Unix sockets and no others, and neither can what it starts.
+	Offline bool `json:"offline,omitempty"`
 	// Groups mark all processes of the program, which cannot leave them. No file
 	// belongs to these groups, so they open nothing.
 	Groups []int `json:"groups,omitempty"`

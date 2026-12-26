@@ -20,7 +20,7 @@ import (
 // the App gives. It has no memory, no conversation and nothing that it can do.
 
 var (
-	ErrAskRefused     = errors.New("app_ask_refused")     // An App from the market.
+	ErrAskRefused     = errors.New("app_ask_refused")     // The owner did not allow it for this App.
 	ErrAskUnavailable = errors.New("app_ask_unavailable") // No model, or its service failed.
 	ErrAskAnswer      = errors.New("app_ask_no_answer")   // The model never gave the asked shape.
 )
@@ -48,8 +48,8 @@ type AskResult struct {
 }
 
 type AskOptions struct {
-	// Market reports whose code the App is, from its installation.
-	Market func(context.Context, string) (bool, error)
+	// Allow reports whether the App may ask at this moment.
+	Allow func(context.Context, string) (bool, error)
 	// Model is the model that Kami itself uses at this moment.
 	Model func(context.Context) (agent.TurnModel, error)
 }
@@ -67,11 +67,11 @@ func NewAskService(store *Store, options AskOptions) *AskService {
 // for that App, also when no usable answer comes of it.
 func (s *AskService) Ask(ctx context.Context, id string, in AskRequest) (AskResult, error) {
 	var result AskResult
-	market, err := s.options.Market(ctx, id)
+	allowed, err := s.options.Allow(ctx, id)
 	if err != nil {
 		return result, err
 	}
-	if market {
+	if !allowed {
 		return result, ErrAskRefused
 	}
 	if strings.TrimSpace(in.Prompt) == "" {

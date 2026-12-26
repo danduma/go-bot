@@ -161,7 +161,10 @@ Instead, the Host executes managed capabilities on their behalf:
   Host without a model unless the script calls `kami.ask`, and receive
   `kami.records`, `kami.fetch`, `kami.ask`, `kami.tile`, and `kami.tools`
   (`list` / `call` for connected accounts). Market apps need `allowJobs`
-  before their jobs run.
+  before their jobs run, and those jobs have no direct network access: Node's
+  own `fetch`, `http`, `net` and DNS calls fail, also in programs the job
+  starts. They use `kami.fetch`, which reaches the addresses declared in
+  `"network"` and the origins the owner approved.
 - **`app.ask(prompt, schema)`:** Runs a single stateless structured-output LLM
   call through the Host's active model and returns JSON matching the supplied
   JSON Schema.
@@ -200,7 +203,8 @@ a user downloads it:
      through `app.fetch`.
   4. **Granted connected accounts:** The owner can select individual accounts
      for the app’s jobs. Tools start read-only; allowing changes still requires
-     owner approval in the app’s chat for each write.
+     owner approval in the app’s chat for each one, including changes that can
+     be undone.
 
 > **Trust boundary for third-party code:** While a market app cannot reach other
 > apps or chats, it can read accounts explicitly granted by the owner. Anything
@@ -221,8 +225,9 @@ a user downloads it:
 | `app.fetch` to declared public APIs | Yes | Yes (`kami.json` `"network"`) |
 | Extra `app.fetch` origins / home network / LAN | Yes | With owner-approved `networkOrigins` |
 | Scheduled jobs | Yes | With `allowJobs` |
+| Direct Node.js networking in jobs | Yes | No; use `kami.fetch` |
 | `kami.tools` in jobs (connected accounts) | Yes | Only accounts in `connections`; read-only by default |
-| Changes through granted accounts | Existing connection approval rules | With `allowConnectionWrites`; asks in app chat first |
+| Changes through granted accounts | Existing connection approval rules | With `allowConnectionWrites`; every change asks in app chat first |
 | `app.ask` (structured LLM calls) | Yes | With `allowAsk` |
 
 Grants are saved per app in `apps.sqlite` through authenticated owner-client
@@ -238,8 +243,9 @@ Network grants still block loopback, cloud metadata, the Host and container
 networks. DNS and redirects are checked on every hop: a declared public address
 cannot resolve to a LAN address unless its origin was approved by the owner.
 Connected-account grants expose only the selected API or SignIn MCP connections
-to `kami.tools` inside jobs, including scoped MCP resource access. Writes wait
-for an approval card in the app’s chat and can be approved after the job exits.
+to `kami.tools` inside jobs, including scoped MCP resource access. Every
+change, including one that can be undone, waits for an approval card in the
+app’s chat and can be approved after the job exits.
 There is no browser `app.tools` API. Own apps retain their existing behavior
 without capability grants.
 

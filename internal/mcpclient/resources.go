@@ -12,11 +12,11 @@ import (
 	mcpconfig "kami/mcp"
 )
 
-func (m *Manager) resourceConnection(name string) (*Connection, error) {
+func (m *Manager) resourceConnection(name, owner string) (*Connection, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	entry := m.entries[name]
-	if entry == nil || !entry.config.IsEnabled() {
+	if entry == nil || !entry.config.IsEnabled() || owner != "" && (entry.owner != owner || !entry.registered) {
 		return nil, fail("MCP_NOT_FOUND", "MCP server not configured: "+name)
 	}
 	if entry.status.State == "waiting-authorization" {
@@ -34,6 +34,8 @@ func (m *Manager) resourceConnection(name string) (*Connection, error) {
 type resourceTool struct {
 	manager *Manager
 	name    string
+	owner   string
+	allowed func(server string) error
 }
 
 func (t *resourceTool) ContributionSource() string { return "builtin:mcp" }
@@ -86,7 +88,10 @@ func (t *resourceTool) ExecuteResult(ctx context.Context, raw json.RawMessage) (
 		URI    string `json:"uri"`
 	}
 	_ = json.Unmarshal(raw, &input)
-	connection, err := t.manager.resourceConnection(input.Server)
+	if err := t.allowed(input.Server); err != nil {
+		return empty, err
+	}
+	connection, err := t.manager.resourceConnection(input.Server, t.owner)
 	if err != nil {
 		return empty, err
 	}

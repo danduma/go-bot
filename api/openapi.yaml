@@ -821,7 +821,7 @@ paths:
     - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     post:
       summary: Make a web request for this app
-      description: The Host makes the request. It refuses its own address, its container network and cloud metadata, also after a redirect. Apps from the market reach only public addresses listed under network in their kami.json. A request with a stored key that is not GET or HEAD waits for the owner's approval in the main chat, unless the owner allowed changes for this app and address.
+      description: The Host makes the request. It refuses its own address, its container network and cloud metadata, also after a redirect. Apps from the market reach only public addresses listed under network in their kami.json, and the origins that the owner granted, which may be in the home network. A request with a stored key that is not GET or HEAD waits for the owner's approval in the main chat, unless the owner allowed changes for this app and address.
       requestBody:
         required: true
         content:
@@ -868,7 +868,7 @@ paths:
     - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     post:
       summary: Ask Kami's model for data in a given shape
-      description: One question to the model chosen for the main chat, without memory, conversation or tools. An answer that does not fit the schema is asked for once more. Every call counts towards the use of this app. Apps from the market cannot ask.
+      description: One question to the model chosen for the main chat, without memory, conversation or tools. An answer that does not fit the schema is asked for once more. Every call counts towards the use of this app. Apps from the market can ask once the owner granted allowAsk.
       requestBody:
         required: true
         content:
@@ -902,7 +902,7 @@ paths:
                       cacheCreationInputTokens: {type: integer}
                       reasoningTokens: {type: integer}
         '400': {description: Empty prompt or unusable schema}
-        '403': {description: The app came from the market}
+        '403': {description: The app came from the market and the owner did not grant allowAsk}
         '404': {description: App not found}
         '503': {description: 'app_ask_unavailable: no model, or its service failed. app_ask_no_answer: no answer fitted the schema.'}
   /v1/apps/{appId}/ask-usage:
@@ -930,7 +930,7 @@ paths:
     - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
       summary: List the scripts that this app runs at set times
-      description: For the owner's own clients. App pages have no access to it. An app from the market has none.
+      description: For the owner's own clients. App pages have no access to it. An app from the market has none until the owner grants allowJobs.
       responses:
         '200':
           description: The jobs of the published build, by name
@@ -950,6 +950,36 @@ paths:
                         nextRunAt: {type: string, format: date-time, description: Missing if the job cannot run}
                         lastRunAt: {type: string, format: date-time}
                         lastError: {type: string, description: Missing if the last run went well}
+        '404': {description: App not found}
+  /v1/apps/{appId}/grants:
+    parameters:
+    - $ref: '#/components/parameters/AccountName'
+    - {name: appId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read what the owner allows an app from the market
+      description: For the owner's own clients. App pages and jobs have no access to it. The owner's own apps need no grants.
+      responses:
+        '200':
+          description: The grants, all off until they are saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppGrantsView'}
+        '404': {description: App not found}
+    put:
+      summary: Replace what the owner allows this app
+      description: Takes effect at once. Without allowJobs, a running job is stopped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppGrants'}
+      responses:
+        '200':
+          description: The saved grants
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppGrantsView'}
+        '400': {description: Unknown field, or a network origin that is not exact}
         '404': {description: App not found}
   /v1/apps/{appId}/fetch-permissions:
     parameters:
@@ -5633,6 +5663,10 @@ components:
           format: uuid
           readOnly: true
           description: The app's own chat, where every change to it is worked on and reported
+        market:
+          type: boolean
+          readOnly: true
+          description: True for an app from the market, which needs grants. Left out for the owner's own.
         position:
           type: integer
           format: int64
@@ -5664,6 +5698,34 @@ components:
         updatedAt:
           type: string
           format: date-time
+    AppGrants:
+      type: object
+      description: What is left out is not allowed.
+      additionalProperties: false
+      properties:
+        allowAsk: {type: boolean, default: false, description: The app may ask Kami's model}
+        allowJobs: {type: boolean, default: false, description: The jobs in its kami.json run}
+        networkOrigins:
+          type: array
+          description: 'Exact HTTP(S) origins besides those in kami.json, such as http://192.168.1.50:8123. They may be in the home network. Saved in lower case and without default ports.'
+          items: {type: string}
+        connections:
+          type: array
+          description: IDs of the connected accounts that its jobs may use. An unknown ID gives nothing.
+          items: {type: string}
+        allowConnectionWrites: {type: boolean, default: false, description: 'Its jobs may ask to change things in those accounts. The owner approves each change in the app''s chat.'}
+    AppGrantsView:
+      type: object
+      required: [market, declaredNetwork, hasJobs, allowAsk, allowJobs, networkOrigins, connections, allowConnectionWrites]
+      properties:
+        market: {type: boolean}
+        declaredNetwork: {type: array, items: {type: string}, description: Addresses in the published kami.json}
+        hasJobs: {type: boolean, description: Whether the published kami.json lists jobs}
+        allowAsk: {type: boolean}
+        allowJobs: {type: boolean}
+        networkOrigins: {type: array, items: {type: string}}
+        connections: {type: array, items: {type: string}}
+        allowConnectionWrites: {type: boolean}
     AppPresentation:
       type: object
       description: How the published kami.json wants the app to look. Values that cannot be used are left out.

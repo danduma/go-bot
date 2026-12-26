@@ -18,7 +18,7 @@ import (
 	"kami/harness/schedule"
 )
 
-// A job is a script of the owner's own App that runs at set times, without a model.
+// A job is a script of an App that runs at set times, without a model.
 // Its next time is saved only when a run has ended. So a time that passed while Kami
 // was off, and a run that was cut off, happen once more afterwards.
 
@@ -34,10 +34,10 @@ const (
 )
 
 type JobOptions struct {
-	// Market reports whose code the App is, from its installation. Such Apps get no jobs.
-	Market func(context.Context, string) (bool, error)
-	Fetch  *FetchService
-	Ask    *AskService
+	// Allow reports whether the App may have jobs. Call Replan when that changed.
+	Allow func(context.Context, string) (bool, error)
+	Fetch *FetchService
+	Ask   *AskService
 	// Tools are Kami's tools for the jobs of this App, bound to what the owner allows.
 	Tools func(context.Context, JobProcess) ([]agent.Tool, error)
 	// Run runs the script to its end within bounds. When ctx ends, it stops the script
@@ -98,6 +98,7 @@ type jobEnd struct {
 	rule, since string // As they were when the work began.
 	started     string
 	err         error
+	stopped     bool // The App was deleted or lost its jobs meanwhile.
 	release     func()
 }
 
@@ -135,6 +136,11 @@ func (s *JobService) Changed(change Change) {
 	if change.App != "" && !change.Deleted && known && published == change.published {
 		return // Only its records or its title.
 	}
+	s.Replan()
+}
+
+// Replan looks again at what every App may run. It does not wait for that.
+func (s *JobService) Replan() {
 	release := clock.Hold()
 	select {
 	case s.wake <- release:
@@ -182,15 +188,17 @@ func (s *JobService) plan(ctx context.Context) bool {
 		return false
 	}
 	planned, complete := map[string]string{}, true
+	forbidden := map[string]bool{}
 	for _, app := range list {
 		// Read first: a publication from now on is a change, and comes here again.
 		index, err := s.store.index(app.ID)
-		market := false
+		allowed := false
 		if err == nil {
-			market, err = s.options.Market(ctx, app.ID)
+			allowed, err = s.options.Allow(ctx, app.ID)
 		}
 		if err == nil {
-			err = s.store.planJobs(ctx, app.ID, market, clock.Now())
+			forbidden[app.ID] = !allowed
+			err = s.store.planJobs(ctx, app.ID, allowed, clock.Now())
 		}
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			slog.Error("plan the jobs of an App", "app", app.ID, "error", err)
@@ -202,7 +210,7 @@ func (s *JobService) plan(ctx context.Context) bool {
 	s.planned = planned
 	s.mu.Unlock()
 	for id, cancel := range s.running {
-		if _, there := planned[id]; !there {
+		if _, there := planned[id]; !there || forbidden[id] {
 			cancel()
 		}
 	}
@@ -254,6 +262,7 @@ func (s *JobService) launch(ctx context.Context, work *sync.WaitGroup, row jobRo
 	work.Go(func() {
 		defer cancel()
 		end.err = do(own)
+		end.stopped = own.Err() != nil
 		select {
 		case s.ended <- end:
 		case <-ctx.Done(): // Nothing is saved, so it happens again after a restart.
@@ -265,7 +274,9 @@ func (s *JobService) launch(ctx context.Context, work *sync.WaitGroup, row jobRo
 // settle saves how the work ended.
 func (s *JobService) settle(ctx context.Context, end jobEnd) {
 	delete(s.running, end.app)
-	if ctx.Err() != nil {
+	// What plan stopped says nothing about the job. If the owner allows it again before the
+	// old run has ended, its new plan stays as it is.
+	if ctx.Err() != nil || end.stopped {
 		return
 	}
 	row, err := s.store.job(ctx, end.app, end.name)

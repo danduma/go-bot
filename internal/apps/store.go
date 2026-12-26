@@ -43,6 +43,8 @@ type App struct {
 	Tile  string `json:"tile,omitempty"`
 	// Chat is the App's own chat. It follows from the ID; see ChatOf.
 	Chat string `json:"chat"`
+	// Market tells an App that came from the market from the owner's own. See Grants.
+	Market bool `json:"market,omitempty"`
 	// Presentation is filled in for the list of Apps.
 	Presentation *Presentation `json:"presentation,omitempty"`
 }
@@ -62,6 +64,11 @@ type Store struct {
 	DropChat func(ctx context.Context, id string) error
 	// DropInstall forgets that a deleted App came from the market.
 	DropInstall func(ctx context.Context, id string) error
+	// LegacyMarket also knows Apps that were installed before the Store kept their origin.
+	// It runs while the Store reads its database, so it must not call the Store.
+	LegacyMarket func(id string) bool
+	// OnGrantsChanged hears that the owner changed what an App may do.
+	OnGrantsChanged func()
 	// Undone hears that a build of an App was undone, and who asked for that. The project has
 	// its earlier files by then.
 	Undone func(ctx context.Context, app App, build string, by approvals.Origin)
@@ -139,16 +146,17 @@ const timestampLayout = "2006-01-02T15:04:05.000000000Z"
 
 func now() string            { return clock.Now().UTC().Format(timestampLayout) }
 func validID(id string) bool { return uuid.Validate(id) == nil }
-func scan(row interface{ Scan(...any) error }) (App, error) {
+func (s *Store) scan(row interface{ Scan(...any) error }) (App, error) {
 	var v App
-	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Pinned, &v.UpdatedAt, &v.Position, &v.Topic, &v.Tile)
+	err := row.Scan(&v.ID, &v.Title, &v.Type, &v.Pinned, &v.UpdatedAt, &v.Position, &v.Topic, &v.Tile, &v.Market)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
+	v.Market = v.Market || err == nil && s.LegacyMarket != nil && s.LegacyMarket(v.ID)
 	return v, err
 }
 
-const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,0,COALESCE(p.topic,''),COALESCE(p.tile,'') FROM apps a LEFT JOIN app_places p ON p.app_id=a.id "
+const selectApps = "SELECT a.id,a.title,a.type,a.pinned,a.updated_at,0,COALESCE(p.topic,''),COALESCE(p.tile,''),m.app_id IS NOT NULL FROM apps a LEFT JOIN app_places p ON p.app_id=a.id LEFT JOIN market_apps m ON m.app_id=a.id "
 
 func normalizeType(value string) string {
 	switch value {
@@ -163,7 +171,7 @@ func (s *Store) Get(ctx context.Context, id string) (App, error) {
 	if !validID(id) {
 		return App{}, ErrNotFound
 	}
-	v, e := scan(s.db.QueryRowContext(ctx, selectApps+"WHERE a.id=?", id))
+	v, e := s.scan(s.db.QueryRowContext(ctx, selectApps+"WHERE a.id=?", id))
 	if e == nil {
 		e = s.applicationMetadata(&v)
 		if e == nil {
@@ -180,7 +188,7 @@ func (s *Store) List(ctx context.Context) ([]App, error) {
 	defer rows.Close()
 	result := []App{}
 	for rows.Next() {
-		v, e := scan(rows)
+		v, e := s.scan(rows)
 		if e != nil {
 			return nil, e
 		}
@@ -227,6 +235,7 @@ func (s *Store) CreateIn(ctx context.Context, title, appType, topic string) (App
 func (s *Store) create(ctx context.Context, v App, market bool) (App, error) {
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()
+	v.Market = market
 	if err := s.applicationMetadata(&v); err != nil {
 		return v, err
 	}

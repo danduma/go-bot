@@ -27,8 +27,11 @@ type FetchManifest struct {
 
 type FetchApp struct {
 	Market    bool
-	Addresses []string
-	Origin    approvals.Origin
+	Addresses []string // What kami.json lists, for an app from the market.
+	// GrantedOrigins are more origins that the owner allows such an app. Only these may
+	// be in the home network.
+	GrantedOrigins []string
+	Origin         approvals.Origin
 }
 
 type FetchKey struct {
@@ -127,7 +130,7 @@ func (s *FetchService) prepare(ctx context.Context, id string, in FetchRequest) 
 	}
 	u, err := fetchURL(in.URL)
 	if err == nil {
-		err = s.checkURL(app, u)
+		_, err = s.checkURL(app, u)
 	}
 	if err != nil {
 		return app, nil, key, err
@@ -210,8 +213,11 @@ func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) 
 	defer cancel()
 	var connected atomic.Bool
 	defer func() { answer.connected = connected.Load() }()
+	// For the address of the current hop. It is only set between two requests, when no
+	// connection is being made.
+	allowPrivate := false
 	dial := func(ctx context.Context, network, target string) (net.Conn, error) {
-		conn, err := s.dial(ctx, app, network, target)
+		conn, err := s.dial(ctx, app, allowPrivate, network, target)
 		if err == nil {
 			connected.Store(true)
 		}
@@ -230,7 +236,7 @@ func (s *FetchService) execute(ctx context.Context, id string, in FetchRequest) 
 		method = http.MethodGet
 	}
 	for redirects := 0; ; redirects++ {
-		if err := s.checkURL(app, u); err != nil {
+		if allowPrivate, err = s.checkURL(app, u); err != nil {
 			return answer, err
 		}
 		request, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))

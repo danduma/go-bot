@@ -67,6 +67,7 @@ func newAppFetchFixture(t *testing.T, root string) *appFetchFixture {
 	t.Cleanup(func() { f.desk.Close(context.Background()) })
 	origin := func() approvals.Origin { return approvals.Origin{Chat: f.account.Snapshot().MainSessionID} }
 	fetch := newAppFetch(f.store, f.account, f.desk, origin, appNetwork{})
+	f.store.LegacyMarket = func(id string) bool { return installedEarlier(f.account, id) }
 	market := appmarket.New(t.Context(), f.store, f.account, "http://127.0.0.1/unused")
 	t.Cleanup(market.Close)
 	f.handler = httpapi.Authenticate("host-token", withAppFetch(fetch, f.store.Handler()))

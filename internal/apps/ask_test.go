@@ -41,7 +41,7 @@ func askAnswer(arguments string, in, out int64) modeldata.AssistantMessage {
 }
 
 func askService(s *Store, model *scriptedAsk) *AskService {
-	return NewAskService(s, AskOptions{Market: s.FromMarket, Model: func(context.Context) (agent.TurnModel, error) {
+	return NewAskService(s, AskOptions{Allow: grantedTo(s, func(g Grants) bool { return g.AllowAsk }), Model: func(context.Context) (agent.TurnModel, error) {
 		return agent.TurnModel{Model: model, Route: agent.ModelRoute{Provider: "test", Model: "scripted"}}, nil
 	}})
 }
@@ -155,6 +155,36 @@ func TestAskCountsWhatAFailedServiceReported(t *testing.T) {
 	if report, err := s.AskUsage(t.Context(), app.ID); err != nil || report.Total != (AskUsage{Calls: 1, InputTokens: 7, TotalTokens: 7}) {
 		t.Fatalf("%+v %v", report, err)
 	}
+}
+
+func TestAskOfAMarketAppNeedsAGrant(t *testing.T) {
+	s, _ := testStore(t)
+	app := importApp(t, s, `{}`, nil)
+	model := &scriptedAsk{answers: []modeldata.AssistantMessage{askAnswer(`{"meal":"Soup","minutes":20}`, 3, 4)}}
+	ask := func() error {
+		_, err := askService(s, model).Ask(t.Context(), app.ID, AskRequest{Prompt: "Plan", Schema: json.RawMessage(mealSchema)})
+		return err
+	}
+	calls := func(want int64) {
+		t.Helper()
+		if report, err := s.AskUsage(t.Context(), app.ID); err != nil || report.Total.Calls != want || len(model.prompts) != int(want) {
+			t.Fatalf("%+v %v, %d prompts", report, err, len(model.prompts))
+		}
+	}
+	if err := ask(); !errors.Is(err, ErrAskRefused) {
+		t.Fatal(err)
+	}
+	calls(0)
+	allowGrants(t, s, app.ID, Grants{AllowAsk: true})
+	if err := ask(); err != nil {
+		t.Fatal(err)
+	}
+	calls(1)
+	allowGrants(t, s, app.ID, Grants{})
+	if err := ask(); !errors.Is(err, ErrAskRefused) {
+		t.Fatal(err)
+	}
+	calls(1)
 }
 
 func TestAskUseSurvivesARestartAndGoesWithItsApp(t *testing.T) {

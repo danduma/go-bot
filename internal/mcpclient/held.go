@@ -89,7 +89,11 @@ func notCalled(err error) error { return fmt.Errorf("%w: %w", approvals.ErrNotMa
 // It waits up to RequestTimeout for a server that is not connected yet, because
 // allowed changes also resume right after a restart.
 func (m *Manager) CallTool(ctx context.Context, server, name string, args json.RawMessage) (string, error) {
-	tool, err := m.waitForTool(ctx, server, name)
+	return m.callTool(ctx, server, "", name, args)
+}
+
+func (m *Manager) callTool(ctx context.Context, server, owner, name string, args json.RawMessage) (string, error) {
+	tool, err := m.waitForTool(ctx, server, owner, name)
 	if err != nil {
 		return "", notCalled(err)
 	}
@@ -106,12 +110,12 @@ func (m *Manager) CallTool(ctx context.Context, server, name string, args json.R
 	return text, err
 }
 
-func (m *Manager) waitForTool(ctx context.Context, server, name string) (*Tool, error) {
+func (m *Manager) waitForTool(ctx context.Context, server, owner, name string) (*Tool, error) {
 	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
 	defer cancel()
 	for {
 		changes, closed := m.Changes() // Before looking, so that no change is missed.
-		tool, wait, err := m.findTool(server, name)
+		tool, wait, err := m.findTool(server, owner, name)
 		if !wait {
 			return tool, err
 		}
@@ -127,12 +131,15 @@ func (m *Manager) waitForTool(ctx context.Context, server, name string) (*Tool, 
 
 // findTool returns a tool that can be called now. wait says that the server may
 // still connect by itself; err is then the reason to give when it does not.
-func (m *Manager) findTool(server, name string) (tool *Tool, wait bool, err error) {
+func (m *Manager) findTool(server, owner, name string) (tool *Tool, wait bool, err error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	entry := m.entries[server]
 	if entry == nil {
 		return nil, true, fail("MCP_NOT_FOUND", "MCP server "+server+" is not there")
+	}
+	if owner != "" && (entry.owner != owner || !entry.registered) {
+		return nil, false, fail("MCP_NOT_FOUND", "MCP server is not registered by "+owner+": "+server)
 	}
 	if entry.generation == nil || entry.generation.Err() != nil || entry.connection.ctx.Err() != nil {
 		switch entry.status.State {

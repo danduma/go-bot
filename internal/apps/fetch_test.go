@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -163,6 +164,73 @@ func TestFetchMarketReachesOnlyPublicAddresses(t *testing.T) {
 	if _, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: "http://192.168.77.20/"}); !errors.Is(err, ErrFetchAddress) || calls.Load() != 0 {
 		t.Fatalf("listed home address: %v, dials %d", err, calls.Load())
 	}
+}
+
+func TestFetchMarketReachesGrantedHomeOrigins(t *testing.T) {
+	const listed, granted = "http://weather.test", "http://home.test:8123"
+	s, _, calls := fetchFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if to := r.URL.Query().Get("to"); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+		}
+	})
+	s.options.HostIPs = []netip.Addr{netip.MustParseAddr("192.168.77.1")}
+	s.options.ContainerNetworks = []netip.Prefix{netip.MustParsePrefix("172.25.0.0/16")}
+	s.options.App = func(context.Context, string) (FetchApp, error) {
+		return FetchApp{Market: true, Addresses: []string{listed + "/api", "http://public.test"}, GrantedOrigins: []string{
+			granted, "http://192.168.77.20", "http://169.254.169.254", "http://172.25.1.2", "http://192.168.77.1", "http://127.0.0.1", "http://metadata.test"}}, nil
+	}
+	s.lookupIP = func(_ context.Context, host string) ([]netip.Addr, error) {
+		address := map[string]string{"public.test": "93.184.215.14", "metadata.test": "169.254.169.254"}[host]
+		if address == "" {
+			address = "192.168.77.20" // Also for the name that kami.json lists.
+		}
+		return []netip.Addr{netip.MustParseAddr(address)}, nil
+	}
+	for _, test := range []struct {
+		url   string
+		dials int32
+		ok    bool
+	}{
+		{granted + "/any/path", 1, true},
+		{"http://HOME.test:8123/", 1, true},
+		{"http://192.168.77.20:80/", 1, true},
+		{"http://home.test/", 0, false},
+		{"https://home.test:8123/", 0, false},
+		{listed + "/api", 0, false},
+		{"http://public.test/?to=" + granted, 2, true},
+		{"http://public.test/?to=" + listed + "/api", 1, false},
+		{granted + "/?to=" + granted + "/next", 2, true},
+		{granted + "/?to=http://public.test", 2, true},
+		{granted + "/?to=" + listed + "/api", 1, false}, // What one hop may do is not for the next.
+		{granted + "/?to=http://other.test", 1, false},
+		{granted + "/?to=http://192.168.77.21", 1, false},
+		{"http://169.254.169.254/", 0, false},
+		{"http://metadata.test/", 0, false},
+		{"http://172.25.1.2/", 0, false},
+		{"http://192.168.77.1/", 0, false},
+		{"http://127.0.0.1/", 0, false},
+	} {
+		calls.Store(0)
+		_, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: test.url})
+		if test.ok && err != nil || !test.ok && !errors.Is(err, ErrFetchAddress) || calls.Load() != test.dials {
+			t.Errorf("%s: error %v, dials %d", test.url, err, calls.Load())
+		}
+	}
+
+	var work sync.WaitGroup
+	for range 20 {
+		work.Go(func() {
+			if _, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: granted}); err != nil {
+				t.Errorf("granted: %v", err)
+			}
+		})
+		work.Go(func() {
+			if _, err := s.Fetch(context.Background(), "market-app", FetchRequest{URL: listed + "/api"}); !errors.Is(err, ErrFetchAddress) {
+				t.Errorf("listed only: %v", err)
+			}
+		})
+	}
+	work.Wait()
 }
 
 func TestFetchRechecksDNSAndPinsDial(t *testing.T) {

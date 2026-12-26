@@ -95,7 +95,7 @@ func dropPrivileges(access Access) error {
 	if err := unix.Capset(&header, &data[0]); err != nil {
 		return fmt.Errorf("drop capabilities: %w", err)
 	}
-	return filterCalls(access.Owner, os.Getppid())
+	return filterCalls(access, os.Getppid())
 }
 
 // endFirst makes the kernel end this program, and whatever it starts, before the Host
@@ -141,7 +141,7 @@ type call struct {
 const fiosetown = 0x8901 // FIOSETOWN, which the unix package lacks
 
 // limitedCalls lists what Landlock does not cover.
-func limitedCalls(owner bool, host int) []call {
+func limitedCalls(access Access, host int) []call {
 	const everybody, first = ^uint32(0), 1
 	processes := []uint32{first, uint32(host)}
 	calls := []call{
@@ -160,7 +160,11 @@ func limitedCalls(owner bool, host int) []call {
 		// Its work is not seen by this filter. Programs do without it.
 		{number: unix.SYS_IO_URING_SETUP, result: unix.ENOSYS},
 	}
-	if !owner {
+	if access.Offline {
+		// Landlock knows only TCP, and allows ports and not addresses.
+		calls = append(calls, call{number: unix.SYS_SOCKET, values: []uint32{unix.AF_UNIX}, except: true, result: unix.EPERM})
+	}
+	if !access.Owner {
 		// Landlock does not limit watching a folder, which tells the names of other
 		// sessions' files. Creating a watcher stays allowed: OpenCode's library waits
 		// for ever when that fails, but copes when a folder cannot be added to one.
@@ -186,7 +190,7 @@ func limitedCalls(owner bool, host int) []call {
 // filterCalls also refuses to list the sockets of the computer. Without that, and
 // without /proc/net, the random names of other sessions' sockets stay unknown, which
 // matters because Landlock limits connecting to them only from ABI 9.
-func filterCalls(owner bool, host int) error {
+func filterCalls(access Access, host int) error {
 	architecture := uint32(unix.AUDIT_ARCH_AARCH64)
 	if runtime.GOARCH == "amd64" {
 		architecture = unix.AUDIT_ARCH_X86_64
@@ -207,7 +211,7 @@ func filterCalls(owner bool, host int) error {
 		bpf.JumpIf{Cond: bpf.JumpLessThan, Val: x32, SkipTrue: 1},
 		refuse,
 	}
-	for _, limited := range limitedCalls(owner, host) {
+	for _, limited := range limitedCalls(access, host) {
 		block := []bpf.Instruction{answer(limited.result)}
 		if len(limited.values) > 0 {
 			listed, others := answer(limited.result), bpf.Instruction(allow)

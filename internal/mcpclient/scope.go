@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,6 +16,8 @@ import (
 
 type serverView struct {
 	name, loading, state string
+	owner                string
+	registered           bool
 	connection           *Connection
 	generation           context.Context
 	discovery            Discovery
@@ -29,7 +32,7 @@ func (m *Manager) views() []serverView {
 		if !entry.config.IsEnabled() {
 			continue
 		}
-		result = append(result, serverView{name: entry.name, loading: entry.config.Loading(), state: entry.status.State, connection: entry.connection, generation: entry.generation, discovery: entry.discovery, tools: append([]*Tool(nil), entry.tools...)})
+		result = append(result, serverView{name: entry.name, owner: entry.owner, registered: entry.registered, loading: entry.config.Loading(), state: entry.status.State, connection: entry.connection, generation: entry.generation, discovery: entry.discovery, tools: append([]*Tool(nil), entry.tools...)})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].name < result[j].name })
 	return result
@@ -44,6 +47,10 @@ type Scope struct {
 	loaded  map[string]map[string]bool
 	closed  bool
 	guard   Guard
+	owner   string // Optional registration owner, independent of the server name.
+	// allowServer, if any, is asked again at every call, so taking a server away also
+	// counts for tools that were already given out. The others do not exist here.
+	allowServer func(string) bool
 }
 
 // NewGuardedScope is NewScope for a chat whose tool calls pass guard first.
@@ -53,11 +60,37 @@ func (m *Manager) NewGuardedScope(guard Guard) *Scope {
 	return s
 }
 
+// NewFilteredGuardedScope is NewGuardedScope with only the servers that allowServer allows.
+func (m *Manager) NewFilteredGuardedScope(allowServer func(string) bool, guard Guard) *Scope {
+	s := m.NewScope()
+	s.allowServer = allowServer
+	s.guard = func(ctx context.Context, server string, tool ToolDefinition, args json.RawMessage) error {
+		if err := s.allowed(server); err != nil || guard == nil {
+			return err
+		}
+		return guard(ctx, server, tool, args)
+	}
+	return s
+}
+
+func (s *Scope) allowed(server string) error {
+	if s.owner != "" && !s.manager.RegisteredBy(server, s.owner) || s.allowServer != nil && !s.allowServer(server) {
+		return fail("MCP_NOT_FOUND", "MCP server not configured: "+server)
+	}
+	return nil
+}
+
+func (s *Scope) views() []serverView {
+	return slices.DeleteFunc(s.manager.views(), func(view serverView) bool {
+		return s.owner != "" && (view.owner != s.owner || !view.registered) || s.allowed(view.name) != nil
+	})
+}
+
 func (m *Manager) NewScope() *Scope { return &Scope{manager: m, loaded: map[string]map[string]bool{}} }
 func (s *Scope) Close()             { s.mu.Lock(); s.closed = true; s.loaded = nil; s.mu.Unlock() }
 
 func (s *Scope) Tools(_ context.Context, _ string) ([]agent.Tool, error) {
-	views := s.manager.views()
+	views := s.views()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -94,7 +127,7 @@ func (s *Scope) Tools(_ context.Context, _ string) ([]agent.Tool, error) {
 	}
 	if len(views) > 0 {
 		for _, name := range []string{"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
-			result = append(result, &resourceTool{manager: s.manager, name: name})
+			result = append(result, &resourceTool{manager: s.manager, name: name, owner: s.owner, allowed: s.allowed})
 		}
 	}
 	return result, nil
@@ -107,7 +140,7 @@ func (s *Scope) Context(_ context.Context, _ string) ([]agent.RuntimeContextSect
 	if closed {
 		return nil, fail("MCP_SCOPE_CLOSED", "MCP Agent scope is closed")
 	}
-	views := s.manager.views()
+	views := s.views()
 	if len(views) == 0 {
 		return nil, nil
 	}
@@ -206,6 +239,9 @@ func (t *loaderTool) Execute(ctx context.Context, raw json.RawMessage) (string, 
 		return "", err
 	}
 	if err := t.Validate(raw); err != nil {
+		return "", err
+	}
+	if err := t.scope.allowed(t.view.name); err != nil {
 		return "", err
 	}
 	if t.view.generation == nil || t.view.generation.Err() != nil {

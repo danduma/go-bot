@@ -44,7 +44,7 @@ type jobReport struct {
 
 type appJobsFixture struct {
 	*appFetchFixture
-	host    appJobs
+	host    *appJobs
 	service *apps.JobService
 	reports chan jobReport
 }
@@ -58,7 +58,7 @@ func newAppJobsFixture(t *testing.T, root string, programs driver.Programs) *app
 	}
 	base, _, models := newAppAskFixture(t)
 	f := &appJobsFixture{appFetchFixture: base, reports: make(chan jobReport, 4)}
-	f.host = appJobs{store: base.store, private: filepath.Join(root, ".dsh"), node: node, programs: programs,
+	f.host = &appJobs{store: base.store, account: base.account, private: filepath.Join(root, ".dsh"), node: node, programs: programs,
 		tools: func(_ context.Context, task cliagent.ToolSession) ([]agent.Tool, error) {
 			if task.Options.Parent != base.account.Snapshot().MainSessionID || task.Options.Channel != "" {
 				t.Errorf("the tools were asked for as %+v", task.Options)
@@ -72,7 +72,7 @@ func newAppJobsFixture(t *testing.T, root string, programs driver.Programs) *app
 			return nil
 		}}
 	fetch := newAppFetch(base.store, base.account, nil, nil, appNetwork{})
-	f.service = f.host.service(base.account, fetch, newAppAsk(base.store, base.account, models))
+	f.service = f.host.service(fetch, newAppAsk(base.store, base.account, models))
 	base.handler = httpapi.Authenticate("host-token", withAppJobs(f.service, base.handler))
 	return f
 }
@@ -83,6 +83,7 @@ func (f *appJobsFixture) start() {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	f.store.OnGrantsChanged = f.service.Replan
 	f.t.Cleanup(stop)
 }
 

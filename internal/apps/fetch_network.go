@@ -6,16 +6,17 @@ import (
 	"net/netip"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"kami/internal/publicnet"
 )
 
-func (s *FetchService) checkIP(app FetchApp, address netip.Addr) error {
+func (s *FetchService) checkIP(app FetchApp, address netip.Addr, allowPrivate bool) error {
 	address = address.Unmap().WithZone("")
-	// A listed name of a market app can point into the home network. Only the
-	// owner's own apps may go there.
-	if app.Market && !publicnet.IsPublicIP(address) {
+	// A listed name of a market app can point into the home network. Only the owner's
+	// own apps may go there, and others to an origin that the owner allowed.
+	if app.Market && !allowPrivate && !publicnet.IsPublicIP(address) {
 		return ErrFetchAddress
 	}
 	if !address.IsValid() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() {
@@ -45,14 +46,16 @@ func (s *FetchService) checkIP(app FetchApp, address netip.Addr) error {
 	return nil
 }
 
-func (s *FetchService) checkURL(app FetchApp, u *url.URL) error {
+// checkURL also reports whether the address may be in the home network.
+func (s *FetchService) checkURL(app FetchApp, u *url.URL) (allowPrivate bool, err error) {
+	allowPrivate = !app.Market || grantedOrigin(app, u)
 	if address, err := netip.ParseAddr(u.Hostname()); err == nil {
-		if err := s.checkIP(app, address); err != nil {
-			return err
+		if err := s.checkIP(app, address, allowPrivate); err != nil {
+			return false, err
 		}
 	}
-	if !app.Market {
-		return nil
+	if allowPrivate {
+		return true, nil
 	}
 	for _, raw := range app.Addresses {
 		allowed, err := fetchURL(raw)
@@ -62,16 +65,24 @@ func (s *FetchService) checkURL(app FetchApp, u *url.URL) error {
 		base := path.Clean("/" + strings.TrimPrefix(allowed.Path, "/"))
 		target := path.Clean("/" + strings.TrimPrefix(u.Path, "/"))
 		if base == "/" || target == base || strings.HasPrefix(target, base+"/") {
-			return nil
+			return false, nil
 		}
 	}
-	return ErrFetchAddress
+	return false, ErrFetchAddress
+}
+
+func grantedOrigin(app FetchApp, u *url.URL) bool {
+	target := fetchOrigin(u)
+	return slices.ContainsFunc(app.GrantedOrigins, func(raw string) bool {
+		origin, err := exactOrigin(raw)
+		return err == nil && origin == target
+	})
 }
 
 // DNS is resolved here, at the socket boundary. Dial receives a numeric address,
 // so a second DNS answer cannot change the destination after it was checked.
 // A fresh transport connection for every request also rechecks redirect hops.
-func (s *FetchService) dial(ctx context.Context, app FetchApp, network, target string) (net.Conn, error) {
+func (s *FetchService) dial(ctx context.Context, app FetchApp, allowPrivate bool, network, target string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		return nil, err
@@ -89,7 +100,7 @@ func (s *FetchService) dial(ctx context.Context, app FetchApp, network, target s
 		return nil, ErrFetchAddress
 	}
 	for _, address := range addresses {
-		if err := s.checkIP(app, address); err != nil {
+		if err := s.checkIP(app, address, allowPrivate); err != nil {
 			return nil, err
 		}
 	}

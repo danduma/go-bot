@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +44,9 @@ func newPages(t *testing.T) *pages {
 	})
 	server.AddTool(&sdk.Tool{Name: "look", Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}, InputSchema: map[string]any{"type": "object"}}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "seen"}}}, nil
+	})
+	server.AddResource(&sdk.Resource{Name: "note", URI: "memo://note"}, func(_ context.Context, r *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: r.Params.URI, MIMEType: "text/plain", Text: "a note"}}}, nil
 	})
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -302,5 +307,104 @@ func TestChangesOnServersTheOwnerAddedWaitForTheOwner(t *testing.T) {
 		if !allow && (r.State != approvals.Refused || made != 0) {
 			t.Fatalf("refused: %+v changes=%d", r, made)
 		}
+	}
+}
+
+func TestAFilteredScopeHasOnlyTheServersItMayUse(t *testing.T) {
+	mine, other := newPages(t), newPages(t)
+	m := openManager(t, ManagerOptions{})
+	apply(t, m, mcpconfig.Settings{Servers: map[string]mcpconfig.Server{
+		"mine":  mine.settings("on-demand").Servers["pages"],
+		"eager": mine.settings("").Servers["pages"],
+		"other": other.settings("").Servers["pages"],
+	}})
+	var granted sync.Map
+	granted.Store("mine", true)
+	granted.Store("eager", true)
+	asked := []string{}
+	scope := m.NewFilteredGuardedScope(func(server string) bool { _, ok := granted.Load(server); return ok },
+		func(_ context.Context, server string, _ ToolDefinition, _ json.RawMessage) error {
+			asked = append(asked, server)
+			return nil
+		})
+	defer scope.Close()
+	names := func() []string {
+		t.Helper()
+		list, err := scope.Tools(t.Context(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, tool := range list {
+			out = append(out, tool.Spec().Name)
+		}
+		slices.Sort(out)
+		return out
+	}
+	resources := []string{"list_mcp_resource_templates", "list_mcp_resources", "read_mcp_resource"}
+	want := append([]string{PublicToolName("eager", "create.page"), PublicToolName("eager", "look"), PublicToolName("mine", "load_tools")}, resources...)
+	slices.Sort(want)
+	if got := names(); !slices.Equal(got, want) {
+		t.Fatalf("tools=%v, want %v", got, want)
+	}
+	sections, err := scope.Context(t.Context(), "")
+	if err != nil || len(sections) == 0 {
+		t.Fatal(sections, err)
+	}
+	for _, section := range sections {
+		if strings.Contains(section.Name+section.Text, "other") {
+			t.Errorf("the context names another server: %+v", section)
+		}
+	}
+
+	loader := findTool(t, scope, PublicToolName("mine", "load_tools"))
+	if _, err := loader.Execute(t.Context(), json.RawMessage(`{"tools":["look"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	look := findTool(t, scope, PublicToolName("mine", "look"))
+	if out, err := look.Execute(t.Context(), json.RawMessage(`{}`)); err != nil || out != "seen" || !slices.Equal(asked, []string{"mine"}) {
+		t.Fatalf("out=%q err=%v asked=%v", out, err, asked)
+	}
+	list, templates, read := findTool(t, scope, "list_mcp_resources"), findTool(t, scope, "list_mcp_resource_templates"), findTool(t, scope, "read_mcp_resource")
+	if out, err := read.Execute(t.Context(), json.RawMessage(`{"server":"mine","uri":"memo://note"}`)); err != nil || !strings.Contains(out, "a note") {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+	refused := func(what string, call func() (string, error)) {
+		t.Helper()
+		out, err := call()
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != "MCP_NOT_FOUND" {
+			t.Errorf("%s: out=%q err=%v", what, out, err)
+		}
+	}
+	resourcesRefused := func(server string) {
+		t.Helper()
+		refused("list "+server, func() (string, error) {
+			return list.Execute(t.Context(), json.RawMessage(`{"server":"`+server+`"}`))
+		})
+		refused("templates "+server, func() (string, error) {
+			return templates.Execute(t.Context(), json.RawMessage(`{"server":"`+server+`"}`))
+		})
+		refused("read "+server, func() (string, error) {
+			return read.Execute(t.Context(), json.RawMessage(`{"server":"`+server+`","uri":"memo://note"}`))
+		})
+	}
+	resourcesRefused("other")
+
+	// Tools that the session still has stop with the grant.
+	create := findTool(t, scope, PublicToolName("eager", "create.page"))
+	granted.Delete("mine")
+	refused("loaded tool", func() (string, error) { return look.Execute(t.Context(), json.RawMessage(`{}`)) })
+	refused("loader", func() (string, error) { return loader.Execute(t.Context(), json.RawMessage(`{"tools":["look"]}`)) })
+	resourcesRefused("mine")
+	granted.Delete("eager")
+	refused("change", func() (string, error) {
+		return create.Execute(t.Context(), json.RawMessage(`{"title":"Trip"}`))
+	})
+	if len(asked) != 1 || mine.changes.Load() != 0 {
+		t.Errorf("asked=%v changes=%d", asked, mine.changes.Load())
+	}
+	if got := names(); len(got) != 0 {
+		t.Errorf("tools without any server: %v", got)
 	}
 }

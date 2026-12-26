@@ -45,13 +45,32 @@ func marketApp(ctx context.Context, store *apps.Store, account *accountsettings.
 	if _, err := store.Get(ctx, id); err != nil {
 		return false, err
 	}
-	// Apps installed before the store kept this are only in the account settings.
-	for _, installed := range account.Snapshot().Apps {
-		if installed.AppID == id {
-			return true, nil
-		}
+	if installedEarlier(account, id) {
+		return true, nil
 	}
 	return store.FromMarket(ctx, id)
+}
+
+// installedEarlier knows the apps from the market that were installed before the store
+// kept this. They are only in the account settings.
+func installedEarlier(account *accountsettings.Store, id string) bool {
+	for _, installed := range account.Snapshot().Apps {
+		if installed.AppID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// appMay reports whether an app may do something now. The owner's own apps may, and one
+// from the market needs a grant.
+func appMay(ctx context.Context, store *apps.Store, account *accountsettings.Store, id string, granted func(apps.Grants) bool) (bool, error) {
+	market, err := marketApp(ctx, store, account, id)
+	if err != nil || !market {
+		return err == nil, err
+	}
+	grants, err := store.Grants(ctx, id)
+	return err == nil && granted(grants), err
 }
 
 // newAppFetch builds the service behind kami.fetch, for pages and jobs. It registers
@@ -63,7 +82,12 @@ func newAppFetch(store *apps.Store, account *accountsettings.Store, desk *approv
 			var err error
 			app.Market, err = marketApp(ctx, store, account, id)
 			if err == nil && app.Market { // The owner's own apps are not limited to a list.
-				app.Addresses, err = store.NetworkAddresses(ctx, id)
+				if app.Addresses, err = store.NetworkAddresses(ctx, id); err != nil {
+					return app, err
+				}
+				var grants apps.Grants
+				grants, err = store.Grants(ctx, id)
+				app.GrantedOrigins = grants.NetworkOrigins
 			}
 			return app, err
 		},
