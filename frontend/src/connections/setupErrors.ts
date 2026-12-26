@@ -9,7 +9,8 @@ const en = [
   'Google setup check returned HTTP {status}; check the project, Cloud token and Resource Manager/Service Usage permissions',
   'Google returned an unreadable setup response',
   'paste the downloaded Desktop app client JSON (installed), not a Web client',
-  'the Desktop JSON must match the checked project, client ID and client secret',
+  'the Desktop JSON must belong to the checked project',
+  'the Desktop JSON has no client ID or client secret; download it again from Google',
 ] as const
 const words: Record<string, readonly string[]> = {
   en,
@@ -23,7 +24,8 @@ const words: Record<string, readonly string[]> = {
     'Google 设置检查返回 HTTP {status}；请检查项目、Cloud 令牌以及 Resource Manager 和 Service Usage 权限',
     '无法读取 Google 返回的设置响应',
     '请粘贴下载的桌面应用客户端 JSON（installed），而非 Web 客户端',
-    '桌面客户端 JSON 必须与已检查的项目、客户端 ID 和客户端密钥一致',
+    '桌面客户端 JSON 必须属于已检查的项目',
+    '桌面客户端 JSON 中缺少客户端 ID 或客户端密钥；请从 Google 重新下载',
   ],
   'zh-TW': [
     '請重新整理目前的設定步驟',
@@ -35,7 +37,8 @@ const words: Record<string, readonly string[]> = {
     'Google 設定檢查傳回 HTTP {status}；請檢查專案、Cloud 權杖以及 Resource Manager 和 Service Usage 權限',
     '無法讀取 Google 傳回的設定回應',
     '請貼上下載的桌面應用程式用戶端 JSON（installed），而非 Web 用戶端',
-    '桌面用戶端 JSON 必須與已檢查的專案、用戶端 ID 和用戶端密鑰一致',
+    '桌面用戶端 JSON 必須屬於已檢查的專案',
+    '桌面用戶端 JSON 中缺少用戶端 ID 或用戶端密鑰；請從 Google 重新下載',
   ],
   ja: [
     '現在の設定手順を再読み込みしてください',
@@ -47,7 +50,8 @@ const words: Record<string, readonly string[]> = {
     'Google の設定確認で HTTP {status} が返されました。プロジェクト、Cloud トークン、Resource Manager と Service Usage の権限を確認してください',
     'Google から返された設定の応答を読み取れませんでした',
     'Web クライアントではなく、ダウンロードしたデスクトップアプリのクライアント JSON（installed）を貼り付けてください',
-    'デスクトップ JSON は確認済みのプロジェクト、クライアント ID、クライアントシークレットと一致する必要があります',
+    'デスクトップ JSON は確認済みのプロジェクトのものである必要があります',
+    'デスクトップ JSON にクライアント ID またはクライアントシークレットがありません。Google からもう一度ダウンロードしてください',
   ],
   es: [
     'Actualiza el paso de configuración actual',
@@ -59,7 +63,8 @@ const words: Record<string, readonly string[]> = {
     'La comprobación de Google devolvió HTTP {status}; revisa el proyecto, el token de Cloud y los permisos de Resource Manager y Service Usage',
     'No se pudo leer la respuesta de configuración de Google',
     'Pega el JSON descargado del cliente de escritorio (installed), no de un cliente web',
-    'El JSON de escritorio debe coincidir con el proyecto comprobado, el ID y el secreto del cliente',
+    'El JSON de escritorio debe pertenecer al proyecto comprobado',
+    'Al JSON de escritorio le falta el ID o el secreto del cliente; descárgalo de nuevo desde Google',
   ],
   'pt-BR': [
     'Atualize a etapa de configuração atual',
@@ -71,7 +76,8 @@ const words: Record<string, readonly string[]> = {
     'A verificação do Google retornou HTTP {status}; confira o projeto, o token do Cloud e as permissões do Resource Manager e Service Usage',
     'Não foi possível ler a resposta de configuração do Google',
     'Cole o JSON baixado do cliente para computador (installed), não de um cliente Web',
-    'O JSON para computador deve corresponder ao projeto verificado, ao ID e ao segredo do cliente',
+    'O JSON para computador deve pertencer ao projeto verificado',
+    'O JSON para computador não tem o ID ou o segredo do cliente; baixe-o novamente do Google',
   ],
   fr: [
     'Actualisez l’étape de configuration actuelle',
@@ -83,7 +89,8 @@ const words: Record<string, readonly string[]> = {
     'La vérification Google a renvoyé HTTP {status} ; vérifiez le projet, le jeton Cloud et les autorisations Resource Manager et Service Usage',
     'Impossible de lire la réponse de configuration de Google',
     'Collez le JSON téléchargé du client de bureau (installed), pas celui d’un client Web',
-    'Le JSON de bureau doit correspondre au projet vérifié, à l’identifiant et au secret du client',
+    'Le JSON de bureau doit appartenir au projet vérifié',
+    'Il manque l’identifiant ou le secret du client dans le JSON de bureau ; téléchargez-le à nouveau depuis Google',
   ],
   de: [
     'Lade den aktuellen Einrichtungsschritt neu',
@@ -95,7 +102,8 @@ const words: Record<string, readonly string[]> = {
     'Die Google-Einrichtungsprüfung hat HTTP {status} zurückgegeben; prüfe Projekt, Cloud-Token sowie die Berechtigungen für Resource Manager und Service Usage',
     'Die Einrichtungsantwort von Google konnte nicht gelesen werden',
     'Füge die heruntergeladene Desktop-App-Client-JSON (installed) ein, keine Web-Client-JSON',
-    'Die Desktop-JSON muss zum geprüften Projekt, zur Client-ID und zum Clientschlüssel passen',
+    'Die Desktop-JSON muss zum geprüften Projekt gehören',
+    'In der Desktop-JSON fehlt die Client-ID oder der Clientschlüssel; lade sie erneut von Google herunter',
   ],
   ko: [
     '현재 설정 단계를 새로고침하세요',
@@ -107,7 +115,8 @@ const words: Record<string, readonly string[]> = {
     'Google 설정 확인에서 HTTP {status}가 반환되었습니다. 프로젝트, Cloud 토큰, Resource Manager 및 Service Usage 권한을 확인하세요',
     'Google에서 반환한 설정 응답을 읽을 수 없습니다',
     '웹 클라이언트가 아닌 다운로드한 데스크톱 앱 클라이언트 JSON(installed)을 붙여 넣으세요',
-    '데스크톱 JSON은 확인한 프로젝트, 클라이언트 ID 및 클라이언트 보안 비밀과 일치해야 합니다',
+    '데스크톱 JSON은 확인한 프로젝트에 속해야 합니다',
+    '데스크톱 JSON에 클라이언트 ID 또는 클라이언트 보안 비밀이 없습니다. Google에서 다시 다운로드하세요',
   ],
 }
 

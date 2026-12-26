@@ -11,6 +11,8 @@ const root = path.resolve(__dirname, '../..'), src = root + '/frontend/src', mob
 const diagnostic = 'enable gmail.googleapis.com in the selected Google project'
 const httpDiagnostic = 'Google setup check returned HTTP 403; check the project, Cloud token and Resource Manager/Service Usage permissions'
 
+const existingJSON = JSON.stringify({installed:{project_id:'synthetic-project',client_id:'123-synthetic.apps.googleusercontent.com',client_secret:'synthetic-secret'}})
+
 async function main() {
   const work = await fs.mkdtemp(path.join(os.homedir(), '.kami-connect-errors-'))
   let browser, server
@@ -47,7 +49,7 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       if (id === '../extensions/Authorizations') return work + '/auth.tsx'
     }}], build: { outDir: work + '/dist', minify: false } })
     const stateFile = work + '/saved-flow.json'
-    const initial = {service:'google',status:'setup',step:'project',fields:[{id:'projectId',label:'Google Cloud project ID'},{id:'cloudAccessToken',label:'Temporary Cloud access token',secret:true}]}
+    const initial = {service:'google',status:'setup',step:'project',fields:[{id:'desktopJSON',label:'Downloaded Desktop client JSON',secret:true,optional:true},{id:'projectId',label:'Google Cloud project ID'},{id:'cloudAccessToken',label:'Temporary Cloud access token',secret:true}]}
     server = http.createServer(async (req, res) => {
       try {
         const at = new URL(req.url, 'http://localhost').pathname
@@ -60,7 +62,13 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
         if(at === '/v1/connectors/chat/saved-chat/saved-call/check') {
           let raw=''; for await (const chunk of req) raw+=chunk
           const body=JSON.parse(raw); assert.equal(body.step,'project'); assert.equal(req.method,'POST'); requests.push(body)
-          const flow=JSON.parse(await fs.readFile(stateFile,'utf8')); flow.error=diagnostic
+          const flow=JSON.parse(await fs.readFile(stateFile,'utf8'))
+          if(body.values.desktopJSON) {
+            const next={service:'google',status:'signin',connectionId:'google',method:'app'}
+            await fs.writeFile(stateFile,JSON.stringify(next))
+            res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(next)); return
+          }
+          flow.error=diagnostic
           await fs.writeFile(stateFile,JSON.stringify(flow))
           res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:'invalid_connection_request',message:diagnostic})); return
         } else if(at === '/v1/connectors/chat/saved-chat/saved-call') value=JSON.parse(await fs.readFile(stateFile,'utf8'))
@@ -74,6 +82,7 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
     browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH&&{executablePath:process.env.CHROME_PATH})})
     // Load expected text through Node's type stripping, independently of the UI bundle.
     const {connectSetupError}=await import(pathToFileURL(src+'/connections/setupErrors.ts'))
+    const {connectSetupText,setupNotes}=await import(pathToFileURL(src+'/connections/setupText.ts'))
     for(const native of [false,true]) {
       await fs.writeFile(stateFile,JSON.stringify(initial))
       const page=await browser.newPage({locale:'ja-JP'}); page.setDefaultTimeout(8000)
@@ -83,26 +92,40 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><MobileLocale
       await page.goto(origin+(native?'/?mobile':'/'))
       const card=page.getByRole('region',{name:'Connect Google'})
       await page.getByRole('combobox').selectOption('ja')
-      await card.locator('input').nth(0).fill('synthetic-project')
-      await card.locator('input').nth(1).fill('synthetic-token')
+      const field=(language,name)=>card.getByLabel(connectSetupText(language,name),{exact:true})
+      await field('ja','Google Cloud project ID').fill('synthetic-project')
+      await field('ja','Temporary Cloud access token').fill('synthetic-token')
       await card.getByRole('button',{name:'この手順を確認',exact:true}).click()
       await card.getByRole('alert').filter({hasText:connectSetupError('ja',diagnostic)}).waitFor()
-      assert.equal(await card.locator('input').nth(0).inputValue(),'synthetic-project')
+      assert.equal(await field('ja','Google Cloud project ID').inputValue(),'synthetic-project')
       // Reload reads the saved Host error and the persisted language preference.
       await page.reload()
       await card.getByRole('alert').filter({hasText:connectSetupError('ja',diagnostic)}).waitFor()
-      assert.equal(await card.locator('input').nth(1).inputValue(),'')
+      assert.equal(await field('ja','Temporary Cloud access token').inputValue(),'')
       for(const language of ['en','zh-CN','zh-TW','es','ja','pt-BR','fr','de','ko']) {
         await page.getByRole('combobox').selectOption(language)
         await card.getByRole('alert').filter({hasText:connectSetupError(language,diagnostic)}).waitFor()
+        await card.getByText(connectSetupText(language,setupNotes.existing),{exact:true}).waitFor()
       }
       await fs.writeFile(stateFile,JSON.stringify({...initial,error:httpDiagnostic}))
       await page.reload()
       await card.getByRole('alert').filter({hasText:connectSetupError('ko',httpDiagnostic)}).waitFor()
+      // An existing client needs its JSON alone, also after typing part of the guided step.
+      await fs.writeFile(stateFile,JSON.stringify(initial))
+      await page.reload()
+      await page.getByRole('combobox').selectOption('en')
+      const submit=card.getByRole('button',{name:'Check this step',exact:true})
+      assert.equal(await submit.isDisabled(),true)
+      await field('en','Temporary Cloud access token').fill('synthetic-token')
+      await field('en','Downloaded Desktop client JSON').fill(existingJSON)
+      await submit.click()
+      await card.getByRole('button',{name:'Sign in',exact:true}).waitFor()
+      assert.deepEqual(requests.at(-1),{step:'project',values:{desktopJSON:existingJSON}})
+      assert.equal(await field('en','Downloaded Desktop client JSON').count(),0)
       await page.close()
     }
-    assert.equal(requests.length,2); assert.deepEqual(errors,[])
-    console.log('Web and mobile ConnectCard: rejected check, nine locales, saved errors, reload and HTTP details passed')
+    assert.equal(requests.length,4); assert.deepEqual(errors,[])
+    console.log('Web and mobile ConnectCard: rejected check, nine locales, saved errors, reload, HTTP details and existing Desktop JSON passed')
   } finally {
     await browser?.close()
     if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

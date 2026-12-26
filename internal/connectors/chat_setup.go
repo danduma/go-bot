@@ -20,6 +20,10 @@ type ChatCheck struct {
 	Values map[string]string `json:"values"`
 }
 
+// desktopJSON is the file Google offers for a Desktop client. It holds the client
+// ID and secret, so nobody has to copy them out.
+var desktopJSON = accounts.Field{ID: "desktopJSON", Label: "Downloaded Desktop client JSON", Secret: true}
+
 func (s *Service) chatSetup(p chatPending, f *ChatFlow) error {
 	service, _ := accounts.Find(f.Service)
 	f.Step, f.Fields = "credentials", service.Fields
@@ -37,11 +41,13 @@ func (s *Service) chatSetup(p chatPending, f *ChatFlow) error {
 	}
 	switch f.Step {
 	case "project":
-		f.Fields = []accounts.Field{{ID: "projectId", Label: "Google Cloud project ID"}, {ID: "cloudAccessToken", Label: "Temporary Cloud access token", Secret: true}}
+		existing := desktopJSON
+		existing.Optional = true
+		f.Fields = []accounts.Field{existing, {ID: "projectId", Label: "Google Cloud project ID"}, {ID: "cloudAccessToken", Label: "Temporary Cloud access token", Secret: true}}
 	case "personal":
 		f.Fields = []accounts.Field{{ID: "confirmation", Label: "I configured Personal mode for this project with its creator account"}}
 	case "credentials":
-		f.Fields = append(append([]accounts.Field{}, service.Fields...), accounts.Field{ID: "desktopJSON", Label: "Downloaded Desktop client JSON", Secret: true})
+		f.Fields = []accounts.Field{desktopJSON}
 	}
 	return nil
 }
@@ -66,7 +72,7 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 	}()
 	if p.Status != "setup" {
 		// A successful credential submission may have lost its HTTP response.
-		if in.Step == "credentials" && p.ConnectionID != "" {
+		if (in.Step == "credentials" || in.Values[desktopJSON.ID] != "") && p.ConnectionID != "" {
 			return s.chatView(p)
 		}
 		return ChatFlow{}, invalid("refresh the current setup step")
@@ -82,6 +88,12 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 	if p.Service == "google" {
 		switch in.Step {
 		case "project":
+			// Someone who already has a client needs no guided setup, as in
+			// Settings. Google checks the client itself during sign-in.
+			if strings.TrimSpace(in.Values[desktopJSON.ID]) != "" {
+				in.Values, err = googleDesktopValues("", in.Values)
+				break
+			}
 			project, err = s.checkGoogleProject(ctx, in.Values)
 			next = "personal"
 		case "personal":
@@ -92,11 +104,7 @@ func (s *Service) CheckChat(ctx context.Context, session, call string, in ChatCh
 		case "credentials":
 			err = s.store.db.QueryRow(`SELECT project FROM connector_chat_setup WHERE session=? AND call=?`, session, call).Scan(&project)
 			if err == nil {
-				var values map[string]string
-				values, err = googleDesktopValues(project, in.Values)
-				if err == nil {
-					in.Values = values
-				}
+				in.Values, err = googleDesktopValues(project, in.Values)
 			}
 		}
 	}
@@ -185,6 +193,8 @@ func (s *Service) googleSetupGET(ctx context.Context, address, token string, out
 	return nil
 }
 
+// googleDesktopValues reads the client ID and secret from the downloaded file. A
+// project is given only when the guided setup has checked one.
 func googleDesktopValues(project string, values map[string]string) (map[string]string, error) {
 	var document struct {
 		Installed *struct {
@@ -193,13 +203,16 @@ func googleDesktopValues(project string, values map[string]string) (map[string]s
 			Secret  string `json:"client_secret"`
 		} `json:"installed"`
 	}
-	if json.Unmarshal([]byte(values["desktopJSON"]), &document) != nil || document.Installed == nil {
+	if json.Unmarshal([]byte(values[desktopJSON.ID]), &document) != nil || document.Installed == nil {
 		return nil, invalid("paste the downloaded Desktop app client JSON (installed), not a Web client")
 	}
 	c := document.Installed
-	id, secret := strings.TrimSpace(values["clientId"]), strings.TrimSpace(values["clientSecret"])
-	if c.Project != project || c.ID == "" || c.Secret == "" || c.ID != id || c.Secret != secret {
-		return nil, invalid("the Desktop JSON must match the checked project, client ID and client secret")
+	id, secret := strings.TrimSpace(c.ID), strings.TrimSpace(c.Secret)
+	if id == "" || secret == "" {
+		return nil, invalid("the Desktop JSON has no client ID or client secret; download it again from Google")
+	}
+	if project != "" && c.Project != project {
+		return nil, invalid("the Desktop JSON must belong to the checked project")
 	}
 	// This validates the exported configuration, not its current validity at
 	// Google. Only the existing authorization-code exchange establishes that.

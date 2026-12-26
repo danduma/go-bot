@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"kami/thirdparty/accounts"
 )
 
 func setupChatFixture(t *testing.T) *fixture {
@@ -82,7 +84,10 @@ func TestChatGoogleSetupChecksPersistAndReachSignIn(t *testing.T) {
 	if err != nil || flow.Step != "credentials" || flow.ConnectionID != "" {
 		t.Fatalf("bad credentials advanced: %+v %v", flow, err)
 	}
-	values := map[string]string{"clientId": "123-synthetic.apps.googleusercontent.com", "clientSecret": "synthetic-secret", "desktopJSON": `{"installed":{"project_id":"synthetic-project","client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`}
+	if len(flow.Fields) != 1 || flow.Fields[0].ID != "desktopJSON" {
+		t.Fatalf("the JSON already holds the ID and secret: %+v", flow.Fields)
+	}
+	values := map[string]string{"desktopJSON": `{"installed":{"project_id":"synthetic-project","client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`}
 	for range 2 {
 		flow, err = f.CheckChat(t.Context(), "owner", "card", ChatCheck{Step: "credentials", Values: values})
 		if err != nil || flow.Status != "signin" || flow.ConnectionID == "" {
@@ -130,25 +135,66 @@ func TestChatGoogleSetupFailuresKeepCurrentStep(t *testing.T) {
 	}
 }
 
+// Someone who already has a client only pastes its file, once. Google is not asked
+// about their project, and no Cloud token is needed.
+func TestChatGoogleAcceptsExistingDesktopClient(t *testing.T) {
+	for name, raw := range map[string]string{
+		"downloaded":      `{"installed":{"project_id":"synthetic-project","client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`,
+		"without project": `{"installed":{"client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setupChatFixture(t)
+			f.web.set(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("unexpected request: %s", r.URL)
+				w.WriteHeader(500)
+			})
+			if _, err := f.CheckChat(t.Context(), "owner", "card", ChatCheck{Step: "project", Values: map[string]string{"desktopJSON": `{"web":{}}`}}); err == nil {
+				t.Fatal("Web client accepted")
+			}
+			flow, err := f.ReadChat(t.Context(), "owner", "card")
+			if err != nil || flow.Step != "project" || flow.ConnectionID != "" || flow.Error == "" {
+				t.Fatalf("bad JSON advanced: %+v %v", flow, err)
+			}
+			if first := flow.Fields[0]; first.ID != "desktopJSON" || !first.Optional || !first.Secret {
+				t.Fatalf("existing client not offered: %+v", flow.Fields)
+			}
+			// The second submission stands for a retry after a lost response.
+			for range 2 {
+				flow, err = f.CheckChat(t.Context(), "owner", "card", ChatCheck{Step: "project", Values: map[string]string{"desktopJSON": raw}})
+				if err != nil || flow.Status != "signin" || flow.ConnectionID == "" || flow.Error != "" {
+					t.Fatalf("existing client: %+v %v", flow, err)
+				}
+			}
+			list, err := f.store.connections()
+			if err != nil || len(list) != 1 || list[0].Access != ReadOnly || list[0].Shell {
+				t.Fatalf("connections: %+v %v", list, err)
+			}
+			service, _ := accounts.Find("google")
+			saved, err := f.values(list[0], service)
+			if err != nil || saved["clientId"] != "123-synthetic.apps.googleusercontent.com" || saved["clientSecret"] != "synthetic-secret" || len(saved) != 2 || list[0].Values["clientSecret"] != "" {
+				t.Fatalf("saved credentials: %v", err)
+			}
+		})
+	}
+}
+
 func TestDesktopClientValidation(t *testing.T) {
-	for _, raw := range []string{`{}`, `{"web":{}}`, `{"installed":{"project_id":"other"}}`, `invalid`} {
-		if _, err := googleDesktopValues("synthetic-project", map[string]string{"desktopJSON": raw}); err == nil {
-			t.Fatalf("accepted %s", raw)
+	const good = `{"installed":{"project_id":"synthetic-project","client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`
+	for _, raw := range []string{`{}`, `{"web":{}}`, `{"installed":{"project_id":"synthetic-project"}}`, `{"installed":{"client_id":"id-only"}}`, `invalid`} {
+		for _, project := range []string{"", "synthetic-project"} {
+			if _, err := googleDesktopValues(project, map[string]string{"desktopJSON": raw}); err == nil {
+				t.Fatalf("accepted %s", raw)
+			}
 		}
 	}
-	good := map[string]string{"clientId": "123-synthetic.apps.googleusercontent.com", "clientSecret": "synthetic-secret", "desktopJSON": `{"installed":{"project_id":"synthetic-project","client_id":"123-synthetic.apps.googleusercontent.com","client_secret":"synthetic-secret"}}`}
-	if _, err := googleDesktopValues("synthetic-project", good); err != nil {
-		t.Fatal(err)
+	for _, project := range []string{"", "synthetic-project"} {
+		values, err := googleDesktopValues(project, map[string]string{"desktopJSON": good})
+		if err != nil || len(values) != 2 || values["clientId"] != "123-synthetic.apps.googleusercontent.com" || values["clientSecret"] != "synthetic-secret" {
+			t.Fatal(values, err)
+		}
 	}
-	for _, field := range []string{"clientId", "clientSecret"} {
-		copy := map[string]string{}
-		for k, v := range good {
-			copy[k] = v
-		}
-		copy[field] = "different"
-		if _, err := googleDesktopValues("synthetic-project", copy); err == nil {
-			t.Fatal("mismatched field accepted:", field)
-		}
+	if _, err := googleDesktopValues("other-project", map[string]string{"desktopJSON": good}); err == nil {
+		t.Fatal("client from another project accepted after checking one")
 	}
 }
 

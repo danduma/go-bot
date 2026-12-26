@@ -13,9 +13,9 @@ async function main() {
   let browser, server, started = false, step = 'project', failed = false, done = false
   const checks = [], errors = []
   const fields = {
-    project: [{ id: 'projectId', label: 'Google Cloud project ID' }, { id: 'cloudAccessToken', label: 'Temporary Cloud access token', secret: true }],
+    project: [{ id: 'desktopJSON', label: 'Downloaded Desktop client JSON', secret: true, optional: true }, { id: 'projectId', label: 'Google Cloud project ID' }, { id: 'cloudAccessToken', label: 'Temporary Cloud access token', secret: true }],
     personal: [{ id: 'confirmation', label: 'I configured Personal mode for this project with its creator account' }],
-    credentials: [{ id: 'clientId', label: 'Client ID' }, { id: 'clientSecret', label: 'Client secret', secret: true }, { id: 'desktopJSON', label: 'Downloaded Desktop client JSON', secret: true }],
+    credentials: [{ id: 'desktopJSON', label: 'Downloaded Desktop client JSON', secret: true }],
   }
   try {
     await fs.writeFile(work + '/index.html', '<html><head><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/entry.tsx"></script></body></html>')
@@ -80,16 +80,14 @@ createRoot(document.getElementById('root')).render(<LocaleProvider><CardContext.
     assert.equal(await card.getByLabel('Temporary Cloud access token').count(), 0)
     await card.getByRole('checkbox').check()
     await check.click()
-    await card.getByLabel('Client ID', { exact: true }).fill('synthetic.apps.googleusercontent.com')
-    await card.getByLabel('Client secret', { exact: true }).fill('synthetic-secret')
     await card.getByLabel('Downloaded Desktop client JSON', { exact: true }).fill('{"installed":{"project_id":"synthetic-project"}}')
     await check.click()
     await card.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
     assert.equal(checks.length, 4)
-    assert.deepEqual(Object.keys(checks[3].values).sort(), ['clientId', 'clientSecret', 'desktopJSON'])
+    assert.deepEqual(Object.keys(checks[3].values), ['desktopJSON'])
     assert.equal(await card.getByLabel('Downloaded Desktop client JSON', { exact: true }).count(), 0)
     assert.deepEqual(errors, [])
-    console.log('Connect setup journey: failed check, retry, confirmation, reload, Desktop fields and sign-in passed')
+    console.log('Connect setup journey: failed check, retry, confirmation, reload, Desktop JSON and sign-in passed')
   } finally {
     await browser?.close()
     if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }

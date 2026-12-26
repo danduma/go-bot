@@ -1713,11 +1713,12 @@ paths:
         values.projectId and values.cloudAccessToken (temporary Google Cloud Shell
         access token). Resource Manager checks the active project; Service Usage
         checks Gmail, Calendar, Drive, Docs, Sheets and Slides are enabled.
+        With an existing Desktop client, project takes only values.desktopJSON and
+        goes straight to sign-in without those checks.
         Personal takes values.confirmation equal to "true": explicit owner
         confirmation of Console-only Personal mode, not API verification.
-        Credentials takes catalog clientId/clientSecret plus desktopJSON, the
-        downloaded installed-client JSON. Checks its project/type and matching
-        credentials; actual credential authentication happens in existing OAuth
+        Credentials takes desktopJSON, the downloaded installed-client JSON, which
+        holds the client ID and secret. Checks its project and type; actual credential authentication happens in existing OAuth
         sign-in, not by a fabricated token probe. Other services use catalog fields.
         Temporary Cloud tokens and JSON documents are never persisted or returned.
         Failed checks keep the same step and return 400 with a readable message.

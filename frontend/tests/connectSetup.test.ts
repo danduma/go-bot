@@ -30,7 +30,8 @@ test('saved Google setup errors localize in all nine languages without losing AP
     'Google setup check returned HTTP 403; check the project, Cloud token and Resource Manager/Service Usage permissions',
     'Google returned an unreadable setup response',
     'paste the downloaded Desktop app client JSON (installed), not a Web client',
-    'the Desktop JSON must match the checked project, client ID and client secret',
+    'the Desktop JSON must belong to the checked project',
+    'the Desktop JSON has no client ID or client secret; download it again from Google',
   ]
   for (const language of ['en', 'zh-CN', 'zh-TW', 'es', 'ja', 'pt-BR', 'fr', 'de', 'ko']) {
     for (const error of errors) {
