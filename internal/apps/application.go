@@ -42,24 +42,35 @@ func (s *Store) applicationMetadata(v *App) error {
 // PublishFiles accepts an already-built static application. It neither compiles
 // code nor installs packages, and it never imports its files as SDK uploads.
 func (s *Store) PublishFiles(ctx context.Context, id, workspace, output string) (App, error) {
-	s.filesMu.RLock()
-	defer s.filesMu.RUnlock()
 	// One at a time: the sweep would remove files that another one just stored.
 	s.publishMu.Lock()
 	defer s.publishMu.Unlock()
+	s.filesMu.RLock()
+	defer s.filesMu.RUnlock()
 	v, err := s.Get(ctx, id)
 	if err != nil {
 		return v, err
 	}
 	defer s.sweep(id)
-	return s.publishFiles(ctx, v, workspace, output)
+	// Pictures of an earlier check must not become part of the project or the build.
+	if err := s.removePictures(id); err != nil {
+		return v, err
+	}
+	return s.publishFiles(ctx, v, workspace, output, func(build string) (App, error) { return s.checkStaged(ctx, v, build) })
 }
 
-// publishFiles leaves sweeping to the caller, who may have to take it back.
-func (s *Store) publishFiles(ctx context.Context, v App, workspace, output string) (App, error) {
+// publishFiles leaves sweeping to the caller, who may have to take it back. Unless check
+// is nil, it looks at the stored build before that goes live, and returns the App as it is
+// afterwards.
+func (s *Store) publishFiles(ctx context.Context, v App, workspace, output string, check func(build string) (App, error)) (App, error) {
 	build, source, err := s.stage(ctx, v.ID, workspace, output)
 	if err != nil {
 		return v, err
+	}
+	if check != nil {
+		if v, err = check(build); err != nil {
+			return v, err
+		}
 	}
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()

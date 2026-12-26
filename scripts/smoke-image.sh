@@ -32,5 +32,8 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   grep -q "^post-invoke=/usr/share/kami/apt/record-packages " /etc/dpkg/dpkg.cfg.d/90kami
   chromium --headless --no-sandbox --disable-dev-shm-usage --no-zygote --screenshot=/tmp/browser.png "data:text/html,<h1>Kami</h1>" >/dev/null 2>&1
   test -s /tmp/browser.png
+  # Kami opens every build of an app with these before it publishes it.
+  test -x "$AGENT_BROWSER_EXECUTABLE_PATH"
+  node -e "import(\"/usr/share/kami/apps/sdk/document.ts\").then(sdk => sdk.mediaDocument.name)"
   echo "Base environment and packaged plugin smoke: OK"
 '

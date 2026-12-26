@@ -160,6 +160,9 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 	}
 	defer appStore.Close()
 	appStore.UseKeys(credentialStore)
+	if sim == nil { // On the owner's computer there is no sandbox.
+		appStore.Look = appCheck{private: dshHome, node: "/usr/local/bin/node", sdk: "/usr/share/kami/apps/sdk", browser: hostBrowser(), programs: builder}.look
+	}
 	appMarket := appmarket.New(ctx, appStore, account, os.Getenv("KAMI_APP_CATALOG_URL"))
 	defer appMarket.Close()
 	go appMarket.Run()

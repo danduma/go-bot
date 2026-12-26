@@ -3,6 +3,7 @@ package apps
 import (
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -39,6 +40,10 @@ func (s *Store) serveBuildFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	sendBuildFile(w, r, f, file)
+}
+
+func sendBuildFile(w http.ResponseWriter, r *http.Request, f *os.File, file File) {
 	kind := mime.TypeByExtension(path.Ext(file.Path))
 	if kind == "" {
 		kind = "application/octet-stream"

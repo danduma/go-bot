@@ -69,22 +69,30 @@ func (j appJobs) run(ctx context.Context, job apps.JobProcess) error {
 		}
 	}
 	runtime := url.URL{Scheme: "file", Path: job.Runtime}
-	process, err := driver.Start(driver.Environment{
+	return runForApp(ctx, driver.Environment{
 		Binary: j.node, Variables: variables, Private: job.Temporary, Files: job.Temporary, Programs: j.programs,
 		Access: executor.Access{
 			Own: []string{job.Temporary}, Read: []string{job.Folder, job.Runtime}, Connect: []string{filepath.Dir(job.Socket)},
 			Hidden: []string{j.private}, Groups: cliagents.Groups(job.Session),
 		},
-	}, job.Folder, "--import", runtime.String(), job.Script)
+	}, job.Folder, func([]byte) {}, "--import", runtime.String(), job.Script)
+}
+
+// runForApp runs a program with code of an app to its end, and gives each line that it
+// prints to printed. When ctx ends, it stops the program and all that it started.
+func runForApp(ctx context.Context, environment driver.Environment, folder string, printed func(line []byte), arguments ...string) error {
+	process, err := driver.Start(environment, folder, arguments...)
 	if err != nil {
 		return err
 	}
 	_ = process.CloseInput()
 	defer context.AfterFunc(ctx, func() { _ = process.Stop(nil) })()
 	for {
-		if _, err := process.ReadLine(); err != nil {
+		line, err := process.ReadLine()
+		if err != nil {
 			break
 		}
+		printed(line)
 	}
 	exit := process.Exit()
 	if err := process.Stop(nil); err != nil { // What it left behind.

@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<style>html,body,iframe{display:block;width:100%;height:100%;margin:0;border:0;overflow:hidden;background:#fff}</style>
+<script>
+// Stands in for Kami around an app's page: it answers the page as a client would.
+const waiting = new Set(), stopped = []
+let frame
+window.show = html => new Promise(loaded => {
+  frame = document.createElement('iframe')
+  frame.sandbox = 'allow-scripts allow-forms allow-downloads'
+  frame.referrerPolicy = 'no-referrer'
+  frame.onload = () => loaded(true)
+  frame.srcdoc = html
+  document.body.append(frame)
+})
+window.addEventListener('message', async event => {
+  const message = event.data
+  if (event.source !== frame?.contentWindow) return
+  if (message?.channel === 'kami-check') stopped.push({ address: String(message.address), kind: String(message.kind) })
+  if (message?.channel !== 'kami-app') return
+  const response = await fetch('call', { method: 'POST', body: JSON.stringify({ method: message.method, args: message.args ?? {} }) })
+  const { waits, ...reply } = await response.json()
+  if (waits) waiting.add(message.method)
+  else frame.contentWindow.postMessage({ channel: 'kami-app-result', id: message.id, value: null, ...reply }, '*')
+})
+// The page is asked what the person would see, so it is the picture that counts.
+window.oneColour = async picture => {
+  const image = new Image()
+  image.src = 'data:image/png;base64,' + picture
+  await image.decode()
+  const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')
+  context.drawImage(image, 0, 0)
+  const pixels = new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer)
+  return pixels.every(pixel => pixel === pixels[0])
+}
+</script>

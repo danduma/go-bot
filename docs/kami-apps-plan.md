@@ -167,6 +167,10 @@ usable while the work runs, then switches to the new build.
   in its image, at phone size in light and dark. A page that throws on load, is
   blank or asks for missing files is refused, with the reason returned to the
   worker. The working build stays.
+
+  Built, 26 December 2026, for publishing and for updates from the market. The build is opened as the web client opens
+  it, on a copy of its records, by a confined Chromium. Pictures are in `.kami-check/` in the project. A build is not
+  published when Chromium cannot start. A first installation from the market is not checked, as it replaces nothing.
 - **When an app breaks**, Kami shows what failed with **Fix it** and **Undo last
   change**. Errors are kept on the Host, where Kami and the worker can read them.
 

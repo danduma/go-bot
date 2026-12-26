@@ -52,14 +52,18 @@ type Store struct {
 	CheckTopic func(slug string) error
 	// ChatTopic is the topic of a chat, for the Apps made there.
 	ChatTopic func(chat string) string
+	// Look opens a build in a browser before it is published, and returns what
+	// check_runtime.mjs printed. Without it nothing is checked. Set it before the first
+	// publication.
+	Look func(context.Context, LookProcess) ([]byte, error)
 
 	keys             *credentials.Store
 	recordApprovals  *approvals.Service
 	recordOrigin     func() approvals.Origin
 	recordApprovalMu sync.Mutex
 	// Taken in this order, and before a database transaction.
-	filesMu   sync.RWMutex // Serializes deletion with publication and upload commits.
 	publishMu sync.Mutex   // Serializes storing and sweeping build files.
+	filesMu   sync.RWMutex // Serializes deletion with publication and upload commits.
 	changeMu  sync.Mutex   // Held from saving a change until it is announced.
 	appMu     sync.RWMutex // Protects each App's builds.json and the files it needs.
 

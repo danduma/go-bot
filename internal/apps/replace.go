@@ -24,10 +24,21 @@ func (s *Store) replacedSource(id string) string {
 // Its title, JSON and uploads stay. After any failure the old source and build are
 // back in place, so a repeated Replace still keeps it as the previous source.
 func (s *Store) Replace(ctx context.Context, id, project, app string, record func(App) error) (App, error) {
-	s.filesMu.Lock()
-	defer s.filesMu.Unlock()
 	v, err := s.Get(ctx, id)
 	if err != nil {
+		return v, err
+	}
+	// Before the locks, which would keep every App from its records meanwhile.
+	if err := s.checkFolder(ctx, v, app); err != nil {
+		return v, err
+	}
+	// First, because a build that is being checked is not published yet, and the sweep
+	// would remove its files.
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	if v, err = s.Get(ctx, id); err != nil {
 		return v, err
 	}
 	if err := s.settleSource(id); err != nil {
@@ -70,7 +81,7 @@ func (s *Store) Replace(ctx context.Context, id, project, app string, record fun
 	}
 	published := false
 	if err == nil {
-		v, err = s.publishFiles(ctx, v, filepath.Dir(app), filepath.Base(app))
+		v, err = s.publishFiles(ctx, v, filepath.Dir(app), filepath.Base(app), nil)
 		published = err == nil
 	}
 	if err == nil && record != nil {
