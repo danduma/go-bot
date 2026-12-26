@@ -1,8 +1,9 @@
 const path = require('node:path')
 const { getDefaultConfig } = require('expo/metro-config')
 const config = getDefaultConfig(__dirname)
-// Share transcript, locale and interaction sources with the existing Web client.
-config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../frontend/src')]
+// Share transcript, locale and interaction sources with the existing Web client,
+// and the scripts both put into the page of an app.
+config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../frontend/src'), path.resolve(__dirname, '../build/apps/sdk')]
 // Shared interaction hooks must use this app's React instance. Do not resolve
 // a second Web React (or require Web node_modules) when bundling native code.
 config.resolver.extraNodeModules = {

@@ -14,7 +14,7 @@ import { stateNames } from '../../frontend/src/bots/looks'
 import { useChiefState } from '../../frontend/src/bots/useChiefState'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewProps } from 'react-native'
 import { ArrowUp, ChevronDown, MessageCircleQuestion, Mic, Phone, Plus, ShieldAlert, Square, X } from 'lucide-react-native'
 import type { AppRow } from '../../frontend/src/apps/bridge'
@@ -49,6 +49,10 @@ import { CardContext } from '../../frontend/src/chat/cards/useCards'
 import { mobileCardCalls } from './cards/calls'
 import { WaitingApprovalCards } from './cards/ApprovalCard'
 import { DraftCard } from './cards/DraftCard'
+import { RequestPlaces, useReveal } from './cards/requests'
+import { useChatWork } from '../../frontend/src/agents/useChatWork'
+import { SignInCard } from './agents/SignInSteps'
+import { TaskCard } from './agents/TaskCard'
 import { useStable } from '../../frontend/src/useStable'
 import { reconnectNoticeDelay, useDelayed } from '../../frontend/src/useDelayed'
 import { Drafts, joinText, MessageIds } from '../../frontend/src/chat/drafts'
@@ -58,10 +62,15 @@ import type { ChatTimings } from '../../frontend/src/chat/timing'
 import { chatTimingStore } from './appStorage'
 import { phoneTimings } from './timing'
 
+/** A request or task to bring into view, from the bell or a notification. */
+export type Reveal = { chat: string; id: string }
 /** Text another page hands to a chat, as a draft or as a message. */
 export type Outgoing = { session: string; text: string; send: boolean }
 
 type Props = {
+  reveal?: Reveal; revealTaken: () => void
+  /** Stands beside the button of the chat list. */
+  headerStart?: ReactNode
   outgoing?: Outgoing; outgoingTaken: () => void
   /** The main chat has nothing in it but the greeting. */
   onNewcomer: () => void
@@ -79,7 +88,7 @@ const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: Messa
 const messageIds = new MessageIds()
 type Overlay = 'files' | 'model' | 'permission' | 'tools' | 'image' | 'file' | ''
 
-export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer }: Props) {
+export function Chat({ browserEvents, api, cache, id, active, preparation, retryPreparation, resolving, lookupError, retryLookup, selectSession, onUnavailable, openModelSettings, openConnections, bottomInset, openPlugins, onOpenApp, outgoing, outgoingTaken, onNewcomer, reveal, revealTaken, headerStart }: Props) {
   const { t, language } = useLocale()
   const { called } = useChief()
   const inset = useSafeAreaInsets()
@@ -248,7 +257,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       {!overlay && !!notice && <View style={styles.createError}><Hint error={notice !== '将在下一轮使用此模型。'}>{t(notice)}</Hint>
         {notice.includes('默认模型') && <Button label={t('打开模型设置')} onPress={openModelSettings} />}
       </View>}
-    </View> : <Conversation onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
+    </View> : <Conversation reveal={reveal?.chat === id ? reveal.id : undefined} revealTaken={revealTaken} onNewcomer={onNewcomer} browserEvents={browserEvents} onOpenApp={onOpenApp} key={id} api={api} cache={cache} id={id} topInset={headerHeight} pinned={pinned} lead={preparationNotice} active={active && !overlay} onUnavailable={onUnavailable} timings={timings} openConnections={openConnections} quote={setReplyTo} say={(text, tapped, fromCard) => deliver(text, [], tapped, fromCard)} calling={calling} endCall={() => setCalling(false)}
       pending={pending?.session === id ? pending : undefined} sending={sending} onActivityChange={reportActivity}
       renderComposer={({ fresh, generation, cancel, questionButton }) => <View style={composerStyles.shell}>
         {questionButton}
@@ -284,6 +293,7 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>
         {!!id && <View style={styles.brandPosition} pointerEvents="none"><FloatingLogo active={active} state={id === api.mainSessionId && activity.id === id ? activity.state : 'idle'} /></View>}
         <View style={{ width: 44, height: 44 }} />
+        {headerStart}
         <View pointerEvents="none" style={{ flex: 1 }} />
         {!!id && <IconButton label={t('Talk to {name}', { name: called })} onPress={() => { Keyboard.dismiss(); dictation.cancel(); setCalling(true) }}><Phone size={21} color={ink} strokeWidth={1.75} /></IconButton>}
         <ChatMenu onFiles={() => show('files')} onPlugins={openPlugins} onModel={() => show('model')} onPermission={() => {
@@ -351,7 +361,8 @@ function FloatingLogo({ active, state }: { active: boolean; state: BotState }) {
 }
 
 type Pending = { id: string; session: string; text: string; files: LibraryEntry[]; replyTo?: MessageQuote }
-function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
+function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents, api, cache, id, pending, active, sending, onUnavailable, onActivityChange, renderComposer, topInset, pinned, lead, onOpenApp, openConnections, say, quote, calling, endCall }: {
+  reveal?: string; revealTaken: () => void
   onNewcomer: () => void
   timings: ChatTimings
   openConnections: () => void
@@ -404,6 +415,7 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   const replies = id === api.mainSessionId && before === null ? greetedBy(grouped, called) : grouped
   const { cards, store: browsers, dismiss: dismissBrowser, anchors } = browserCards
   const renderBrowsers = useCallback((after: string | null) => cards.filter(card => card.after === after).map(card => <BrowserCard key={card.key} store={browsers} browserKey={card.key} onClose={() => dismissBrowser(card.key)} />), [cards, browsers, dismissBrowser])
+  const work = useChatWork(id, replies, state.toolResults, turn)
   const openApp = useStable(onOpenApp)
   const sendReply = useStable((text: string, tapped: number) => say(text, tapped, true))
   const showConnections = useStable(openConnections)
@@ -444,6 +456,11 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
   useLayoutEffect(() => () => timings.leave(id), [timings, id])
   const opened = useOpened(api, id, panel, state.messages, places, inView && !loading && !error && !connecting)
 
+  const above = topInset + 16 + (pinned.length ? pinnedHeight : 0)
+  const requests = useReveal(scroll, loading ? undefined : reveal, above, () => { following.current = false; setReadingBack(true); revealTaken() })
+  // A question has a sheet of its own, which may have been put away.
+  useEffect(() => { if (reveal && active && state.questions.some(item => item.callId === reveal)) { hideQuestion(''); revealTaken() } }, [reveal, active, state.questions, revealTaken])
+
   async function action(work: () => Promise<unknown>) {
     setFailed('')
     try { await work() } catch (e) { setFailed(problem(e)) }
@@ -473,21 +490,23 @@ function Conversation({ timings, onNewcomer, browserEvents, api, cache, id, pend
         setAway(!following.current && below > 400)
         setReadingBack(!following.current)
       }}
-      onScrollBeginDrag={() => { dragged.current = true }}
+      onScrollBeginDrag={() => { dragged.current = true; requests.release() }}
       onLayout={() => { if (following.current) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })) }}
       onContentSizeChange={() => { notifyVideoViewport(); opened.check(); if (following.current) scroll.current?.scrollToEnd({ animated: false }) }}>
       {lead}
       {before !== null && <Button label={t('加载更早的消息')} onPress={() => { following.current = false; void loadOlder() }} busy={older} />}
       {loading && <Hint>{t('正在读取会话…')}</Hint>}
       {!!error && <><Hint error>{t(error)}</Hint><Button label={t('重新加载')} onPress={reload} /></>}
-      {!loading && !error && !replies.length && !awaiting && !generating && browserCards.cards.length === 0 && <View style={styles.welcome}>
+      {!loading && !error && !replies.length && !awaiting && !generating && browserCards.cards.length === 0 && !work.last.length && <View style={styles.welcome}>
         <ChiefBit accessibilityLabel={called} state="idle" still={!active} size={184} />
         <Text style={styles.welcomeTitle}>{t('今天想做什么？')}</Text>
       </View>}
       {renderBrowsers(null)}
-      <CardContext.Provider value={cardHost}>{replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}</Fragment>)}</CardContext.Provider>
+      <RequestPlaces value={requests}><CardContext.Provider value={cardHost}>{replies.map(item => <Fragment key={item.id}>{message(item)}{item.role !== 'assistant' && renderBrowsers(browserAnchor(item))}
+        {work.signIns.get(item.id)?.map(account => <SignInCard key={account} account={account} />)}{work.tasks.get(item.id)?.map(task => <TaskCard key={task} id={task} />)}</Fragment>)}</CardContext.Provider>
       <WaitingApprovalCards chat={id} api={api} cache={cache} drafts={state.waitingDrafts} />
-      {state.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} api={api} />)}
+      {work.last.map(task => <TaskCard key={task} id={task} />)}
+      {state.waitingDrafts?.map(item => <DraftCard key={item.id + '/' + item.hash} draft={item} api={api} />)}</RequestPlaces>
       {!!unseen?.files.length && <MessageLayout user bubble>
         {unseen.files.map(file => <Text key={file.id} numberOfLines={1} style={s.caption}>{file.name}</Text>)}
         {unseen.replyTo && <Quote quote={unseen.replyTo} />}

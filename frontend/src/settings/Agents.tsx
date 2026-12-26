@@ -3,10 +3,11 @@ import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { APIError } from '../api/controller'
 import type { AgentCLI, AgentQuota } from '../api/agentCalls'
 import { signInEnded } from '../agents/AgentsManager'
+import { addStep, type SignInStep } from '../agents/signIn'
 import { accountState, cliNames, resetTime, windowName } from '../agents/text'
 import { useAccount, useAccounts, useAgents, useTasks } from '../agents/useAgents'
 import { useLocale } from '../locale'
-import { AgentSignInDialog, CLIChoices, useBeginSignIn, type SignInStep } from './AgentSignIn'
+import { AgentSignInDialog, CLIChoices, useBeginSignIn } from './AgentSignIn'
 import { RemoveButton, Row, useChange } from './Connections'
 import './connections.css'
 import './agents.css'
@@ -21,16 +22,11 @@ export function Agents({ focus }: { focus?: { id: string } }) {
   const groups = [...new Set([...clis.map(cli => cli.id), ...accounts.map(row => row.cli)])].filter(id => accounts.some(row => row.cli === id))
   const own = accounts.filter(row => row.source === 'signed-in')
   const keysReady = accounts.some(row => row.source === 'kami-settings' && row.ready)
-  function add() {
-    // Closing the dialog did not end the sign-in of a new account, so this returns to it.
-    const waiting = accounts.map(row => manager.account(row.id)).filter(account => account?.signIn && !signInEnded(account.signIn) && !account.account.login).at(-1)
-    setStep(waiting ? { step: 'attempt', id: waiting.signIn!.id } : { step: 'choose' })
-  }
   return <div className="provider-settings">
     <div className="provider-settings-intro agent-intro"><div>
       <h2 className="settings-section-title">{t('Agents')}</h2>
       <p className="model-muted">{t('For bigger work, Kami gives tasks to these coding agents. It tries their accounts in the order of their numbers.')}</p>
-    </div>{own.length > 0 && <button type="button" className="account-submit" onClick={add}><Plus size={16} aria-hidden="true" /> {t('Add account')}</button>}</div>
+    </div>{own.length > 0 && <button type="button" className="account-submit" onClick={() => setStep(addStep(manager))}><Plus size={16} aria-hidden="true" /> {t('Add account')}</button>}</div>
     {problem && <p className="account-error" role="alert">{t(problem === 'unavailable' ? 'This Host cannot run agents.' : 'Could not load the agents.')} <button type="button" className="text-button" onClick={() => { void manager.refresh() }}>{t('Retry')}</button></p>}
     {!loaded && !problem && <p role="status">{t('Loading agents…')}</p>}
     {loaded && !own.length && <section className="agent-empty">

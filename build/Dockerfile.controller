@@ -14,6 +14,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY frontend/ ./
 COPY docs/providers.md /docs/providers.md
+# The Web client shares the scripts of an app's page with the SDK.
+COPY build/apps/sdk/ /build/apps/sdk/
 RUN npm run build
 
 FROM source AS controller-source

@@ -1,6 +1,7 @@
 import { useAppCache, useApps } from '../../frontend/src/apps/cacheContext'
 import { AppActionsSheet } from './AppActionsSheet'
 import { AppIcon } from './appIcons'
+import { Bell } from './agents/Bell'
 import { TopicChips } from './AppTopic'
 import { useChief } from './Bit'
 import { usePlaces } from '../../frontend/src/apps/placesContext'
@@ -9,7 +10,7 @@ import { useEffect, useState } from 'react'
 import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pin, Search, Store } from 'lucide-react-native'
-import { Button, Hint, IconButton, ink, muted } from './ui'
+import { Button, Hint, IconButton, ink, muted, s } from './ui'
 import { useLocale } from './locale'
 import type { AppRow } from '../../frontend/src/apps/bridge'
 
@@ -48,7 +49,7 @@ export function Apps({ active, bottomInset, onExit, onOpen, onMarket, onAsk }: P
     <ScrollView testID="apps-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingTop: inset.top + 64, paddingHorizontal: 20, paddingBottom: bottomInset + 20 }}>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.heading}>{t('Apps')}</Text>
-        <IconButton label={t('App market')} onPress={onMarket}><Store size={22} color={ink} strokeWidth={1.7} /></IconButton>
+        <View style={s.row}><IconButton label={t('App market')} onPress={onMarket}><Store size={22} color={ink} strokeWidth={1.7} /></IconButton><Bell /></View>
       </View>
       <View style={styles.search}><Search size={18} color={muted} />
         <TextInput value={query} onChangeText={setQuery} placeholder={t('Search apps')} accessibilityLabel={t('Search apps')} placeholderTextColor={muted} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={styles.query} />

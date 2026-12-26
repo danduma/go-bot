@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppCache } from '../../frontend/src/apps/cacheContext'
 import { updateAvailable, installLabel, marketMatches, marketText, packageSize, type MarketEntry } from '../../frontend/src/apps/market'
 import { useAppMarket } from '../../frontend/src/apps/useAppMarket'
+import { Bell } from './agents/Bell'
 import { useLocale } from './locale'
 import { Hint, ink, line, muted } from './ui'
 
@@ -54,6 +55,7 @@ export function AppMarket({ active, bottomInset, onExit }: { active: boolean; bo
       {entry && <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={() => setSelected(undefined)} style={s.icon}><ArrowLeft size={21} color={ink} strokeWidth={1.7} /></Pressable>}
       <Text accessibilityRole="header" style={s.toolbarTitle}>{t('App market')}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Reload')} onPress={() => void market.refresh()} style={s.icon}><RefreshCw size={21} color={muted} strokeWidth={1.65} /></Pressable>
+      <Bell />
     </View>
     <ScrollView testID="app-market-scroll" contentContainerStyle={[s.content, { paddingBottom: bottomInset + 24 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       {(market.error || market.view?.catalogError) && <View style={s.feedback}><Hint error>{t(market.error || 'The app catalog is temporarily unavailable. Your installed apps are still available.')}</Hint><Pressable accessibilityRole="button" onPress={() => void market.refresh()} style={s.retry}><Text style={s.retryLabel}>{t('Retry')}</Text></Pressable></View>}

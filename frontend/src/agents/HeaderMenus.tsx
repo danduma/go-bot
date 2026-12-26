@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { Bell, CircleHelp, KeyRound, ShieldAlert, Workflow } from 'lucide-react'
 import { Bit } from '../bots/Bit'
 import { useLocale } from '../locale'
-import { TaskStatus, useTeam } from './TaskCard'
+import { TaskStatus } from './TaskCard'
 import { taskPose } from './text'
-import { useTask, useTasks } from './useAgents'
+import { useTask, useTasks, useTeam } from './useAgents'
 import type { WaitingItem, WaitingList } from './waiting'
 import './agents.css'
 

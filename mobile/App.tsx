@@ -19,7 +19,7 @@ import { Goal as GoalIcon, Languages, LayoutGrid, Lightbulb, Eye, EyeOff, LogIn,
 import { Controller, ApiError, problem, normalizeProfile, type Profile } from './src/api'
 import { clearSession, loadSession, saveSession, type Session } from './src/session'
 import { signInError } from '../frontend/src/signInError'
-import { Chat, type Outgoing } from './src/Chat'
+import { Chat, type Outgoing, type Reveal } from './src/Chat'
 import { BoardScreen } from './src/board/Board'
 import { boardApi, type BoardPage } from '../frontend/src/board/board'
 import { splitReplies } from '../frontend/src/chat/replies'
@@ -36,6 +36,17 @@ import { Me, type LeaveGuard, type MePage, type Section } from './src/Me'
 import { TranscriptCache } from '../frontend/src/chat/transcriptCache'
 import { HostConnection } from '../frontend/src/chat/hostConnection'
 import { messageText } from '../frontend/src/chat/transcript'
+import { AgentsManager } from '../frontend/src/agents/AgentsManager'
+import { AgentsContext } from '../frontend/src/agents/useAgents'
+import { WaitingList, type WaitingItem } from '../frontend/src/agents/waiting'
+import { agentCalls } from '../frontend/src/api/agentCalls'
+import { useStable } from '../frontend/src/useStable'
+import type { AgentsFocus } from './src/agents/Agents'
+import { Bell, BellContext } from './src/agents/Bell'
+import { noticeTarget, whenWaiting } from './src/agents/notices'
+import { resumeSignIn } from './src/agents/resume'
+import { signInNote } from './src/agents/signInNote'
+import { sender } from './src/connections/shared'
 import { BackgroundWork } from './src/backgroundWork'
 import { trackBackgroundWork, turnNotifier } from './src/turnNotifier'
 import { accent, Ambient, Button, edge, Field, Hint, ink, muted, Panel, s, useReducedMotion } from './src/ui'
@@ -226,6 +237,10 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const [transcriptCache] = useState(() => new TranscriptCache((id, sid, seq, replay, time) => { void appCache.shown(id, sid, seq, replay, time).catch(() => {}) }))
   const [places] = useState(() => new Places((path, options) => api.request(path, options)))
   useEffect(() => places.start(transcriptCache), [places, transcriptCache])
+  const [agents] = useState(() => new AgentsManager(agentCalls(sender(api)), () => AppState.currentState === 'active'))
+  const [waiting] = useState(() => new WaitingList(() => api.waiting()))
+  useEffect(() => agents.start(), [agents])
+  useEffect(() => waiting.follow(transcriptCache), [waiting, transcriptCache])
   const { t, language } = useLocale()
   if (appCache.media) appCache.media.translate = t
   const inset = useSafeAreaInsets()
@@ -252,6 +267,13 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     if (!chief.introduced) setMeeting(true)
   }, [newcomer, chief.account, chief.introduced])
   const [outgoing, setOutgoing] = useState<Outgoing>()
+  const [reveal, setReveal] = useState<Reveal>(), revealTaken = useCallback(() => setReveal(undefined), [])
+  // It may have been answered meanwhile, and must not pull the chat about later.
+  useEffect(() => {
+    if (!reveal) return
+    const timer = setTimeout(revealTaken, 10_000)
+    return () => clearTimeout(timer)
+  }, [reveal, revealTaken])
   // The chat pane shows one page at a time; with nothing chosen it is the chat.
   const showPane = useCallback((pane: Pane = {}) => {
     setAppsOpen(!!pane.apps); setAppId(pane.app); setAppMarketOpen(!!pane.market); setBoard(pane.board)
@@ -280,7 +302,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     const hidden = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(false))
     return () => { shown.remove(); hidden.remove() }
   }, [])
-  const [section, setSection] = useState<Section | null>(null)
+  const [section, setSection] = useState<Section | null>(null), [agentsFocus, setAgentsFocus] = useState<AgentsFocus>()
   const [session, setSession] = useState<string | undefined>(api.mainSessionId)
   const [lookupError, setLookupError] = useState(false)
   const [lookupAttempt, setLookupAttempt] = useState(0)
@@ -308,12 +330,37 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     return () => animation.stop()
   }, [tab, reduced, pagePosition])
 
+  /** Asks first if something on the page is not saved. */
+  function leaveTo(show: () => void) { if (leaveGuard.current) leaveGuard.current(show); else show() }
+  function showChat(id: string) { leaveTo(() => { setSection(null); setTab('chat'); showPane(); setSession(id) }) }
+  function showSettings(next: Section, focus?: AgentsFocus) {
+    leaveTo(() => { Keyboard.dismiss(); setTab('me'); setMePage('settings'); setAgentsFocus(focus); setSection(next); setReturnToChat(true) })
+  }
+  function showRequest(chat: string, id: string) { setReveal({ chat, id }); showChat(chat) }
+  function showSignIn({ kind, id }: Pick<NonNullable<WaitingItem['signIn']>, 'kind' | 'id'>) {
+    if (kind === 'server') openPlugins()
+    else showSettings(kind === 'agent' ? 'agents' : kind === 'connection' ? 'connections' : 'models', kind === 'agent' ? { account: id } : undefined)
+  }
+  const openWaiting = (item: WaitingItem) => item.signIn ? showSignIn(item.signIn) : showRequest(item.chat, item.request)
+  const looking = useRef<() => void>(undefined)
+  const openNotice = useStable((key?: string | null) => {
+    const target = noticeTarget(key)
+    if (!target) return
+    looking.current?.()
+    if (target.signIn) { showSignIn(target.signIn); return }
+    showChat(target.chat)
+    looking.current = whenWaiting(waiting, target.chat, id => setReveal({ chat: target.chat, id }))
+  })
+  useEffect(() => () => looking.current?.(), [])
+  const returnToSignIn = useStable((attempt: string) => showSettings('agents', { attempt }))
+  useEffect(() => resumeSignIn(agents, signInNote, returnToSignIn), [agents, returnToSignIn])
+
   useEffect(() => {
     const connection: HostConnection = new HostConnection(transcriptCache, (cursors, signal, opened, receive, traffic) =>
-      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache)
+      api.hostStream(cursors, signal, opened, receive, traffic), event => browserEvents.receive(event), appCache, agents)
     const work: BackgroundWork = new BackgroundWork({
-      notifier: turnNotifier, chats: transcriptCache, connection,
-      text: { working: t('Generating…'), ready: t('Reply ready'), waiting: t('助手需要你的确认') },
+      notifier: turnNotifier, chats: transcriptCache, connection, waiting,
+      text: { working: t('Generating…'), ready: t('Reply ready'), waiting: t('助手需要你的确认'), signIn: t('Sign-in needed') },
       name: () => called.current,
       chatReply: id => {
         const last = transcriptCache.get(id)?.transcript.messages.findLast(message => message.role === 'assistant')
@@ -325,13 +372,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     const caughtUp = () => { void boardCalls.latestNotice().then(({ latest }) => turnNotifier?.noticed?.(latest)).catch(() => {}) }
     turnNotifier?.watch?.(api.profile.server, api.profile.account, api.session.token)
     caughtUp()
-    function openFromNotification() {
-      const [, id] = turnNotifier?.takeOpened()?.split(':') ?? []
-      if (!id) return
-      const show = () => { setSection(null); setTab('chat'); showPane(); setSession(id) }
-      if (leaveGuard.current) leaveGuard.current(show)
-      else show()
-    }
+    const openFromNotification = () => openNotice(turnNotifier?.takeOpened())
     if (AppState.currentState !== 'background') connection.start()
     openFromNotification()
     const listener = AppState.addEventListener('change', state => {
@@ -339,7 +380,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
       else if (state === 'active') { work.enter(); caughtUp(); openFromNotification() }
     })
     return () => { listener.remove(); trackBackgroundWork(); work.dispose() }
-  }, [api, boardCalls, transcriptCache, browserEvents, appCache, t, showPane])
+  }, [api, boardCalls, transcriptCache, browserEvents, appCache, agents, waiting, openNotice, t])
 
   const [preparation, setPreparation] = useState<'running' | 'failed' | ''>('running')
   async function prepare() {
@@ -396,12 +437,12 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   }
   function openModelSettings() { activate('me'); setMePage('settings'); setSection('models'); setReturnToChat(true) }
   function openConnections() { activate('me'); setMePage('settings'); setSection('connections'); setReturnToChat(true) }
-  function openPlugins() { activate('me'); setMePage('plugins'); setReturnToChat(true) }
+  function openPlugins() { activate('me'); setSection(null); setMePage('plugins'); setReturnToChat(true) }
   const bottomInset = keyboard ? Platform.OS === 'ios' ? Math.max(inset.bottom, 8) : 8 : Math.max(inset.bottom, 12) + 76
 
-  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
+  return <WorkspaceGestureBlockContext.Provider value={blockWorkspaceGestures}><AppCacheContext.Provider value={appCache}><PlacesContext.Provider value={places}><AgentsContext.Provider value={agents}><BellContext.Provider value={{ api, list: waiting, onOpen: openWaiting, onTask: showRequest }}>{meeting && <Introduction close={prompt => { setMeeting(false); if (prompt) { activate('chat'); ask(prompt) } }} />}<KeyboardAvoidingView {...panHandlers} style={[styles.app, { overflow: 'hidden', backgroundColor: '#fafafa' }]} behavior="padding">
     <Animated.View collapsable={false} pointerEvents={navigationOpen ? 'auto' : 'none'} accessibilityElementsHidden={!navigationVisible} importantForAccessibility={navigationVisible ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: sidebarWidth, opacity: navigationMotion, transform: [{ translateX: navigationMotion.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }] }}>
-      <WorkspaceSidebar api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedApp={appId} selectedMarket={appMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
+      <WorkspaceSidebar waiting={waiting} api={api} cache={transcriptCache} active={navigationOpen} selectedChat={session} selectedApp={appId} selectedMarket={appMarketOpen} topInset={inset.top} bottomInset={inset.bottom}
         close={closeNavigation} onMarket={() => showPane({ market: true })} onLibrary={() => showPane({ board: 'library' })} onSettings={() => { setMePage('settings'); setReturnToChat(true); activate('me') }}
         onChat={id => { showPane(); setSession(id) }} onApp={id => { showPane(); openApp(id) }} onModelSettings={openModelSettings} />
     </Animated.View>
@@ -411,7 +452,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     <View style={{ flex: 1, borderTopLeftRadius: navigationVisible ? 24 : 0, borderBottomLeftRadius: navigationVisible ? 24 : 0, overflow: 'hidden' }}>
     <View collapsable={false} style={styles.pages} accessibilityElementsHidden={navigationVisible} importantForAccessibility={navigationVisible ? 'no-hide-descendants' : 'auto'}>
     <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * 2, transform: [{ translateX: Animated.multiply(pagePosition, -width) }] }}>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: page === 'chat' ? 'flex' : 'none' }}><Chat onNewcomer={greet} browserEvents={browserEvents} onOpenApp={openApp} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'chat' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'chat'} importantForAccessibility={tab === 'chat' ? 'auto' : 'no-hide-descendants'}><View style={{ flex: 1, display: page === 'chat' ? 'flex' : 'none' }}><Chat reveal={reveal} revealTaken={revealTaken} headerStart={<Bell />} onNewcomer={greet} browserEvents={browserEvents} onOpenApp={openApp} outgoing={outgoing} outgoingTaken={() => setOutgoing(undefined)} api={api} cache={transcriptCache} id={session ?? ''} active={tab === 'chat' && !appId && !appMarketOpen && !board && !navigationVisible} bottomInset={bottomInset} openPlugins={openPlugins}
         preparation={preparation} retryPreparation={() => void prepare()} resolving={session === undefined} lookupError={lookupError} retryLookup={() => setLookupAttempt(value => value + 1)}
         selectSession={setSession} onUnavailable={unavailable} openModelSettings={openModelSettings} openConnections={openConnections} /></View>
         {board && <BoardScreen key={board} api={api} page={board} active={tab === 'chat' && !navigationVisible} topInset={inset.top} bottomInset={bottomInset} ask={ask} />}
@@ -420,8 +461,8 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
           onExit={closeApps} onOpen={openApp} onMarket={() => setAppMarketOpen(true)} onAsk={(text, topic) => ask(text, false, places.topics.find(item => item.slug === topic)?.sessionId)} />}
         <OpenApps active={tab === 'chat' && !navigationVisible} selectedId={appId} bottomInset={Math.max(inset.bottom, 8)} onExit={closeApp} onChange={requestAppChange} />
       </View>
-      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
-        section={section} open={setSection} close={() => setSection(null)} signOut={signOut} onStopped={onStopped} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
+      <View style={{ width, flexShrink: 0 }} pointerEvents={tab === 'me' ? 'auto' : 'none'} accessibilityElementsHidden={tab !== 'me'} importantForAccessibility={tab === 'me' ? 'auto' : 'no-hide-descendants'}><Me agentsFocus={agentsFocus} meetKami={() => setMeeting(true)} api={api} cache={transcriptCache} active={tab === 'me'} page={mePage} onPageChange={setMePage}
+        section={section} open={next => { setAgentsFocus(undefined); setSection(next) }} close={() => setSection(null)} signOut={signOut} onStopped={onStopped} bottomInset={bottomInset} leaveGuard={leaveGuard} backToChat={() => activate('chat')}
         openChat={id => { showPane(); setSession(id); activate('chat'); setReturnToChat(false) }} returnToChat={returnToChat ? () => { activate('chat'); setReturnToChat(false) } : undefined} /></View>
     </Animated.View>
     </View>
@@ -442,7 +483,7 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
     </View>}
     </View>
     </Animated.View>
-  </KeyboardAvoidingView><AppMediaViewer media={appCache.media as MobileAppMedia} /></PlacesContext.Provider></AppCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
+  </KeyboardAvoidingView><AppMediaViewer media={appCache.media as MobileAppMedia} /></BellContext.Provider></AgentsContext.Provider></PlacesContext.Provider></AppCacheContext.Provider></WorkspaceGestureBlockContext.Provider>
 }
 
 const styles = StyleSheet.create({

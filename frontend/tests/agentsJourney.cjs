@@ -147,7 +147,9 @@ function fakeHost() {
     }
   }
   const hold = () => { approvals = [{ id: 'change-1', hash: 'v1', chat: main, kind: 'agent.command', state: 'waiting', title: 'Run a command', detail: 'npm publish --dry-run' }]; tell('approval.changed', approvals[0]) }
-  return { answer, stream, hold, permit, wait, codes, accounts, tasks, signIn, update, ask, asked: () => asked }
+  /** A reply that goes on until something else ends it. */
+  const begin = () => add(main, 'turn/start', { turn: ++chats[main].turn })
+  return { answer, stream, begin, hold, permit, wait, codes, accounts, tasks, signIn, update, ask, asked: () => asked }
 }
 
 async function run(browser, port, host, width, shots) {
@@ -368,4 +370,6 @@ async function journey() {
     await browser?.close(); servers.forEach(server => { server.closeAllConnections(); server.close() }); await fs.rm(work, { recursive: true, force: true })
   }
 }
-journey().catch(error => { console.error(error); process.exitCode = 1 })
+// The phone's journey plays with the same Host.
+if (require.main === module) journey().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { fakeHost, main }

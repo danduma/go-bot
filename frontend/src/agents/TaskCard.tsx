@@ -1,8 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Square } from 'lucide-react'
 import { Bit } from '../bots/Bit'
 import { useChief } from '../bots/chief'
-import { teamLooks } from '../bots/looks'
 import type { Character } from '../bots/bits'
 import { CardFrame } from '../chat/cards/CardView'
 import { MarkdownText } from '../chat/MarkdownText'
@@ -12,14 +11,9 @@ import type { AgentTask, AgentTaskDetail } from '../api/agentCalls'
 import { taskActive } from './AgentsManager'
 import { elapsed, taskFailure, taskPose, taskState, workerText } from './text'
 import { taskLog } from './taskLog'
-import { useAgents, useNow, useTask, useTaskDetail } from './useAgents'
+import { useAgents, useNow, useTask, useTaskDetail, useTeam } from './useAgents'
 import './agents.css'
 
-/** The bots of a task, its orchestrator first. */
-export function useTeam(task?: AgentTask) {
-  const { look } = useChief(), key = task && [task, ...task.helpers ?? []].map(item => item.task.id + ' ' + item.task.job).join('\n')
-  return useMemo(() => task ? teamLooks([task, ...task.helpers ?? []].map(({ task: { id, job } }) => ({ id, job })), look.colour) : [], [key, look.colour])
-}
 /** What a task does now and for how long it has been at it. */
 export function TaskStatus({ task }: { task: AgentTask }) {
   const { t } = useLocale(), active = taskActive(task), now = useNow(active)

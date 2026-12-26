@@ -1,4 +1,6 @@
 import { plainText } from '../../frontend/src/chat/plainText.ts'
+import type { WaitingItem } from '../../frontend/src/agents/waiting'
+import { chatNotice, signInNotice } from './agents/notices.ts'
 import type { SessionSummary } from '../../frontend/src/chat/transcriptCache'
 
 export type TurnNotifier = {
@@ -19,10 +21,12 @@ type Options = {
   notifier?: TurnNotifier
   chats: Chats
   connection: { start(): void; stop(): void }
+  /** What waits for the owner in any chat. */
+  waiting?: { get(): { items: WaitingItem[] }; subscribe(listener: () => void): () => void }
   chatReply(id: string): string
   /** What the user calls the assistant. */
   name(): string
-  text: { working: string; ready: string; waiting: string }
+  text: { working: string; ready: string; waiting: string; signIn?: string }
 }
 
 // A turn starts soon after the server accepts its message.
@@ -38,12 +42,14 @@ export class BackgroundWork {
   // Messages on their way whose turn has not been seen to start.
   private sent = new Map<string, { timer?: ReturnType<typeof setTimeout> }>()
   private asked = new Set<string>()
+  // What was already waiting when the app was left, or has been announced since.
+  private told = new Set<string>()
   private release?: () => void
-  private unsubscribe: () => void
+  private unsubscribe: (() => void)[]
   private readonly options: Options
   constructor(options: Options) {
     this.options = options
-    this.unsubscribe = options.chats.subscribe('@summaries', () => this.checkChats())
+    this.unsubscribe = [options.chats.subscribe('@summaries', () => this.checkChats()), options.waiting?.subscribe(() => this.checkWaiting()) ?? (() => {})]
   }
 
   /** Resolves when the Android service may end. */
@@ -70,6 +76,7 @@ export class BackgroundWork {
     this.away = true
     this.chats = new Set([...this.options.chats.running(), ...this.sent.keys()])
     this.asked.clear()
+    this.told = new Set(this.options.waiting?.get().items.map(item => item.key))
     const { notifier, text } = this.options
     if (!this.chats.size || !notifier?.working(this.options.name(), text.working)) { this.rest(); return }
     this.working = true
@@ -85,7 +92,7 @@ export class BackgroundWork {
   dispose() {
     this.away = false
     for (const id of this.sent.keys()) this.forget(id)
-    this.unsubscribe()
+    this.unsubscribe.forEach(stop => stop())
     this.end()
     this.options.connection.stop()
   }
@@ -97,12 +104,24 @@ export class BackgroundWork {
     if (!this.away) return
     for (const id of new Set([...running, ...this.chats])) {
       if (chats.summary(id)?.pending) {
-        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show('chat:' + id, this.options.name(), text.waiting) }
+        if (!this.asked.has(id)) { this.asked.add(id); notifier?.show(chatNotice(id), this.options.name(), text.waiting) }
       } else this.asked.delete(id)
     }
-    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show('chat:' + id, this.options.name(), plainText(chatReply(id)) || text.ready)
+    for (const id of this.chats) if (!running.has(id) && !this.sent.has(id)) notifier?.show(chatNotice(id), this.options.name(), plainText(chatReply(id)) || text.ready)
     this.chats = new Set([...running, ...[...this.chats].filter(id => this.sent.has(id))])
     this.settle()
+  }
+
+  private checkWaiting() {
+    if (!this.away) return
+    const { waiting, chats, notifier, name, text } = this.options
+    for (const item of waiting?.get().items ?? []) {
+      if (this.told.has(item.key)) continue
+      this.told.add(item.key)
+      if (item.signIn) notifier?.show(signInNotice(item.signIn), name(), (text.signIn ?? text.waiting) + ': ' + item.title)
+      // A question of a chat that the stream reported first is announced already.
+      else if (!chats.summary(item.chat)?.pending || !this.asked.has(item.chat)) { this.asked.add(item.chat); notifier?.show(chatNotice(item.chat), name(), text.waiting) }
+    }
   }
 
   private settle() { if (this.away && !this.chats.size) this.rest() }

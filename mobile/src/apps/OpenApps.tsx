@@ -6,6 +6,7 @@ import type { AppRow } from '../../../frontend/src/apps/bridge'
 import { useAppCache, useApps, useCachedApp } from '../../../frontend/src/apps/cacheContext'
 import { AppShell } from '../../../frontend/src/apps/shell'
 import { AppActionsSheet } from '../AppActionsSheet'
+import { Bell } from '../agents/Bell'
 import { AppDocument } from '../AppDocument'
 import { useLocale } from '../locale'
 import { Button, Hint, IconButton, ink } from '../ui'
@@ -59,6 +60,7 @@ function OpenApp({ id, visible, active, bottomInset, onExit, onChange }: Omit<Pr
       <IconButton label={t('Back')} style={{ backgroundColor: behind }} onPress={() => void back()}><ChevronLeft size={23} color={color} strokeWidth={1.7} /></IconButton>
       <Text numberOfLines={1} accessibilityLabel={app.title} style={[styles.title, { color }, floating && { opacity: 0 }]}>{state.title || app.title}</Text>
       <ShellButtons shell={shell} color={color} background={behind} />
+      {visible && <Bell color={color} background={behind} />}
       <Pressable accessibilityRole="button" accessibilityLabel={t('App actions')} onPress={() => setMenu(true)}
         style={({ pressed }) => [styles.more, { backgroundColor: behind }, (pressed || menu) && !colored && styles.pressed]}>
         <Ellipsis size={23} color={color} strokeWidth={1.7} />

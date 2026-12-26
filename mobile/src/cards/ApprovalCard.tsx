@@ -29,7 +29,7 @@ function ApprovalCard({ request, api, refresh }: { request: SavedApproval; api: 
     try { await api.answerApproval(request, allow); await refresh() }
     catch { setError('The decision could not be sent. Try again.'); await refresh(); held.current = false; setBusy(false) }
   }
-  return <CardFrame icon={ShieldAlert} title={t('Approval required')} note={request.connection}>
+  return <CardFrame request={request.id} icon={ShieldAlert} title={t('Approval required')} note={request.connection}>
     <Text selectable style={s.body}>{request.title}</Text>
     {!!request.reason && <Text selectable style={s.body}>{request.reason}</Text>}
     {!!request.detail && <Text selectable style={s.body}>{request.detail}</Text>}

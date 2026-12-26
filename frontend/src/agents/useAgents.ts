@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { AgentTask } from '../api/agentCalls'
+import { useChief } from '../bots/chief'
+import { teamLooks } from '../bots/looks'
 import type { AgentsManager, AgentsOverview, TasksOverview } from './AgentsManager'
 
 /** Absent where a page is shown without a Host. */
@@ -23,13 +26,20 @@ export function useTaskDetail(id: string) {
   return useValue('detail/' + id, manager => manager.detail(id))
 }
 
+/** The bots of a task, its orchestrator first. */
+export function useTeam(task?: AgentTask) {
+  const { look } = useChief(), key = task && [task, ...task.helpers ?? []].map(item => item.task.id + ' ' + item.task.job).join('\n')
+  return useMemo(() => task ? teamLooks([task, ...task.helpers ?? []].map(({ task: { id, job } }) => ({ id, job })), look.colour) : [], [key, look.colour])
+}
+
 /** The time, once a second while it is needed. */
 export function useNow(ticking: boolean) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!ticking) return
     setNow(Date.now())
-    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()) }, 1000)
+    // The phone has no document, and pauses its timers itself.
+    const timer = setInterval(() => { if (!globalThis.document?.hidden) setNow(Date.now()) }, 1000)
     return () => clearInterval(timer)
   }, [ticking])
   return now

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react'
 import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { ChevronDown, ChevronRight, MessageCircle, Plus, Store, Images, Settings2 } from 'lucide-react-native'
 import { ApiError, type Controller, problem, type SessionRow } from './api'
+import type { WaitingList } from '../../frontend/src/agents/waiting'
 import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import type { AppRow } from '../../frontend/src/apps/bridge'
 import { appIcon } from './appIcons'
@@ -12,17 +13,20 @@ import { useChief } from './Bit'
 import { useLocale } from './locale'
 
 type Props = {
+  waiting: WaitingList
   api: Controller; cache: TranscriptCache; active: boolean; selectedChat?: string; selectedApp?: string; selectedMarket: boolean;
   topInset: number; bottomInset: number
   close: (action?: () => void) => void
   onLibrary: () => void; onSettings: () => void
   onChat: (id: string) => void; onApp: (id: string) => void; onModelSettings: () => void; onMarket: () => void
 }
-export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp, selectedMarket, topInset, bottomInset, close, onChat, onApp, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
+export function WorkspaceSidebar({ waiting, api, cache, active, selectedChat, selectedApp, selectedMarket, topInset, bottomInset, close, onChat, onApp, onModelSettings, onMarket, onLibrary, onSettings }: Props) {
   const appCache = useAppCache(), list = useApps(), apps = list.rows ?? []
   const [appActions, setAppActions] = useState<AppRow>(), [appsOpen, setAppsOpen] = useState(false)
   const { t } = useLocale(), { height } = useWindowDimensions()
   const { called } = useChief()
+  useSyncExternalStore(waiting.subscribe, waiting.get)
+  const asks = (id: string) => waiting.asks(id) ?? cache.summary(id)?.pending
   const [rows, setRows] = useState<SessionRow[]>([])
   const [cursor, setCursor] = useState(''), [loading, setLoading] = useState(false), [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -132,7 +136,7 @@ export function WorkspaceSidebar({ api, cache, active, selectedChat, selectedApp
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <MessageCircle size={24} color="#202020" strokeWidth={1.7} />
             <Text numberOfLines={1} style={styles.label}>{row.isMain ? called : row.title || t('未命名会话')}</Text>
-            {!!cache.summary(row.sessionId)?.pending && <View accessibilityLabel={t('待回答')} style={styles.attention} />}
+            {!!asks(row.sessionId) && <View accessibilityLabel={t(asks(row.sessionId) === 'approval' ? 'Approval needed' : 'Answer needed')} style={styles.attention} />}
           </Pressable>)}
           {!!cursor && <Pressable accessibilityRole="button" disabled={loading} onPress={() => void loadChats(cursor)} style={styles.more}><Text style={styles.note}>{t(loading ? '正在读取会话…' : '查看更早的会话')}</Text></Pressable>}
         </View>

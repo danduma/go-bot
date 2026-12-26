@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, BackHandler } from 'react-native'
 import { ChevronRight, KeyRound, MoreHorizontal, Plus, Puzzle, RefreshCw, Trash2 } from 'lucide-react-native'
+import { Bell } from '../agents/Bell'
 import { useLocale } from '../locale'
 import { accent, Button, edge, Hint, IconButton, ink, muted, Panel, s, Sheet, SheetScroll, type PageChrome } from '../ui'
 import { installPackage, loadPlugins, removePackage, setPluginEnabled, updatePackage } from './api'
@@ -36,7 +37,7 @@ export function Plugins(props: ScreenProps & PageChrome & { embedded?: boolean; 
  <SheetScroll key={authorization ? 'authorization' : selected ?? tab} embedded={props.embedded} scrollOffset={!selected ? listOffset : undefined} bottomInset={props.bottomInset} header={!selected ? props.header : undefined} navigation={!selected ? props.navigation : undefined}>
   {authorization ? <Authorizations connections={connections} onBusyChange={props.onBusyChange} onBack={() => setAuthorization(false)} />
    : selected && view ? <>
-    <Toolbar title="Plugin details" onBack={() => { setSelected(undefined); setTab('market') }}>{saved && <IconButton label={t('More options')} disabled={!!m.busy || ['installing', 'loading'].includes(actual?.state ?? '')} onPress={() => setMenu(selected)}><MoreHorizontal size={20} color={muted} /></IconButton>}</Toolbar>
+    <Toolbar title="Plugin details" onBack={() => { setSelected(undefined); setTab('market') }}>{saved && <IconButton label={t('More options')} disabled={!!m.busy || ['installing', 'loading'].includes(actual?.state ?? '')} onPress={() => setMenu(selected)}><MoreHorizontal size={20} color={muted} /></IconButton>}<Bell /></Toolbar>
     <View style={market.detailHead}><PluginIcon api={api} icon={entry?.icon} large /><View style={{flex:1,gap:8}}><Text style={market.detailTitle}>{title}</Text><Text style={s.hint}>{entry ? localize(entry.description, language).split('\n')[0] : info?.description}</Text></View></View>
     {entry && localize(entry.description,language).includes('\n') && <Panel style={{paddingVertical:16}}><Fold label="Connection setup"><Markdown style={{body:{fontSize:14,lineHeight:23,color:muted},link:{color:accent},paragraph:{marginTop:10,marginBottom:6}}} onLinkPress={url=>{if(/^https?:\/\//i.test(url))void Linking.openURL(url).catch(()=>{});return false}}>{localize(entry.description,language).split('\n').slice(1).join('\n').trim()}</Markdown></Fold></Panel>}
     {entry && <PluginTutorial api={api} tutorials={entry.tutorials} />}

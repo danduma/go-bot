@@ -7,7 +7,8 @@ import { File } from 'expo-file-system'
 import { createParser } from 'eventsource-parser'
 import type { ModelEndpoint, ModelSelection, ModelSettings, ProviderPage, ProviderSettings, SessionEvent, SessionModel, SessionRow, TranscriptPage } from '../../frontend/src/api/controller'
 import type { Answer, FileRef } from '../../frontend/src/chat/transcript'
-import { approvalAnswer, type SavedApproval, type WaitingApprovals } from '../../frontend/src/chat/cards/approval'
+import type { WaitingPage } from '../../frontend/src/agents/waiting'
+import { approvalAnswer, type SavedApproval } from '../../frontend/src/chat/cards/approval'
 import { draftAnswer, type DraftText, type SavedDraft } from '../../frontend/src/chat/cards/draft'
 import { sendQuery } from '../../frontend/src/chat/marks'
 import type { Outcome } from '../../frontend/src/chat/opened'
@@ -201,7 +202,7 @@ export class Controller {
   answer(id: string, callId: string, answers: Answer[]) {
     return this.request(session(id) + '/questions/' + part(callId) + '/answer', json('POST', { answers }))
   }
-  waiting() { return this.request<WaitingApprovals>('/v1/waiting') }
+  waiting() { return this.request<WaitingPage>('/v1/waiting') }
   answerApproval(approval: SavedApproval, allow: boolean) {
     const { path, body } = approvalAnswer(approval, allow)
     return this.request<unknown>(path, json('POST', body))

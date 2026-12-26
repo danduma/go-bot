@@ -6,13 +6,14 @@ import { authorizationURL } from '../extensions/useAuthorization'
 import { useLocale } from '../locale'
 import { reason } from '../settings/reason'
 import type { AgentSignIn } from '../api/agentCalls'
+import { signInWords } from './signIn'
 import { cliNames } from './text'
 import { useAccount, useAgents, useSignIn } from './useAgents'
 import './agents.css'
 
 /** What is left to do for one sign-in. The Host carries it on while nothing shows it. */
 export function SignInSteps({ attempt, onAgain }: { attempt: AgentSignIn; onAgain?: () => Promise<unknown> }) {
-  const { t } = useLocale(), manager = useAgents()!, name = cliNames[attempt.cli] ?? attempt.cli
+  const { t } = useLocale(), manager = useAgents()!
   const other = useAccount(attempt.sameAs ?? '')
   const [code, setCode] = useState(''), [copied, setCopied] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const alive = useRef(true)
@@ -25,10 +26,7 @@ export function SignInSteps({ attempt, onAgain }: { attempt: AgentSignIn; onAgai
     finally { if (alive.current) setBusy(false) }
   }
   const url = authorizationURL(attempt.url)
-  const waits = attempt.state === 'installing' ? t('Installing {name}…', { name }) : attempt.state === 'checking' ? t('Checking the sign-in…')
-    : attempt.state !== 'waiting' ? '' : !url ? t('Preparing the sign-in page…') : attempt.needsCode ? '' : t('Waiting for you to finish on that page…')
-  const failed = attempt.reason === 'already_signed_in' ? other ? t('This account is already here as {name}.', { name: other.account.name }) : t('This account is already here.')
-    : attempt.reason === 'cancelled' ? t('The sign-in was cancelled.') : attempt.error || t('The sign-in did not work.')
+  const { waits, failed } = signInWords(attempt, url, other?.account.name, t)
   return <div className="agent-sign-in">
     {attempt.state === 'waiting' && url && <>
       {attempt.userCode && <div className="agent-code"><p>{t('Copy this code. The page asks for it.')}</p>
@@ -43,8 +41,8 @@ export function SignInSteps({ attempt, onAgain }: { attempt: AgentSignIn; onAgai
     </>}
     {waits && <p className="extension-auth-wait" role="status"><LoaderCircle size={17} className="extension-auth-spinner" />{waits}</p>}
     {attempt.state === 'done' && <p className="extension-auth-complete" role="status"><Check size={19} />{t('Signed in.')}</p>}
-    {(attempt.state === 'failed' || attempt.state === 'expired') && <>
-      <p role="alert">{attempt.state === 'expired' ? t('This sign-in took too long and has ended.') : failed}</p>
+    {failed && <>
+      <p role="alert">{failed}</p>
       {onAgain ? <button type="button" className="account-submit" disabled={busy} onClick={() => { void run(onAgain) }}>{t('Start a new sign-in')}</button> : <p>{t('Start it again in Settings, under Agents.')}</p>}
     </>}
     {error && <p role="alert" className="feedback">{error}</p>}

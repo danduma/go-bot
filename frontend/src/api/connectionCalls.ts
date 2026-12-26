@@ -50,7 +50,7 @@ export const channelCalls = (send: Send) => ({
 /** The reason a change was refused, as the Host or the service explains it, without the leading error code. */
 export function refusal(message: string | undefined, fallback: string) {
   if (!message) return fallback
-  const text = message.slice(message.indexOf(': ') + 2)
+  const code = message.indexOf(': '), text = code < 0 ? message : message.slice(code + 2)
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 

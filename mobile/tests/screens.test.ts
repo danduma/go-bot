@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import ts from 'typescript'
+
+const root = path.resolve(import.meta.dirname, '..')
+const parse = (file: string) => ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+/** The text of each element that has this attribute, such as the row at the top of a page. */
+function elements(file: string, attribute: string) {
+  const found: string[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node) && node.openingElement.getText().includes(attribute)) found.push(node.getText())
+    ts.forEachChild(node, visit)
+  }
+  visit(parse(path.join(root, file)))
+  return found
+}
+
+test('the bell is in the header of every screen', () => {
+  for (const [file, header] of [
+    ['src/Apps.tsx', 'style={styles.head}'], ['src/AppMarket.tsx', 'style={s.toolbar}'], ['src/apps/OpenApps.tsx', 'style={[styles.bar,'],
+    ['src/board/Board.tsx', 'style={styles.head}'], ['src/Me.tsx', 'style={me.profile}'],
+    // These two pages of a plugin have their own header in place of the one in Me.
+    ['src/extensions/Plugins.tsx', 'title="Plugin details"'], ['src/extensions/Authorizations.tsx', "'Accounts and authorization'"],
+  ]) {
+    const [row, ...more] = elements(file, header)
+    assert.ok(row && !more.length, `${file} has one header`)
+    assert.match(row, /<Bell\b/, file)
+  }
+  assert.match(fs.readFileSync(path.join(root, 'App.tsx'), 'utf8'), /headerStart=\{<Bell\b/)
+})
+
+test('Metro watches every folder the app takes sources from', () => {
+  const { watchFolders } = createRequire(import.meta.url)('../metro.config.js') as { watchFolders: string[] }
+  const seen = new Set<string>(), queue = [path.join(root, 'App.tsx')]
+  for (let file = queue.pop(); file; file = queue.pop()) {
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const { fileName } of ts.preProcessFile(fs.readFileSync(file, 'utf8')).importedFiles) {
+      if (!fileName.startsWith('.')) continue
+      const base = path.resolve(path.dirname(file), fileName)
+      const target = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map(end => base + end).find(name => /\.tsx?$/.test(name) && fs.existsSync(name))
+      if (target) queue.push(target)
+    }
+  }
+  const unseen = [...seen].filter(file => ![root, ...watchFolders].some(folder => file.startsWith(folder + path.sep)))
+  assert.deepEqual(unseen.map(file => path.relative(root, file)), [])
+})
+
+test('a plugin sign-in opened from Settings closes the sheet above it', () => {
+  const names = ['activate', 'openPlugins', 'showSignIn'], found: string[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? '')) found.push(node.getText())
+    ts.forEachChild(node, visit)
+  }
+  visit(parse(path.join(root, 'App.tsx')))
+  assert.equal(found.length, names.length)
+  // The app's own functions, run on plain values in place of React's state.
+  const opened = new Function(ts.transpile(`
+    let tab = 'me', mePage = 'settings', section = 'agents', returnToChat = false
+    const setTab = next => { tab = next }, setMePage = next => { mePage = next }, setSection = next => { section = next }, setReturnToChat = next => { returnToChat = next }
+    const leaveGuard = {}, Keyboard = { dismiss() {} }
+    ${found.join('\n')}
+    showSignIn({ kind: 'server', id: 'plugin' })
+    return { tab, mePage, section, returnToChat }`, { target: ts.ScriptTarget.ES2022 }))()
+  assert.deepEqual(opened, { tab: 'me', mePage: 'plugins', section: null, returnToChat: true })
+})

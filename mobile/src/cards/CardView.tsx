@@ -1,5 +1,5 @@
 import { ConnectCard as Connect } from '../connections/ConnectCard'
-import { useState, type ReactNode } from 'react'
+import { isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CalendarClock, CalendarDays, Check, ListChecks } from 'lucide-react-native'
 import type { CardDay, CardEvent, ChatCard, ChoiceCard, DaysCard, ScheduleCard } from '../../../frontend/src/chat/cards/card'
@@ -11,6 +11,7 @@ import { chatCardSurface } from '../chatAppearance'
 import { useLocale } from '../locale'
 import { ScheduleEditor } from '../ScheduleEditor'
 import { accent, Button, edge, Hint, ink, muted, s, Sheet } from '../ui'
+import { useRequestPlace } from './requests'
 
 export function CardView({ callId, card, api }: { callId: string; card: ChatCard; api: Controller }) {
   switch (card.component) {
@@ -22,11 +23,12 @@ export function CardView({ callId, card, api }: { callId: string; card: ChatCard
   }
 }
 
-/** The frame that every card shares. */
-export function CardFrame({ icon: Icon, title, note, children }: { icon: typeof Check; title: string; note?: string; children?: ReactNode }) {
-  return <View style={styles.card}>
+/** The frame that every card shares. The bell can bring the card of a `request` into view. */
+export function CardFrame({ icon, title, note, children, request }: { icon: typeof Check | ReactElement; title: string; note?: string; children?: ReactNode; request?: string }) {
+  const Icon = isValidElement(icon) ? undefined : icon as typeof Check
+  return <View style={styles.card} onLayout={useRequestPlace(request)}>
     <View style={s.row}>
-      <View style={styles.icon}><Icon size={19} color={accent} strokeWidth={1.8} /></View>
+      {Icon ? <View style={styles.icon}><Icon size={19} color={accent} strokeWidth={1.8} /></View> : icon as ReactElement}
       <View style={styles.fill}><Text accessibilityRole="header" style={styles.title}>{title}</Text>{!!note && <Text accessibilityLiveRegion="polite" style={s.meta}>{note}</Text>}</View>
     </View>
     {children}

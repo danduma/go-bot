@@ -29,6 +29,9 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<T>) {
   return { data, failed, reload: useCallback(() => setVersion(value => value + 1), []) }
 }
 
+/** The reason a change was refused, as the Host or the service explains it. */
+export const reason = (error: unknown, fallback: string) => refusal(error instanceof ApiError ? error.detail : undefined, fallback)
+
 /** Runs one change at a time and keeps its error. */
 export function useChange(reload: () => void) {
   const { t } = useLocale(), [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -37,7 +40,7 @@ export function useChange(reload: () => void) {
   async function change(work: () => Promise<unknown>) {
     setBusy(true); setError('')
     try { await work(); return true }
-    catch (failure) { if (alive.current) setError(refusal(failure instanceof ApiError ? failure.detail : undefined, t('Could not save the change. Try again.'))); return false }
+    catch (failure) { if (alive.current) setError(reason(failure, t('Could not save the change. Try again.'))); return false }
     finally { if (alive.current) setBusy(false); reload() }
   }
   return { busy, error, change }

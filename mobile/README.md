@@ -122,3 +122,12 @@ fixture with `node desktop/scripts/oauth-loopback-fixture.cjs`, then
 clears Kami's data on the selected QA emulator (`OAUTH_ANDROID_SERIAL`, default
 `emulator-5580`); it refuses a physical-device serial. Both flows cover automatic
 submission, browser cancellation, retry and a root-path callback used by GWS.
+
+### Coding agents on a phone
+
+`mobile/scripts/agents-android-smoke.cjs` signs in, follows tasks and answers requests against a synthetic
+Host. It runs only in a test app of its own, `com.kami.mobile.qa`, so an installed Kami stays as it is. Build
+that app in `mobile/android` with
+`./gradlew :app:assembleDebug --init-script ../scripts/agents-native-qa.gradle -PreactNativeArchitectures=arm64-v8a`,
+install it on the phone for tests, and run
+`AGENTS_ANDROID_SERIAL=<serial> node mobile/scripts/agents-android-smoke.cjs`.

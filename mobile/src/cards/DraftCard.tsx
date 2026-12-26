@@ -25,7 +25,7 @@ export function DraftCard({ draft, api }: { draft: SavedDraft; api: Controller }
     try { await api.answerDraft(draft, send ? text : undefined); keepDraft(draft, undefined) }
     catch { setError('The decision could not be sent. Try again.'); setBusy(false) }
   }
-  return <CardFrame icon={MailCheck} title={t('Ready to send')} note={draft.account && t('From {account}', { account: draft.account })}>
+  return <CardFrame request={draft.id} icon={MailCheck} title={t('Ready to send')} note={draft.account && t('From {account}', { account: draft.account })}>
     {draftFields.filter(field => draft[field] !== undefined).map(field => <Field key={field} label={t(labels[field])} value={text[field] ?? ''} editable={!busy} multiline={field === 'body'}
       autoCapitalize={field === 'body' || field === 'subject' ? 'sentences' : 'none'} autoCorrect={field === 'body' || field === 'subject'} onChangeText={value => change({ [field]: value })} />)}
     {draft.attachments?.map((name, index) => <Text key={index} style={s.meta}>📎 {name}</Text>)}

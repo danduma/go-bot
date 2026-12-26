@@ -1,0 +1,11 @@
+// Test-only Gradle init script: a debuggable app of its own, which stands beside an installed Kami and
+// never sees its data. The JavaScript is inside, so it needs no Metro server.
+//   ./gradlew :app:assembleDebug --init-script ../scripts/agents-native-qa.gradle -PreactNativeArchitectures=arm64-v8a
+allprojects {
+    plugins.withId('com.android.application') { android.buildTypes.debug.applicationIdSuffix '.qa' }
+    afterEvaluate { project ->
+        if (project.path == ':app') {
+            project.extensions.getByName('react').debuggableVariants.set([])
+        }
+    }
+}

@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, UserRoundKey, X } from 'lucide-react'
-import type { AgentAccount, AgentCLIId, AgentLogin } from '../api/agentCalls'
+import type { AgentCLIId, AgentLogin } from '../api/agentCalls'
 import { signInEnded } from '../agents/AgentsManager'
+import { services, useBeginSignIn as useBegin, type SignInStep } from '../agents/signIn'
 import { SignInSteps } from '../agents/SignInSteps'
 import { cliMakers, cliNames } from '../agents/text'
 import { useAccount, useAgents, useSignIn } from '../agents/useAgents'
 import { useReturnFocus } from '../extensions/shared'
 import { useLocale } from '../locale'
 import { reason } from './reason'
-
-/** `choose` picks a CLI for a new account; `service` asks OpenCode's question, for a new account or one to sign in again. */
-export type SignInStep = { step: 'choose' } | { step: 'service'; account?: string } | { step: 'attempt'; id: string }
-
-// OpenCode knows many more, which can be typed. These are its names for them.
-const services = [['opencode', 'OpenCode'], ['openai', 'OpenAI'], ['anthropic', 'Anthropic'], ['openrouter', 'OpenRouter'], ['google', 'Google']] as const
 
 export function CLIChoices({ busy, onChoose }: { busy: boolean; onChoose: (cli: AgentCLIId) => void }) {
   const { t } = useLocale()
@@ -22,25 +17,10 @@ export function CLIChoices({ busy, onChoose }: { busy: boolean; onChoose: (cli: 
   </button>)}</div>
 }
 
-/** Begins a sign-in, with the question that OpenCode needs first. */
+/** Begins a sign-in, and says in the page's words why it could not. */
 export function useBeginSignIn(onStep: (step: SignInStep) => void) {
-  const { t } = useLocale(), manager = useAgents()!
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
-  async function begin(work: () => Promise<string>) {
-    setBusy(true); setError('')
-    try { onStep({ step: 'attempt', id: await work() }) }
-    catch (failure) { setError(reason(failure, t('Could not start the sign-in. Try again.'))) }
-    finally { setBusy(false) }
-  }
-  return {
-    busy, error, clear: () => setError(''),
-    add(cli: AgentCLIId, login: AgentLogin = {}) { void begin(() => manager.addAccount({ cli, ...login })) },
-    choose(cli: AgentCLIId) { if (cli === 'opencode') onStep({ step: 'service' }); else this.add(cli) },
-    again({ account }: AgentAccount, login?: AgentLogin) {
-      if (account.cli === 'opencode' && !login) onStep({ step: 'service', account: account.id })
-      else void begin(() => manager.signInAgain(account.id, login))
-    },
-  }
+  const { t } = useLocale()
+  return useBegin(onStep, failure => reason(failure, t('Could not start the sign-in. Try again.')))
 }
 
 export function AgentSignInDialog({ step, onStep, onClose }: { step: SignInStep; onStep: (step: SignInStep) => void; onClose: () => void }) {

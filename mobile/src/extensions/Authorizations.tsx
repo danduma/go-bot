@@ -12,6 +12,7 @@ import { loopbackReceiver } from './loopbackReceiver'
 import { useMCPAuthorization } from '../../../frontend/src/extensions/useMCPAuthorization'
 import { authorizationEntryLabels, connectionLabel, connectionTitle, mcpAuthorizationLabel, mcpAuthorizationRunning } from '../../../frontend/src/extensions/connections'
 import { Choice } from './Choice'
+import { Bell } from '../agents/Bell'
 import { Feedback, TextAction, Toolbar, type ScreenProps, x } from './shared'
 
 export function usePluginAuthorizations({ api, cache }: Pick<ScreenProps, 'api' | 'cache'>, instanceIds: string[]) {
@@ -28,7 +29,7 @@ export function Authorizations({ connections, onBusyChange, onBack }: Pick<Scree
   const { state, mcp, entries, busy, reload } = connections, { t } = useLocale(), attempt = state.attempt
   useEffect(() => { onBusyChange(busy); return () => onBusyChange(false) }, [busy, onBusyChange])
   return <>
-    <Toolbar title={attempt ? attempt.label : mcp.selected ? connectionTitle(mcp.selected) : 'Accounts and authorization'} busy={busy} onBack={() => { if (attempt) state.close(); else if (mcp.attempt) mcp.close(); else onBack() }} onRefresh={reload} />
+    <Toolbar title={attempt ? attempt.label : mcp.selected ? connectionTitle(mcp.selected) : 'Accounts and authorization'} busy={busy} onBack={() => { if (attempt) state.close(); else if (mcp.attempt) mcp.close(); else onBack() }} onRefresh={reload}><Bell /></Toolbar>
     {attempt ? <AuthorizationProgress state={state} /> : mcp.attempt && mcp.selected ? <MCPDetails state={mcp} /> : <>
       <Hint>{t('Connect accounts using the authorization methods provided by your plugins.')}</Hint>
       {entries.map(entry => <Account key={entry.key} entry={entry} onDisconnect={() => { void state.disconnect(entry.key) }} busy={busy} onCancel={() => { void state.cancelKey(entry.key) }} onStart={method => { if (entry.inFlight && entry.attemptId) void state.open(entry.attemptId); else void state.start(entry.key, method) }} onView={() => { if (entry.attemptId) void state.open(entry.attemptId) }} />)}

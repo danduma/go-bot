@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Image, Keyboard, Linking, Platform, Pressa
 import { Briefcase, CalendarDays, Check, CircleDollarSign, Compass, EllipsisVertical, Gauge, Heart, MessageCircle, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Users, X } from 'lucide-react-native'
 import { mediaPath, goalCategories, goalMessage, ideaSections, postMessage, validDue, type BoardPage, type Goal, type GoalInput, type Post } from '../../../frontend/src/board/board'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
+import { Bell } from '../agents/Bell'
 import { ChiefBit } from '../Bit'
 import type { Controller } from '../api'
 import { ImageViewer } from '../ImageViewer'
@@ -29,9 +30,9 @@ export function BoardScreen({ api, page, active, topInset, bottomInset, ask }: P
       <View style={styles.avatar}><ChiefBit state={board?.running ? 'working' : 'idle'} still={!active} size={84} /></View>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>{t(titles[page])}</Text>
-        {written && !off && board && (board.running
+        <View style={s.row}>{written && !off && board && (board.running
           ? <View style={s.row}><ActivityIndicator size="small" color={muted} /><Text style={s.meta}>{t('Updating…')}</Text></View>
-          : <IconButton label={t('Update now')} onPress={() => void state.refresh()}><RefreshCw size={19} color={muted} /></IconButton>)}
+          : <IconButton label={t('Update now')} onPress={() => void state.refresh()}><RefreshCw size={19} color={muted} /></IconButton>)}<Bell /></View>
       </View>
       <Hint error>{t(error)}</Hint>
       {written && off && <View style={styles.notice}><Text style={s.body}>{t('Kami writes this page while proactive assistance is on.')}</Text>
