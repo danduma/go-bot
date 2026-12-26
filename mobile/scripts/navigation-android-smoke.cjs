@@ -18,7 +18,7 @@ let started = false
 /** Others may use this phone. Stops rather than touch their app. */
 function mine() {
   const top = adb('shell', 'dumpsys', 'activity', 'activities').match(/topResumedActivity=.*/)?.[0] ?? ''
-  if (started && !top.includes('com.kami.mobile/')) throw Error('Another app is in front, so this run stops: ' + top.trim())
+  if (started && !top.includes(app + '/')) throw Error('Another app is in front, so this run stops: ' + top.trim())
 }
 const input = (...args) => { mine(); adb('shell', 'input', ...args) }
 const decode = text => text.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
@@ -40,6 +40,8 @@ async function scrollTo(label) {
   for (let left = 6; left; left--) { const found = named(nodes(), label)[0]; if (found) return found; input('swipe', '500', '1500', '500', '700', '400'); await wait(400) }
   throw Error('Not found by scrolling: ' + label)
 }
+// QA builds may have a name of their own, beside the app of the owner.
+const app = process.env.KAMI_ANDROID_PACKAGE || 'com.kami.mobile'
 const motion = 'transition_animation_scale'
 const setMotion = value => value === 'null' ? adb('shell', 'settings', 'delete', 'global', motion) : adb('shell', 'settings', 'put', 'global', motion, value)
 
@@ -52,10 +54,10 @@ async function run() {
   const post = (at, body) => fetch(origin + at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
     await post('/v1/topics', { title: 'Travel' })
-    adb('shell', 'pm', 'clear', 'com.kami.mobile'); adb('logcat', '-c'); setMotion('0')
-    for (const permission of ['POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT', 'NEARBY_WIFI_DEVICES']) { try { adb('shell', 'pm', 'grant', 'com.kami.mobile', 'android.permission.' + permission) } catch {} }
+    adb('shell', 'pm', 'clear', app); adb('logcat', '-c'); setMotion('0')
+    for (const permission of ['POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT', 'NEARBY_WIFI_DEVICES']) { try { adb('shell', 'pm', 'grant', app, 'android.permission.' + permission) } catch {} }
     adb('reverse', 'tcp:8081', 'tcp:8093'); adb('reverse', 'tcp:' + port, 'tcp:' + port)
-    adb('shell', 'am', 'start', '-n', 'com.kami.mobile/.MainActivity'); await wait(2500); started = true
+    adb('shell', 'am', 'start', '-n', app + '/com.kami.mobile.MainActivity'); await wait(2500); started = true
     await find('Manual', undefined, 90); await tap('Manual')
     for (const [label, text] of [['Server address', 'http://127.0.0.1:' + port], ['Account', 'marlo'], ['Password', 'fixture-password']]) {
       await press(await find(label, n => n.class === 'android.widget.EditText')); input('text', text); await wait(200)
