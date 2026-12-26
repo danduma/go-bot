@@ -78,8 +78,8 @@ func TestLearningDeviceEventReachesTheBackgroundAgent(t *testing.T) {
 		event(3, "assistant/message", `{"message":{"id":"first","content":[{"type":"tool-call","name":"web_search"}]}}`),
 		event(4, "assistant/message", `{"message":{"id":"second","content":[{"type":"text","text":"SECRET-FARE"}]}}`),
 	}
-	if got := announcedMessage(turn); got != "first" {
-		t.Fatalf("the notice names %q", got)
+	if got, seq := announcedMessage(turn); got != "first" || seq != 4 {
+		t.Fatalf("the notice names %q at %d", got, seq)
 	}
 	b.observeLearningTurn("travel", "travel", turn)
 	if section := b.learningSection(context.Background(), at.Add(time.Hour)); strings.Contains(section.Text, `"outcome"`) {

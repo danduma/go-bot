@@ -91,14 +91,14 @@ func (b *backgroundService) recordOwnerOutcome(ctx context.Context, sessionID, m
 	})
 }
 
-// announcedMessage names the message whose text unpromptedReply gives.
-func announcedMessage(events []sessionformat.Event) string {
+// announcedMessage names the message whose text unpromptedReply gives, and its place in the chat.
+func announcedMessage(events []sessionformat.Event) (string, uint64) {
 	for i := len(events) - 1; i >= 0; i-- {
 		if events[i].Type == "assistant/message" && visibleLearningMessage(events[i]) {
-			return sessionformat.MessageBubble(events, events[i].Seq)
+			return sessionformat.MessageBubble(events, events[i].Seq), events[i].Seq
 		}
 	}
-	return ""
+	return "", 0
 }
 
 // learningRows is how many of the last messages the Agent is shown. The list is in each

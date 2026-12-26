@@ -10,7 +10,8 @@ import { languages } from '../../frontend/src/i18n/languages.cjs'
 import { mentionable } from '../../frontend/src/chat/mentions.ts'
 
 test('a notification of the closed app leads to the message it announced', () => {
-  assert.deepEqual(noticeTarget('chat:main#msg-7'), { chat: 'main', message: 'msg-7' })
+  assert.deepEqual(noticeTarget('chat:main#msg-7#212'), { chat: 'main', message: 'msg-7', seq: 212 })
+  assert.deepEqual(noticeTarget('chat:main#turn-end/9#212'), { chat: 'main', message: 'turn-end/9', seq: 212 })
   assert.deepEqual(noticeTarget('chat:main'), { chat: 'main' })
   assert.deepEqual(noticeTarget('chat:main#'), undefined)
   // The app reads the key as Android writes it. A chat still has one notification, so its tag has no message.
@@ -18,6 +19,9 @@ test('a notification of the closed app leads to the message it announced', () =>
   assert.match(kotlin, /putExtra\(EXTRA, if \(message == null\) key else "\$key#\$message"\)/)
   assert.match(kotlin, /val key = "chat:\$session"/)
   assert.match(kotlin, /notify\(key, 1, notification\)/)
+  // The message is named with its place in the chat, by which the app finds it on an older page.
+  const worker = readFileSync(new URL('../modules/turn-notifier/android/src/main/java/com/kami/notify/NoticeWorker.kt', import.meta.url), 'utf8')
+  assert.match(worker, /it\.getString\("messageId"\) \+ "#" \+ it\.getLong\("messageSeq"\)/)
 })
 
 test('a chat counts as read only while its end is on the screen', () => {

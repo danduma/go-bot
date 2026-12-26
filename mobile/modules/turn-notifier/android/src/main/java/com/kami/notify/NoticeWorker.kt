@@ -41,7 +41,7 @@ class NoticeWorker(context: Context, parameters: WorkerParameters) : Worker(cont
         (0 until notices.length()).map { notices.getJSONObject(it) }.groupBy { it.getString("sessionId") }
           .forEach { (session, rows) ->
             Notifications.missed(applicationContext, session, body.optString("name", "Kami"), rows.map { plain(it.getString("text")) }, rows.map { it.optString("messageId") }.filter { it.isNotEmpty() },
-              rows.last().optString("messageId").ifEmpty { null })
+              rows.last().takeIf { it.optLong("messageSeq") > 0 }?.let { it.getString("messageId") + "#" + it.getLong("messageSeq") })
           }
       }
       remember(applicationContext, body.getLong("latest"))

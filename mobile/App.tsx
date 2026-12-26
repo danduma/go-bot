@@ -352,9 +352,10 @@ function Workspace({ api, signOut, onStopped }: { api: Controller; signOut: () =
   const openNotice = useStable((key?: string | null) => {
     const target = noticeTarget(key)
     if (!target) return
+    setMemoryOpen(false) // The sheet would cover what opens. An unsaved edit stays in the manager.
     looking.current?.()
     if (target.signIn) { showSignIn(target.signIn); return }
-    if (target.message) { showRequest(target.chat, target.message); return }
+    if (target.message) { showRequest(target.chat, target.message, target.seq); return }
     showChat(target.chat)
     looking.current = whenWaiting(waiting, target.chat, id => setReveal({ chat: target.chat, id }))
   })

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import ts from 'typescript'
+import { noticeTarget } from '../src/agents/notices.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const parse = (file: string) => ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -67,6 +68,32 @@ test('a plugin sign-in opened from Settings closes the sheet above it', () => {
     showSignIn({ kind: 'server', id: 'plugin' })
     return { tab, mePage, section, returnToChat }`, { target: ts.ScriptTarget.ES2022 }))()
   assert.deepEqual(opened, { tab: 'me', mePage: 'plugins', section: null, returnToChat: true })
+})
+
+test('a tapped notification closes the notes above the page it opens', () => {
+  const names = ['leaveTo', 'showChat', 'showRequest', 'showSettings', 'showSignIn', 'activate', 'openPlugins'], found: string[] = []
+  let openNotice = ''
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? '')) found.push(node.getText())
+    if (ts.isVariableDeclaration(node) && node.name.getText() === 'openNotice') openNotice = node.getText()
+    ts.forEachChild(node, visit)
+  }
+  visit(parse(path.join(root, 'App.tsx')))
+  assert.equal(found.length, names.length)
+  // The app's own functions, run on plain values in place of React's state.
+  const open = (key: string | null) => new Function('noticeTarget', 'key', ts.transpile(`
+    let memoryOpen = true, session = 'other', tab = 'chat', reveal
+    const setMemoryOpen = next => { memoryOpen = next }, setSession = next => { session = next }, setTab = next => { tab = next }, setReveal = next => { reveal = next }
+    const setSection = () => {}, setMePage = () => {}, setReturnToChat = () => {}, setAgentsFocus = () => {}, showPane = () => {}
+    const leaveGuard = {}, looking = {}, waiting = {}, Keyboard = { dismiss() {} }, useStable = work => work, whenWaiting = () => () => {}
+    ${found.join('\n')}
+    const ${openNotice}
+    openNotice(key)
+    return { memoryOpen, session, tab, reveal }`, { target: ts.ScriptTarget.ES2022 }))(noticeTarget, key)
+  assert.deepEqual(open('chat:main'), { memoryOpen: false, session: 'main', tab: 'chat', reveal: undefined })
+  assert.deepEqual(open('chat:main#msg-7#212'), { memoryOpen: false, session: 'main', tab: 'chat', reveal: { chat: 'main', id: 'msg-7', seq: 212 } })
+  for (const key of ['sign-in:agent:one', 'sign-in:server:plugin']) assert.deepEqual(open(key), { memoryOpen: false, session: 'other', tab: 'me', reveal: undefined })
+  assert.equal(open(null).memoryOpen, true, 'coming back without a notification leaves the notes open')
 })
 
 test('a run in progress blocks only another run of the task', () => {

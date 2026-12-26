@@ -78,7 +78,7 @@ paths:
     get:
       summary: Read messages that the assistant sent on its own
       responses:
-        '200': {description: 'notices, latest and the name the user gave the assistant. A notice about a chat message has its messageId'}
+        '200': {description: 'notices, latest and the name the user gave the assistant. A notice about a chat message has its messageId and its place in the chat as messageSeq'}
   /v1/board/goals:
     parameters:
     - $ref: '#/components/parameters/AccountName'

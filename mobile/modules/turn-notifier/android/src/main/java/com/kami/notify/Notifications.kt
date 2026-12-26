@@ -41,7 +41,7 @@ internal object Notifications {
   }
 
   /** Adds messages to the ones this chat still shows. `ids` are the chat messages they announce,
-   *  and `newest` is the one a tap leads to, if the last one is about a chat message. */
+   *  and `newest` is the one a tap leads to, as `id#seq`, if the last one is about a chat message. */
   fun missed(context: Context, session: String, title: String, texts: List<String>, ids: List<String>, newest: String?) {
     val key = "chat:$session"
     val shown = manager(context).activeNotifications.firstOrNull { it.tag == key && it.id == 1 }?.notification?.extras

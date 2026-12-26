@@ -637,7 +637,8 @@ func run(ctx context.Context, c config.Config, newSearchProvider web.Factory, fe
 					recordDuties(duties, sid, events)
 					desk.withdrawStopped(sid, events)
 					if text := unpromptedReply(events); text != "" {
-						if err := pages.AddMessageNotice(sid, announcedMessage(events), text); err != nil {
+						id, seq := announcedMessage(events)
+						if err := pages.AddMessageNotice(sid, id, seq, text); err != nil {
 							slog.Warn("record phone notice", "error", err)
 						}
 					}
