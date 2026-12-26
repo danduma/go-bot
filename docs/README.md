@@ -11,6 +11,7 @@
 | [Troubleshooting](troubleshooting.md) | Startup, connectivity and account settings |
 | [HTTP API](api.md) · [OpenAPI](../api/openapi.yaml) | Accounts, sessions, streaming, files, permissions and plugins |
 | [Architecture](architecture.md) | Controller, Redis, Host, Go composition and storage |
+| [Kami Apps](apps.md) | App runtime, per-app SQLite databases, market isolation, and evolution from Spaces |
 | [Extending capabilities](providers.md) | Model, runtime, search and tool adapters |
 | [Plugin accounts](plugin-account-setup.md) · [Google application setup](google-workspace-app-setup.md) | Configure plugin services and OAuth applications |
 | [Channels](channels.md) | Kami in Telegram, Slack and Discord: setup, groups, access and limits |
