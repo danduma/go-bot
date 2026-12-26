@@ -19,8 +19,8 @@ import { stateNames } from '../../frontend/src/bots/looks'
 import { useChiefState } from '../../frontend/src/bots/useChiefState'
 import { VideoViewport, notifyVideoViewport } from './VideoViewport'
 import { useLocale } from './locale'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewProps } from 'react-native'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { ActivityIndicator, Animated, AppState, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { ArrowUp, ChevronDown, Hash, MessageCircleQuestion, Mic, Phone, Plus, ShieldAlert, Square, X } from 'lucide-react-native'
 import type { AppRow } from '../../frontend/src/apps/bridge'
 import { attemptMessage, emptyTranscript, groupAssistantReplies, messageResults, messageText, textMessage, visibleQueue, type Message } from '../../frontend/src/chat/transcript'
@@ -28,7 +28,6 @@ import type { TranscriptCache } from '../../frontend/src/chat/transcriptCache'
 import { ApiError, Controller, problem, type ModelSelection, type ModelSettings } from './api'
 import { activeEffort, effortNames } from '../../frontend/src/settings/effort'
 import { LibrarySheet, ModelSheet, QuestionSheet } from './ChatSheets'
-import MaskedView from '@react-native-masked-view/masked-view'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChatMenu } from './ChatMenu'
@@ -95,7 +94,6 @@ type Props = {
   bottomInset: number; openPlugins: () => void
   selectSession: (id: string) => void; onUnavailable: (id: string) => void; openModelSettings: () => void; openConnections: () => void
 }
-const HeaderMask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 // Unsent text and attachments stay with their chat until the app closes.
 const drafts = new Drafts<{ text: string; files: LibraryEntry[]; replyTo?: MessageQuote }>()
 const messageIds = new MessageIds()
@@ -302,11 +300,9 @@ export function Chat({ browserEvents, api, cache, id, active, preparation, retry
     />}
     </View>
     <View pointerEvents="box-none" style={[styles.headerLayer, { height: headerHeight + 16 }]}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <HeaderMask style={StyleSheet.absoluteFill} maskElement={<LinearGradient colors={['#000', 'rgba(0,0,0,0.88)', 'rgba(0,0,0,0.48)', 'rgba(0,0,0,0.12)', 'transparent']} locations={[0, .35, .65, .88, 1]} style={StyleSheet.absoluteFill} />}>
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff' }]} />
-        </HeaderMask>
-      </View>
+      {/* Solid down to its lower edge, so that messages never show through the logo and the buttons. */}
+      <View pointerEvents="none" style={[styles.headerBar, { height: headerHeight }]} />
+      <LinearGradient pointerEvents="none" colors={['#fff', 'rgba(255,255,255,0)']} style={{ position: 'absolute', left: 0, right: 0, top: headerHeight, height: 16 }} />
       <View pointerEvents="box-none" style={[styles.head, { marginTop: inset.top }]}>
         {!!id && <View style={styles.brandPosition} pointerEvents="box-none"><FloatingLogo active={active} main={main} topic={topic?.title} onTopic={() => { Keyboard.dismiss(); show('topic') }} state={activity.id === id ? activity.state : 'idle'} /></View>}
         <View style={{ width: 44, height: 44 }} />
@@ -578,6 +574,7 @@ function Conversation({ reveal, revealTaken, timings, onNewcomer, browserEvents,
 const styles = StyleSheet.create({
   latestButton: { position: 'absolute', bottom: 10, alignSelf: 'center', elevation: 4, backgroundColor: '#fff', boxShadow: '0 4px 14px rgba(23,25,28,0.12)' },
   headerLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+  headerBar: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#fff' },
   preparation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: '#f6f6f7', borderRadius: 14 },
   head: { flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 16, gap: 6 },
   brandPosition: { position: 'absolute', left: 0, right: 0, top: 4, alignItems: 'center' },
